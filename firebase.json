@@ -1,0 +1,28 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "fixkaro-ff614",
+          "appId": "1:755964891714:android:45445a24887a4c360693db",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "fixkaro-ff614",
+          "configurations": {
+            "android": "1:755964891714:android:45445a24887a4c360693db",
+            "ios": "1:755964891714:ios:218ebfc37ced152c0693db",
+            "macos": "1:755964891714:ios:218ebfc37ced152c0693db",
+            "web": "1:755964891714:web:88da88363eb683600693db",
+            "windows": "1:755964891714:web:c73c5f9675ae2a010693db"
+          }
+        }
+      }
+    }
+  },
+  "storage": {
+    "rules": "storage.rules"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.local
+.git
+.gitignore
+README.md
+step3-error.txt
+tests
+load-tests
+coverage
+*.log

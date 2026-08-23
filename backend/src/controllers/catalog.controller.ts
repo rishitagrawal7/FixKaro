@@ -1,0 +1,233 @@
+import { FastifyRequest, FastifyReply } from 'fastify';
+import { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { checkPreBookingServiceAvailability } from '../services/location-distance.service.js';
+
+let prismaClient: PrismaClient | null = null;
+
+export function setCatalogPrismaClient(client: PrismaClient) {
+  prismaClient = client;
+}
+
+function getPrisma(): PrismaClient {
+  if (!prismaClient) {
+    throw new Error('Prisma client not initialized for CatalogController');
+  }
+  return prismaClient;
+}
+
+const getServicesQuerySchema = z.object({
+  categoryId: z.string().uuid('Invalid categoryId format').optional()
+});
+
+const pincodeParamSchema = z.object({
+  pincode: z.string().regex(/^\d{6}$/, 'PIN code must be a valid 6-digit Indian postal code')
+});
+
+const serviceIdParamSchema = z.object({
+  id: z.string().uuid('Invalid service ID format')
+});
+
+export async function getCategoriesHandler(_request: FastifyRequest, reply: FastifyReply) {
+  const prisma = getPrisma();
+  const categories = await prisma.serviceCategory.findMany({
+    where: { isActive: true },
+    orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      iconUrl: true
+    }
+  });
+
+  return reply.status(200).send({
+    success: true,
+    data: categories
+  });
+}
+
+export async function getServicesHandler(request: FastifyRequest, reply: FastifyReply) {
+  const parseResult = getServicesQuerySchema.safeParse(request.query);
+  if (!parseResult.success) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: parseResult.error.errors.map(e => e.message).join(', '),
+        requestId: request.id
+      }
+    });
+  }
+
+  const { categoryId } = parseResult.data;
+  const prisma = getPrisma();
+
+  const services = await prisma.service.findMany({
+    where: {
+      isActive: true,
+      ...(categoryId ? { categoryId } : {})
+    },
+    include: {
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true
+        }
+      }
+    },
+    orderBy: { title: 'asc' }
+  });
+
+  const formattedServices = services.map(s => {
+    const basePricePaiseNum = Number(s.basePricePaise);
+    return {
+      id: s.id,
+      categoryId: s.categoryId,
+      category: s.category,
+      title: s.title,
+      description: s.description,
+      basePricePaise: basePricePaiseNum,
+      basePriceRupees: Number((basePricePaiseNum / 100).toFixed(2)),
+      taxRatePercent: Number((s.taxRateBasisPoints / 100).toFixed(2)),
+      durationMinutes: s.durationMinutes
+    };
+  });
+
+  return reply.status(200).send({
+    success: true,
+    data: formattedServices
+  });
+}
+
+export async function getServiceByIdHandler(request: FastifyRequest, reply: FastifyReply) {
+  const parseResult = serviceIdParamSchema.safeParse(request.params);
+  if (!parseResult.success) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: parseResult.error.errors.map(e => e.message).join(', '),
+        requestId: request.id
+      }
+    });
+  }
+
+  const { id } = parseResult.data;
+  const prisma = getPrisma();
+
+  const service = await prisma.service.findUnique({
+    where: { id },
+    include: {
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true
+        }
+      }
+    }
+  });
+
+  if (!service || !service.isActive) {
+    return reply.status(404).send({
+      success: false,
+      error: {
+        code: 'NOT_FOUND',
+        message: `Service with ID ${id} not found`,
+        requestId: request.id
+      }
+    });
+  }
+
+  const basePricePaiseNum = Number(service.basePricePaise);
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      id: service.id,
+      categoryId: service.categoryId,
+      category: service.category,
+      title: service.title,
+      description: service.description,
+      basePricePaise: basePricePaiseNum,
+      basePriceRupees: Number((basePricePaiseNum / 100).toFixed(2)),
+      taxRatePercent: Number((service.taxRateBasisPoints / 100).toFixed(2)),
+      durationMinutes: service.durationMinutes
+    }
+  });
+}
+
+export async function getServiceAreaByPincodeHandler(request: FastifyRequest, reply: FastifyReply) {
+  const parseResult = pincodeParamSchema.safeParse(request.params);
+  if (!parseResult.success) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: parseResult.error.errors.map(e => e.message).join(', '),
+        requestId: request.id
+      }
+    });
+  }
+
+  const { pincode } = parseResult.data;
+  const prisma = getPrisma();
+
+  const area = await prisma.serviceArea.findUnique({
+    where: { pincode }
+  });
+
+  if (!area) {
+    return reply.status(404).send({
+      success: false,
+      error: {
+        code: 'NOT_FOUND',
+        message: `PIN code ${pincode} is not currently serviceable`,
+        requestId: request.id
+      }
+    });
+  }
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      pincode: area.pincode,
+      cityName: area.cityName,
+      isServiceable: area.isServiceable
+    }
+  });
+}
+
+const checkEligibilitySchema = z.object({
+  serviceId: z.string().optional(),
+  categorySlug: z.string().optional(),
+  pincode: z.string().optional(),
+  city: z.string().optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+});
+
+export async function checkPreBookingEligibilityHandler(request: FastifyRequest, reply: FastifyReply) {
+  const parseResult = checkEligibilitySchema.safeParse(request.body);
+  if (!parseResult.success) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: parseResult.error.errors.map(e => e.message).join(', '),
+        requestId: request.id
+      }
+    });
+  }
+
+  const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
+  const result = await checkPreBookingServiceAvailability(prisma, parseResult.data);
+
+  return reply.status(200).send({
+    success: true,
+    data: result
+  });
+}

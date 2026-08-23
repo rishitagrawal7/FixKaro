@@ -1,0 +1,683 @@
+import '../../cart/domain/cart_item.dart';
+import '../../home/data/home_repository.dart';
+
+enum BookingStatus {
+  pending,
+  confirmed,
+  searchingForProfessional,
+  professionalAssigned,
+  professionalAccepted,
+  onTheWay,
+  arrived,
+  serviceStarted,
+  serviceCompleted,
+  cancelled,
+  reassigning,
+  noProfessionalAvailable,
+  failed,
+}
+
+extension BookingStatusX on BookingStatus {
+  String get displayName {
+    switch (this) {
+      case BookingStatus.pending:
+        return 'Pending Confirmation';
+      case BookingStatus.confirmed:
+        return 'Confirmed';
+      case BookingStatus.searchingForProfessional:
+        return 'Searching for Professional';
+      case BookingStatus.professionalAssigned:
+        return 'Professional Assigned';
+      case BookingStatus.professionalAccepted:
+        return 'Professional Accepted';
+      case BookingStatus.onTheWay:
+        return 'On the Way';
+      case BookingStatus.arrived:
+        return 'Arrived at Doorstep';
+      case BookingStatus.serviceStarted:
+        return 'Service in Progress';
+      case BookingStatus.serviceCompleted:
+        return 'Completed';
+      case BookingStatus.cancelled:
+        return 'Cancelled';
+      case BookingStatus.reassigning:
+        return 'Reassigning Professional';
+      case BookingStatus.noProfessionalAvailable:
+        return 'No Professional Available';
+      case BookingStatus.failed:
+        return 'Booking Failed';
+    }
+  }
+
+  bool get isTerminal {
+    return this == BookingStatus.serviceCompleted ||
+        this == BookingStatus.cancelled ||
+        this == BookingStatus.failed ||
+        this == BookingStatus.noProfessionalAvailable;
+  }
+
+  bool get canBeCancelled => canTransitionTo(BookingStatus.cancelled);
+
+  bool canTransitionTo(BookingStatus target) {
+    if (isTerminal) return false;
+    if (this == target) return true;
+
+    switch (this) {
+      case BookingStatus.pending:
+        return target == BookingStatus.confirmed ||
+            target == BookingStatus.cancelled ||
+            target == BookingStatus.failed;
+      case BookingStatus.confirmed:
+        return target == BookingStatus.searchingForProfessional ||
+            target == BookingStatus.professionalAssigned ||
+            target == BookingStatus.cancelled;
+      case BookingStatus.searchingForProfessional:
+        return target == BookingStatus.professionalAssigned ||
+            target == BookingStatus.noProfessionalAvailable ||
+            target == BookingStatus.cancelled;
+      case BookingStatus.professionalAssigned:
+        return target == BookingStatus.professionalAccepted ||
+            target == BookingStatus.reassigning ||
+            target == BookingStatus.cancelled;
+      case BookingStatus.professionalAccepted:
+        return target == BookingStatus.onTheWay ||
+            target == BookingStatus.reassigning ||
+            target == BookingStatus.cancelled;
+      case BookingStatus.onTheWay:
+        return target == BookingStatus.arrived ||
+            target == BookingStatus.reassigning ||
+            target == BookingStatus.cancelled;
+      case BookingStatus.arrived:
+        return target == BookingStatus.serviceStarted ||
+            target == BookingStatus.cancelled;
+      case BookingStatus.serviceStarted:
+        return target == BookingStatus.serviceCompleted ||
+            target == BookingStatus.failed;
+      case BookingStatus.reassigning:
+        return target == BookingStatus.searchingForProfessional ||
+            target == BookingStatus.professionalAssigned ||
+            target == BookingStatus.noProfessionalAvailable ||
+            target == BookingStatus.cancelled;
+      case BookingStatus.serviceCompleted:
+      case BookingStatus.cancelled:
+      case BookingStatus.noProfessionalAvailable:
+      case BookingStatus.failed:
+        return false;
+    }
+  }
+
+  static BookingStatus fromString(String raw) {
+    final clean = raw.trim().toLowerCase().replaceAll(' ', '');
+    for (final val in BookingStatus.values) {
+      if (val.name.toLowerCase() == clean ||
+          val.displayName.toLowerCase().replaceAll(' ', '') == clean) {
+        return val;
+      }
+    }
+    if (clean == 'confirmed') return BookingStatus.confirmed;
+    if (clean == 'completed') return BookingStatus.serviceCompleted;
+    if (clean == 'cancelled') return BookingStatus.cancelled;
+    if (clean == 'in-progress' || clean == 'in progress') {
+      return BookingStatus.serviceStarted;
+    }
+    return BookingStatus.confirmed;
+  }
+}
+
+class UserAddress {
+  const UserAddress({
+    required this.id,
+    required this.title,
+    this.houseFlatNumber,
+    this.buildingSociety,
+    required this.street,
+    required this.area,
+    this.locality,
+    required this.city,
+    this.state = 'Delhi',
+    required this.pincode,
+    this.landmark,
+    this.contactNumber = '+91 98765 43210',
+    this.latitude,
+    this.longitude,
+    this.isDefault = false,
+  });
+
+  final String id;
+  final String title;
+  final String? houseFlatNumber;
+  final String? buildingSociety;
+  final String street;
+  final String area;
+  final String? locality;
+  final String city;
+  final String? state;
+  final String pincode;
+  final String? landmark;
+  final String? contactNumber;
+  final double? latitude;
+  final double? longitude;
+  final bool isDefault;
+
+  static String? formatLandmark(String? input) {
+    if (input == null) return null;
+    var clean = input.trim();
+    if (clean.isEmpty) return null;
+
+    final RegExp nearPrefixRegex = RegExp(r'^(near\s+)+', caseSensitive: false);
+    if (nearPrefixRegex.hasMatch(clean)) {
+      clean = clean.replaceFirst(nearPrefixRegex, '').trim();
+    }
+    return clean.isEmpty ? null : 'Near $clean';
+  }
+
+  String? get formattedLandmark => formatLandmark(landmark);
+
+  String get fullAddress {
+    final landmarkStr = formattedLandmark;
+
+    final parts = [
+      if (houseFlatNumber != null && houseFlatNumber!.isNotEmpty) houseFlatNumber,
+      if (buildingSociety != null && buildingSociety!.isNotEmpty) buildingSociety,
+      street,
+      area,
+      if (locality != null && locality!.isNotEmpty && locality != area) locality,
+      ?landmarkStr,
+      if (state != null && state!.isNotEmpty) '$city, $state - $pincode' else '$city - $pincode',
+    ].where((p) => p != null && p.isNotEmpty).toList();
+    return parts.join(', ');
+  }
+
+  UserAddress copyWith({
+    String? id,
+    String? title,
+    String? houseFlatNumber,
+    String? buildingSociety,
+    String? street,
+    String? area,
+    String? locality,
+    String? city,
+    String? state,
+    String? pincode,
+    String? landmark,
+    String? contactNumber,
+    double? latitude,
+    double? longitude,
+    bool? isDefault,
+  }) {
+    return UserAddress(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      houseFlatNumber: houseFlatNumber ?? this.houseFlatNumber,
+      buildingSociety: buildingSociety ?? this.buildingSociety,
+      street: street ?? this.street,
+      area: area ?? this.area,
+      locality: locality ?? this.locality,
+      city: city ?? this.city,
+      state: state ?? this.state,
+      pincode: pincode ?? this.pincode,
+      landmark: landmark ?? this.landmark,
+      contactNumber: contactNumber ?? this.contactNumber,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      isDefault: isDefault ?? this.isDefault,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    final hFlat = (houseFlatNumber != null && houseFlatNumber!.isNotEmpty)
+        ? houseFlatNumber!
+        : (buildingSociety != null && buildingSociety!.isNotEmpty ? buildingSociety! : street);
+    final sArea = (area.isNotEmpty) ? area : street;
+
+    return {
+      'id': id,
+      'title': title,
+      'label': title.toUpperCase().contains('WORK')
+          ? 'WORK'
+          : (title.toUpperCase().contains('OTHER') ? 'OTHER' : 'HOME'),
+      'houseFlat': hFlat,
+      'houseFlatNumber': houseFlatNumber,
+      'buildingSociety': buildingSociety,
+      'street': street,
+      'streetArea': sArea,
+      'area': area,
+      'locality': locality,
+      'city': city,
+      'state': state ?? 'Delhi',
+      'pincode': pincode,
+      'landmark': landmark,
+      'contactNumber': contactNumber,
+      'latitude': latitude,
+      'longitude': longitude,
+      'isDefault': isDefault,
+    };
+  }
+
+  factory UserAddress.fromJson(Map<String, dynamic> json) {
+    final rawLabel = json['label'] as String? ?? json['title'] as String? ?? 'Home';
+    final house = json['houseFlat'] as String? ?? json['houseFlatNumber'] as String? ?? '';
+    final streetArea = json['streetArea'] as String? ?? '';
+    final streetVal = json['street'] as String? ?? (streetArea.isNotEmpty ? streetArea : '');
+    final areaVal = json['area'] as String? ?? streetArea;
+
+    return UserAddress(
+      id: json['id'] as String? ?? '',
+      title: rawLabel,
+      houseFlatNumber: house.isNotEmpty ? house : null,
+      buildingSociety: json['buildingSociety'] as String?,
+      street: streetVal,
+      area: areaVal,
+      locality: json['locality'] as String?,
+      city: json['city'] as String? ?? '',
+      state: json['state'] as String? ?? 'Delhi',
+      pincode: json['pincode'] as String? ?? '',
+      landmark: json['landmark'] as String?,
+      contactNumber: json['contactNumber'] as String? ?? '+91 98765 43210',
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      isDefault: json['isDefault'] as bool? ?? false,
+    );
+  }
+}
+
+class BookingRecipient {
+  const BookingRecipient({
+    this.isForSelf = true,
+    this.recipientName,
+    this.recipientPhone,
+    this.relationship = 'Myself',
+  });
+
+  final bool isForSelf;
+  final String? recipientName;
+  final String? recipientPhone;
+  final String relationship;
+
+  String get displaySummary {
+    if (isForSelf || recipientName == null || recipientName!.trim().isEmpty) {
+      return 'Myself';
+    }
+    final phoneStr = recipientPhone != null && recipientPhone!.isNotEmpty
+        ? ' (${recipientPhone!})'
+        : '';
+    return '$recipientName [$relationship]$phoneStr';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'isForSelf': isForSelf,
+        'recipientName': recipientName,
+        'recipientPhone': recipientPhone,
+        'relationship': relationship,
+      };
+
+  factory BookingRecipient.fromJson(Map<String, dynamic> json) {
+    return BookingRecipient(
+      isForSelf: json['isForSelf'] as bool? ?? true,
+      recipientName: json['recipientName'] as String?,
+      recipientPhone: json['recipientPhone'] as String?,
+      relationship: json['relationship'] as String? ?? 'Myself',
+    );
+  }
+}
+
+class SpecialInstructions {
+  const SpecialInstructions({
+    this.callBeforeArriving = false,
+    this.gateInstructions,
+    this.houseNotes,
+    this.isFlexibleTiming = false,
+  });
+
+  final bool callBeforeArriving;
+  final String? gateInstructions;
+  final String? houseNotes;
+  final bool isFlexibleTiming;
+
+  Map<String, dynamic> toJson() => {
+        'callBeforeArriving': callBeforeArriving,
+        'gateInstructions': gateInstructions,
+        'houseNotes': houseNotes,
+        'isFlexibleTiming': isFlexibleTiming,
+      };
+
+  factory SpecialInstructions.fromJson(Map<String, dynamic> json) {
+    return SpecialInstructions(
+      callBeforeArriving: json['callBeforeArriving'] as bool? ?? false,
+      gateInstructions: json['gateInstructions'] as String?,
+      houseNotes: json['houseNotes'] as String?,
+      isFlexibleTiming: json['isFlexibleTiming'] as bool? ?? false,
+    );
+  }
+}
+
+class AssignedProfessional {
+  const AssignedProfessional({
+    required this.id,
+    required this.name,
+    required this.phone,
+    this.avatarUrl,
+    required this.rating,
+    required this.completedJobs,
+    this.isVerified = true,
+    this.vehicleNumber = 'DL 01 AB 1234',
+    this.category = 'Service Specialist',
+    this.etaMinutes = 20,
+  });
+
+  final String id;
+  final String name;
+  final String phone;
+  final String? avatarUrl;
+  final double rating;
+  final int completedJobs;
+  final bool isVerified;
+  final String vehicleNumber;
+  final String category;
+  final int etaMinutes;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'phone': phone,
+        'avatarUrl': avatarUrl,
+        'rating': rating,
+        'completedJobs': completedJobs,
+        'isVerified': isVerified,
+        'vehicleNumber': vehicleNumber,
+        'category': category,
+        'etaMinutes': etaMinutes,
+      };
+
+  factory AssignedProfessional.fromJson(Map<String, dynamic> json) {
+    return AssignedProfessional(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
+      avatarUrl: json['avatarUrl'] as String?,
+      rating: (json['rating'] as num?)?.toDouble() ?? 4.8,
+      completedJobs: (json['completedJobs'] as num?)?.toInt() ?? 120,
+      isVerified: json['isVerified'] as bool? ?? true,
+      vehicleNumber: json['vehicleNumber'] as String? ?? 'DL 01 AB 1234',
+      category: json['category'] as String? ?? 'Service Specialist',
+      etaMinutes: (json['etaMinutes'] as num?)?.toInt() ?? 20,
+    );
+  }
+}
+
+class BookingReview {
+  const BookingReview({
+    required this.rating,
+    this.feedbackTags = const [],
+    this.comment,
+    this.photoUrls = const [],
+    required this.createdAt,
+  });
+
+  final double rating;
+  final List<String> feedbackTags;
+  final String? comment;
+  final List<String> photoUrls;
+  final DateTime createdAt;
+
+  Map<String, dynamic> toJson() => {
+        'rating': rating,
+        'feedbackTags': feedbackTags,
+        'comment': comment,
+        'photoUrls': photoUrls,
+        'createdAt': createdAt.toIso8601String(),
+      };
+
+  factory BookingReview.fromJson(Map<String, dynamic> json) {
+    return BookingReview(
+      rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
+      feedbackTags: (json['feedbackTags'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      comment: json['comment'] as String?,
+      photoUrls: (json['photoUrls'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      createdAt: json['createdAt'] != null
+          ? DateTime.parse(json['createdAt'] as String)
+          : DateTime.now(),
+    );
+  }
+}
+
+class BookingSlot {
+  const BookingSlot({
+    required this.date,
+    required this.timeSlot,
+  });
+
+  final DateTime date;
+  final String timeSlot;
+
+  String get formattedDate {
+    final months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final dayName = days[date.weekday - 1];
+    final monthName = months[date.month - 1];
+    return '$dayName, ${date.day} $monthName';
+  }
+}
+
+class ServiceDetail {
+  const ServiceDetail({
+    required this.service,
+    required this.includedItems,
+    required this.excludedItems,
+    required this.warranty,
+    required this.highlights,
+  });
+
+  final PopularService service;
+  final List<String> includedItems;
+  final List<String> excludedItems;
+  final String warranty;
+  final List<String> highlights;
+}
+
+class BookingModel {
+  const BookingModel({
+    required this.id,
+    required this.service,
+    required this.address,
+    required this.date,
+    required this.timeSlot,
+    required this.basePrice,
+    required this.serviceFee,
+    this.discountAmount = 0.0,
+    required this.tax,
+    required this.totalPrice,
+    required this.status,
+    required this.createdAt,
+    this.paymentMethod = 'Pay on Completion',
+    this.paymentStatus = 'Pending',
+    this.couponCode,
+    this.cancellationReason,
+    this.cancelledAt,
+    this.recipient = const BookingRecipient(),
+    this.instructions = const SpecialInstructions(),
+    this.assignedProfessional,
+    this.review,
+    this.cartItems = const [],
+  });
+
+  final String id;
+  final PopularService service;
+  final List<CartItem> cartItems;
+  final UserAddress address;
+  final DateTime date;
+  final String timeSlot;
+  final double basePrice;
+  final double serviceFee;
+  final double discountAmount;
+  final double tax;
+  final double totalPrice;
+  final String status;
+  final DateTime createdAt;
+  final String paymentMethod;
+  final String paymentStatus;
+  final String? couponCode;
+  final String? cancellationReason;
+  final DateTime? cancelledAt;
+  final BookingRecipient recipient;
+  final SpecialInstructions instructions;
+  final AssignedProfessional? assignedProfessional;
+  final BookingReview? review;
+
+  BookingStatus get statusEnum => BookingStatusX.fromString(status);
+
+  String get formattedDate {
+    final months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final dayName = days[date.weekday - 1];
+    final monthName = months[date.month - 1];
+    return '$dayName, ${date.day} $monthName';
+  }
+
+  BookingModel copyWith({
+    String? id,
+    PopularService? service,
+    UserAddress? address,
+    DateTime? date,
+    String? timeSlot,
+    double? basePrice,
+    double? serviceFee,
+    double? discountAmount,
+    double? tax,
+    double? totalPrice,
+    String? status,
+    DateTime? createdAt,
+    String? paymentMethod,
+    String? paymentStatus,
+    String? couponCode,
+    String? cancellationReason,
+    DateTime? cancelledAt,
+    BookingRecipient? recipient,
+    SpecialInstructions? instructions,
+    AssignedProfessional? assignedProfessional,
+    BookingReview? review,
+    List<CartItem>? cartItems,
+  }) {
+    return BookingModel(
+      id: id ?? this.id,
+      service: service ?? this.service,
+      cartItems: cartItems ?? this.cartItems,
+      address: address ?? this.address,
+      date: date ?? this.date,
+      timeSlot: timeSlot ?? this.timeSlot,
+      basePrice: basePrice ?? this.basePrice,
+      serviceFee: serviceFee ?? this.serviceFee,
+      discountAmount: discountAmount ?? this.discountAmount,
+      tax: tax ?? this.tax,
+      totalPrice: totalPrice ?? this.totalPrice,
+      status: status ?? this.status,
+      createdAt: createdAt ?? this.createdAt,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      couponCode: couponCode ?? this.couponCode,
+      cancellationReason: cancellationReason ?? this.cancellationReason,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
+      recipient: recipient ?? this.recipient,
+      instructions: instructions ?? this.instructions,
+      assignedProfessional: assignedProfessional ?? this.assignedProfessional,
+      review: review ?? this.review,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'service': service.toJson(),
+      'address': address.toJson(),
+      'date': date.toIso8601String(),
+      'timeSlot': timeSlot,
+      'basePrice': basePrice,
+      'serviceFee': serviceFee,
+      'discountAmount': discountAmount,
+      'tax': tax,
+      'totalPrice': totalPrice,
+      'status': status,
+      'createdAt': createdAt.toIso8601String(),
+      'paymentMethod': paymentMethod,
+      'paymentStatus': paymentStatus,
+      'couponCode': couponCode,
+      'cancellationReason': cancellationReason,
+      'cancelledAt': cancelledAt?.toIso8601String(),
+      'recipient': recipient.toJson(),
+      'instructions': instructions.toJson(),
+      'assignedProfessional': assignedProfessional?.toJson(),
+      'review': review?.toJson(),
+      'cartItems': cartItems.map((e) => e.toJson()).toList(),
+    };
+  }
+
+  factory BookingModel.fromJson(Map<String, dynamic> json) {
+    return BookingModel(
+      id: json['id'] as String? ?? '',
+      service: PopularService.fromJson(json['service'] as Map<String, dynamic>? ?? {}),
+      address: UserAddress.fromJson(json['address'] as Map<String, dynamic>? ?? {}),
+      date: json['date'] != null ? DateTime.parse(json['date'] as String) : DateTime.now(),
+      timeSlot: json['timeSlot'] as String? ?? '',
+      basePrice: (json['basePrice'] as num?)?.toDouble() ?? 0.0,
+      serviceFee: (json['serviceFee'] as num?)?.toDouble() ?? 0.0,
+      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0.0,
+      tax: (json['tax'] as num?)?.toDouble() ?? 0.0,
+      totalPrice: (json['totalPrice'] as num?)?.toDouble() ?? 0.0,
+      status: json['status'] as String? ?? 'Confirmed',
+      createdAt: json['createdAt'] != null ? DateTime.parse(json['createdAt'] as String) : DateTime.now(),
+      paymentMethod: json['paymentMethod'] as String? ?? 'Pay on Completion',
+      paymentStatus: json['paymentStatus'] as String? ?? 'Pending',
+      couponCode: json['couponCode'] as String?,
+      cancellationReason: json['cancellationReason'] as String?,
+      cancelledAt: json['cancelledAt'] != null ? DateTime.parse(json['cancelledAt'] as String) : null,
+      recipient: json['recipient'] != null
+          ? BookingRecipient.fromJson(json['recipient'] as Map<String, dynamic>)
+          : const BookingRecipient(),
+      instructions: json['instructions'] != null
+          ? SpecialInstructions.fromJson(json['instructions'] as Map<String, dynamic>)
+          : const SpecialInstructions(),
+      assignedProfessional: json['assignedProfessional'] != null
+          ? AssignedProfessional.fromJson(json['assignedProfessional'] as Map<String, dynamic>)
+          : null,
+      review: json['review'] != null
+          ? BookingReview.fromJson(json['review'] as Map<String, dynamic>)
+          : null,
+      cartItems: (json['cartItems'] as List<dynamic>?)
+              ?.map((e) => CartItem.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+    );
+  }
+}

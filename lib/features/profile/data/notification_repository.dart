@@ -1,0 +1,424 @@
+import 'package:flutter/foundation.dart';
+
+/// Strongly typed base class for FixKaro Notification Events.
+abstract class FixKaroNotificationEvent {
+  const FixKaroNotificationEvent();
+
+  String get type;
+  String get title;
+  String get body;
+  String? get bookingId => null;
+
+  /// Unique key to prevent duplicate notifications during UI widget rebuilds.
+  String get deduplicationKey => '$type:$title:$body';
+}
+
+// -----------------------------------------------------------------------------
+// Phase 1 Notification Events
+// -----------------------------------------------------------------------------
+
+class LocationPermissionRequiredEvent extends FixKaroNotificationEvent {
+  const LocationPermissionRequiredEvent();
+
+  @override
+  String get type => 'location_permission_required';
+
+  @override
+  String get title => 'Location Permission Needed';
+
+  @override
+  String get body =>
+      'Please allow location access to auto-detect your service area.';
+}
+
+class LocationPermissionDeniedEvent extends FixKaroNotificationEvent {
+  const LocationPermissionDeniedEvent();
+
+  @override
+  String get type => 'location_permission_denied';
+
+  @override
+  String get title => 'Location Access Denied';
+
+  @override
+  String get body =>
+      'Location permission was denied. Select your city manually or enter a PIN code.';
+}
+
+class LocationUnavailableEvent extends FixKaroNotificationEvent {
+  const LocationUnavailableEvent({this.reason});
+
+  final String? reason;
+
+  @override
+  String get type => 'location_unavailable';
+
+  @override
+  String get title => 'Location Service Unavailable';
+
+  @override
+  String get body =>
+      reason ??
+      'Unable to detect GPS location. Select a city manually or enter a PIN code.';
+}
+
+class PinLookupFailedEvent extends FixKaroNotificationEvent {
+  const PinLookupFailedEvent(this.pincode, {this.reason});
+
+  final String pincode;
+  final String? reason;
+
+  @override
+  String get type => 'pin_lookup_failed';
+
+  @override
+  String get title => 'PIN Code Lookup Failed';
+
+  @override
+  String get body =>
+      reason ??
+      'Failed to resolve PIN code $pincode. Please check and try again.';
+}
+
+class AddressSavedEvent extends FixKaroNotificationEvent {
+  const AddressSavedEvent(this.addressTitle);
+
+  final String addressTitle;
+
+  @override
+  String get type => 'address_saved';
+
+  @override
+  String get title => 'Address Saved';
+
+  @override
+  String get body => 'Address "$addressTitle" was saved successfully.';
+}
+
+class AddressUpdateSuccessfulEvent extends FixKaroNotificationEvent {
+  const AddressUpdateSuccessfulEvent(this.addressTitle);
+
+  final String addressTitle;
+
+  @override
+  String get type => 'address_update_successful';
+
+  @override
+  String get title => 'Address Updated';
+
+  @override
+  String get body => 'Address "$addressTitle" was updated successfully.';
+}
+
+class AddressUpdateFailedEvent extends FixKaroNotificationEvent {
+  const AddressUpdateFailedEvent(this.addressTitle, {required this.reason});
+
+  final String addressTitle;
+  final String reason;
+
+  @override
+  String get type => 'address_update_failed';
+
+  @override
+  String get title => 'Address Action Failed';
+
+  @override
+  String get body => 'Unable to save address "$addressTitle": $reason';
+}
+
+class BookingCreatedEvent extends FixKaroNotificationEvent {
+  const BookingCreatedEvent(this.createdBookingId, this.serviceName);
+
+  final String createdBookingId;
+  final String serviceName;
+
+  @override
+  String get type => 'booking_created';
+
+  @override
+  String get title => 'Booking Confirmed';
+
+  @override
+  String get body =>
+      'Booking #$createdBookingId for $serviceName has been placed successfully.';
+
+  @override
+  String? get bookingId => createdBookingId;
+}
+
+class BookingScheduleSelectedEvent extends FixKaroNotificationEvent {
+  const BookingScheduleSelectedEvent(
+    this.serviceName,
+    this.dateStr,
+    this.timeSlot,
+  );
+
+  final String serviceName;
+  final String dateStr;
+  final String timeSlot;
+
+  @override
+  String get type => 'booking_schedule_selected';
+
+  @override
+  String get title => 'Schedule Selected';
+
+  @override
+  String get body => 'Schedule set for $serviceName on $dateStr ($timeSlot).';
+}
+
+class BookingCancelledEvent extends FixKaroNotificationEvent {
+  const BookingCancelledEvent(
+    this.cancelledBookingId,
+    this.serviceName, {
+    this.reason,
+  });
+
+  final String cancelledBookingId;
+  final String serviceName;
+  final String? reason;
+
+  @override
+  String get type => 'booking_cancelled';
+
+  @override
+  String get title => 'Booking Cancelled';
+
+  @override
+  String get body =>
+      'Booking #$cancelledBookingId for $serviceName was cancelled${reason != null && reason!.isNotEmpty ? ' ($reason).' : '.'}';
+
+  @override
+  String? get bookingId => cancelledBookingId;
+}
+
+class BookingStatusChangedEvent extends FixKaroNotificationEvent {
+  const BookingStatusChangedEvent(
+    this.targetBookingId,
+    this.serviceName,
+    this.oldStatus,
+    this.newStatus,
+  );
+
+  final String targetBookingId;
+  final String serviceName;
+  final String oldStatus;
+  final String newStatus;
+
+  @override
+  String get type => 'booking_status_changed';
+
+  @override
+  String get title => 'Booking Status Updated';
+
+  @override
+  String get body =>
+      'Booking #$targetBookingId ($serviceName) status updated to $newStatus.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class ProfessionalOfflineEvent extends FixKaroNotificationEvent {
+  const ProfessionalOfflineEvent(this.targetBookingId, this.workerName);
+
+  final String targetBookingId;
+  final String workerName;
+
+  @override
+  String get type => 'professional_offline';
+
+  @override
+  String get title => 'Specialist Offline';
+
+  @override
+  String get body =>
+      'Specialist $workerName is currently offline for booking #$targetBookingId.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class TrackingStatusChangedEvent extends FixKaroNotificationEvent {
+  const TrackingStatusChangedEvent(this.targetBookingId, this.statusText);
+
+  final String targetBookingId;
+  final String statusText;
+
+  @override
+  String get type => 'tracking_status_changed';
+
+  @override
+  String get title => 'Tracking Update';
+
+  @override
+  String get body =>
+      'Live tracking for booking #$targetBookingId: $statusText.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+// -----------------------------------------------------------------------------
+// Notification Model & Repository
+// -----------------------------------------------------------------------------
+
+class FixKaroNotification {
+  const FixKaroNotification({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.type,
+    required this.timestamp,
+    this.isRead = false,
+    this.bookingId,
+  });
+
+  final String id;
+  final String title;
+  final String body;
+  final String type; // e.g. 'address_saved', 'welcome', 'booking_confirmed'
+  final DateTime timestamp;
+  final bool isRead;
+  final String? bookingId;
+
+  FixKaroNotification copyWith({
+    String? id,
+    String? title,
+    String? body,
+    String? type,
+    DateTime? timestamp,
+    bool? isRead,
+    String? bookingId,
+  }) {
+    return FixKaroNotification(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      body: body ?? this.body,
+      type: type ?? this.type,
+      timestamp: timestamp ?? this.timestamp,
+      isRead: isRead ?? this.isRead,
+      bookingId: bookingId ?? this.bookingId,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'body': body,
+        'type': type,
+        'timestamp': timestamp.toIso8601String(),
+        'isRead': isRead,
+        'bookingId': bookingId,
+      };
+
+  factory FixKaroNotification.fromJson(Map<String, dynamic> json) {
+    return FixKaroNotification(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      body: json['body'] as String? ?? '',
+      type: json['type'] as String? ?? 'general',
+      timestamp: json['timestamp'] != null
+          ? DateTime.parse(json['timestamp'] as String)
+          : DateTime.now(),
+      isRead: json['isRead'] as bool? ?? false,
+      bookingId: json['bookingId'] as String?,
+    );
+  }
+}
+
+class NotificationRepository {
+  NotificationRepository._internal() {
+    _initDefaultNotifications();
+  }
+
+  static final NotificationRepository instance =
+      NotificationRepository._internal();
+
+  final ValueNotifier<List<FixKaroNotification>> notificationsNotifier =
+      ValueNotifier<List<FixKaroNotification>>([]);
+
+  /// Deduplication cache to prevent repetitive widget rebuilds from emitting identical notifications.
+  final Map<String, DateTime> _lastEmittedEvents = {};
+
+  void _initDefaultNotifications() {
+    notificationsNotifier.value = [];
+  }
+
+  List<FixKaroNotification> get notifications => notificationsNotifier.value;
+
+  /// Emit a strongly-typed event, adding it to notification history while ignoring rapid duplicates.
+  void emitEvent(FixKaroNotificationEvent event) {
+    final now = DateTime.now();
+    final key = event.deduplicationKey;
+
+    // Check duplicate emission within 3 seconds
+    if (_lastEmittedEvents.containsKey(key)) {
+      final lastTime = _lastEmittedEvents[key]!;
+      if (now.difference(lastTime) < const Duration(seconds: 3)) {
+        return;
+      }
+    }
+    _lastEmittedEvents[key] = now;
+
+    addNotification(
+      title: event.title,
+      body: event.body,
+      type: event.type,
+      bookingId: event.bookingId,
+    );
+
+    _deliverExternalPush(event);
+  }
+
+  /// External push delivery integration boundary placeholder.
+  ///
+  /// Connects to Firebase Cloud Messaging (FCM) / APNs when remote push backend is configured.
+  void _deliverExternalPush(FixKaroNotificationEvent event) {
+    debugPrint(
+      '[External Push Delivery Integration Boundary] Dispatched push event type: ${event.type}',
+    );
+  }
+
+  void addNotification({
+    required String title,
+    required String body,
+    required String type,
+    String? bookingId,
+  }) {
+    final newNotif = FixKaroNotification(
+      id: 'notif-${DateTime.now().millisecondsSinceEpoch}',
+      title: title,
+      body: body,
+      type: type,
+      timestamp: DateTime.now(),
+      isRead: false,
+      bookingId: bookingId,
+    );
+    final current = List<FixKaroNotification>.from(notificationsNotifier.value);
+    current.insert(0, newNotif);
+    notificationsNotifier.value = current;
+  }
+
+  void markAsRead(String notificationId) {
+    final current = List<FixKaroNotification>.from(notificationsNotifier.value);
+    final index = current.indexWhere((n) => n.id == notificationId);
+    if (index != -1) {
+      current[index] = current[index].copyWith(isRead: true);
+      notificationsNotifier.value = current;
+    }
+  }
+
+  void markAllAsRead() {
+    final current = List<FixKaroNotification>.from(notificationsNotifier.value);
+    for (var i = 0; i < current.length; i++) {
+      current[i] = current[i].copyWith(isRead: true);
+    }
+    notificationsNotifier.value = current;
+  }
+
+  void clearAll() {
+    _lastEmittedEvents.clear();
+    notificationsNotifier.value = [];
+  }
+}

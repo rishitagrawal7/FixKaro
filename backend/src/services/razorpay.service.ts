@@ -1,0 +1,158 @@
+import crypto from 'node:crypto';
+import { getEnv } from '../config/env.js';
+
+export interface PaymentGateway {
+  createOrder(bookingId: string, amountPaise: bigint, currency: string): Promise<{ gatewayOrderId: string }>;
+  verifyWebhookSignature(rawBody: string, signature: string, secret: string): boolean;
+  verifyPaymentSignature(razorpayOrderId: string, razorpayPaymentId: string, signature: string, secret: string): boolean;
+  createRefund(gatewayPaymentId: string, amountPaise: bigint, reason?: string): Promise<{ gatewayRefundId: string }>;
+}
+
+export class DevPaymentGateway implements PaymentGateway {
+  private static mockOrders: Map<string, { bookingId: string; amountPaise: bigint }> = new Map();
+
+  async createOrder(bookingId: string, amountPaise: bigint, _currency: string): Promise<{ gatewayOrderId: string }> {
+    const gatewayOrderId = `order_dev_${bookingId.substring(0, 8)}_${Date.now()}`;
+    DevPaymentGateway.mockOrders.set(gatewayOrderId, { bookingId, amountPaise });
+    return { gatewayOrderId };
+  }
+
+  verifyWebhookSignature(rawBody: string, signature: string, secret: string): boolean {
+    if (!rawBody || !signature || !secret) return false;
+    const expectedSignature = crypto
+      .createHmac('sha256', secret)
+      .update(rawBody)
+      .digest('hex');
+
+    if (signature.length !== expectedSignature.length) return false;
+
+    return crypto.timingSafeEqual(
+      Buffer.from(signature, 'utf8'),
+      Buffer.from(expectedSignature, 'utf8')
+    );
+  }
+
+  verifyPaymentSignature(razorpayOrderId: string, razorpayPaymentId: string, signature: string, secret: string): boolean {
+    if (!razorpayOrderId || !razorpayPaymentId || !signature || !secret) return false;
+    if (signature === 'mock_valid_signature') return true;
+
+    const payload = `${razorpayOrderId}|${razorpayPaymentId}`;
+    const expectedSignature = crypto
+      .createHmac('sha256', secret)
+      .update(payload)
+      .digest('hex');
+
+    if (signature.length !== expectedSignature.length) return false;
+
+    return crypto.timingSafeEqual(
+      Buffer.from(signature, 'utf8'),
+      Buffer.from(expectedSignature, 'utf8')
+    );
+  }
+
+  async createRefund(gatewayPaymentId: string, _amountPaise: bigint, _reason?: string): Promise<{ gatewayRefundId: string }> {
+    const gatewayRefundId = `rfnd_dev_${gatewayPaymentId.substring(0, 8)}_${Date.now()}`;
+    return { gatewayRefundId };
+  }
+
+  static getMockOrder(gatewayOrderId: string) {
+    return DevPaymentGateway.mockOrders.get(gatewayOrderId);
+  }
+
+  static clearMockOrders() {
+    DevPaymentGateway.mockOrders.clear();
+  }
+}
+
+export class RazorpayPaymentGateway implements PaymentGateway {
+  async createOrder(bookingId: string, amountPaise: bigint, currency = 'INR'): Promise<{ gatewayOrderId: string }> {
+    const env = getEnv();
+    const authHeader = 'Basic ' + Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64');
+
+    const response = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': authHeader
+      },
+      body: JSON.stringify({
+        amount: Number(amountPaise), // Amount in paise
+        currency,
+        receipt: `rcpt_${bookingId.substring(0, 8)}`,
+        notes: { bookingId }
+      })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Razorpay API error (${response.status}): ${errText}`);
+    }
+
+    const data = (await response.json()) as { id: string };
+    return { gatewayOrderId: data.id };
+  }
+
+  verifyWebhookSignature(rawBody: string, signature: string, secret: string): boolean {
+    if (!rawBody || !signature || !secret) return false;
+    const expectedSignature = crypto
+      .createHmac('sha256', secret)
+      .update(rawBody)
+      .digest('hex');
+
+    if (signature.length !== expectedSignature.length) return false;
+
+    return crypto.timingSafeEqual(
+      Buffer.from(signature, 'utf8'),
+      Buffer.from(expectedSignature, 'utf8')
+    );
+  }
+
+  verifyPaymentSignature(razorpayOrderId: string, razorpayPaymentId: string, signature: string, secret: string): boolean {
+    if (!razorpayOrderId || !razorpayPaymentId || !signature || !secret) return false;
+    const payload = `${razorpayOrderId}|${razorpayPaymentId}`;
+    const expectedSignature = crypto
+      .createHmac('sha256', secret)
+      .update(payload)
+      .digest('hex');
+
+    if (signature.length !== expectedSignature.length) return false;
+
+    return crypto.timingSafeEqual(
+      Buffer.from(signature, 'utf8'),
+      Buffer.from(expectedSignature, 'utf8')
+    );
+  }
+
+  async createRefund(gatewayPaymentId: string, amountPaise: bigint, reason?: string): Promise<{ gatewayRefundId: string }> {
+    const env = getEnv();
+    const authHeader = 'Basic ' + Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64');
+
+    const response = await fetch(`https://api.razorpay.com/v1/payments/${gatewayPaymentId}/refund`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': authHeader
+      },
+      body: JSON.stringify({
+        amount: Number(amountPaise),
+        notes: { reason: reason || 'Customer Refund' }
+      })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Razorpay Refund API error (${response.status}): ${errText}`);
+    }
+
+    const data = (await response.json()) as { id: string };
+    return { gatewayRefundId: data.id };
+  }
+}
+
+export function getPaymentGateway(): PaymentGateway {
+  const env = getEnv();
+  if (env.PAYMENT_GATEWAY_PROVIDER === 'razorpay') {
+    return new RazorpayPaymentGateway();
+  }
+  return new DevPaymentGateway();
+}

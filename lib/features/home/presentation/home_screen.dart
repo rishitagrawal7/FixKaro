@@ -1,0 +1,1446 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+
+import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../booking/data/booking_repository.dart';
+import '../../booking/presentation/bookings_list_view.dart';
+import '../../booking/presentation/service_details_screen.dart';
+import '../../../core/services/localization_service.dart';
+import '../../cart/data/cart_repository.dart';
+import '../../cart/domain/cart_item.dart';
+import '../../cart/presentation/cart_screen.dart';
+import '../../profile/data/notification_repository.dart';
+import '../../profile/presentation/notifications_screen.dart';
+import '../../profile/presentation/profile_screen.dart';
+import '../data/home_repository.dart';
+import '../data/location_service.dart';
+import '../data/location_state.dart';
+import '../data/pin_code_service.dart';
+import '../data/saved_services_repository.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final HomeRepository _repository = const HomeRepository();
+  final FixKaroLocationService _locationService =
+      const FixKaroLocationService();
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounceTimer;
+  FixKaroLocationState _locationState = const FixKaroLocationState();
+  String _selectedCategoryId = 'plumbing';
+  String _searchQuery = '';
+  int _currentTabIndex = 0;
+
+  @override
+  void dispose() {
+    _searchDebounceTimer?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<String>(
+      valueListenable: FixKaroLocalization.instance.currentLanguageNotifier,
+      builder: (context, currentLang, _) {
+        final categories = _repository.getCategories();
+        final services = _repository.getPopularServices();
+        final query = _searchQuery.trim().toLowerCase();
+        final filteredServices = services.where((service) {
+          final category = categories.firstWhere(
+            (c) => c.id == service.categoryId,
+            orElse: () => const ServiceCategory(id: '', name: '', icon: ''),
+          );
+          final matchesQuery =
+              query.isEmpty ||
+              service.name.toLowerCase().contains(query) ||
+              service.description.toLowerCase().contains(query) ||
+              category.name.toLowerCase().contains(query) ||
+              service.keywords.any(
+                (kw) =>
+                    kw.toLowerCase().contains(query) ||
+                    query.contains(kw.toLowerCase()),
+              ) ||
+              service.tags.any((tag) => tag.toLowerCase().contains(query));
+          final matchesCategory =
+              _selectedCategoryId.isEmpty ||
+              query.isNotEmpty ||
+              service.categoryId == _selectedCategoryId;
+          return matchesQuery && matchesCategory;
+        }).toList();
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('FixKaro'),
+            actions: [
+              ValueListenableBuilder<Set<String>>(
+                valueListenable:
+                    SavedServicesRepository.instance.savedServiceIdsNotifier,
+                builder: (context, savedIds, _) {
+                  final count = savedIds.length;
+                  return IconButton(
+                    tooltip:
+                        '${FixKaroLocalization.tr('saved_services')} ($count)',
+                    icon: Badge(
+                      isLabelVisible: count > 0,
+                      label: Text('$count'),
+                      backgroundColor: FixKaroTheme.softFawn,
+                      textColor: FixKaroDesignSystem.cardSurface,
+                      child: const Icon(Icons.favorite_border_rounded),
+                    ),
+                    onPressed: () {
+                      _showSavedServicesSheet(context, services);
+                    },
+                  );
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: IconButton(
+                  tooltip: FixKaroLocalization.tr('notifications'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const NotificationsScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.notifications_none_rounded),
+                ),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: _currentTabIndex == 1
+                ? BookingsListView(
+                    onExplorePressed: () {
+                      setState(() {
+                        _currentTabIndex = 0;
+                      });
+                    },
+                  )
+                : _currentTabIndex == 2
+                ? const CartScreen()
+                : _currentTabIndex == 3
+                ? ProfileScreen(
+                    onNavigateToTab: (index) {
+                      setState(() {
+                        _currentTabIndex = index;
+                      });
+                    },
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final crossAxisCount = constraints.maxWidth >= 900
+                          ? 3
+                          : (constraints.maxWidth >= 600 ? 2 : 1);
+                      final childAspectRatio = constraints.maxWidth >= 900
+                          ? 1.2
+                          : (constraints.maxWidth >= 600 ? 1.3 : 1.0);
+
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(
+                          FixKaroDesignSystem.spacingMd,
+                          FixKaroDesignSystem.spacingMd,
+                          FixKaroDesignSystem.spacingMd,
+                          FixKaroDesignSystem.spacingXl,
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 960),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                FixKaroSectionCard(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(
+                                      FixKaroDesignSystem.radiusLg,
+                                    ),
+                                    onTap: _showLocationSheet,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 4,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.location_on_rounded,
+                                            color: FixKaroTheme.softFawn,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  FixKaroLocalization.tr(
+                                                    'your_location',
+                                                  ),
+                                                  style: Theme.of(
+                                                    context,
+                                                  ).textTheme.bodySmall,
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  _locationState.displayName,
+                                                  style: Theme.of(
+                                                    context,
+                                                  ).textTheme.titleLarge,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.keyboard_arrow_down_rounded,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(
+                                  height: FixKaroDesignSystem.spacingMd,
+                                ),
+                                Semantics(
+                                  label: FixKaroLocalization.tr('search_hint'),
+                                  child: TextField(
+                                    controller: _searchController,
+                                    onChanged: (value) {
+                                      _searchDebounceTimer?.cancel();
+                                      _searchDebounceTimer = Timer(
+                                        const Duration(milliseconds: 150),
+                                        () {
+                                          if (mounted) {
+                                            setState(
+                                              () => _searchQuery = value.trim(),
+                                            );
+                                          }
+                                        },
+                                      );
+                                    },
+                                    decoration: InputDecoration(
+                                      hintText: FixKaroLocalization.tr(
+                                        'search_hint',
+                                      ),
+                                      prefixIcon: const Icon(
+                                        Icons.search_rounded,
+                                        color: FixKaroTheme.softFawn,
+                                      ),
+                                      suffixIcon:
+                                          _searchController.text.isNotEmpty
+                                          ? IconButton(
+                                              tooltip: 'Clear search',
+                                              onPressed: () {
+                                                _searchDebounceTimer?.cancel();
+                                                _searchController.clear();
+                                                setState(
+                                                  () => _searchQuery = '',
+                                                );
+                                              },
+                                              icon: const Icon(
+                                                Icons.clear_rounded,
+                                              ),
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(
+                                  height: FixKaroDesignSystem.spacingLg,
+                                ),
+                                Text(
+                                  FixKaroLocalization.tr('browse_categories'),
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  height: 104,
+                                  child: ListView.separated(
+                                    scrollDirection: Axis.horizontal,
+                                    itemCount: categories.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(width: 10),
+                                    itemBuilder: (context, index) {
+                                      final category = categories[index];
+                                      final isSelected =
+                                          category.id == _selectedCategoryId;
+                                      return Semantics(
+                                        button: true,
+                                        label: category.name,
+                                        child: InkWell(
+                                          onTap: () {
+                                            setState(() {
+                                              _selectedCategoryId = isSelected
+                                                  ? ''
+                                                  : category.id;
+                                            });
+                                          },
+                                          borderRadius: BorderRadius.circular(
+                                            FixKaroDesignSystem.radiusLg,
+                                          ),
+                                          child: Container(
+                                            width: 108,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 10,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: isSelected
+                                                  ? FixKaroDesignSystem
+                                                        .heroSurface
+                                                  : FixKaroDesignSystem
+                                                        .cardSurface,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    FixKaroDesignSystem
+                                                        .radiusLg,
+                                                  ),
+                                              border: Border.all(
+                                                color: isSelected
+                                                    ? FixKaroTheme.softFawn
+                                                    : FixKaroDesignSystem
+                                                          .cardBorder,
+                                                width: isSelected ? 1.5 : 1.0,
+                                              ),
+                                            ),
+                                            child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Text(
+                                                  category.icon,
+                                                  style: const TextStyle(
+                                                    fontSize: 22,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 5),
+                                                Flexible(
+                                                  child: Text(
+                                                    category.name,
+                                                    textAlign: TextAlign.center,
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 12.5,
+                                                      fontWeight: isSelected
+                                                          ? FontWeight.w700
+                                                          : FontWeight.w600,
+                                                      color: FixKaroTheme
+                                                          .carbonBlack,
+                                                      height: 1.15,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(
+                                  height: FixKaroDesignSystem.spacingXl,
+                                ),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(
+                                    FixKaroDesignSystem.spacingLg,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: FixKaroDesignSystem.heroSurface,
+                                    borderRadius: BorderRadius.circular(
+                                      FixKaroDesignSystem.radiusXl,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              FixKaroLocalization.tr(
+                                                'home_hero_title',
+                                              ),
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.headlineMedium,
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              FixKaroLocalization.tr(
+                                                'home_hero_subtitle',
+                                              ),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyMedium
+                                                  ?.copyWith(
+                                                    color: FixKaroTheme
+                                                        .carbonBlack,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      const Icon(
+                                        Icons.home_repair_service_rounded,
+                                        size: 64,
+                                        color: FixKaroTheme.carbonBlack,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(
+                                  height: FixKaroDesignSystem.spacingXl,
+                                ),
+                                Text(
+                                  FixKaroLocalization.tr('popular_services'),
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: 12),
+                                if (filteredServices.isEmpty)
+                                  FixKaroEmptyState(
+                                    title: FixKaroLocalization.tr(
+                                      'no_services_found',
+                                    ),
+                                    description: FixKaroLocalization.tr(
+                                      'no_services_desc',
+                                    ),
+                                    action: ElevatedButton.icon(
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() {
+                                          _searchQuery = '';
+                                          _selectedCategoryId = '';
+                                        });
+                                      },
+                                      icon: const Icon(
+                                        Icons.refresh_rounded,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        FixKaroLocalization.tr(
+                                          'clear_search_filters',
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  GridView.builder(
+                                    shrinkWrap: true,
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: crossAxisCount,
+                                          crossAxisSpacing: 12,
+                                          mainAxisSpacing: 12,
+                                          childAspectRatio: childAspectRatio,
+                                        ),
+                                    itemCount: filteredServices.length,
+                                    itemBuilder: (context, index) {
+                                      final service = filteredServices[index];
+                                      return _ServiceTile(service: service);
+                                    },
+                                  ),
+                                const SizedBox(
+                                  height: FixKaroDesignSystem.spacingLg,
+                                ),
+                                FixKaroSectionCard(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        FixKaroLocalization.tr('why_fixkaro'),
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleLarge,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Wrap(
+                                        spacing: 10,
+                                        runSpacing: 10,
+                                        children: [
+                                          _ValuePoint(
+                                            icon: Icons.verified_user_rounded,
+                                            title: FixKaroLocalization.tr(
+                                              'verified',
+                                            ),
+                                            text: FixKaroLocalization.tr(
+                                              'verified_desc',
+                                            ),
+                                          ),
+                                          _ValuePoint(
+                                            icon: Icons.lock_outline_rounded,
+                                            title: FixKaroLocalization.tr(
+                                              'secure',
+                                            ),
+                                            text: FixKaroLocalization.tr(
+                                              'secure_desc',
+                                            ),
+                                          ),
+                                          _ValuePoint(
+                                            icon: Icons.currency_rupee_rounded,
+                                            title: FixKaroLocalization.tr(
+                                              'transparent',
+                                            ),
+                                            text: FixKaroLocalization.tr(
+                                              'transparent_desc',
+                                            ),
+                                          ),
+                                          _ValuePoint(
+                                            icon: Icons.support_agent_rounded,
+                                            title: FixKaroLocalization.tr(
+                                              'support_24_7',
+                                            ),
+                                            text: FixKaroLocalization.tr(
+                                              'support_desc',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 16),
+                                      FixKaroSectionCard(
+                                        padding: const EdgeInsets.all(16),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              FixKaroLocalization.tr(
+                                                'fixkaro_promise',
+                                              ),
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.titleLarge,
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              FixKaroLocalization.tr(
+                                                'fixkaro_promise_desc',
+                                              ),
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.bodyMedium,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _currentTabIndex,
+            onDestinationSelected: (index) {
+              setState(() {
+                _currentTabIndex = index;
+              });
+            },
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_rounded),
+                label: FixKaroLocalization.tr('home'),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.receipt_long_rounded),
+                label: FixKaroLocalization.tr('bookings'),
+              ),
+              NavigationDestination(
+                icon: ValueListenableBuilder<List<CartItem>>(
+                  valueListenable: CartRepository.instance.itemsNotifier,
+                  builder: (context, items, child) {
+                    final count = items.fold<int>(
+                      0,
+                      (sum, i) => sum + i.quantity,
+                    );
+                    return Badge(
+                      isLabelVisible: count > 0,
+                      label: Text('$count'),
+                      backgroundColor: FixKaroTheme.softFawn,
+                      textColor: FixKaroDesignSystem.cardSurface,
+                      child: const Icon(Icons.shopping_cart_outlined),
+                    );
+                  },
+                ),
+                label: FixKaroLocalization.tr('cart'),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.person_outline_rounded),
+                label: FixKaroLocalization.tr('profile'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showLocationSheet() async {
+    final resultState = await showModalBottomSheet<FixKaroLocationState>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return _LocationSelectionSheet(
+          initialState: _locationState,
+          locationService: _locationService,
+        );
+      },
+    );
+
+    if (resultState != null && mounted) {
+      setState(() {
+        _locationState = resultState;
+      });
+    }
+  }
+
+  void _showSavedServicesSheet(
+    BuildContext context,
+    List<PopularService> services,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+            child: ValueListenableBuilder<Set<String>>(
+              valueListenable:
+                  SavedServicesRepository.instance.savedServiceIdsNotifier,
+              builder: (context, savedIds, _) {
+                final savedServices = SavedServicesRepository.instance
+                    .getSavedServices(services);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Saved Services (${savedServices.length})',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 12),
+                    if (savedServices.isEmpty)
+                      const FixKaroEmptyState(
+                        title: 'No saved services',
+                        description:
+                            'Bookmark services to easily find them later.',
+                      )
+                    else
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: savedServices.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final service = savedServices[index];
+                            return ListTile(
+                              leading: const Icon(
+                                Icons.build_circle_outlined,
+                                color: FixKaroTheme.softFawn,
+                              ),
+                              title: Text(service.name),
+                              subtitle: Text(service.price),
+                              trailing: IconButton(
+                                icon: const Icon(
+                                  Icons.favorite_rounded,
+                                  color: FixKaroDesignSystem.errorRose,
+                                ),
+                                onPressed: () {
+                                  SavedServicesRepository.instance.toggleSave(
+                                    service,
+                                  );
+                                },
+                              ),
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        ServiceDetailsScreen(service: service),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _LocationSelectionSheet extends StatefulWidget {
+  const _LocationSelectionSheet({
+    required this.initialState,
+    required this.locationService,
+  });
+
+  final FixKaroLocationState initialState;
+  final FixKaroLocationService locationService;
+
+  @override
+  State<_LocationSelectionSheet> createState() =>
+      _LocationSelectionSheetState();
+}
+
+class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
+  final PinCodeLookupService _pinCodeService = const PinCodeLookupService();
+  final TextEditingController _pinController = TextEditingController();
+
+  int _selectedTab =
+      0; // 0: PIN Code, 1: GPS Location, 2: Popular Cities, 3: Saved Addresses
+  PinCodeResult _pinResult = const PinCodeResult();
+  bool _isLoadingPin = false;
+  bool _isDetectingGps = false;
+  FixKaroLocationState? _gpsState;
+  String? _selectedLocalityName;
+  int _lookupRequestId = 0;
+
+  static const List<String> _popularCities = [
+    'Delhi',
+    'Mumbai',
+    'Bengaluru',
+    'Hyderabad',
+    'Pune',
+    'Chennai',
+    'Kolkata',
+    'Ahmedabad',
+    'Jaipur',
+  ];
+
+  @override
+  void dispose() {
+    _pinController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _performPinLookup([String? input]) async {
+    final pincode = (input ?? _pinController.text).trim();
+    final currentRequestId = ++_lookupRequestId;
+
+    if (pincode.length != 6 || !PinCodeLookupService.isValidPinCode(pincode)) {
+      setState(() {
+        _isLoadingPin = false;
+        _selectedLocalityName = null;
+        _pinResult = pincode.length == 6
+            ? PinCodeResult(
+                status: PinCodeStatus.invalidFormat,
+                pincode: pincode,
+                errorMessage: 'PIN code must contain 6 numeric digits.',
+              )
+            : const PinCodeResult();
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoadingPin = true;
+      _pinResult = const PinCodeResult(status: PinCodeStatus.loading);
+      _selectedLocalityName = null;
+    });
+
+    final result = await _pinCodeService.lookupPinCode(pincode);
+
+    if (!mounted || currentRequestId != _lookupRequestId) return;
+
+    setState(() {
+      _isLoadingPin = false;
+      _pinResult = result;
+      if (result.status == PinCodeStatus.success &&
+          result.localities.isNotEmpty) {
+        _selectedLocalityName = result.localities.length == 1
+            ? result.localities.first.name
+            : null;
+      } else if (result.status != PinCodeStatus.success) {
+        NotificationRepository.instance.emitEvent(
+          PinLookupFailedEvent(pincode, reason: result.errorMessage),
+        );
+      }
+    });
+  }
+
+  Future<void> _detectGpsLocation() async {
+    setState(() {
+      _isDetectingGps = true;
+      _gpsState = const FixKaroLocationState(
+        status: FixKaroLocationStatus.loading,
+        source: FixKaroLocationSource.gps,
+        message: 'Detecting your current location...',
+      );
+    });
+
+    final detected = await widget.locationService.detectCurrentLocation();
+
+    if (!mounted) return;
+
+    final updated = detected.copyWith(source: FixKaroLocationSource.gps);
+
+    setState(() {
+      _isDetectingGps = false;
+      _gpsState = updated;
+    });
+
+    if (updated.status == FixKaroLocationStatus.ready) {
+      Navigator.of(context).pop(updated);
+    }
+  }
+
+  void _applyPinLocation() {
+    if (_pinResult.status == PinCodeStatus.success && _pinResult.city != null) {
+      final state = FixKaroLocationState(
+        label:
+            '${_selectedLocalityName ?? _pinResult.city}, ${_pinResult.city}',
+        status: FixKaroLocationStatus.ready,
+        source: FixKaroLocationSource.pinCode,
+        cityName: _pinResult.city,
+        stateName: _pinResult.state,
+        localityName: _selectedLocalityName,
+        pincode: _pinResult.pincode,
+        message: 'Location set via PIN ${_pinResult.pincode}.',
+      );
+      Navigator.of(context).pop(state);
+    }
+  }
+
+  void _selectCity(String city) {
+    final state = FixKaroLocationState(
+      label: city,
+      status: FixKaroLocationStatus.ready,
+      source: FixKaroLocationSource.manualCity,
+      cityName: city,
+      message: 'Location set to $city.',
+    );
+    Navigator.of(context).pop(state);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: FixKaroDesignSystem.spacingMd,
+        right: FixKaroDesignSystem.spacingMd,
+        top: FixKaroDesignSystem.spacingMd,
+        bottom: viewInsetsBottom + FixKaroDesignSystem.spacingLg,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Choose Your Location',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Enter PIN code, use current GPS location, or pick a city.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: FixKaroDesignSystem.spacingMd),
+            Row(
+              children: [
+                Expanded(
+                  child: _SegmentTab(
+                    label: 'PIN Code',
+                    icon: Icons.pin_drop_rounded,
+                    isSelected: _selectedTab == 0,
+                    onTap: () => setState(() => _selectedTab = 0),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _SegmentTab(
+                    label: 'GPS Location',
+                    icon: Icons.my_location_rounded,
+                    isSelected: _selectedTab == 1,
+                    onTap: () => setState(() => _selectedTab = 1),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _SegmentTab(
+                    label: 'Cities',
+                    icon: Icons.location_city_rounded,
+                    isSelected: _selectedTab == 2,
+                    onTap: () => setState(() => _selectedTab = 2),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _SegmentTab(
+                    label: 'Saved',
+                    icon: Icons.home_work_rounded,
+                    isSelected: _selectedTab == 3,
+                    onTap: () => setState(() => _selectedTab = 3),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: FixKaroDesignSystem.spacingLg),
+
+            if (_selectedTab == 0) ...[
+              Semantics(
+                label: 'Indian PIN code input',
+                child: TextField(
+                  controller: _pinController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  onChanged: (value) => _performPinLookup(value),
+                  decoration: InputDecoration(
+                    labelText: 'Enter 6-Digit Indian PIN Code',
+                    hintText: 'e.g. 600001 (Chennai), 110001 (Delhi)',
+                    prefixIcon: const Icon(
+                      Icons.tag_rounded,
+                      color: FixKaroTheme.softFawn,
+                    ),
+                    suffixIcon: _isLoadingPin
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : IconButton(
+                            icon: const Icon(Icons.arrow_forward_rounded),
+                            onPressed: _performPinLookup,
+                          ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_pinResult.status == PinCodeStatus.success) ...[
+                FixKaroSectionCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: FixKaroDesignSystem.successGreen,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Location Resolved: ${_pinResult.city}, ${_pinResult.state}',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: FixKaroDesignSystem.successGreen,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_pinResult.localities.length > 1) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          'Select Locality / Post Office:',
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                        const SizedBox(height: 6),
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedLocalityName,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                          ),
+                          items: _pinResult.localities.map((loc) {
+                            return DropdownMenuItem<String>(
+                              value: loc.name,
+                              child: Text(
+                                loc.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _selectedLocalityName = val);
+                            }
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: _applyPinLocation,
+                          icon: const Icon(Icons.location_on_rounded),
+                          label: Text('Confirm Location (${_pinResult.city})'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else if (_pinResult.errorMessage != null &&
+                  _pinResult.status != PinCodeStatus.loading) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(
+                      FixKaroDesignSystem.radiusMd,
+                    ),
+                    border: Border.all(
+                      color: FixKaroDesignSystem.errorRose.withValues(
+                        alpha: 0.3,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: FixKaroDesignSystem.errorRose,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _pinResult.errorMessage!,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: FixKaroDesignSystem.errorRose),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _performPinLookup,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+
+            if (_selectedTab == 1) ...[
+              FixKaroSectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        Icons.gps_fixed_rounded,
+                        color: FixKaroTheme.softFawn,
+                        size: 28,
+                      ),
+                      title: const Text('Use Current Location'),
+                      subtitle: const Text(
+                        'Automatically detect city using device GPS',
+                      ),
+                      trailing: _isDetectingGps
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : null,
+                      onTap: _isDetectingGps ? null : _detectGpsLocation,
+                    ),
+                    if (_gpsState != null && _gpsState!.message != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _gpsState!.message!,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+
+            if (_selectedTab == 2) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _popularCities.map((city) {
+                  return ActionChip(
+                    avatar: const Icon(
+                      Icons.location_city_rounded,
+                      size: 16,
+                      color: FixKaroTheme.softFawn,
+                    ),
+                    label: Text(city),
+                    onPressed: () => _selectCity(city),
+                  );
+                }).toList(),
+              ),
+            ],
+
+            if (_selectedTab == 3) ...[
+              Builder(
+                builder: (context) {
+                  final addresses = BookingRepository.instance.getAddresses();
+                  if (addresses.isEmpty) {
+                    return const FixKaroEmptyState(
+                      title: 'No saved addresses',
+                      description:
+                          'Add an address in Profile or during checkout.',
+                    );
+                  }
+                  return Column(
+                    children: addresses.map((addr) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: FixKaroSectionCard(
+                          padding: const EdgeInsets.all(12),
+                          child: InkWell(
+                            onTap: () {
+                              final state = FixKaroLocationState(
+                                label: '${addr.title} (${addr.city})',
+                                status: FixKaroLocationStatus.ready,
+                                source: FixKaroLocationSource.savedAddress,
+                                cityName: addr.city,
+                                stateName: addr.state,
+                                localityName: addr.area,
+                                pincode: addr.pincode,
+                                message: 'Location set to ${addr.title}.',
+                              );
+                              Navigator.of(context).pop(state);
+                            },
+                            child: Row(
+                              children: [
+                                Icon(
+                                  addr.title.toLowerCase().contains('home')
+                                      ? Icons.home_rounded
+                                      : Icons.work_rounded,
+                                  color: FixKaroTheme.softFawn,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        addr.title,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.labelLarge,
+                                      ),
+                                      Text(
+                                        addr.fullAddress,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodyMedium,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SegmentTab extends StatelessWidget {
+  const _SegmentTab({
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? FixKaroDesignSystem.heroSurface
+              : FixKaroDesignSystem.cardSurface,
+          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+          border: Border.all(
+            color: isSelected
+                ? FixKaroTheme.softFawn
+                : FixKaroDesignSystem.cardBorder,
+            width: isSelected ? 1.5 : 1.0,
+          ),
+        ),
+        child: Column(
+          children: [
+            Icon(
+              icon,
+              size: 20,
+              color: isSelected
+                  ? FixKaroTheme.carbonBlack
+                  : FixKaroTheme.mutedText,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: FixKaroTheme.carbonBlack,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ServiceTile extends StatelessWidget {
+  const _ServiceTile({required this.service});
+
+  final PopularService service;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.cardSurface,
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+        border: Border.all(color: FixKaroDesignSystem.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: FixKaroDesignSystem.softSand,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.build_rounded,
+                  color: FixKaroTheme.softFawn,
+                ),
+              ),
+              const Spacer(),
+              FixKaroStatusBadge(
+                label: '${service.rating.toStringAsFixed(1)} ★',
+                color: FixKaroDesignSystem.warningAmber,
+              ),
+              const SizedBox(width: 4),
+              ValueListenableBuilder<Set<String>>(
+                valueListenable:
+                    SavedServicesRepository.instance.savedServiceIdsNotifier,
+                builder: (context, savedIds, _) {
+                  final isSaved = savedIds.contains(service.id);
+                  return IconButton(
+                    tooltip: isSaved ? 'Unsave service' : 'Save service',
+                    icon: Icon(
+                      isSaved
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      color: isSaved
+                          ? FixKaroDesignSystem.errorRose
+                          : FixKaroTheme.mutedText,
+                    ),
+                    onPressed: () {
+                      SavedServicesRepository.instance.toggleSave(service);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            isSaved
+                                ? '${service.name} removed from saved.'
+                                : '${service.name} saved!',
+                          ),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(service.name, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 6),
+          Text(
+            service.description,
+            style: Theme.of(context).textTheme.bodyMedium,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const Spacer(),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  service.price,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: FixKaroTheme.carbonBlack,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                service.duration,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    final added = CartRepository.instance.addToCart(service);
+                    if (added) {
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: Text('${service.name} added to cart!'),
+                            duration: const Duration(seconds: 2),
+                            action: SnackBarAction(
+                              label: 'View Cart',
+                              textColor: FixKaroTheme.softFawn,
+                              onPressed: () {
+                                ScaffoldMessenger.of(
+                                  context,
+                                ).hideCurrentSnackBar();
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const CartScreen(),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        );
+                    }
+                  },
+                  icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
+                  label: Text(FixKaroLocalization.tr('add')),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ServiceDetailsScreen(service: service),
+                      ),
+                    );
+                  },
+                  child: Text(FixKaroLocalization.tr('book_now')),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ValuePoint extends StatelessWidget {
+  const _ValuePoint({
+    required this.icon,
+    required this.title,
+    required this.text,
+  });
+
+  final IconData icon;
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 150,
+      padding: const EdgeInsets.all(FixKaroDesignSystem.spacingSm),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.softSand,
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: FixKaroTheme.softFawn, size: 24),
+          const SizedBox(height: FixKaroDesignSystem.spacingXs),
+          Text(title, style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 4),
+          Text(text, style: Theme.of(context).textTheme.bodyMedium),
+        ],
+      ),
+    );
+  }
+}

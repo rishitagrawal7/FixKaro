@@ -1,0 +1,48 @@
+# FixKaro Production Multi-Stage Dockerfile
+# Node.js 22 LTS Alpine Base
+
+# --- Stage 1: Build Environment ---
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+# Install dependencies required for Prisma & Native Compilation
+RUN apk add --no-libc --no-cache openssl
+
+# Install dependencies
+COPY package*.json ./
+COPY prisma ./prisma/
+RUN npm ci
+
+# Copy Source & Compile TypeScript
+COPY . .
+RUN npm run build
+RUN npx prisma generate
+
+# --- Stage 2: Production Execution Runtime ---
+FROM node:22-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+# Install OpenSSL for Prisma Runtime
+RUN apk add --no-cache openssl
+
+# Create Non-Root System User for Container Security
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S fastify -u 1001 -G nodejs
+
+# Copy Built Artifacts & Production Dependencies
+COPY --from=builder /app/package*.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/prisma ./prisma
+
+USER fastify
+
+EXPOSE 3000
+
+# Health Check Directive
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1
+
+CMD ["node", "dist/server.js"]

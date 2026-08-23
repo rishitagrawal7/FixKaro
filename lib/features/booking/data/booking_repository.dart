@@ -1,0 +1,1141 @@
+import 'package:flutter/foundation.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
+
+import '../../cart/domain/cart_item.dart';
+import '../../home/data/home_repository.dart';
+import '../../profile/data/notification_repository.dart';
+import '../domain/booking_model.dart';
+import '../domain/pricing_engine.dart';
+
+class BookingRepository {
+  BookingRepository._internal() {
+    _initDefaultData();
+  }
+
+  static final BookingRepository instance = BookingRepository._internal();
+
+  final ValueNotifier<List<BookingModel>> bookingsNotifier =
+      ValueNotifier<List<BookingModel>>([]);
+
+  final Map<String, BookingModel> _idempotentBookings = {};
+
+  final ValueNotifier<List<UserAddress>> addressesNotifier =
+      ValueNotifier<List<UserAddress>>([
+    const UserAddress(
+      id: 'addr-1',
+      title: 'Home',
+      houseFlatNumber: 'Flat 402',
+      buildingSociety: 'Sunshine Apartments',
+      street: 'Nelson Mandela Marg',
+      area: 'Vasant Kunj',
+      locality: 'Vasant Kunj',
+      city: 'Delhi',
+      state: 'Delhi',
+      pincode: '110070',
+      landmark: 'Near Central Park',
+      contactNumber: '+91 98765 43210',
+      isDefault: true,
+    ),
+    const UserAddress(
+      id: 'addr-2',
+      title: 'Office',
+      houseFlatNumber: 'Tower B, 6th Floor',
+      buildingSociety: 'Tech Park',
+      street: 'DLF Phase 2',
+      area: 'Cyber City',
+      locality: 'DLF Cyber City',
+      city: 'Gurugram',
+      state: 'Haryana',
+      pincode: '122002',
+      landmark: 'Opposite Metro Station',
+      contactNumber: '+91 98765 43210',
+      isDefault: false,
+    ),
+  ]);
+
+  void _initDefaultData() {
+    // Pre-populate sample default booking data if desired
+  }
+
+  List<UserAddress> getAddresses() {
+    return List.unmodifiable(addressesNotifier.value);
+  }
+
+  void addAddress(UserAddress address) {
+    final current = List<UserAddress>.from(addressesNotifier.value);
+    if (address.isDefault || current.isEmpty) {
+      for (var i = 0; i < current.length; i++) {
+        current[i] = current[i].copyWith(isDefault: false);
+      }
+    }
+    current.insert(
+      0,
+      address.copyWith(isDefault: address.isDefault || current.isEmpty),
+    );
+    addressesNotifier.value = current;
+  }
+
+  void updateAddress(UserAddress address) {
+    final current = List<UserAddress>.from(addressesNotifier.value);
+    final index = current.indexWhere((a) => a.id == address.id);
+    if (index != -1) {
+      if (address.isDefault) {
+        for (var i = 0; i < current.length; i++) {
+          current[i] = current[i].copyWith(isDefault: false);
+        }
+      }
+      current[index] = address;
+      addressesNotifier.value = current;
+    }
+  }
+
+  void deleteAddress(String addressId) {
+    final current = List<UserAddress>.from(addressesNotifier.value);
+    current.removeWhere((a) => a.id == addressId);
+    if (current.isNotEmpty && !current.any((a) => a.isDefault)) {
+      current[0] = current[0].copyWith(isDefault: true);
+    }
+    addressesNotifier.value = current;
+  }
+
+  void setDefaultAddress(String addressId) {
+    final current = List<UserAddress>.from(addressesNotifier.value);
+    for (var i = 0; i < current.length; i++) {
+      current[i] = current[i].copyWith(isDefault: current[i].id == addressId);
+    }
+    addressesNotifier.value = current;
+  }
+
+
+  ServiceDetail getServiceDetails(PopularService service) {
+    final Map<String, ServiceDetail> detailsMap = {
+      'tap-pipe': ServiceDetail(
+        service: service,
+        includedItems: const [
+          'Comprehensive inspection of leaks and piping system',
+          'Repair of damaged taps, valves, or pipe connectors',
+          'Replacement with standard grade washers & sealing tape',
+          'Post-repair leak test and clean-up of work area',
+        ],
+        excludedItems: const [
+          'Major wall breaking or major plumbing overhauls',
+          'Cost of new branded fixtures or pipes (quoted separately)',
+        ],
+        warranty: '30-day FixKaro Service Guarantee',
+        highlights: const [
+          'Verified expert plumbers',
+          'Standardized upfront pricing',
+          '30 days post-service warranty',
+        ],
+      ),
+      'fan-wiring': ServiceDetail(
+        service: service,
+        includedItems: const [
+          'Full electrical safety diagnosis',
+          'Ceiling fan mounting, balancing, or capacitor replacement',
+          'Switchboard & wiring checkup',
+          'Functional load and voltage testing',
+        ],
+        excludedItems: const [
+          'New ceiling fan unit purchase',
+          'Concealed wiring conduit replacement',
+        ],
+        warranty: '30-day Electrical Safety Warranty',
+        highlights: const [
+          'Certified background-checked electricians',
+          'Safety-first protocol compliance',
+          '30 days post-service warranty',
+        ],
+      ),
+      'ac-service': ServiceDetail(
+        service: service,
+        includedItems: const [
+          'High-pressure jet cleaning of filter and cooling coils',
+          'Drain tray and drain pipe deep flushing',
+          'Gas leak check & electrical component health check',
+          'Performance optimization check (cooling efficiency)',
+        ],
+        excludedItems: const [
+          'Gas top-up or full refill (quoted on actual requirement)',
+          'Compressor repair or PCB replacement',
+        ],
+        warranty: '45-day FixKaro Cooling Warranty',
+        highlights: const [
+          'Advanced jet pump equipment used',
+          'Mess-free jacket cover protection',
+          '45 days post-service warranty',
+        ],
+      ),
+      'deep-clean': ServiceDetail(
+        service: service,
+        includedItems: const [
+          'Deep scrubbing of kitchen tiles, sink, and counters',
+          'Sanitization of bathroom fittings, tiles, and mirrors',
+          'Dusting & vacuuming of living room and bedroom furniture',
+          'Hard-to-reach area dirt removal and floor mopping',
+        ],
+        excludedItems: const [
+          'Sofa / mattress shampooing (available as add-on)',
+          'Exterior window glass washing above 1st floor',
+        ],
+        warranty: '100% Satisfaction Guarantee',
+        highlights: const [
+          'Eco-friendly non-toxic cleaning agents',
+          'Professional 2-member cleaning team',
+          '100% re-clean promise if unsatisfied',
+        ],
+      ),
+    };
+
+    return detailsMap[service.id] ??
+        ServiceDetail(
+          service: service,
+          includedItems: const [
+            'Thorough inspection and problem diagnosis',
+            'Standard service execution by trained professional',
+            'Post-service testing and cleanup',
+          ],
+          excludedItems: const [
+            'Cost of new spare parts if needed',
+          ],
+          warranty: '30-day FixKaro Guarantee',
+          highlights: const [
+            'Verified professional technicians',
+            'Transparent pricing with zero hidden fees',
+            '30 days post-service warranty',
+          ],
+        );
+  }
+
+  List<String> getAvailableTimeSlots() {
+    return const [
+      '09:00 AM - 11:00 AM',
+      '11:00 AM - 01:00 PM',
+      '02:00 PM - 04:00 PM',
+      '04:00 PM - 06:00 PM',
+      '06:00 PM - 08:00 PM',
+    ];
+  }
+
+  List<DateTime> getAvailableDates() {
+    final now = DateTime.now();
+    return List.generate(7, (index) => now.add(Duration(days: index)));
+  }
+
+  BookingModel createBooking({
+    required PopularService service,
+    required UserAddress address,
+    required DateTime date,
+    required String timeSlot,
+    BookingRecipient recipient = const BookingRecipient(),
+    SpecialInstructions instructions = const SpecialInstructions(),
+    String paymentMethod = 'Pay on Completion',
+    String paymentStatus = 'Pending',
+    double discountAmount = 0.0,
+    String? couponCode,
+    String? idempotencyKey,
+  }) {
+    if (idempotencyKey != null && _idempotentBookings.containsKey(idempotencyKey)) {
+      return _idempotentBookings[idempotencyKey]!;
+    }
+
+    final basePrice = PricingEngine.parsePriceString(service.price);
+    final breakdown = PricingEngine.calculate(
+      basePrice: basePrice,
+      discountAmount: discountAmount,
+      couponCode: couponCode,
+    );
+
+    final now = DateTime.now();
+    final yyyymmdd =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+    final randomSuffix = (now.millisecondsSinceEpoch % 1000000)
+        .toString()
+        .padLeft(6, '0');
+    final bookingId = 'FK-$yyyymmdd-$randomSuffix';
+
+    const samplePro = AssignedProfessional(
+      id: 'pro-101',
+      name: 'Ramesh Sharma',
+      phone: '+91 98765 12345',
+      rating: 4.9,
+      completedJobs: 148,
+      isVerified: true,
+      vehicleNumber: 'DL 01 BK 4321',
+      category: 'Senior Specialist',
+      etaMinutes: 18,
+    );
+
+    final newBooking = BookingModel(
+      id: bookingId,
+      service: service,
+      address: address.copyWith(),
+      date: date,
+      timeSlot: timeSlot,
+      basePrice: breakdown.basePrice,
+      serviceFee: breakdown.serviceFee,
+      discountAmount: breakdown.discountAmount,
+      tax: breakdown.tax,
+      totalPrice: breakdown.totalAmount,
+      status: 'Confirmed',
+      createdAt: now,
+      paymentMethod: paymentMethod,
+      paymentStatus: paymentStatus,
+      couponCode: couponCode,
+      recipient: recipient,
+      instructions: instructions,
+      assignedProfessional: samplePro,
+    );
+
+    if (idempotencyKey != null) {
+      _idempotentBookings[idempotencyKey] = newBooking;
+    }
+
+    final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
+    currentBookings.insert(0, newBooking);
+    bookingsNotifier.value = currentBookings;
+
+    NotificationRepository.instance.emitEvent(
+      BookingCreatedEvent(newBooking.id, service.name),
+    );
+
+    return newBooking;
+  }
+
+  BookingModel createCartBooking({
+    required List<CartItem> cartItems,
+    required UserAddress address,
+    required DateTime date,
+    required String timeSlot,
+    BookingRecipient recipient = const BookingRecipient(),
+    SpecialInstructions instructions = const SpecialInstructions(),
+    String paymentMethod = 'Pay on Completion',
+    String paymentStatus = 'Pending',
+    double discountAmount = 0.0,
+    String? couponCode,
+    String? idempotencyKey,
+  }) {
+    if (idempotencyKey != null && _idempotentBookings.containsKey(idempotencyKey)) {
+      return _idempotentBookings[idempotencyKey]!;
+    }
+
+    final rawSubtotal = cartItems.fold(0.0, (sum, item) => sum + item.itemTotal);
+    final breakdown = PricingEngine.calculate(
+      basePrice: rawSubtotal,
+      discountAmount: discountAmount,
+      couponCode: couponCode,
+    );
+
+    final now = DateTime.now();
+    final yyyymmdd =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+    final randomSuffix = (now.millisecondsSinceEpoch % 1000000)
+        .toString()
+        .padLeft(6, '0');
+    final bookingId = 'FK-$yyyymmdd-$randomSuffix';
+
+    final firstService = cartItems.isNotEmpty
+        ? cartItems.first.service
+        : const PopularService(
+            id: 'multi-service',
+            name: 'Multi-Service Order',
+            description: 'FixKaro Multi-Service Booking',
+            price: 'Starting ₹299',
+            rating: 4.8,
+            duration: 'Flexible',
+            categoryId: 'general',
+          );
+
+    final serviceDisplayName = cartItems.length > 1
+        ? '${cartItems.first.service.name} + ${cartItems.length - 1} more'
+        : (cartItems.isNotEmpty ? cartItems.first.service.name : firstService.name);
+
+    final displayService = PopularService(
+      id: firstService.id,
+      name: serviceDisplayName,
+      description: '${cartItems.length} service(s) booked',
+      price: '₹${breakdown.totalAmount.toStringAsFixed(2)}',
+      rating: firstService.rating,
+      duration: firstService.duration,
+      categoryId: firstService.categoryId,
+    );
+
+    final newBooking = BookingModel(
+      id: bookingId,
+      service: displayService,
+      cartItems: List.unmodifiable(cartItems),
+      address: address.copyWith(), // Immutable address snapshot
+      date: date,
+      timeSlot: timeSlot,
+      basePrice: breakdown.basePrice,
+      serviceFee: breakdown.serviceFee,
+      discountAmount: breakdown.discountAmount,
+      tax: breakdown.tax,
+      totalPrice: breakdown.totalAmount,
+      status: 'Confirmed',
+      createdAt: now,
+      paymentMethod: paymentMethod,
+      paymentStatus: paymentStatus,
+      couponCode: couponCode,
+      recipient: recipient,
+      instructions: instructions,
+    );
+
+    if (idempotencyKey != null) {
+      _idempotentBookings[idempotencyKey] = newBooking;
+    }
+
+    final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
+    currentBookings.insert(0, newBooking);
+    bookingsNotifier.value = currentBookings;
+
+    NotificationRepository.instance.emitEvent(
+      BookingCreatedEvent(newBooking.id, serviceDisplayName),
+    );
+
+    return newBooking;
+  }
+
+  bool updateBookingStatus(String bookingId, BookingStatus newStatus) {
+    final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
+    final index = currentBookings.indexWhere((b) => b.id == bookingId);
+    if (index != -1) {
+      final existing = currentBookings[index];
+      if (existing.statusEnum.canTransitionTo(newStatus)) {
+        final oldStatus = existing.status;
+        final updated = existing.copyWith(status: newStatus.displayName);
+        currentBookings[index] = updated;
+        bookingsNotifier.value = currentBookings;
+
+        if (newStatus == BookingStatus.cancelled) {
+          NotificationRepository.instance.emitEvent(
+            BookingCancelledEvent(existing.id, existing.service.name),
+          );
+        } else {
+          NotificationRepository.instance.emitEvent(
+            BookingStatusChangedEvent(
+              existing.id,
+              existing.service.name,
+              oldStatus,
+              newStatus.displayName,
+            ),
+          );
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool submitBookingReview(String bookingId, BookingReview review) {
+    final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
+    final index = currentBookings.indexWhere((b) => b.id == bookingId);
+    if (index != -1) {
+      currentBookings[index] = currentBookings[index].copyWith(review: review);
+      bookingsNotifier.value = currentBookings;
+      return true;
+    }
+    return false;
+  }
+
+  bool cancelBooking(String bookingId, {String reason = 'Customer request'}) {
+    final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
+    final index = currentBookings.indexWhere((b) => b.id == bookingId);
+    if (index != -1) {
+      final existing = currentBookings[index];
+      if (existing.statusEnum.canBeCancelled) {
+        final now = DateTime.now();
+        final updated = existing.copyWith(
+          status: BookingStatus.cancelled.displayName,
+          cancellationReason: reason,
+          cancelledAt: now,
+          paymentStatus: existing.paymentStatus == 'Paid Online'
+              ? 'Refund Processing'
+              : existing.paymentStatus,
+        );
+        currentBookings[index] = updated;
+        bookingsNotifier.value = currentBookings;
+
+        NotificationRepository.instance.emitEvent(
+          BookingCancelledEvent(existing.id, existing.service.name, reason: reason),
+        );
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool rescheduleBooking(
+    String bookingId, {
+    required DateTime newDate,
+    required String newTimeSlot,
+  }) {
+    final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
+    final index = currentBookings.indexWhere((b) => b.id == bookingId);
+    if (index != -1) {
+      final existing = currentBookings[index];
+      if (!existing.statusEnum.isTerminal) {
+        final updated = existing.copyWith(
+          date: newDate,
+          timeSlot: newTimeSlot,
+        );
+        currentBookings[index] = updated;
+        bookingsNotifier.value = currentBookings;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // --- Backend REST API Integration Methods ---
+
+  Future<BookingQuote> fetchBookingQuoteFromApi({
+    required List<Map<String, dynamic>> items,
+    required String addressId,
+    ApiClient? apiClient,
+  }) async {
+    final client = apiClient ?? ApiClient();
+    final data = await client.post(
+      ApiConfig.bookingQuote,
+      body: {
+        'items': items,
+        'addressId': addressId,
+      },
+    );
+    return BookingQuote.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> createBookingFromApi({
+    required List<Map<String, dynamic>> items,
+    required String addressId,
+    required DateTime scheduledStartTime,
+    ApiClient? apiClient,
+  }) async {
+    final client = apiClient ?? ApiClient();
+    final data = await client.post(
+      ApiConfig.bookings,
+      body: {
+        'items': items,
+        'addressId': addressId,
+        'scheduledStartTime': scheduledStartTime.toIso8601String(),
+      },
+    );
+    final map = data as Map<String, dynamic>;
+    return map;
+  }
+
+  Future<Map<String, dynamic>> fetchBookingByIdFromApi(
+    String bookingId, {
+    ApiClient? apiClient,
+  }) async {
+    final client = apiClient ?? ApiClient();
+    final data = await client.get(ApiConfig.bookingById(bookingId));
+    return data as Map<String, dynamic>;
+  }
+
+  Future<List<dynamic>> fetchCustomerBookingsFromApi({
+    ApiClient? apiClient,
+  }) async {
+    final client = apiClient ?? ApiClient();
+    final data = await client.get(ApiConfig.bookings);
+    return data as List<dynamic>;
+  }
+  // Customer Payments Integration
+  Future<Map<String, dynamic>?> createPaymentOrder(String bookingId) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.createPaymentOrder,
+        body: {'bookingId': bookingId},
+      );
+      if (res != null && res['success'] == true) {
+        return res['data'] as Map<String, dynamic>?;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: createPaymentOrder failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> verifyPayment({
+    required String razorpayOrderId,
+    required String razorpayPaymentId,
+    required String razorpaySignature,
+  }) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.verifyPayment,
+        body: {
+          'razorpayOrderId': razorpayOrderId,
+          'razorpayPaymentId': razorpayPaymentId,
+          'razorpaySignature': razorpaySignature,
+        },
+      );
+      if (res != null && res['success'] == true) {
+        return res['data'] as Map<String, dynamic>?;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: verifyPayment failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> retryPayment(String bookingId) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.retryPayment,
+        body: {'bookingId': bookingId},
+      );
+      if (res != null && res['success'] == true) {
+        return res['data'] as Map<String, dynamic>?;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: retryPayment failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> processRefund(
+    String bookingId, {
+    int? amountPaise,
+    String? reason,
+  }) async {
+    try {
+      final Map<String, dynamic> body = {'bookingId': bookingId};
+      if (amountPaise != null) body['amountPaise'] = amountPaise;
+      if (reason != null) body['reason'] = reason;
+
+      final res = await ApiClient().post(
+        ApiConfig.processRefund,
+        body: body,
+      );
+      if (res != null && res['success'] == true) {
+        return res['data'] as Map<String, dynamic>?;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: processRefund failed: $e');
+    }
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPaymentHistory() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.paymentHistory);
+      if (res != null && res['success'] == true && res['data'] is List) {
+        final list = res['data'] as List<dynamic>;
+        return list.map((e) => e as Map<String, dynamic>).toList();
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: fetchPaymentHistory failed: $e');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> fetchPaymentReceipt(String paymentId) async {
+    try {
+      final res = await ApiClient().get(ApiConfig.paymentReceipt(paymentId));
+      if (res != null && res['success'] == true) {
+        return res['data'] as Map<String, dynamic>?;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: fetchPaymentReceipt failed: $e');
+    }
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchSavedPaymentMethods() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.savedPaymentMethods);
+      if (res != null && res['success'] == true && res['data'] is List) {
+        final list = res['data'] as List<dynamic>;
+        return list.map((e) => e as Map<String, dynamic>).toList();
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: fetchSavedPaymentMethods failed: $e');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> addSavedPaymentMethod({
+    required String methodType,
+    required String maskedDetails,
+    String? providerToken,
+    bool isDefault = false,
+  }) async {
+    try {
+      final Map<String, dynamic> body = {
+        'methodType': methodType,
+        'maskedDetails': maskedDetails,
+        'isDefault': isDefault,
+      };
+      if (providerToken != null) body['providerToken'] = providerToken;
+      final res = await ApiClient().post(
+        ApiConfig.savedPaymentMethods,
+        body: body,
+      );
+      if (res != null && res['success'] == true) {
+        return res['data'] as Map<String, dynamic>?;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: addSavedPaymentMethod failed: $e');
+    }
+    return null;
+  }
+
+  Future<bool> setDefaultSavedPaymentMethod(String id) async {
+    try {
+      final res = await ApiClient().patch(ApiConfig.savedPaymentMethodDefault(id));
+      return res != null && res['success'] == true;
+    } catch (e) {
+      debugPrint('BookingRepository: setDefaultSavedPaymentMethod failed: $e');
+    }
+    return false;
+  }
+
+  Future<bool> removeSavedPaymentMethod(String id) async {
+    try {
+      final res = await ApiClient().delete(ApiConfig.savedPaymentMethodById(id));
+      return res != null && res['success'] == true;
+    } catch (e) {
+      debugPrint('BookingRepository: removeSavedPaymentMethod failed: $e');
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------
+  // CUSTOMER ADDRESS BACKEND INTEGRATION
+  // ------------------------------------------------------
+
+  Future<List<UserAddress>> fetchAddressesFromBackend() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.customerAddresses);
+      if (res != null && res['success'] == true && res['data'] is List) {
+        final list = (res['data'] as List)
+            .map((item) => UserAddress.fromJson(item as Map<String, dynamic>))
+            .toList();
+        if (list.isNotEmpty) {
+          addressesNotifier.value = list;
+        }
+        return list;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: fetchAddressesFromBackend failed: $e');
+    }
+    return getAddresses();
+  }
+
+  Future<UserAddress?> createAddressOnBackend(UserAddress address) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.customerAddresses,
+        body: address.toJson(),
+      );
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        final created = UserAddress.fromJson(res['data'] as Map<String, dynamic>);
+        addAddress(created);
+        return created;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: createAddressOnBackend failed: $e');
+    }
+    addAddress(address);
+    return address;
+  }
+
+  Future<UserAddress?> updateAddressOnBackend(UserAddress address) async {
+    try {
+      final res = await ApiClient().patch(
+        ApiConfig.customerAddressById(address.id),
+        body: address.toJson(),
+      );
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        final updated = UserAddress.fromJson(res['data'] as Map<String, dynamic>);
+        updateAddress(updated);
+        return updated;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: updateAddressOnBackend failed: $e');
+    }
+    updateAddress(address);
+    return address;
+  }
+
+  Future<bool> deleteAddressOnBackend(String addressId) async {
+    try {
+      final res = await ApiClient().delete(ApiConfig.customerAddressById(addressId));
+      if (res != null && res['success'] == true) {
+        deleteAddress(addressId);
+        return true;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: deleteAddressOnBackend failed: $e');
+    }
+    deleteAddress(addressId);
+    return true;
+  }
+
+  Future<bool> setDefaultAddressOnBackend(String addressId) async {
+    try {
+      final res = await ApiClient().patch(ApiConfig.customerAddressDefault(addressId));
+      if (res != null && res['success'] == true) {
+        setDefaultAddress(addressId);
+        return true;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: setDefaultAddressOnBackend failed: $e');
+    }
+    setDefaultAddress(addressId);
+    return true;
+  }
+
+  // ------------------------------------------------------
+  // TRACKING, ETA & LOCATION STATUS
+  // ------------------------------------------------------
+
+  Future<Map<String, dynamic>?> fetchBookingTracking(String bookingId) async {
+    try {
+      final res = await ApiClient().get(ApiConfig.bookingTracking(bookingId));
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: fetchBookingTracking failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> checkServiceEligibility({
+    String? serviceId,
+    String? categorySlug,
+    String? pincode,
+    String? city,
+    double? latitude,
+    double? longitude,
+  }) async {
+    try {
+      final Map<String, dynamic> body = {};
+      if (serviceId != null) body['serviceId'] = serviceId;
+      if (categorySlug != null) body['categorySlug'] = categorySlug;
+      if (pincode != null) body['pincode'] = pincode;
+      if (city != null) body['city'] = city;
+      if (latitude != null) body['latitude'] = latitude;
+      if (longitude != null) body['longitude'] = longitude;
+
+      final res = await ApiClient().post(
+        ApiConfig.checkServiceEligibility,
+        body: body,
+      );
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: checkServiceEligibility failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> rescheduleBookingOnBackend(
+    String bookingId, {
+    required String newScheduledDate,
+    required String newScheduledSlot,
+    String? reason,
+  }) async {
+    try {
+      final Map<String, dynamic> body = {
+        'newScheduledDate': newScheduledDate,
+        'newScheduledSlot': newScheduledSlot,
+      };
+      if (reason != null) body['reason'] = reason;
+
+      final res = await ApiClient().post(
+        ApiConfig.rescheduleBooking(bookingId),
+        body: body,
+      );
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: rescheduleBookingOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<bool> updateWorkerLocationOnBackend({
+    required double latitude,
+    required double longitude,
+    double? accuracy,
+    String? bookingId,
+  }) async {
+    try {
+      final Map<String, dynamic> body = {
+        'latitude': latitude,
+        'longitude': longitude,
+      };
+      if (accuracy != null) body['accuracy'] = accuracy;
+      if (bookingId != null) body['bookingId'] = bookingId;
+
+      final res = await ApiClient().post(
+        ApiConfig.workerLocation,
+        body: body,
+      );
+      return res != null && res['success'] == true;
+    } catch (e) {
+      debugPrint('BookingRepository: updateWorkerLocationOnBackend failed: $e');
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> cancelBookingOnBackend(String bookingId, {String? reason}) async {
+    try {
+      final Map<String, dynamic> body = {};
+      if (reason != null) body['reason'] = reason;
+
+      final res = await ApiClient().post(
+        ApiConfig.cancelBooking(bookingId),
+        body: body,
+      );
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: cancelBookingOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> reportWorkerNoShowOnBackend(String bookingId) async {
+    try {
+      final res = await ApiClient().post(ApiConfig.customerWorkerNoShow(bookingId));
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: reportWorkerNoShowOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> markWorkerArrivalOnBackend(String bookingId) async {
+    try {
+      final res = await ApiClient().post(ApiConfig.workerJobArrive(bookingId));
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: markWorkerArrivalOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> reportCustomerNoShowOnBackend(String bookingId) async {
+    try {
+      final res = await ApiClient().post(ApiConfig.workerJobNoShow(bookingId));
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: reportCustomerNoShowOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> confirmServiceOnBackend(String bookingId) async {
+    try {
+      final res = await ApiClient().post(ApiConfig.confirmService(bookingId));
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: confirmServiceOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> updateJobProgressOnBackend(
+    String bookingId,
+    String progress,
+  ) async {
+    try {
+      final res = await ApiClient().patch(
+        ApiConfig.updateJobProgress(bookingId),
+        body: {'progress': progress},
+      );
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: updateJobProgressOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> createDisputeOnBackend(
+    String bookingId, {
+    required String category,
+    required String subject,
+    required String description,
+    List<String> evidenceUrls = const [],
+  }) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.customerDispute(bookingId),
+        body: {
+          'category': category,
+          'subject': subject,
+          'description': description,
+          'evidenceUrls': evidenceUrls,
+        },
+      );
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: createDisputeOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>?> fetchDisputesOnBackend(String bookingId) async {
+    try {
+      final res = await ApiClient().get(ApiConfig.customerDisputes(bookingId));
+      if (res != null && res['success'] == true && res['data'] is List) {
+        return (res['data'] as List).cast<Map<String, dynamic>>();
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: fetchDisputesOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> addDisputeMessageOnBackend(
+    String bookingId,
+    String ticketId,
+    String messageText,
+  ) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.addDisputeMessage(bookingId, ticketId),
+        body: {'messageText': messageText},
+      );
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: addDisputeMessageOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>> submitReviewOnBackend(
+    String bookingId, {
+    required int rating,
+    String? comment,
+    List<String> tags = const [],
+    List<String> photoUrls = const [],
+  }) async {
+    try {
+      final res = await ApiClient().post(
+        '${ApiConfig.baseUrl}/api/v1/bookings/$bookingId/review',
+        body: {
+          'rating': rating,
+          'comment': comment,
+          'tags': tags,
+          'photoUrls': photoUrls,
+        },
+      );
+      if (res != null && res['success'] == true) {
+        return {'success': true, 'data': res['data']};
+      } else {
+        return {'success': false, 'error': res?['error']};
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: submitReviewOnBackend failed: $e');
+      return {'success': false, 'error': {'message': e.toString()}};
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchWorkerEarningsHistoryOnBackend({String? filter, int page = 1}) async {
+    try {
+      final queryParams = <String, String>{
+        'page': page.toString(),
+      };
+      if (filter != null) queryParams['filter'] = filter;
+
+      final uri = Uri.parse(ApiConfig.workerEarningsHistory).replace(
+        queryParameters: queryParams,
+      );
+      final res = await ApiClient().get(uri.toString());
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: fetchWorkerEarningsHistoryOnBackend failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> requestWorkerPayoutOnBackend({
+    required int amountPaise,
+    String? payoutMethodId,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        'amountPaise': amountPaise,
+      };
+      if (payoutMethodId != null) body['payoutMethodId'] = payoutMethodId;
+
+      final res = await ApiClient().post(
+        ApiConfig.workerPayoutRequest,
+        body: body,
+      );
+      if (res != null && res['success'] == true && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('BookingRepository: requestWorkerPayoutOnBackend failed: $e');
+    }
+    return null;
+  }
+}
+
+
+class BookingQuote {
+  final int subtotalPaise;
+  final double subtotalRupees;
+  final int taxPaise;
+  final double taxRupees;
+  final int discountPaise;
+  final double discountRupees;
+  final int totalPaise;
+  final double totalRupees;
+  final List<dynamic> items;
+  final Map<String, dynamic>? address;
+
+  const BookingQuote({
+    required this.subtotalPaise,
+    required this.subtotalRupees,
+    required this.taxPaise,
+    required this.taxRupees,
+    required this.discountPaise,
+    required this.discountRupees,
+    required this.totalPaise,
+    required this.totalRupees,
+    required this.items,
+    this.address,
+  });
+
+  factory BookingQuote.fromJson(Map<String, dynamic> json) {
+    return BookingQuote(
+      subtotalPaise: (json['subtotalPaise'] as num?)?.toInt() ?? 0,
+      subtotalRupees: (json['subtotalRupees'] as num?)?.toDouble() ?? 0.0,
+      taxPaise: (json['taxPaise'] as num?)?.toInt() ?? 0,
+      taxRupees: (json['taxRupees'] as num?)?.toDouble() ?? 0.0,
+      discountPaise: (json['discountPaise'] as num?)?.toInt() ?? 0,
+      discountRupees: (json['discountRupees'] as num?)?.toDouble() ?? 0.0,
+      totalPaise: (json['totalPaise'] as num?)?.toInt() ?? 0,
+      totalRupees: (json['totalRupees'] as num?)?.toDouble() ?? 0.0,
+      items: (json['items'] as List<dynamic>?) ?? [],
+      address: json['address'] as Map<String, dynamic>?,
+    );
+  }
+}

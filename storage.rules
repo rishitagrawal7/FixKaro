@@ -1,0 +1,24 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Review photos storage security rules
+    match /reviews/{userId}/{bookingId}/{fileName} {
+      // Anyone can read review photos attached to verified reviews
+      allow read: if true;
+
+      // Only the authenticated customer can upload/modify photos in their own directory
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+
+      // User can delete their own uploaded review photos if needed
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Default deny for all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

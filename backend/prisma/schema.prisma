@@ -1,0 +1,984 @@
+// Prisma Schema for FixKaro Authoritative Production Backend
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ------------------------------------------------------
+// ENUMS
+// ------------------------------------------------------
+
+enum UserRole {
+  CUSTOMER
+  WORKER
+  ADMIN
+  STAFF
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum BookingStatus {
+  CREATED
+  PENDING_PAYMENT
+  PAYMENT_FAILED
+  CONFIRMED
+  ASSIGNING_WORKER
+  ASSIGNED
+  WORKER_EN_ROUTE
+  WORK_IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum PaymentGateway {
+  RAZORPAY
+  CASHFREE
+  PAY_ON_DELIVERY
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum LedgerAccountType {
+  CUSTOMER_PAYMENT
+  PLATFORM_COMMISSION
+  WORKER_EARNING
+  GST_TAX
+  REFUND
+  PAYOUT
+  REFERRAL_REWARD
+}
+
+enum LedgerEntryType {
+  CREDIT
+  DEBIT
+}
+
+// ------------------------------------------------------
+// IDENTITY & USERS
+// ------------------------------------------------------
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  phone     String   @unique @db.VarChar(15)
+  email     String?  @unique @db.VarChar(255)
+  role      UserRole @default(CUSTOMER)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  customerProfile CustomerProfile?
+  workerProfile   WorkerProfile?
+  adminUser       AdminUser?
+  refreshTokens   RefreshToken[]
+  auditLogs       AuditLog[]       @relation("ActorAuditLogs")
+  workerExpenses       WorkerJobExpense[]      @relation("WorkerExpenses")
+  workerChecklists     WorkerJobChecklistItem[] @relation("WorkerChecklists")
+  workerProofs         WorkerJobProof[]        @relation("WorkerProofs")
+  workerKycDocuments   WorkerKycDocument[]     @relation("WorkerKycDocuments")
+  workerServiceAreas   WorkerServiceAreaRecord[] @relation("WorkerServiceAreas")
+  workerRatings        WorkerRating[]          @relation("WorkerRatings")
+  customerRatings      WorkerRating[]          @relation("CustomerRatings")
+  workerSupportTickets WorkerSupportTicket[]   @relation("WorkerSupportTickets")
+  ticketMessages       WorkerSupportMessage[]  @relation("TicketMessageSender")
+  workerReferralsGiven WorkerReferral[]        @relation("ReferrerWorker")
+  workerReferralsReceived WorkerReferral[]      @relation("ReferredWorker")
+  workerIncentives     WorkerIncentiveRecord[]
+  deletionRequests     WorkerDeletionRequest[]
+  workerCertificates   WorkerCertificate[]
+  workerWeeklySchedules WorkerWeeklySchedule[]
+  workerBlockedDates   WorkerBlockedDate[]
+  workerCustomAvailabilities WorkerCustomAvailability[]
+  bookingChatMessages  BookingChatMessage[] @relation("BookingMessageSender")
+
+  @@index([phone])
+  @@index([role])
+  @@map("users")
+}
+
+model OtpVerification {
+  id        String   @id @default(uuid()) @db.Uuid
+  phone     String   @db.VarChar(15)
+  otpHash   String   @map("otp_hash") @db.VarChar(255)
+  attempts  Int      @default(0)
+  isUsed    Boolean  @default(false) @map("is_used")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([phone])
+  @@index([expiresAt])
+  @@map("otp_verifications")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @map("token_hash") @db.VarChar(255)
+  isRevoked Boolean  @default(false) @map("is_revoked")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("refresh_tokens")
+}
+
+model CustomerProfile {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @map("user_id") @db.Uuid
+  fullName         String   @map("full_name") @db.VarChar(100)
+  defaultAddressId String?  @map("default_address_id") @db.Uuid
+  referralCode     String   @unique @map("referral_code") @db.VarChar(20)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user              User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addresses         Address[]
+  bookings          Booking[]
+  referralsMade     Referral[] @relation("ReferrerProfile")
+  referralReceived  Referral?  @relation("ReferredProfile")
+  savedPaymentMethods CustomerPaymentMethod[]
+
+  @@map("customer_profiles")
+}
+
+model WorkerProfile {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @unique @map("user_id") @db.Uuid
+  fullName           String             @map("full_name") @db.VarChar(100)
+  avatarUrl          String?            @map("avatar_url") @db.VarChar(500)
+  dateOfBirth        DateTime?          @map("date_of_birth") @db.Date
+  gender             String?            @db.VarChar(20)
+  address            String?            @db.Text
+  city               String?            @db.VarChar(100)
+  pincode            String?            @db.VarChar(10)
+  selectedServices   String[]           @default([]) @map("selected_services")
+  verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
+  isOnline           Boolean            @default(false) @map("is_online")
+  currentLat         Float?             @map("current_lat")
+  currentLng         Float?             @map("current_lng")
+  ratingAvg          Decimal            @default(0.00) @map("rating_avg") @db.Decimal(3, 2)
+  totalJobs          Int                @default(0) @map("total_jobs")
+  // Professional Profile Extension
+  headline           String?            @db.VarChar(150)
+  bio                String?            @db.Text
+  yearsExperience    Int?               @map("years_experience")
+  languages          String[]           @default([])
+  skillTags          String[]           @default([]) @map("skill_tags")
+  serviceDescription String?            @map("service_description") @db.Text
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([isOnline, verificationStatus])
+  @@map("worker_profiles")
+}
+
+
+model AdminUser {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @unique @map("user_id") @db.Uuid
+  fullName   String   @map("full_name") @db.VarChar(100)
+  department String   @db.VarChar(50)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  adminUserRoles AdminUserRole[]
+
+  @@map("admin_users")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(50)
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  adminUserRoles  AdminUserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(100) // e.g., 'bookings:read', 'payments:refund'
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model AdminUserRole {
+  adminUserId String @map("admin_user_id") @db.Uuid
+  roleId      String @map("role_id") @db.Uuid
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  role      Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([adminUserId, roleId])
+  @@map("admin_user_roles")
+}
+
+// ------------------------------------------------------
+// CATALOG & SERVICE AREAS
+// ------------------------------------------------------
+
+model ServiceCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(100)
+  slug        String   @unique @db.VarChar(100)
+  description String?  @db.Text
+  iconUrl     String?  @map("icon_url") @db.VarChar(255)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  services Service[]
+
+  @@map("service_categories")
+}
+
+model Service {
+  id                  String   @id @default(uuid()) @db.Uuid
+  categoryId          String   @map("category_id") @db.Uuid
+  title               String   @db.VarChar(150)
+  description         String?  @db.Text
+  basePricePaise      BigInt   @map("base_price_paise") // Integer minor units (Paise: ₹100 = 10000)
+  taxRateBasisPoints Int      @default(1800) @map("tax_rate_basis_points") // 1800 = 18.00% GST
+  durationMinutes     Int      @default(60) @map("duration_minutes")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  category     ServiceCategory @relation(fields: [categoryId], references: [id])
+  bookingItems BookingItem[]
+
+  @@index([categoryId])
+  @@index([isActive])
+  @@map("services")
+}
+
+model ServiceArea {
+  id            String   @id @default(uuid()) @db.Uuid
+  cityName      String   @map("city_name") @db.VarChar(100)
+  pincode       String   @unique @db.VarChar(10)
+  isServiceable Boolean  @default(true) @map("is_serviceable")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([pincode])
+  @@map("service_areas")
+}
+
+model Address {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  label      String   @default("HOME") @db.VarChar(20)
+  houseFlat  String   @map("house_flat") @db.VarChar(255)
+  streetArea String   @map("street_area") @db.VarChar(255)
+  landmark   String?  @db.VarChar(255)
+  city       String   @db.VarChar(100)
+  state      String   @default("Delhi") @db.VarChar(100)
+  pincode    String   @db.VarChar(10)
+  latitude   Float?
+  longitude  Float?
+  isDefault  Boolean  @default(false) @map("is_default")
+  isArchived Boolean  @default(false) @map("is_archived")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([customerId])
+  @@map("addresses")
+}
+
+// ------------------------------------------------------
+// BOOKINGS & ORDERS
+// ------------------------------------------------------
+
+model Booking {
+  id                 String        @id @default(uuid()) @db.Uuid
+  bookingReference   String        @unique @map("booking_reference") @db.VarChar(20)
+  customerId         String        @map("customer_id") @db.Uuid
+  addressId          String        @map("address_id") @db.Uuid
+  status             BookingStatus @default(CREATED)
+  scheduledStartTime DateTime      @map("scheduled_start_time") @db.Timestamptz
+  scheduledEndTime   DateTime      @map("scheduled_end_time") @db.Timestamptz
+  
+  // Financial minor units (Paise)
+  subtotalPaise      BigInt        @map("subtotal_paise")
+  discountPaise      BigInt        @default(0) @map("discount_paise")
+  taxPaise           BigInt        @default(0) @map("tax_paise")
+  totalPaise         BigInt        @map("total_paise")
+  
+  cancellationReason String?       @map("cancellation_reason") @db.Text
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  customer       CustomerProfile   @relation(fields: [customerId], references: [id])
+  address        Address           @relation(fields: [addressId], references: [id])
+  bookingItems   BookingItem[]
+  payments       Payment[]
+  ledgerEntries  FinancialLedger[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([scheduledStartTime])
+  @@map("bookings")
+}
+
+model BookingItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  bookingId      String   @map("booking_id") @db.Uuid
+  serviceId      String   @map("service_id") @db.Uuid
+  unitPricePaise BigInt   @map("unit_price_paise") // Integer minor units
+  quantity       Int      @default(1)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id])
+
+  @@map("booking_items")
+}
+
+// ------------------------------------------------------
+// PAYMENTS & LEDGER
+// ------------------------------------------------------
+
+model Payment {
+  id               String         @id @default(uuid()) @db.Uuid
+  bookingId        String         @map("booking_id") @db.Uuid
+  gateway          PaymentGateway @default(RAZORPAY)
+  gatewayOrderId   String         @unique @map("gateway_order_id") @db.VarChar(100)
+  gatewayPaymentId String?        @map("gateway_payment_id") @db.VarChar(100)
+  amountPaise      BigInt         @map("amount_paise") // Integer minor units
+  status           PaymentStatus  @default(CREATED)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  booking        Booking                @relation(fields: [bookingId], references: [id])
+  paymentEvents  PaymentEvent[]
+  refunds        PaymentRefund[]
+  receipt        PaymentReceipt?
+  reconciliation PaymentReconciliation?
+
+  @@index([bookingId])
+  @@index([status])
+  @@map("payments")
+}
+
+model PaymentEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  paymentId      String   @map("payment_id") @db.Uuid
+  eventType      String   @map("event_type") @db.VarChar(50)
+  payload        Json     @db.JsonB
+  idempotencyKey String   @unique @map("idempotency_key") @db.VarChar(128)
+  processedAt    DateTime @default(now()) @map("processed_at") @db.Timestamptz
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@map("payment_events")
+}
+
+model PaymentRefund {
+  id              String   @id @default(uuid()) @db.Uuid
+  paymentId       String   @map("payment_id") @db.Uuid
+  bookingId       String   @map("booking_id") @db.Uuid
+  customerId      String   @map("customer_id") @db.Uuid
+  amountPaise     BigInt   @map("amount_paise")
+  reason          String?  @db.Text
+  gatewayRefundId String?  @map("gateway_refund_id") @db.VarChar(100)
+  status          String   @default("PENDING") @db.VarChar(20)
+  failureReason   String?  @map("failure_reason") @db.Text
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([bookingId])
+  @@index([customerId])
+  @@map("payment_refunds")
+}
+
+model FinancialLedger {
+  id          String            @id @default(uuid()) @db.Uuid
+  bookingId   String?           @map("booking_id") @db.Uuid
+  accountType LedgerAccountType @map("account_type")
+  entryType   LedgerEntryType   @map("entry_type")
+  amountPaise BigInt            @map("amount_paise") // Integer minor units
+  description String?           @db.Text
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  booking Booking? @relation(fields: [bookingId], references: [id])
+
+  @@index([accountType])
+  @@index([bookingId])
+  @@map("financial_ledger")
+}
+
+// ------------------------------------------------------
+// AUDIT & LOGGING
+// ------------------------------------------------------
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(100)
+  entityType String   @map("entity_type") @db.VarChar(50)
+  entityId   String?  @map("entity_id") @db.Uuid
+  oldState   Json?    @map("old_state") @db.JsonB
+  newState   Json?    @map("new_state") @db.JsonB
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  actor User? @relation("ActorAuditLogs", fields: [actorId], references: [id])
+
+  @@index([actorId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+// ------------------------------------------------------
+// REFERRAL
+// ------------------------------------------------------
+
+enum ReferralStatus {
+  PENDING    // referred user signed up but hasn't completed first booking
+  COMPLETED  // first booking completed; rewards issued
+  REJECTED   // ineligible or duplicate
+}
+
+model Referral {
+  id                String         @id @default(uuid()) @db.Uuid
+  referrerProfileId String         @map("referrer_profile_id") @db.Uuid
+  referredProfileId String         @unique @map("referred_profile_id") @db.Uuid // one referral per referred user
+  status            ReferralStatus @default(PENDING)
+  rewardPaise       Int            @default(0) @map("reward_paise") // set by server on completion
+  appliedAt         DateTime       @default(now()) @map("applied_at") @db.Timestamptz
+  completedAt       DateTime?      @map("completed_at") @db.Timestamptz
+
+  referrerProfile CustomerProfile @relation("ReferrerProfile", fields: [referrerProfileId], references: [id])
+  referredProfile CustomerProfile @relation("ReferredProfile", fields: [referredProfileId], references: [id])
+
+  @@unique([referrerProfileId, referredProfileId])
+  @@index([referrerProfileId])
+  @@index([status])
+  @@map("referrals")
+}
+
+// ------------------------------------------------------
+// WORKER OPERATIONS — EXPENSE / CHECKLIST / PROOF
+// ------------------------------------------------------
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ProofType {
+  BEFORE_PHOTO
+  AFTER_PHOTO
+  RECEIPT
+  SIGNATURE
+  OTHER
+}
+
+model WorkerJobExpense {
+  id          String        @id @default(uuid()) @db.Uuid
+  bookingId   String        @map("booking_id") @db.VarChar(255)
+  workerId    String        @map("worker_id") @db.Uuid
+  amountPaise BigInt        @map("amount_paise")
+  description String        @db.Text
+  category    String        @default("MATERIAL") @db.VarChar(50)
+  status      ExpenseStatus @default(PENDING)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  worker User @relation("WorkerExpenses", fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([workerId])
+  @@map("worker_job_expenses")
+}
+
+model WorkerJobChecklistItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  bookingId   String    @map("booking_id") @db.VarChar(255)
+  workerId    String    @map("worker_id") @db.Uuid
+  itemKey     String    @map("item_key") @db.VarChar(50)
+  title       String    @db.VarChar(255)
+  required    Boolean   @default(true)
+  completed   Boolean   @default(false)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  worker User @relation("WorkerChecklists", fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, itemKey])
+  @@index([bookingId])
+  @@index([workerId])
+  @@map("worker_job_checklist_items")
+}
+
+model WorkerJobProof {
+  id        String    @id @default(uuid()) @db.Uuid
+  bookingId String    @map("booking_id") @db.VarChar(255)
+  workerId  String    @map("worker_id") @db.Uuid
+  fileUrl   String    @map("file_url") @db.VarChar(2000)
+  proofType ProofType @default(AFTER_PHOTO) @map("proof_type")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  worker User @relation("WorkerProofs", fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([workerId])
+  @@map("worker_job_proofs")
+}
+
+// ------------------------------------------------------
+// WORKER TRUST — KYC DOCUMENTS
+// ------------------------------------------------------
+
+enum KycDocumentType {
+  AADHAAR
+  PAN
+  DRIVING_LICENSE
+  PASSPORT
+  VOTER_ID
+}
+
+enum KycStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model WorkerKycDocument {
+  id              String          @id @default(uuid()) @db.Uuid
+  workerId        String          @map("worker_id") @db.Uuid
+  documentType    KycDocumentType @map("document_type")
+  documentNumber  String          @map("document_number") @db.VarChar(100)
+  documentUrl     String?         @map("document_url") @db.VarChar(2000)
+  status          KycStatus       @default(PENDING)
+  rejectionReason String?         @map("rejection_reason") @db.Text
+  submittedAt     DateTime        @default(now()) @map("submitted_at") @db.Timestamptz
+  reviewedAt      DateTime?       @map("reviewed_at") @db.Timestamptz
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  worker User @relation("WorkerKycDocuments", fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([workerId])
+  @@index([status])
+  @@map("worker_kyc_documents")
+}
+
+// ------------------------------------------------------
+// WORKER OPERATIONS — PERSISTENT SERVICE AREAS
+// ------------------------------------------------------
+
+model WorkerServiceAreaRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  workerId   String   @map("worker_id") @db.Uuid
+  city       String   @db.VarChar(100)
+  areaName   String?  @map("area_name") @db.VarChar(150)
+  pincode    String   @db.VarChar(10)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  worker User @relation("WorkerServiceAreas", fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, pincode])
+  @@index([workerId])
+  @@index([pincode])
+  @@map("worker_service_area_records")
+}
+
+// ------------------------------------------------------
+// WORKER RATINGS & REVIEWS
+// ------------------------------------------------------
+
+model WorkerRating {
+  id         String   @id @default(uuid()) @db.Uuid
+  bookingId  String   @unique @map("booking_id") @db.VarChar(255)
+  workerId   String   @map("worker_id") @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  score      Int
+  reviewText String?  @map("review_text") @db.Text
+  status     String   @default("APPROVED") @db.VarChar(20)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  worker   User @relation("WorkerRatings", fields: [workerId], references: [id], onDelete: Cascade)
+  customer User @relation("CustomerRatings", fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([workerId])
+  @@index([customerId])
+  @@map("worker_ratings")
+}
+
+// ------------------------------------------------------
+// WORKER SUPPORT & TICKETS
+// ------------------------------------------------------
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model WorkerSupportTicket {
+  id          String                @id @default(uuid()) @db.Uuid
+  workerId    String                @map("worker_id") @db.Uuid
+  category    String                @db.VarChar(100)
+  subject     String                @db.VarChar(200)
+  description String                @db.Text
+  bookingId   String?               @map("booking_id") @db.VarChar(255)
+  status      SupportTicketStatus   @default(OPEN)
+  priority    SupportTicketPriority @default(MEDIUM)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+  closedAt    DateTime?             @map("closed_at") @db.Timestamptz
+
+  worker   User                   @relation("WorkerSupportTickets", fields: [workerId], references: [id], onDelete: Cascade)
+  messages WorkerSupportMessage[]
+
+  @@index([workerId])
+  @@index([status])
+  @@map("worker_support_tickets")
+}
+
+model WorkerSupportMessage {
+  id          String   @id @default(uuid()) @db.Uuid
+  ticketId    String   @map("ticket_id") @db.Uuid
+  senderId    String   @map("sender_id") @db.Uuid
+  senderRole  UserRole @map("sender_role")
+  messageText String   @map("message_text") @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  ticket WorkerSupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User                @relation("TicketMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@map("worker_support_messages")
+}
+
+// ------------------------------------------------------
+// WORKER REFERRAL & REWARDS SYSTEM
+// ------------------------------------------------------
+
+model WorkerReferralCode {
+  id        String   @id @default(uuid()) @db.Uuid
+  workerId  String   @unique @map("worker_id") @db.Uuid
+  code      String   @unique @db.VarChar(30)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([code])
+  @@map("worker_referral_codes")
+}
+
+model WorkerReferral {
+  id                String    @id @default(uuid()) @db.Uuid
+  referrerWorkerId  String    @map("referrer_worker_id") @db.Uuid
+  referredWorkerId  String    @unique @map("referred_worker_id") @db.Uuid
+  referralCode      String    @map("referral_code") @db.VarChar(30)
+  status            String    @default("PENDING") @db.VarChar(20)
+  rewardAmountPaise Int       @default(50000) @map("reward_amount_paise")
+  eligibilityAt     DateTime? @map("eligibility_at") @db.Timestamptz
+  rewardedAt        DateTime? @map("rewarded_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  referrer User @relation("ReferrerWorker", fields: [referrerWorkerId], references: [id], onDelete: Cascade)
+  referred User @relation("ReferredWorker", fields: [referredWorkerId], references: [id], onDelete: Cascade)
+
+  @@index([referrerWorkerId])
+  @@map("worker_referrals")
+}
+
+// ------------------------------------------------------
+// WORKER INCENTIVES & BONUS SYSTEM
+// ------------------------------------------------------
+
+model WorkerIncentiveCampaign {
+  id                String   @id @default(uuid()) @db.Uuid
+  title             String   @db.VarChar(150)
+  description       String   @db.Text
+  incentiveType     String   @map("incentive_type") @db.VarChar(50)
+  targetCount       Int      @default(5) @map("target_count")
+  rewardAmountPaise Int      @map("reward_amount_paise")
+  startAt           DateTime @map("start_at") @db.Timestamptz
+  endAt             DateTime @map("end_at") @db.Timestamptz
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  records WorkerIncentiveRecord[]
+
+  @@index([isActive])
+  @@map("worker_incentive_campaigns")
+}
+
+model WorkerIncentiveRecord {
+  id                String    @id @default(uuid()) @db.Uuid
+  workerId          String    @map("worker_id") @db.Uuid
+  campaignId        String    @map("campaign_id") @db.Uuid
+  progress          Int       @default(0)
+  isEligible        Boolean   @default(false) @map("is_eligible")
+  isRewarded        Boolean   @default(false) @map("is_rewarded")
+  earnedAmountPaise Int       @default(0) @map("earned_amount_paise")
+  rewardedAt        DateTime? @map("rewarded_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  worker   User                    @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  campaign WorkerIncentiveCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, campaignId])
+  @@index([workerId])
+  @@map("worker_incentive_records")
+}
+
+// ------------------------------------------------------
+// WORKER ACCOUNT & SECURITY MANAGEMENT
+// ------------------------------------------------------
+
+model WorkerDeletionRequest {
+  id          String   @id @default(uuid()) @db.Uuid
+  workerId    String   @map("worker_id") @db.Uuid
+  status      String   @default("PENDING") @db.VarChar(20)
+  reason      String?  @db.Text
+  requestedAt DateTime @default(now()) @map("requested_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  worker User @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([workerId])
+  @@map("worker_deletion_requests")
+}
+
+// ------------------------------------------------------
+// WORKER CERTIFICATES & LICENSES
+// ------------------------------------------------------
+
+model WorkerCertificate {
+  id                String    @id @default(uuid()) @db.Uuid
+  workerId          String    @map("worker_id") @db.Uuid
+  serviceId         String?   @map("service_id") @db.VarChar(100)
+  certificateType   String    @map("certificate_type") @db.VarChar(100)
+  certificateNumber String?   @map("certificate_number") @db.VarChar(100)
+  issuingAuthority  String    @map("issuing_authority") @db.VarChar(150)
+  issueDate         DateTime  @map("issue_date") @db.Timestamptz
+  expiryDate        DateTime? @map("expiry_date") @db.Timestamptz
+  documentUrl       String?   @map("document_url") @db.VarChar(500)
+  status            String    @default("PENDING") @db.VarChar(20) // PENDING, VERIFIED, REJECTED, EXPIRED
+  rejectionReason   String?   @map("rejection_reason") @db.Text
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  worker User @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([workerId])
+  @@index([status])
+  @@map("worker_certificates")
+}
+
+// ------------------------------------------------------
+// WORKER DETAILED SCHEDULE & CALENDAR
+// ------------------------------------------------------
+
+model WorkerWeeklySchedule {
+  id           String   @id @default(uuid()) @db.Uuid
+  workerId     String   @map("worker_id") @db.Uuid
+  dayOfWeek    Int      @map("day_of_week") // 0=Sunday, 1=Monday... 6=Saturday
+  startTime    String   @default("09:00") @map("start_time") @db.VarChar(10)
+  endTime      String   @default("18:00") @map("end_time") @db.VarChar(10)
+  isWorkingDay Boolean  @default(true) @map("is_working_day")
+  timezone     String   @default("Asia/Kolkata") @db.VarChar(50)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  worker User                  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  breaks WorkerScheduleBreak[]
+
+  @@unique([workerId, dayOfWeek])
+  @@index([workerId])
+  @@map("worker_weekly_schedules")
+}
+
+model WorkerScheduleBreak {
+  id         String @id @default(uuid()) @db.Uuid
+  scheduleId String @map("schedule_id") @db.Uuid
+  startTime  String @map("start_time") @db.VarChar(10)
+  endTime    String @map("end_time") @db.VarChar(10)
+
+  schedule WorkerWeeklySchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId])
+  @@map("worker_schedule_breaks")
+}
+
+model WorkerBlockedDate {
+  id          String   @id @default(uuid()) @db.Uuid
+  workerId    String   @map("worker_id") @db.Uuid
+  blockedDate DateTime @map("blocked_date") @db.Date
+  reason      String?  @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  worker User @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, blockedDate])
+  @@index([workerId])
+  @@map("worker_blocked_dates")
+}
+
+model WorkerCustomAvailability {
+  id        String   @id @default(uuid()) @db.Uuid
+  workerId  String   @map("worker_id") @db.Uuid
+  date      DateTime @db.Date
+  startTime String   @map("start_time") @db.VarChar(10)
+  endTime   String   @map("end_time") @db.VarChar(10)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  worker User @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([workerId])
+  @@map("worker_custom_availabilities")
+}
+
+// ------------------------------------------------------
+// JOB-SCOPED WORKER <-> CUSTOMER COMMUNICATION
+// ------------------------------------------------------
+
+model BookingChatMessage {
+  id            String    @id @default(uuid()) @db.Uuid
+  bookingId     String    @map("booking_id") @db.VarChar(255)
+  senderId      String    @map("sender_id") @db.Uuid
+  senderRole    UserRole  @map("sender_role")
+  messageText   String    @map("message_text") @db.Text
+  attachmentUrl String?   @map("attachment_url") @db.VarChar(500)
+  isRead        Boolean   @default(false) @map("is_read")
+  readAt        DateTime? @map("read_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  sender User @relation("BookingMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([senderId])
+  @@map("booking_chat_messages")
+}
+
+// ------------------------------------------------------
+// PAYMENT RECEIPTS, SAVED METHODS & RECONCILIATION
+// ------------------------------------------------------
+
+model PaymentReceipt {
+  id            String   @id @default(uuid()) @db.Uuid
+  receiptNumber String   @unique @map("receipt_number") @db.VarChar(50)
+  paymentId     String   @unique @map("payment_id") @db.Uuid
+  bookingId     String   @map("booking_id") @db.Uuid
+  customerId    String   @map("customer_id") @db.Uuid
+  amountPaise   BigInt   @map("amount_paise")
+  currency      String   @default("INR") @db.VarChar(10)
+  paymentStatus String   @map("payment_status") @db.VarChar(20)
+  paymentDate   DateTime @default(now()) @map("payment_date") @db.Timestamptz
+  refundSummary String?  @map("refund_summary") @db.Text
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([customerId])
+  @@map("payment_receipts")
+}
+
+model CustomerPaymentMethod {
+  id            String   @id @default(uuid()) @db.Uuid
+  customerId    String   @map("customer_id") @db.Uuid
+  provider      String   @default("RAZORPAY") @db.VarChar(50)
+  methodType    String   @map("method_type") @db.VarChar(50)
+  maskedDetails String   @map("masked_details") @db.VarChar(100)
+  providerToken String?  @map("provider_token") @db.VarChar(255)
+  isDefault     Boolean  @default(false) @map("is_default")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_payment_methods")
+}
+
+model PaymentReconciliation {
+  id                  String   @id @default(uuid()) @db.Uuid
+  paymentId           String   @unique @map("payment_id") @db.Uuid
+  gatewayOrderId      String   @map("gateway_order_id") @db.VarChar(100)
+  gatewayPaymentId    String?  @map("gateway_payment_id") @db.VarChar(100)
+  expectedAmountPaise BigInt   @map("expected_amount_paise")
+  capturedAmountPaise BigInt   @map("captured_amount_paise")
+  refundedAmountPaise BigInt   @default(0) @map("refunded_amount_paise")
+  netAmountPaise      BigInt   @map("net_amount_paise")
+  status              String   @default("PENDING") @db.VarChar(20)
+  discrepancyReason   String?  @map("discrepancy_reason") @db.Text
+  lastCheckedAt       DateTime @default(now()) @map("last_checked_at") @db.Timestamptz
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("payment_reconciliations")
+}
+
+
+
+

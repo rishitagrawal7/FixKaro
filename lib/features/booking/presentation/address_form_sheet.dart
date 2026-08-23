@@ -1,0 +1,721 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/theme/fixkaro_theme.dart';
+import '../../home/data/location_service.dart';
+import '../../home/data/pin_code_service.dart';
+import '../../profile/data/notification_repository.dart';
+import '../data/booking_repository.dart';
+import '../domain/booking_model.dart';
+import 'map_location_picker_screen.dart';
+
+class AddressFormSheet extends StatefulWidget {
+  const AddressFormSheet({
+    super.key,
+    this.addressToEdit,
+    this.onAddressSaved,
+  });
+
+  final UserAddress? addressToEdit;
+  final ValueChanged<UserAddress>? onAddressSaved;
+
+  static Future<UserAddress?> show(
+    BuildContext context, {
+    UserAddress? addressToEdit,
+  }) {
+    return showModalBottomSheet<UserAddress>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(FixKaroDesignSystem.radiusXl),
+        ),
+      ),
+      builder: (context) => AddressFormSheet(addressToEdit: addressToEdit),
+    );
+  }
+
+  @override
+  State<AddressFormSheet> createState() => _AddressFormSheetState();
+}
+
+class _AddressFormSheetState extends State<AddressFormSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _pinCodeService = const PinCodeLookupService();
+  final _locationService = const FixKaroLocationService();
+
+  late String _selectedLabel;
+  late TextEditingController _customLabelController;
+  late TextEditingController _houseController;
+  late TextEditingController _buildingController;
+  late TextEditingController _streetController;
+  late TextEditingController _areaController;
+  late TextEditingController _cityController;
+  late TextEditingController _stateController;
+  late TextEditingController _pincodeController;
+  late TextEditingController _landmarkController;
+  late TextEditingController _contactController;
+
+  double? _latitude;
+  double? _longitude;
+
+  bool _isDefault = false;
+  bool _isSaving = false;
+  bool _isLoadingPin = false;
+  bool _isDetectingLocation = false;
+
+  PinCodeResult _pinResult = const PinCodeResult();
+  String? _selectedLocality;
+  String? _pinError;
+  String? _gpsMessage;
+
+  // Stale request protection counter
+  int _lookupRequestId = 0;
+
+  // In-memory lookup cache to prevent redundant API calls
+  static final Map<String, PinCodeResult> _pinCache = {};
+
+  final List<String> _labelOptions = const ['Home', 'Work', 'Other'];
+
+  @override
+  void initState() {
+    super.initState();
+    final addr = widget.addressToEdit;
+
+    _latitude = addr?.latitude;
+    _longitude = addr?.longitude;
+
+    if (addr != null && _labelOptions.contains(addr.title)) {
+      _selectedLabel = addr.title;
+      _customLabelController = TextEditingController();
+    } else if (addr != null) {
+      _selectedLabel = 'Other';
+      _customLabelController = TextEditingController(text: addr.title);
+    } else {
+      _selectedLabel = 'Home';
+      _customLabelController = TextEditingController();
+    }
+
+    _houseController = TextEditingController(text: addr?.houseFlatNumber ?? '');
+    _buildingController = TextEditingController(text: addr?.buildingSociety ?? '');
+    _streetController = TextEditingController(text: addr?.street ?? '');
+    _areaController = TextEditingController(text: addr?.area ?? '');
+    _cityController = TextEditingController(text: addr?.city ?? 'Delhi');
+    _stateController = TextEditingController(text: addr?.state ?? 'Delhi');
+    _pincodeController = TextEditingController(text: addr?.pincode ?? '');
+    _landmarkController = TextEditingController(text: addr?.landmark ?? '');
+    _contactController = TextEditingController(
+      text: addr?.contactNumber ?? '+91 98765 43210',
+    );
+    _isDefault = addr?.isDefault ?? false;
+
+    // Trigger initial lookup if editing an existing address with 6-digit PIN
+    if (addr != null && addr.pincode.trim().length == 6) {
+      _onPincodeChanged(addr.pincode, isInitial: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _customLabelController.dispose();
+    _houseController.dispose();
+    _buildingController.dispose();
+    _streetController.dispose();
+    _areaController.dispose();
+    _cityController.dispose();
+    _stateController.dispose();
+    _pincodeController.dispose();
+    _landmarkController.dispose();
+    _contactController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onPincodeChanged(String value, {bool isInitial = false}) async {
+    final currentRequestId = ++_lookupRequestId;
+    final cleanPin = value.trim();
+
+    if (cleanPin.length != 6 || !PinCodeLookupService.isValidPinCode(cleanPin)) {
+      setState(() {
+        _pinResult = const PinCodeResult();
+        _selectedLocality = null;
+        _pinError = cleanPin.length == 6 ? 'PIN code must contain 6 numeric digits' : null;
+        _isLoadingPin = false;
+      });
+      return;
+    }
+
+    // Check cache first
+    if (_pinCache.containsKey(cleanPin)) {
+      final cachedResult = _pinCache[cleanPin]!;
+      _applyPinResult(cachedResult, isInitial: isInitial);
+      return;
+    }
+
+    setState(() {
+      _isLoadingPin = true;
+      _pinError = null;
+      _pinResult = const PinCodeResult(status: PinCodeStatus.loading);
+    });
+
+    final result = await _pinCodeService.lookupPinCode(cleanPin);
+
+    // Stale response protection check
+    if (!mounted || currentRequestId != _lookupRequestId) {
+      return;
+    }
+
+    if (result.status == PinCodeStatus.success) {
+      _pinCache[cleanPin] = result;
+    }
+
+    _applyPinResult(result, isInitial: isInitial);
+  }
+
+  void _applyPinResult(PinCodeResult result, {bool isInitial = false}) {
+    setState(() {
+      _isLoadingPin = false;
+      _pinResult = result;
+
+      if (result.status == PinCodeStatus.success) {
+        _pinError = null;
+        // Auto-fill City & State if available and not user-customized
+        if (result.city != null && result.city!.isNotEmpty) {
+          _cityController.text = result.city!;
+        }
+        if (result.state != null && result.state!.isNotEmpty) {
+          _stateController.text = result.state!;
+        }
+        if (result.localities.isNotEmpty) {
+          _selectedLocality = result.localities.first.name;
+          if (_areaController.text.isEmpty || !isInitial) {
+            _areaController.text = result.localities.first.name;
+          }
+        }
+      } else if (result.status == PinCodeStatus.notFound) {
+        _pinError = result.errorMessage ?? 'No postal record found for PIN code.';
+      } else if (result.status == PinCodeStatus.networkError) {
+        _pinError = result.errorMessage ?? 'Unable to connect to postal database.';
+      } else if (result.status == PinCodeStatus.invalidFormat) {
+        _pinError = 'PIN code must be exactly 6 numeric digits.';
+      }
+
+      if (result.status != PinCodeStatus.success && _pinError != null) {
+        NotificationRepository.instance.emitEvent(
+          PinLookupFailedEvent(result.pincode ?? _pincodeController.text, reason: _pinError),
+        );
+      }
+    });
+  }
+
+  Future<void> _pickLocationOnMap() async {
+    final result = await Navigator.of(context).push<LocationPickResult>(
+      MaterialPageRoute(
+        builder: (_) => MapLocationPickerScreen(
+          initialLatitude: _latitude,
+          initialLongitude: _longitude,
+          initialCity: _cityController.text.trim().isNotEmpty ? _cityController.text.trim() : null,
+          initialPincode: _pincodeController.text.trim().isNotEmpty ? _pincodeController.text.trim() : null,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _latitude = result.latitude;
+        _longitude = result.longitude;
+        if (result.city != null && result.city!.isNotEmpty) {
+          _cityController.text = result.city!;
+        }
+        if (result.state != null && result.state!.isNotEmpty) {
+          _stateController.text = result.state!;
+        }
+        if (result.pincode != null && result.pincode!.isNotEmpty) {
+          _pincodeController.text = result.pincode!;
+          _onPincodeChanged(result.pincode!);
+        }
+        if (result.streetArea != null && result.streetArea!.isNotEmpty && _streetController.text.isEmpty) {
+          _streetController.text = result.streetArea!;
+        }
+        _gpsMessage = 'Map pin set: ${result.latitude.toStringAsFixed(4)}, ${result.longitude.toStringAsFixed(4)}';
+      });
+    }
+  }
+
+  Future<void> _useCurrentLocationGPS() async {
+    setState(() {
+      _isDetectingLocation = true;
+      _gpsMessage = 'Detecting current GPS location...';
+    });
+
+    final detected = await _locationService.detectCurrentLocation();
+
+    if (!mounted) return;
+
+    setState(() {
+      _isDetectingLocation = false;
+      if (detected.latitude != null && detected.longitude != null) {
+        _latitude = detected.latitude;
+        _longitude = detected.longitude;
+      }
+    });
+
+    if (detected.cityName != null && detected.cityName!.isNotEmpty) {
+      setState(() {
+        _cityController.text = detected.cityName!;
+        _gpsMessage = 'Location detected: ${detected.cityName} (${detected.latitude?.toStringAsFixed(4)}, ${detected.longitude?.toStringAsFixed(4)})';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('City updated to ${detected.cityName} via GPS.'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } else {
+      setState(() {
+        _gpsMessage = detected.message ??
+            'Unable to access location. You can enter a PIN code instead.';
+      });
+    }
+  }
+
+  Future<void> _saveAddress() async {
+    if (_isSaving) return;
+
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    final title = _selectedLabel == 'Other'
+        ? _customLabelController.text.trim()
+        : _selectedLabel;
+
+    final newAddress = UserAddress(
+      id: widget.addressToEdit?.id ??
+          'addr-${DateTime.now().millisecondsSinceEpoch}',
+      title: title.isEmpty ? 'Home' : title,
+      houseFlatNumber: _houseController.text.trim().isEmpty
+          ? null
+          : _houseController.text.trim(),
+      buildingSociety: _buildingController.text.trim().isEmpty
+          ? null
+          : _buildingController.text.trim(),
+      street: _streetController.text.trim(),
+      area: _areaController.text.trim(),
+      locality: _selectedLocality ?? _areaController.text.trim(),
+      city: _cityController.text.trim(),
+      state: _stateController.text.trim().isEmpty
+          ? 'Delhi'
+          : _stateController.text.trim(),
+      pincode: _pincodeController.text.trim(),
+      landmark: _landmarkController.text.trim().isEmpty
+          ? null
+          : _landmarkController.text.trim(),
+      contactNumber: _contactController.text.trim().isEmpty
+          ? '+91 98765 43210'
+          : _contactController.text.trim(),
+      latitude: _latitude,
+      longitude: _longitude,
+      isDefault: _isDefault,
+    );
+
+    setState(() => _isSaving = true);
+
+    try {
+      UserAddress? savedAddress;
+      if (widget.addressToEdit != null) {
+        savedAddress = await BookingRepository.instance.updateAddressOnBackend(newAddress);
+        NotificationRepository.instance.emitEvent(
+          AddressUpdateSuccessfulEvent(newAddress.title),
+        );
+      } else {
+        savedAddress = await BookingRepository.instance.createAddressOnBackend(newAddress);
+        NotificationRepository.instance.emitEvent(
+          AddressSavedEvent(newAddress.title),
+        );
+      }
+
+      final returnAddress = savedAddress ?? newAddress;
+      if (widget.onAddressSaved != null) {
+        widget.onAddressSaved!(returnAddress);
+      }
+
+      if (mounted) {
+        Navigator.of(context).pop(returnAddress);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+      NotificationRepository.instance.emitEvent(
+        AddressUpdateFailedEvent(newAddress.title, reason: e.toString()),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.addressToEdit != null;
+    final viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.9,
+      ),
+      padding: EdgeInsets.only(
+        left: FixKaroDesignSystem.spacingLg,
+        right: FixKaroDesignSystem.spacingLg,
+        top: FixKaroDesignSystem.spacingLg,
+        bottom: viewInsetsBottom + FixKaroDesignSystem.spacingLg,
+      ),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      isEditing ? 'Edit Address' : 'Add New Address',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Enter 6-digit PIN code to auto-fill City and State.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 12),
+
+                // Location Buttons (GPS and Map Pin)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _isDetectingLocation ? null : _useCurrentLocationGPS,
+                      icon: _isDetectingLocation
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.my_location_rounded, size: 18),
+                      label: Text(_isDetectingLocation
+                          ? 'Detecting GPS...'
+                          : 'Use Current GPS'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _pickLocationOnMap,
+                      icon: const Icon(Icons.map_outlined, size: 18, color: FixKaroTheme.softFawn),
+                      label: const Text('Pick on Map'),
+                    ),
+                  ],
+                ),
+                if (_gpsMessage != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _gpsMessage!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: FixKaroTheme.mutedText,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                ],
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                // Address Category / Label Selection Chips
+                Text('Address Type', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 8),
+                Row(
+                  children: _labelOptions.map((opt) {
+                    final isSelected = _selectedLabel == opt;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(opt),
+                        selected: isSelected,
+                        selectedColor: FixKaroDesignSystem.heroSurface,
+                        onSelected: (sel) {
+                          if (sel) setState(() => _selectedLabel = opt);
+                        },
+                      ),
+                    );
+                  }).toList(),
+                ),
+                if (_selectedLabel == 'Other') ...[
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _customLabelController,
+                    decoration: const InputDecoration(
+                      hintText: 'e.g. Parents Home, Villa',
+                    ),
+                    validator: (val) {
+                      if (_selectedLabel == 'Other' && (val == null || val.trim().isEmpty)) {
+                        return 'Please specify a label for this address';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                // Pincode Input Field with Live Auto-Lookup & Feedback
+                Text('PIN Code *', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _pincodeController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  onChanged: (val) => _onPincodeChanged(val),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. 600001 (Chennai), 110001 (Delhi)',
+                    prefixIcon: const Icon(Icons.pin_drop_rounded, color: FixKaroTheme.softFawn),
+                    suffixIcon: _isLoadingPin
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : _pinResult.status == PinCodeStatus.success
+                            ? const Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen)
+                            : null,
+                  ),
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) {
+                      return 'PIN code is required';
+                    }
+                    if (val.trim().length != 6 || !PinCodeLookupService.isValidPinCode(val.trim())) {
+                      return 'Enter a valid 6-digit Indian PIN code';
+                    }
+                    return null;
+                  },
+                ),
+
+                // PIN Success Status / Locality Picker / Error State
+                if (_pinResult.status == PinCodeStatus.success) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                      border: Border.all(color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.3)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.check_circle_outline_rounded, size: 16, color: FixKaroDesignSystem.successGreen),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Resolved: ${_pinResult.city}, ${_pinResult.state}',
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                      color: FixKaroDesignSystem.successGreen,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_pinResult.localities.length > 1) ...[
+                          const SizedBox(height: 8),
+                          Text('Select Locality / Post Office:', style: Theme.of(context).textTheme.labelMedium),
+                          const SizedBox(height: 4),
+                          DropdownButtonFormField<String>(
+                            initialValue: _selectedLocality,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            ),
+                            items: _pinResult.localities.map((loc) {
+                              return DropdownMenuItem<String>(
+                                value: loc.name,
+                                child: Text(loc.name, overflow: TextOverflow.ellipsis),
+                              );
+                            }).toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _selectedLocality = val;
+                                  _areaController.text = val;
+                                });
+                              }
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ] else if (_pinError != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, size: 16, color: FixKaroDesignSystem.warningAmber),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _pinError!,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroDesignSystem.warningAmber),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _onPincodeChanged(_pincodeController.text),
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ],
+
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                // City & State Fields (Auto-filled via PIN, but editable)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('City *', style: Theme.of(context).textTheme.labelLarge),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _cityController,
+                            decoration: const InputDecoration(hintText: 'e.g. Chennai'),
+                            validator: (val) => (val == null || val.trim().isEmpty) ? 'City is required' : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('State *', style: Theme.of(context).textTheme.labelLarge),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _stateController,
+                            decoration: const InputDecoration(hintText: 'e.g. Tamil Nadu'),
+                            validator: (val) => (val == null || val.trim().isEmpty) ? 'State is required' : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                // House/Flat/Block & Building/Society
+                Text('House / Flat / Block No. *', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _houseController,
+                  decoration: const InputDecoration(hintText: 'e.g. Flat 402, Block B'),
+                  validator: (val) => (val == null || val.trim().isEmpty) ? 'House/Flat details required' : null,
+                ),
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                Text('Building / Society Name (Optional)', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _buildingController,
+                  decoration: const InputDecoration(hintText: 'e.g. Sunshine Apartments'),
+                ),
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                // Street & Area/Locality
+                Text('Street / Road Name *', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _streetController,
+                  decoration: const InputDecoration(hintText: 'e.g. Nelson Mandela Marg'),
+                  validator: (val) => (val == null || val.trim().isEmpty) ? 'Street name required' : null,
+                ),
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                Text('Area / Locality *', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _areaController,
+                  decoration: const InputDecoration(hintText: 'e.g. Vasant Kunj'),
+                  validator: (val) => (val == null || val.trim().isEmpty) ? 'Area/Locality required' : null,
+                ),
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                // Landmark & Contact Number
+                Text('Landmark (Optional)', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _landmarkController,
+                  decoration: const InputDecoration(hintText: 'e.g. Near Central Park'),
+                ),
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                Text('Contact Number *', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _contactController,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(hintText: '+91 98765 43210'),
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) {
+                      return 'Contact number required';
+                    }
+                    if (val.trim().replaceAll(RegExp(r'\D'), '').length < 10) {
+                      return 'Enter a valid 10-digit mobile number';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                // Default Address Switch
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Set as Default Address'),
+                  subtitle: const Text('Use this address as primary for new bookings'),
+                  value: _isDefault,
+                  activeThumbColor: FixKaroTheme.softFawn,
+                  onChanged: (val) => setState(() => _isDefault = val),
+                ),
+                const SizedBox(height: FixKaroDesignSystem.spacingLg),
+
+                // Save Action Button
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _isSaving ? null : _saveAddress,
+                    icon: _isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.carbonBlack),
+                          )
+                        : const Icon(Icons.check_rounded),
+                    label: Text(_isSaving
+                        ? 'Saving Address...'
+                        : (isEditing ? 'Update Address' : 'Save Address')),
+                  ),
+                ),
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

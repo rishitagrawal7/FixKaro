@@ -1,0 +1,384 @@
+import { PrismaClient, BookingStatus, VerificationStatus } from '@prisma/client';
+import { transitionBookingStatus } from './booking-state.service.js';
+import { checkWorkerLocationEligibility } from './location-distance.service.js';
+
+export interface MatchedWorkerCandidate {
+  id: string;
+  userId: string;
+  fullName: string;
+  ratingAvg: number;
+  totalJobs: number;
+  city?: string | null;
+  pincode?: string | null;
+  distanceKm?: number | null;
+  selectedServices: string[];
+}
+
+export interface DispatchResult {
+  success: boolean;
+  matched: boolean;
+  reason?: string;
+  assignedWorker?: MatchedWorkerCandidate;
+  booking?: any;
+}
+
+/**
+ * Task 1: Server-side Worker Matching
+ * Matches verified, online workers suitable for a dispatchable booking based on service compatibility,
+ * service-area eligibility, distance, availability, and busy-state.
+ */
+export async function findEligibleWorkersForBooking(
+  prisma: PrismaClient,
+  bookingId: string
+): Promise<MatchedWorkerCandidate[]> {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: {
+      address: true,
+      bookingItems: {
+        include: {
+          service: {
+            include: { category: true }
+          }
+        }
+      }
+    }
+  });
+
+  if (!booking) {
+    return [];
+  }
+
+  // Extract required skills/categories from booking items
+  const requiredCategories: string[] = [];
+  const requiredTitles: string[] = [];
+  const requiredServiceIds: string[] = [];
+
+  if (booking.bookingItems) {
+    for (const item of booking.bookingItems) {
+      if (item.serviceId) requiredServiceIds.push(item.serviceId.toLowerCase());
+      if (item.service?.title) requiredTitles.push(item.service.title.toLowerCase());
+      if (item.service?.category?.name) requiredCategories.push(item.service.category.name.toLowerCase());
+      if (item.service?.category?.slug) requiredCategories.push(item.service.category.slug.toLowerCase());
+    }
+  }
+
+  // 1. Query online, verified workers
+  const onlineVerifiedWorkers = await prisma.workerProfile.findMany({
+    where: {
+      isOnline: true,
+      verificationStatus: VerificationStatus.VERIFIED
+    }
+  });
+
+  if (onlineVerifiedWorkers.length === 0) {
+    return [];
+  }
+
+  // 2. Identify busy workers who have an active job
+  const activeBookings = await prisma.booking.findMany({
+    where: {
+      status: {
+        in: [
+          BookingStatus.ASSIGNED,
+          BookingStatus.WORKER_EN_ROUTE,
+          BookingStatus.WORK_IN_PROGRESS
+        ]
+      }
+    }
+  });
+
+  // Find busy worker user IDs from audit logs of active bookings
+  const busyWorkerUserIds = new Set<string>();
+  if (activeBookings.length > 0) {
+    const activeBookingIds = activeBookings.map(b => b.id);
+    const assignmentLogs = await prisma.auditLog.findMany({
+      where: {
+        entityId: { in: activeBookingIds },
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+      }
+    });
+    for (const log of assignmentLogs) {
+      if (log.actorId) {
+        busyWorkerUserIds.add(log.actorId);
+      }
+      const newState = log.newState as any;
+      if (newState?.workerUserId) {
+        busyWorkerUserIds.add(newState.workerUserId);
+      }
+    }
+  }
+
+  // 3. Filter candidates by skills and location / service-area eligibility
+  const eligibleCandidates: MatchedWorkerCandidate[] = [];
+
+  for (const worker of onlineVerifiedWorkers) {
+    // Skip busy workers
+    if (busyWorkerUserIds.has(worker.userId)) {
+      continue;
+    }
+
+    // Check service compatibility if worker has selectedServices
+    if (worker.selectedServices && worker.selectedServices.length > 0 && (requiredCategories.length > 0 || requiredTitles.length > 0)) {
+      const workerSkills = worker.selectedServices.map(s => s.toLowerCase());
+      const hasMatchingSkill = workerSkills.some(skill =>
+        requiredCategories.some(cat => cat.includes(skill) || skill.includes(cat)) ||
+        requiredTitles.some(title => title.includes(skill) || skill.includes(title)) ||
+        requiredServiceIds.some(sid => sid === skill)
+      );
+
+      if (!hasMatchingSkill) {
+        continue;
+      }
+    }
+
+    // Location & Service Area Eligibility Check
+    let distanceKm: number | null = null;
+    if (booking.address) {
+      const eligibility = await checkWorkerLocationEligibility(prisma, worker.userId, booking.address);
+      if (!eligibility.eligible) {
+        continue;
+      }
+      distanceKm = eligibility.distanceKm;
+    }
+
+    eligibleCandidates.push({
+      id: worker.id,
+      userId: worker.userId,
+      fullName: worker.fullName,
+      ratingAvg: Number(worker.ratingAvg),
+      totalJobs: worker.totalJobs,
+      city: worker.city,
+      pincode: worker.pincode,
+      distanceKm,
+      selectedServices: worker.selectedServices
+    });
+  }
+
+  // 4. Rank candidates (Highest rating first, closer distance second, lowest job load third)
+  eligibleCandidates.sort((a, b) => {
+    if (b.ratingAvg !== a.ratingAvg) {
+      return b.ratingAvg - a.ratingAvg;
+    }
+    if (a.distanceKm != null && b.distanceKm != null && a.distanceKm !== b.distanceKm) {
+      return a.distanceKm - b.distanceKm;
+    }
+    return a.totalJobs - b.totalJobs;
+  });
+
+  return eligibleCandidates;
+}
+
+/**
+ * Task 2, 3 & 4: Job Dispatch, Candidate Selection & Assignment Persistence
+ * Takes a dispatchable booking, selects the top-ranked candidate, and atomically assigns the job.
+ * If no worker is available, preserves the booking safely in ASSIGNING_WORKER state.
+ */
+export async function dispatchBookingToCandidate(
+  prisma: PrismaClient,
+  bookingId: string
+): Promise<DispatchResult> {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId }
+  });
+
+  if (!booking) {
+    return {
+      success: false,
+      matched: false,
+      reason: 'BOOKING_NOT_FOUND'
+    };
+  }
+
+  if (booking.status !== BookingStatus.CONFIRMED && booking.status !== BookingStatus.ASSIGNING_WORKER) {
+    return {
+      success: false,
+      matched: false,
+      reason: `INVALID_BOOKING_STATUS_${booking.status}`
+    };
+  }
+
+  const eligibleWorkers = await findEligibleWorkersForBooking(prisma, bookingId);
+
+  // Task 4: Dispatch Failure / No Match Handling
+  if (eligibleWorkers.length === 0) {
+    if (booking.status === BookingStatus.CONFIRMED) {
+      try {
+        await transitionBookingStatus(
+          prisma,
+          bookingId,
+          BookingStatus.ASSIGNING_WORKER,
+          undefined,
+          'Auto-dispatch: Awaiting eligible worker match'
+        );
+      } catch (_) {
+        // Safe no-op if transition is idempotent
+      }
+    }
+    return {
+      success: true,
+      matched: false,
+      reason: 'NO_ELIGIBLE_WORKERS_AVAILABLE'
+    };
+  }
+
+  // Task 2 & 3: Select top candidate & persist assignment atomically
+  const topCandidate = eligibleWorkers[0];
+
+  return await prisma.$transaction(async (tx) => {
+    // Re-check current booking status inside transaction
+    const currentBooking = await tx.booking.findUnique({
+      where: { id: bookingId }
+    });
+
+    if (!currentBooking || (currentBooking.status !== BookingStatus.CONFIRMED && currentBooking.status !== BookingStatus.ASSIGNING_WORKER)) {
+      return {
+        success: false,
+        matched: false,
+        reason: 'BOOKING_STATE_CHANGED_CONCURRENTLY'
+      };
+    }
+
+    const assignedBooking = await transitionBookingStatus(
+      tx as any,
+      bookingId,
+      BookingStatus.ASSIGNED,
+      topCandidate.userId,
+      'SERVER_DISPATCH_ASSIGNMENT'
+    );
+
+    await tx.auditLog.create({
+      data: {
+        actorId: topCandidate.userId,
+        action: 'WORKER_DISPATCH_ASSIGNED',
+        entityType: 'Booking',
+        entityId: bookingId,
+        newState: {
+          workerProfileId: topCandidate.id,
+          workerUserId: topCandidate.userId,
+          status: BookingStatus.ASSIGNED
+        }
+      }
+    });
+
+    return {
+      success: true,
+      matched: true,
+      assignedWorker: topCandidate,
+      booking: {
+        id: assignedBooking.id,
+        bookingReference: assignedBooking.bookingReference,
+        status: assignedBooking.status
+      }
+    };
+  });
+}
+
+/**
+ * Task: Smart Worker Reassignment
+ * Automatically finds the next eligible candidate excluding workers who already declined or were tried.
+ */
+export async function reassignBookingToNextCandidate(
+  prisma: PrismaClient,
+  bookingId: string,
+  reassignmentReason: string = 'AUTOMATIC_REASSIGNMENT'
+): Promise<DispatchResult> {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId }
+  });
+
+  if (!booking) {
+    return {
+      success: false,
+      matched: false,
+      reason: 'BOOKING_NOT_FOUND'
+    };
+  }
+
+  // Find all previously attempted/declined workers for this booking
+  const attemptedWorkerUserIds = new Set<string>();
+  if ((prisma as any).auditLog) {
+    const logs = await prisma.auditLog.findMany({
+      where: {
+        entityId: bookingId,
+        action: {
+          in: [
+            'WORKER_DECLINED_JOB',
+            'WORKER_DISPATCH_ASSIGNED',
+            'WORKER_REASSIGNED',
+            'WORKER_ACCEPTED_JOB'
+          ]
+        }
+      }
+    });
+
+    for (const log of logs) {
+      if (log.actorId) attemptedWorkerUserIds.add(log.actorId);
+      const newState = log.newState as any;
+      if (newState?.workerUserId) attemptedWorkerUserIds.add(newState.workerUserId);
+    }
+  }
+
+  // Discover eligible workers
+  const eligibleWorkers = await findEligibleWorkersForBooking(prisma, bookingId);
+
+  // Exclude previously attempted workers
+  const nextCandidates = eligibleWorkers.filter(w => !attemptedWorkerUserIds.has(w.userId));
+
+  if (nextCandidates.length === 0) {
+    // If no more candidates, keep booking safely in ASSIGNING_WORKER state
+    try {
+      await transitionBookingStatus(
+        prisma,
+        bookingId,
+        BookingStatus.ASSIGNING_WORKER,
+        undefined,
+        'Auto-reassignment: No additional eligible candidates available'
+      );
+    } catch (_) {}
+
+    return {
+      success: true,
+      matched: false,
+      reason: 'NO_ELIGIBLE_WORKERS_REMAINING'
+    };
+  }
+
+  const nextCandidate = nextCandidates[0];
+
+  const assignedBooking = await transitionBookingStatus(
+    prisma,
+    bookingId,
+    BookingStatus.ASSIGNED,
+    nextCandidate.userId,
+    `REASSIGNMENT_${reassignmentReason}`
+  );
+
+  if ((prisma as any).auditLog) {
+    await prisma.auditLog.create({
+      data: {
+        actorId: nextCandidate.userId,
+        action: 'WORKER_REASSIGNED',
+        entityType: 'Booking',
+        entityId: bookingId,
+        newState: {
+          workerProfileId: nextCandidate.id,
+          workerUserId: nextCandidate.userId,
+          status: BookingStatus.ASSIGNED,
+          reason: reassignmentReason
+        }
+      }
+    });
+  }
+
+  return {
+    success: true,
+    matched: true,
+    assignedWorker: nextCandidate,
+    booking: {
+      id: assignedBooking.id,
+      bookingReference: assignedBooking.bookingReference,
+      status: assignedBooking.status
+    }
+  };
+}

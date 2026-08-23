@@ -1,0 +1,248 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/widgets/fixkaro_widgets.dart';
+import '../data/worker_repository.dart';
+import '../domain/worker_validators.dart';
+import 'worker_main_navigation.dart';
+import 'worker_registration_screen.dart';
+
+class WorkerOtpScreen extends StatefulWidget {
+  const WorkerOtpScreen({super.key, required this.phone});
+
+  final String phone;
+
+  @override
+  State<WorkerOtpScreen> createState() => _WorkerOtpScreenState();
+}
+
+class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final TextEditingController _otpController = TextEditingController();
+
+  bool _isLoading = false;
+  bool _isResending = false;
+  String? _errorMessage;
+  int _resendSeconds = 30;
+  Timer? _resendTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _startResendTimer();
+  }
+
+  @override
+  void dispose() {
+    _resendTimer?.cancel();
+    _otpController.dispose();
+    super.dispose();
+  }
+
+  void _startResendTimer() {
+    _resendTimer?.cancel();
+    setState(() => _resendSeconds = 30);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        if (mounted) setState(() => _resendSeconds = 0);
+      } else if (mounted) {
+        setState(() => _resendSeconds--);
+      }
+    });
+  }
+
+  Future<void> _handleVerify() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final repo = WorkerRepository.instance;
+      final success = await repo.verifyOtp(
+        phone: widget.phone,
+        otp: _otpController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      if (!success) {
+        setState(() {
+          _errorMessage = 'Invalid OTP. Please try again.';
+          _isLoading = false;
+        });
+        return;
+      }
+
+      if (repo.isRegistered) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const WorkerMainNavigation()),
+          (_) => false,
+        );
+      } else {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => WorkerRegistrationScreen(phone: widget.phone),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Verification failed. Please try again.';
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _handleResend() async {
+    if (_resendSeconds > 0 || _isResending) return;
+
+    setState(() {
+      _isResending = true;
+      _errorMessage = null;
+    });
+
+    await WorkerRepository.instance.resendOtp(widget.phone);
+
+    if (!mounted) return;
+
+    setState(() => _isResending = false);
+    _startResendTimer();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('OTP sent again to your mobile number.'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final formattedPhone = WorkerValidators.formatMobile(widget.phone);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Verify OTP'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(
+                      Icons.sms_outlined,
+                      size: 56,
+                      color: FixKaroTheme.softFawn,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Enter OTP',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'We sent a 6-digit code to\n$formattedPhone',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: FixKaroTheme.mutedText,
+                          ),
+                    ),
+                    const SizedBox(height: 32),
+                    if (_errorMessage != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+                          borderRadius:
+                              BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                        ),
+                        child: Text(
+                          _errorMessage!,
+                          style: const TextStyle(color: FixKaroDesignSystem.errorRose),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    FixKaroInputField(
+                      controller: _otpController,
+                      label: '6-Digit OTP',
+                      hintText: 'Enter OTP',
+                      prefixIcon: Icons.pin_outlined,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      validator: WorkerValidators.validateOtp,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          "Didn't receive OTP?",
+                          style: TextStyle(
+                            color: FixKaroTheme.mutedText,
+                            fontSize: 13,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed:
+                              _resendSeconds > 0 || _isResending ? null : _handleResend,
+                          child: _isResending
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : Text(
+                                  _resendSeconds > 0
+                                      ? 'Resend in ${_resendSeconds}s'
+                                      : 'Resend OTP',
+                                ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      height: 50,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _handleVerify,
+                        child: _isLoading
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Verify & Continue'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

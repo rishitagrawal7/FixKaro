@@ -1,0 +1,840 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
+import '../../../core/services/storage_service.dart';
+
+class WorkerAuthUser {
+  final String id;
+  final String phone;
+  final String role;
+
+  const WorkerAuthUser({
+    required this.id,
+    required this.phone,
+    required this.role,
+  });
+
+  factory WorkerAuthUser.fromJson(Map<String, dynamic> json) {
+    return WorkerAuthUser(
+      id: json['id'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
+      role: json['role'] as String? ?? 'CUSTOMER',
+    );
+  }
+}
+
+class WorkerApiClient {
+  WorkerApiClient({
+    http.Client? httpClient,
+    FixKaroStorageService? storage,
+  })  : _httpClient = httpClient ?? http.Client(),
+        _storage = storage ?? FixKaroStorageService.instance;
+
+  static const String keyAccessToken = 'worker_access_token';
+  static const String keyRefreshToken = 'worker_refresh_token';
+  static const String keyUserId = 'worker_user_id';
+  static const String keyUserData = 'worker_user_data';
+
+  final http.Client _httpClient;
+  final FixKaroStorageService _storage;
+
+  String? get accessToken => _storage.getString(keyAccessToken);
+  String? get refreshToken => _storage.getString(keyRefreshToken);
+
+  Map<String, String> _buildHeaders({Map<String, String>? customHeaders}) {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'x-request-id': 'req-wrk-${DateTime.now().microsecondsSinceEpoch}',
+    };
+
+    final token = accessToken;
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+
+    if (customHeaders != null) {
+      headers.addAll(customHeaders);
+    }
+    return headers;
+  }
+
+  Future<void> saveAuthSession({
+    required WorkerAuthUser user,
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    await _storage.setString(keyAccessToken, accessToken);
+    await _storage.setString(keyRefreshToken, refreshToken);
+    await _storage.setString(keyUserId, user.id);
+    await _storage.setJson(keyUserData, {
+      'id': user.id,
+      'phone': user.phone,
+      'role': user.role,
+    });
+  }
+
+  Future<void> clearAuthSession() async {
+    await _storage.remove(keyAccessToken);
+    await _storage.remove(keyRefreshToken);
+    await _storage.remove(keyUserId);
+    await _storage.remove(keyUserData);
+  }
+
+  WorkerAuthUser? getStoredUser() {
+    final json = _storage.getJson(keyUserData);
+    if (json == null) return null;
+    return WorkerAuthUser.fromJson(json);
+  }
+
+  Future<Map<String, dynamic>> requestOtp(String phone) async {
+    final response = await _post(ApiConfig.workerRequestOtp, body: {'phone': phone});
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> verifyOtp({
+    required String phone,
+    required String otp,
+  }) async {
+    final response = await _post(
+      ApiConfig.workerVerifyOtp,
+      body: {'phone': phone, 'otp': otp},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<void> logout() async {
+    final token = refreshToken;
+    try {
+      if (token != null && token.isNotEmpty) {
+        await _post(ApiConfig.logout, body: {'refreshToken': token});
+      }
+    } catch (e) {
+      debugPrint('WorkerApiClient: logout API failed: $e');
+    } finally {
+      await clearAuthSession();
+    }
+  }
+
+  Future<Map<String, dynamic>> completeOnboarding({
+    required String fullName,
+    String? email,
+    String? avatarUrl,
+    DateTime? dateOfBirth,
+    String? gender,
+    String? address,
+    String? city,
+    String? pincode,
+    List<String> selectedServices = const [],
+  }) async {
+    final body = <String, dynamic>{
+      'fullName': fullName,
+      if (email != null && email.isNotEmpty) 'email': email,
+      if (avatarUrl != null && avatarUrl.isNotEmpty) 'avatarUrl': avatarUrl,
+      if (dateOfBirth != null) 'dateOfBirth': dateOfBirth.toIso8601String().split('T')[0],
+      if (gender != null && gender.isNotEmpty) 'gender': gender,
+      if (address != null && address.isNotEmpty) 'address': address,
+      if (city != null && city.isNotEmpty) 'city': city,
+      if (pincode != null && pincode.isNotEmpty) 'pincode': pincode,
+      'selectedServices': selectedServices,
+    };
+
+    final response = await _post(ApiConfig.workerOnboarding, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateProfile({
+    String? fullName,
+    String? email,
+    String? avatarUrl,
+    DateTime? dateOfBirth,
+    String? gender,
+    String? address,
+    String? city,
+    String? pincode,
+    List<String>? selectedServices,
+  }) async {
+    final body = <String, dynamic>{
+      'fullName': ?fullName,
+      'email': ?email,
+      'avatarUrl': ?avatarUrl,
+      if (dateOfBirth != null) 'dateOfBirth': dateOfBirth.toIso8601String().split('T')[0],
+      'gender': ?gender,
+      'address': ?address,
+      'city': ?city,
+      'pincode': ?pincode,
+      'selectedServices': ?selectedServices,
+    };
+
+    final response = await _patch(ApiConfig.workerProfile, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchProfile() async {
+    final response = await _get(ApiConfig.workerProfile);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateAvailability(bool isOnline) async {
+    final response = await _patch(
+      ApiConfig.workerAvailability,
+      body: {'isOnline': isOnline},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchNotifications() async {
+    final response = await _get(ApiConfig.workerNotifications);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> markNotificationRead(String id) async {
+    final response = await _patch(ApiConfig.workerNotificationRead(id));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> markAllNotificationsRead() async {
+    final response = await _patch(ApiConfig.workerNotificationsReadAll);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> submitKycDocument({
+    required String documentType,
+    required String documentNumber,
+    String? documentUrl,
+  }) async {
+    final response = await _post(
+      ApiConfig.workerKycSubmit,
+      body: {
+        'documentType': documentType,
+        'documentNumber': documentNumber,
+        'documentUrl': documentUrl,
+      },
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchKycStatus() async {
+    final response = await _get(ApiConfig.workerKycStatus);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchServiceAreas() async {
+    final response = await _get(ApiConfig.workerServiceAreas);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> addServiceArea({
+    required String city,
+    required String areaName,
+    required String pincode,
+  }) async {
+    final response = await _post(
+      ApiConfig.workerServiceAreas,
+      body: {
+        'city': city,
+        'areaName': areaName,
+        'pincode': pincode,
+      },
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> removeServiceArea(String areaId) async {
+    final response = await _delete(ApiConfig.workerServiceAreaById(areaId));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPayouts() async {
+    final response = await _get(ApiConfig.workerPayouts);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> requestPayout({required int amountPaise}) async {
+    final response = await _post(
+      ApiConfig.workerPayoutRequest,
+      body: {'amountPaise': amountPaise},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPaymentAccount() async {
+    final response = await _get(ApiConfig.workerPaymentAccount);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPaymentMethods() async {
+    final response = await _get(ApiConfig.workerPaymentMethods);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> addPaymentMethod({
+    required String type,
+    required String details,
+    bool? isDefault,
+  }) async {
+    final response = await _post(
+      ApiConfig.workerPaymentMethods,
+      body: {
+        'type': type,
+        'details': details,
+        'isDefault': isDefault,
+      },
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updatePaymentMethod(
+    String id, {
+    bool? isDefault,
+  }) async {
+    final response = await _patch(
+      ApiConfig.workerPaymentMethodById(id),
+      body: {'isDefault': isDefault},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> deletePaymentMethod(String id) async {
+    final response = await _delete(ApiConfig.workerPaymentMethodById(id));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPaymentPayouts() async {
+    final response = await _get(ApiConfig.workerPaymentPayouts);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createPaymentPayout({
+    required int amountPaise,
+    String? payoutMethodId,
+  }) async {
+    final response = await _post(
+      ApiConfig.workerPaymentPayouts,
+      body: {
+        'amountPaise': amountPaise,
+        'payoutMethodId': payoutMethodId,
+      },
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPaymentPayoutById(String id) async {
+    final response = await _get(ApiConfig.workerPaymentPayoutById(id));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createJobExpense(
+    String jobId, {
+    required int amountPaise,
+    required String description,
+    String? category,
+  }) async {
+    final response = await _post(
+      ApiConfig.workerJobExpenses(jobId),
+      body: {
+        'amountPaise': amountPaise,
+        'description': description,
+        'category': category,
+      },
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchJobExpenses(String jobId) async {
+    final response = await _get(ApiConfig.workerJobExpenses(jobId));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchExpenseById(String id) async {
+    final response = await _get(ApiConfig.workerExpenseById(id));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchJobChecklist(String jobId) async {
+    final response = await _get(ApiConfig.workerJobChecklist(jobId));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateJobChecklistItem(
+    String jobId,
+    String itemId, {
+    required bool completed,
+  }) async {
+    final response = await _patch(
+      ApiConfig.workerJobChecklistItem(jobId, itemId),
+      body: {'completed': completed},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> attachJobProof(
+    String jobId, {
+    required String fileUrl,
+    String? proofType,
+  }) async {
+    final response = await _post(
+      ApiConfig.workerJobProof(jobId),
+      body: {
+        'fileUrl': fileUrl,
+        'proofType': proofType,
+      },
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchJobProof(String jobId) async {
+    final response = await _get(ApiConfig.workerJobProof(jobId));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchEligibleJobs() async {
+    final response = await _get(ApiConfig.workerEligibleJobs);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchActiveJob() async {
+    final response = await _get(ApiConfig.workerActiveJob);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchJobHistory({String? status}) async {
+    final uri = status != null
+        ? '${ApiConfig.workerJobHistory}?status=$status'
+        : ApiConfig.workerJobHistory;
+    final response = await _get(uri);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchJobDetails(String jobId) async {
+    final response = await _get(ApiConfig.workerJobById(jobId));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> acceptJob(String jobId) async {
+    final response = await _post(ApiConfig.workerAcceptJob(jobId));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> declineJob(String jobId) async {
+    final response = await _post(ApiConfig.workerDeclineJob(jobId));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> cancelJob(String jobId, {String? reason}) async {
+    final response = await _post(
+      ApiConfig.workerCancelJob(jobId),
+      body: reason != null ? {'reason': reason} : null,
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateJobStatus(String jobId, String status) async {
+    final response = await _patch(
+      ApiConfig.workerUpdateJobStatus(jobId),
+      body: {'status': status},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<dynamic> _get(String url) => _sendWithRetry(
+        () => _httpClient.get(Uri.parse(url), headers: _buildHeaders()),
+      );
+
+  Future<dynamic> _post(String url, {Object? body}) => _sendWithRetry(
+        () => _httpClient.post(
+          Uri.parse(url),
+          headers: _buildHeaders(),
+          body: body != null ? jsonEncode(body) : null,
+        ),
+      );
+
+  Future<dynamic> _patch(String url, {Object? body}) => _sendWithRetry(
+        () => _httpClient.patch(
+          Uri.parse(url),
+          headers: _buildHeaders(),
+          body: body != null ? jsonEncode(body) : null,
+        ),
+      );
+
+  Future<dynamic> _put(String url, {Object? body}) => _sendWithRetry(
+        () => _httpClient.put(
+          Uri.parse(url),
+          headers: _buildHeaders(),
+          body: body != null ? jsonEncode(body) : null,
+        ),
+      );
+
+  Future<dynamic> _delete(String url) => _sendWithRetry(
+        () => _httpClient.delete(
+          Uri.parse(url),
+          headers: _buildHeaders(),
+        ),
+      );
+
+  Future<dynamic> _sendWithRetry(Future<http.Response> Function() requestFn) async {
+    try {
+      final response = await requestFn().timeout(ApiConfig.requestTimeout);
+      if (response.statusCode == 401) {
+        final refreshed = await _attemptRefreshToken();
+        if (refreshed) {
+          final retryResponse = await requestFn().timeout(ApiConfig.requestTimeout);
+          return _handleResponse(retryResponse);
+        }
+      }
+      return _handleResponse(response);
+    } on TimeoutException {
+      throw const ApiException(
+        code: 'NETWORK_TIMEOUT',
+        message: 'The request timed out. Please check your internet connection and try again.',
+        statusCode: 408,
+      );
+    } on SocketException {
+      throw const ApiException(
+        code: 'NO_INTERNET',
+        message: 'Unable to connect to server. Please check your network connection.',
+        statusCode: 0,
+      );
+    } on http.ClientException catch (e) {
+      throw ApiException(
+        code: 'NETWORK_ERROR',
+        message: 'Network communication failure: ${e.message}',
+        statusCode: 0,
+      );
+    } on FormatException {
+      throw const ApiException(
+        code: 'INVALID_RESPONSE',
+        message: 'Server returned an unparseable response format.',
+        statusCode: 500,
+      );
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(
+        code: 'UNKNOWN_ERROR',
+        message: e.toString(),
+        statusCode: 500,
+      );
+    }
+  }
+
+  Future<bool> _attemptRefreshToken() async {
+    final token = refreshToken;
+    if (token == null || token.isEmpty) {
+      await clearAuthSession();
+      return false;
+    }
+
+    try {
+      final response = await _httpClient
+          .post(
+            Uri.parse(ApiConfig.refreshToken),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refreshToken': token}),
+          )
+          .timeout(ApiConfig.requestTimeout);
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        if (decoded['success'] == true && decoded['data'] != null) {
+          final data = decoded['data'] as Map<String, dynamic>;
+          final newAccess = data['accessToken'] as String?;
+          final newRefresh = data['refreshToken'] as String?;
+          if (newAccess != null && newRefresh != null) {
+            await _storage.setString(keyAccessToken, newAccess);
+            await _storage.setString(keyRefreshToken, newRefresh);
+            return true;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('WorkerApiClient: refresh failed: $e');
+    }
+
+    await clearAuthSession();
+    return false;
+  }
+
+  dynamic _handleResponse(http.Response response) {
+    Map<String, dynamic> body = {};
+    if (response.bodyBytes.isNotEmpty) {
+      try {
+        body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      } catch (_) {
+        if (response.body.isNotEmpty) {
+          try {
+            body = jsonDecode(response.body) as Map<String, dynamic>;
+          } catch (_) {}
+        }
+      }
+    }
+
+    final isSuccess =
+        body['success'] == true || (response.statusCode >= 200 && response.statusCode < 300);
+
+    if (isSuccess) {
+      return body;
+    }
+
+    final errorObj = body['error'] as Map<String, dynamic>?;
+    throw ApiException(
+      code: errorObj?['code'] as String? ?? 'HTTP_${response.statusCode}',
+      message: errorObj?['message'] as String? ??
+          'Request failed with status code ${response.statusCode}',
+      statusCode: response.statusCode,
+      requestId: errorObj?['requestId'] as String? ?? response.headers['x-request-id'],
+    );
+  }
+
+  // Professional Profile
+  Future<Map<String, dynamic>> fetchProfessionalProfile() async {
+    final response = await _get(ApiConfig.workerProfessionalProfile);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateProfessionalProfile({
+    String? headline,
+    String? bio,
+    int? yearsExperience,
+    List<String>? languages,
+    List<String>? skillTags,
+    String? serviceDescription,
+  }) async {
+    final Map<String, dynamic> body = {};
+    if (headline != null) body['headline'] = headline;
+    if (bio != null) body['bio'] = bio;
+    if (yearsExperience != null) body['yearsExperience'] = yearsExperience;
+    if (languages != null) body['languages'] = languages;
+    if (skillTags != null) body['skillTags'] = skillTags;
+    if (serviceDescription != null) body['serviceDescription'] = serviceDescription;
+
+    final response = await _patch(ApiConfig.workerProfessionalProfile, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  // Ratings & Reviews
+  Future<Map<String, dynamic>> fetchRatingsSummary() async {
+    final response = await _get(ApiConfig.workerRatingsSummary);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchRatingsList() async {
+    final response = await _get(ApiConfig.workerRatings);
+    return response as Map<String, dynamic>;
+  }
+
+  // Support Tickets
+  Future<Map<String, dynamic>> createSupportTicket({
+    required String category,
+    required String subject,
+    required String description,
+    String? bookingId,
+    String? priority,
+  }) async {
+    final Map<String, dynamic> body = {
+      'category': category,
+      'subject': subject,
+      'description': description,
+    };
+    if (bookingId != null) body['bookingId'] = bookingId;
+    if (priority != null) body['priority'] = priority;
+
+    final response = await _post(ApiConfig.workerSupportTickets, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchSupportTickets() async {
+    final response = await _get(ApiConfig.workerSupportTickets);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchSupportTicketById(String id) async {
+    final response = await _get(ApiConfig.workerSupportTicketById(id));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> addSupportTicketMessage(String ticketId, String messageText) async {
+    final response = await _post(ApiConfig.workerSupportTicketMessages(ticketId), body: {
+      'messageText': messageText,
+    });
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchSupportTicketMessages(String ticketId) async {
+    final response = await _get(ApiConfig.workerSupportTicketMessages(ticketId));
+    return response as Map<String, dynamic>;
+  }
+
+  // Performance Dashboard
+  Future<Map<String, dynamic>> fetchPerformanceDashboard({String? period}) async {
+    final url = period != null
+        ? '${ApiConfig.workerPerformanceDashboard}?period=$period'
+        : ApiConfig.workerPerformanceDashboard;
+    final response = await _get(url);
+    return response as Map<String, dynamic>;
+  }
+
+  // Referral & Rewards
+  Future<Map<String, dynamic>> fetchReferralCode() async {
+    final response = await _get(ApiConfig.workerReferralCode);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> applyReferralCode(String code) async {
+    final response = await _post(ApiConfig.workerReferralApply, body: {'referralCode': code});
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchReferrals() async {
+    final response = await _get(ApiConfig.workerReferrals);
+    return response as Map<String, dynamic>;
+  }
+
+  // Incentives & Bonuses
+  Future<Map<String, dynamic>> fetchIncentives() async {
+    final response = await _get(ApiConfig.workerIncentives);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchIncentiveById(String id) async {
+    final response = await _get(ApiConfig.workerIncentiveById(id));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchIncentiveHistory() async {
+    final response = await _get(ApiConfig.workerIncentiveHistory);
+    return response as Map<String, dynamic>;
+  }
+
+  // Account & Security Management
+  Future<Map<String, dynamic>> fetchSessions() async {
+    final response = await _get(ApiConfig.workerSessions);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> revokeSession(String sessionId) async {
+    final response = await _post(ApiConfig.workerSessionRevoke, body: {'sessionId': sessionId});
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> revokeOtherSessions() async {
+    final response = await _post(ApiConfig.workerSessionRevokeOthers);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> deactivateAccount() async {
+    final response = await _post(ApiConfig.workerAccountDeactivate);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> requestAccountDeletion({String? reason}) async {
+    final Map<String, dynamic> body = {};
+    if (reason != null) body['reason'] = reason;
+    final response = await _post(ApiConfig.workerAccountDeletionRequest, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchAccountDeletionStatus() async {
+    final response = await _get(ApiConfig.workerAccountDeletionRequest);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> cancelAccountDeletion() async {
+    final response = await _post(ApiConfig.workerAccountDeletionCancel);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchSecurityLogs() async {
+    final response = await _get(ApiConfig.workerSecurityLogs);
+    return response as Map<String, dynamic>;
+  }
+
+  // Certificates & Licenses
+  Future<Map<String, dynamic>> fetchCertificates() async {
+    final response = await _get(ApiConfig.workerCertificates);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createCertificate(Map<String, dynamic> data) async {
+    final response = await _post(ApiConfig.workerCertificates, body: data);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchCertificateById(String id) async {
+    final response = await _get(ApiConfig.workerCertificateById(id));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateCertificate(String id, Map<String, dynamic> data) async {
+    final response = await _patch(ApiConfig.workerCertificateById(id), body: data);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> deleteCertificate(String id) async {
+    final response = await _delete(ApiConfig.workerCertificateById(id));
+    return response as Map<String, dynamic>;
+  }
+
+  // Detailed Schedule & Calendar
+  Future<Map<String, dynamic>> fetchSchedule() async {
+    final response = await _get(ApiConfig.workerSchedule);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateWeeklySchedule(Map<String, dynamic> data) async {
+    final response = await _put(ApiConfig.workerScheduleWeekly, body: data);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> addScheduleBreak(Map<String, dynamic> data) async {
+    final response = await _post(ApiConfig.workerScheduleBreaks, body: data);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> deleteScheduleBreak(String id) async {
+    final response = await _delete(ApiConfig.workerScheduleBreakById(id));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> addBlockedDate(Map<String, dynamic> data) async {
+    final response = await _post(ApiConfig.workerScheduleBlockedDates, body: data);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> deleteBlockedDate(String id) async {
+    final response = await _delete(ApiConfig.workerScheduleBlockedDateById(id));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> addCustomAvailability(Map<String, dynamic> data) async {
+    final response = await _post(ApiConfig.workerScheduleCustomAvailability, body: data);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchUpcomingSchedule() async {
+    final response = await _get(ApiConfig.workerScheduleUpcoming);
+    return response as Map<String, dynamic>;
+  }
+
+  // Job Communication
+  Future<Map<String, dynamic>> fetchJobChatMessages(String jobId) async {
+    final response = await _get(ApiConfig.workerJobMessages(jobId));
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> sendJobChatMessage(String jobId, String messageText, {String? attachmentUrl}) async {
+    final Map<String, dynamic> body = {'messageText': messageText};
+    if (attachmentUrl != null) body['attachmentUrl'] = attachmentUrl;
+    final response = await _post(ApiConfig.workerJobMessages(jobId), body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> markJobChatMessagesRead(String jobId) async {
+    final response = await _patch(ApiConfig.workerJobMessagesRead(jobId));
+    return response as Map<String, dynamic>;
+  }
+}

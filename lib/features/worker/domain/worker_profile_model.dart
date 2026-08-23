@@ -1,0 +1,158 @@
+class WorkerProfile {
+  final String id;
+  final String workerCode;
+  final String name;
+  final String phone;
+  final String email;
+  final String avatarUrl;
+  final DateTime? dateOfBirth;
+  final String gender;
+  final String address;
+  final String pincode;
+  final double rating;
+  final int totalJobsCompleted;
+  final List<String> selectedServices;
+  final bool isOnline;
+  final String currentCity;
+  final double todayEarnings;
+  final double weekEarnings;
+  final bool isRegistrationComplete;
+
+  const WorkerProfile({
+    this.id = '',
+    this.workerCode = '',
+    this.name = '',
+    this.phone = '',
+    this.email = '',
+    this.avatarUrl = '',
+    this.dateOfBirth,
+    this.gender = '',
+    this.address = '',
+    this.pincode = '',
+    this.rating = 0,
+    this.totalJobsCompleted = 0,
+    this.selectedServices = const [],
+    this.isOnline = false,
+    this.currentCity = '',
+    this.todayEarnings = 0,
+    this.weekEarnings = 0,
+    this.isRegistrationComplete = false,
+  });
+
+  /// Backward-compatible alias used by existing task/workflow code.
+  List<String> get skills => selectedServices;
+
+  int get profileCompletionPercent {
+    const totalFields = 10;
+    var filled = 0;
+    if (name.trim().isNotEmpty) filled++;
+    if (phone.trim().isNotEmpty) filled++;
+    if (email.trim().isNotEmpty) filled++;
+    if (avatarUrl.trim().isNotEmpty) filled++;
+    if (dateOfBirth != null) filled++;
+    if (gender.trim().isNotEmpty) filled++;
+    if (address.trim().isNotEmpty) filled++;
+    if (currentCity.trim().isNotEmpty) filled++;
+    if (pincode.trim().isNotEmpty) filled++;
+    if (selectedServices.isNotEmpty) filled++;
+    return ((filled / totalFields) * 100).round().clamp(0, 100);
+  }
+
+  bool get isProfileComplete => profileCompletionPercent >= 100;
+
+  WorkerProfile copyWith({
+    String? id,
+    String? workerCode,
+    String? name,
+    String? phone,
+    String? email,
+    String? avatarUrl,
+    DateTime? dateOfBirth,
+    String? gender,
+    String? address,
+    String? pincode,
+    double? rating,
+    int? totalJobsCompleted,
+    List<String>? selectedServices,
+    bool? isOnline,
+    String? currentCity,
+    double? todayEarnings,
+    double? weekEarnings,
+    bool? isRegistrationComplete,
+  }) {
+    return WorkerProfile(
+      id: id ?? this.id,
+      workerCode: workerCode ?? this.workerCode,
+      name: name ?? this.name,
+      phone: phone ?? this.phone,
+      email: email ?? this.email,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      dateOfBirth: dateOfBirth ?? this.dateOfBirth,
+      gender: gender ?? this.gender,
+      address: address ?? this.address,
+      pincode: pincode ?? this.pincode,
+      rating: rating ?? this.rating,
+      totalJobsCompleted: totalJobsCompleted ?? this.totalJobsCompleted,
+      selectedServices: selectedServices ?? this.selectedServices,
+      isOnline: isOnline ?? this.isOnline,
+      currentCity: currentCity ?? this.currentCity,
+      todayEarnings: todayEarnings ?? this.todayEarnings,
+      weekEarnings: weekEarnings ?? this.weekEarnings,
+      isRegistrationComplete:
+          isRegistrationComplete ?? this.isRegistrationComplete,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'workerCode': workerCode,
+        'name': name,
+        'phone': phone,
+        'email': email,
+        'avatarUrl': avatarUrl,
+        'dateOfBirth': dateOfBirth?.toIso8601String(),
+        'gender': gender,
+        'address': address,
+        'pincode': pincode,
+        'rating': rating,
+        'totalJobsCompleted': totalJobsCompleted,
+        'selectedServices': selectedServices,
+        'isOnline': isOnline,
+        'currentCity': currentCity,
+        'todayEarnings': todayEarnings,
+        'weekEarnings': weekEarnings,
+        'isRegistrationComplete': isRegistrationComplete,
+      };
+
+  factory WorkerProfile.fromJson(Map<String, dynamic> json) {
+    return WorkerProfile(
+      id: json['id'] as String? ?? '',
+      workerCode: json['workerCode'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
+      email: json['email'] as String? ?? '',
+      avatarUrl: json['avatarUrl'] as String? ?? '',
+      dateOfBirth: json['dateOfBirth'] != null
+          ? DateTime.tryParse(json['dateOfBirth'] as String)
+          : null,
+      gender: json['gender'] as String? ?? '',
+      address: json['address'] as String? ?? '',
+      pincode: json['pincode'] as String? ?? '',
+      rating: (json['rating'] as num?)?.toDouble() ?? 0,
+      totalJobsCompleted: json['totalJobsCompleted'] as int? ?? 0,
+      selectedServices: (json['selectedServices'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          (json['skills'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      isOnline: json['isOnline'] as bool? ?? false,
+      currentCity: json['currentCity'] as String? ?? '',
+      todayEarnings: (json['todayEarnings'] as num?)?.toDouble() ?? 0,
+      weekEarnings: (json['weekEarnings'] as num?)?.toDouble() ?? 0,
+      isRegistrationComplete:
+          json['isRegistrationComplete'] as bool? ?? false,
+    );
+  }
+}

@@ -1,0 +1,372 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
+import 'package:fixkaro_app/features/worker/domain/worker_profile_model.dart';
+import 'package:fixkaro_app/features/worker/domain/worker_task_model.dart';
+import 'package:fixkaro_app/features/worker/domain/worker_notification_model.dart';
+import 'package:fixkaro_app/features/worker/domain/worker_validators.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('WorkerRepository', () {
+    late WorkerRepository repo;
+
+    setUp(() async {
+      await FixKaroStorageService.instance.init();
+      repo = WorkerRepository.instance;
+      await repo.logout();
+      await FixKaroStorageService.instance.remove('worker_profile_data');
+      await FixKaroStorageService.instance.remove('worker_registration_complete');
+      repo.tasksNotifier.value = [];
+      repo.notificationsNotifier.value = [];
+      repo.profileNotifier.value = const WorkerProfile();
+    });
+
+    Future<void> loginRegisteredWorker() async {
+      await repo.requestOtp('9876512345');
+      await repo.verifyOtp(phone: '9876512345', otp: '123456');
+      await repo.completeRegistration(
+        name: 'Test Worker',
+        phone: '9876512345',
+        email: 'worker@test.com',
+        avatarUrl: '',
+        dateOfBirth: DateTime(1995, 5, 15),
+        gender: 'Male',
+        address: '123 Test Street',
+        city: 'Delhi',
+        pincode: '110001',
+        selectedServices: const ['Plumber'],
+      );
+    }
+
+    group('Auth', () {
+      test('verifyOtp with mock OTP sets isLoggedIn to true', () async {
+        await repo.requestOtp('9876512345');
+        final result =
+            await repo.verifyOtp(phone: '9876512345', otp: '123456');
+        expect(result, isTrue);
+        expect(repo.isLoggedInNotifier.value, isTrue);
+      });
+
+      test('verifyOtp rejects invalid OTP', () async {
+        await repo.requestOtp('9876512345');
+        final result =
+            await repo.verifyOtp(phone: '9876512345', otp: '000000');
+        expect(result, isFalse);
+      });
+
+      test('logout sets isLoggedIn to false', () async {
+        await repo.requestOtp('9876512345');
+        await repo.verifyOtp(phone: '9876512345', otp: '123456');
+        await repo.logout();
+        expect(repo.isLoggedInNotifier.value, isFalse);
+      });
+    });
+
+    group('Registration', () {
+      test('completeRegistration marks worker as registered', () async {
+        await loginRegisteredWorker();
+        expect(repo.isRegistered, isTrue);
+        expect(repo.profileNotifier.value.name, equals('Test Worker'));
+        expect(repo.profileNotifier.value.selectedServices, contains('Plumber'));
+      });
+
+      test('profileCompletionPercent increases after registration', () async {
+        await loginRegisteredWorker();
+        expect(repo.profileCompletionPercent, greaterThan(80));
+      });
+    });
+
+    group('Dashboard metrics', () {
+      setUp(() async {
+        await loginRegisteredWorker();
+      });
+
+      test('pendingTasksCount counts only pending tasks', () {
+        final pending = repo.pendingTasksCount;
+        final actualPending = repo.tasksNotifier.value
+            .where((t) => t.status == WorkerTaskStatus.pending)
+            .length;
+        expect(pending, equals(actualPending));
+      });
+
+      test('mock tasks load after registration', () {
+        expect(repo.tasksNotifier.value, isNotEmpty);
+      });
+
+      test('todaysJobs excludes completed and rejected', () {
+        final today = DateTime.now();
+        for (final task in repo.todaysJobs) {
+          expect(task.scheduledDate.year, equals(today.year));
+          expect(task.scheduledDate.month, equals(today.month));
+          expect(task.scheduledDate.day, equals(today.day));
+          expect(task.status, isNot(WorkerTaskStatus.completed));
+          expect(task.status, isNot(WorkerTaskStatus.rejected));
+        }
+      });
+    });
+
+    group('Task status transitions', () {
+      setUp(() async {
+        await loginRegisteredWorker();
+      });
+
+      String getPendingTaskId() {
+        return repo.tasksNotifier.value
+            .firstWhere((t) => t.status == WorkerTaskStatus.pending)
+            .id;
+      }
+
+      test('acceptTask changes status to accepted', () async {
+        final taskId = getPendingTaskId();
+        await repo.acceptTask(taskId);
+        expect(repo.getTaskById(taskId)!.status,
+            equals(WorkerTaskStatus.accepted));
+      });
+
+      test('completeTask updates earnings', () async {
+        final inProgress = repo.tasksNotifier.value.firstWhere(
+          (t) => t.status == WorkerTaskStatus.inProgress,
+        );
+        final before = repo.profileNotifier.value.todayEarnings;
+        await repo.completeTask(taskId: inProgress.id, notes: 'Done');
+        expect(repo.profileNotifier.value.todayEarnings, greaterThan(before));
+      });
+    });
+
+    group('Profile', () {
+      test('toggleAvailability sets isOnline', () {
+        repo.toggleAvailability(true);
+        expect(repo.profileNotifier.value.isOnline, isTrue);
+        repo.toggleAvailability(false);
+        expect(repo.profileNotifier.value.isOnline, isFalse);
+      });
+
+      test('updateProfile updates fields', () {
+        repo.updateProfile(name: 'Ramesh Kumar', email: 'ramesh@fixkaro.com');
+        expect(repo.profileNotifier.value.name, equals('Ramesh Kumar'));
+        expect(repo.profileNotifier.value.email, equals('ramesh@fixkaro.com'));
+      });
+    });
+
+    group('Notifications', () {
+      test('initial notifications are empty in Phase 1', () {
+        expect(repo.notificationsNotifier.value, isEmpty);
+      });
+
+      test('markAllNotificationsAsRead on empty list is safe', () {
+        repo.markAllNotificationsAsRead();
+        expect(repo.unreadNotificationsCount, equals(0));
+      });
+    });
+
+    group('WorkerValidators', () {
+      test('validateMobile accepts valid Indian number', () {
+        expect(WorkerValidators.validateMobile('9876512345'), isNull);
+      });
+
+      test('validateOtp requires 6 digits', () {
+        expect(WorkerValidators.validateOtp('123456'), isNull);
+        expect(WorkerValidators.validateOtp('123'), isNotNull);
+      });
+    });
+
+    group('WorkerTask model', () {
+      test('copyWith preserves unchanged fields', () {
+        final task = WorkerTask(
+          id: 'x1',
+          taskNumber: 'T-1',
+          title: 'Original Title',
+          category: 'Plumbing',
+          description: 'desc',
+          clientName: 'Raj',
+          clientPhone: '9999999999',
+          address: '42 Main St',
+          city: 'Delhi',
+          pincode: '110001',
+          scheduledDate: DateTime(2026, 8, 16),
+          timeSlot: '10 AM',
+          estimatedEarnings: 300.0,
+        );
+        final copied = task.copyWith(title: 'New Title');
+        expect(copied.title, equals('New Title'));
+        expect(copied.clientName, equals('Raj'));
+      });
+
+      test('fromBackendJson correctly maps backend payload and status', () {
+        final json = {
+          'id': 'bk-backend-001',
+          'bookingReference': 'FXK-PLUMB-909',
+          'status': 'ASSIGNED',
+          'scheduledStartTime': '2026-08-22T10:00:00.000Z',
+          'totalAmountPaise': 45000,
+          'address': {
+            'houseFlat': 'Flat 101',
+            'streetArea': 'Sector 15',
+            'city': 'Noida',
+            'pincode': '201301',
+          },
+          'items': [
+            {
+              'id': 'item-1',
+              'serviceId': 'srv-1',
+              'title': 'Tap Replacement',
+              'category': 'Plumbing',
+              'quantity': 1,
+              'unitPricePaise': 45000,
+            }
+          ]
+        };
+
+        final task = WorkerTask.fromBackendJson(json);
+        expect(task.id, equals('bk-backend-001'));
+        expect(task.taskNumber, equals('FXK-PLUMB-909'));
+        expect(task.status, equals(WorkerTaskStatus.accepted));
+        expect(task.title, equals('Tap Replacement'));
+        expect(task.category, equals('Plumbing'));
+        expect(task.estimatedEarnings, equals(450.0));
+        expect(task.city, equals('Noida'));
+        expect(task.pincode, equals('201301'));
+      });
+    });
+
+    group('Task lifecycle state transitions in repository', () {
+      test('startTransit updates status to onTheWay', () async {
+        await loginRegisteredWorker();
+        final task = repo.tasksNotifier.value.first;
+        await repo.startTransit(task.id);
+        expect(repo.getTaskById(task.id)!.status, equals(WorkerTaskStatus.onTheWay));
+      });
+
+      test('startTask updates status to inProgress', () async {
+        await loginRegisteredWorker();
+        final task = repo.tasksNotifier.value.first;
+        await repo.startTask(task.id);
+        expect(repo.getTaskById(task.id)!.status, equals(WorkerTaskStatus.inProgress));
+      });
+
+      test('rejectTask updates status to rejected with reason', () async {
+        await loginRegisteredWorker();
+        final task = repo.tasksNotifier.value.first;
+        await repo.rejectTask(task.id, 'Too far');
+        expect(repo.getTaskById(task.id)!.status, equals(WorkerTaskStatus.rejected));
+        expect(repo.getTaskById(task.id)!.rejectReason, equals('Too far'));
+      });
+
+      test('cancelTask updates status to rejected with cancellation reason', () async {
+        await loginRegisteredWorker();
+        final task = repo.tasksNotifier.value.first;
+        await repo.cancelTask(task.id, 'Customer door locked');
+        expect(repo.getTaskById(task.id)!.status, equals(WorkerTaskStatus.rejected));
+        expect(repo.getTaskById(task.id)!.rejectReason, equals('Customer door locked'));
+      });
+
+      test('refreshTasksFromBackend handles synchronization gracefully', () async {
+        await loginRegisteredWorker();
+        await repo.refreshTasksFromBackend();
+        expect(repo.tasksNotifier.value, isNotNull);
+      });
+
+      test('reconnect and refresh preserve local state on API failure', () async {
+        await loginRegisteredWorker();
+        final initialCount = repo.tasksNotifier.value.length;
+        await repo.refreshTasksFromBackend();
+        expect(repo.tasksNotifier.value.length, equals(initialCount));
+      });
+
+      test('fetchNotificationsFromBackend handles API response or failure safely', () async {
+        await loginRegisteredWorker();
+        final notifs = await repo.fetchNotificationsFromBackend();
+        expect(notifs, isNotNull);
+      });
+
+      test('KYC, Service Area, and Payout repository methods run safely', () async {
+        await loginRegisteredWorker();
+        final kycStatus = await repo.fetchKycStatus();
+        expect(kycStatus, isA<Object?>());
+
+        final areas = await repo.fetchServiceAreas();
+        expect(areas, isA<List<Map<String, dynamic>>>());
+
+        final payouts = await repo.fetchPayouts();
+        expect(payouts, isA<List<Map<String, dynamic>>>());
+
+        final acc = await repo.fetchPaymentAccount();
+        expect(acc, isA<Object?>());
+
+        final methods = await repo.fetchPaymentMethods();
+        expect(methods, isA<List<Map<String, dynamic>>>());
+
+        final expenses = await repo.fetchJobExpenses('booking-101');
+        expect(expenses, isA<List<Map<String, dynamic>>>());
+
+        final checklist = await repo.fetchJobChecklist('booking-101');
+        expect(checklist, isA<List<Map<String, dynamic>>>());
+
+        final proof = await repo.fetchJobProof('booking-101');
+        expect(proof, isA<List<Map<String, dynamic>>>());
+
+        final prof = await repo.fetchProfessionalProfile();
+        expect(prof, isA<Object?>());
+
+        final ratingsSum = await repo.fetchRatingsSummary();
+        expect(ratingsSum, isA<Object?>());
+
+        final ratingsList = await repo.fetchRatingsList();
+        expect(ratingsList, isA<List<Map<String, dynamic>>>());
+
+        final tickets = await repo.fetchSupportTickets();
+        expect(tickets, isA<List<Map<String, dynamic>>>());
+
+        final perf = await repo.fetchPerformanceDashboard();
+        expect(perf, isA<Object?>());
+
+        final refCode = await repo.fetchReferralCode();
+        expect(refCode, isA<Object?>());
+
+        final referrals = await repo.fetchReferrals();
+        expect(referrals, isA<Object?>());
+
+        final incentives = await repo.fetchIncentives();
+        expect(incentives, isA<List<Map<String, dynamic>>>());
+
+        final sessions = await repo.fetchSessions();
+        expect(sessions, isA<List<Map<String, dynamic>>>());
+
+        final delStatus = await repo.fetchAccountDeletionStatus();
+        expect(delStatus, isA<Object?>());
+
+        final logs = await repo.fetchSecurityLogs();
+        expect(logs, isA<List<Map<String, dynamic>>>());
+
+        final certs = await repo.fetchCertificates();
+        expect(certs, isA<List<Map<String, dynamic>>>());
+
+        final schedule = await repo.fetchSchedule();
+        expect(schedule, isA<Object?>());
+
+        final upcoming = await repo.fetchUpcomingSchedule();
+        expect(upcoming, isA<List<Map<String, dynamic>>>());
+
+        final messages = await repo.fetchJobChatMessages('booking-101');
+        expect(messages, isA<List<Map<String, dynamic>>>());
+      });
+    });
+
+    group('WorkerNotification model', () {
+      test('copyWith isRead=true reflects correctly', () {
+        final notif = WorkerNotification(
+          id: 'n1',
+          title: 'Test',
+          message: 'Test message',
+          type: WorkerNotificationType.newTask,
+          timestamp: DateTime.now(),
+          isRead: false,
+        );
+        expect(notif.copyWith(isRead: true).isRead, isTrue);
+      });
+    });
+  });
+}

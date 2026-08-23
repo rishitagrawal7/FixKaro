@@ -1,0 +1,222 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import '../services/storage_service.dart';
+import 'api_config.dart';
+
+class ApiException implements Exception {
+  final String code;
+  final String message;
+  final int statusCode;
+  final String? requestId;
+
+  const ApiException({
+    required this.code,
+    required this.message,
+    required this.statusCode,
+    this.requestId,
+  });
+
+  @override
+  String toString() => 'ApiException [$code] (status $statusCode): $message (requestId: $requestId)';
+}
+
+class ApiClient {
+  final http.Client _httpClient;
+  final FixKaroStorageService _storage;
+
+  ApiClient({
+    http.Client? httpClient,
+    FixKaroStorageService? storage,
+  })  : _httpClient = httpClient ?? http.Client(),
+        _storage = storage ?? FixKaroStorageService.instance;
+
+  static String _generateRequestId() {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final rand = (now ^ 0x5F3759DF) % 1000000;
+    return 'req-flt-$now-$rand';
+  }
+
+  Map<String, String> _buildHeaders(Map<String, String>? customHeaders) {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'x-request-id': _generateRequestId(),
+    };
+
+    final token = _storage.getAccessToken();
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+
+    if (customHeaders != null) {
+      headers.addAll(customHeaders);
+    }
+    return headers;
+  }
+
+  Future<dynamic> get(String url, {Map<String, String>? headers}) async {
+    return _sendWithRetry(() => _httpClient.get(
+          Uri.parse(url),
+          headers: _buildHeaders(headers),
+        ));
+  }
+
+  Future<dynamic> post(String url, {Map<String, String>? headers, Object? body}) async {
+    final encodedBody = body != null ? jsonEncode(body) : null;
+    return _sendWithRetry(() => _httpClient.post(
+          Uri.parse(url),
+          headers: _buildHeaders(headers),
+          body: encodedBody,
+        ));
+  }
+
+  Future<dynamic> put(String url, {Map<String, String>? headers, Object? body}) async {
+    final encodedBody = body != null ? jsonEncode(body) : null;
+    return _sendWithRetry(() => _httpClient.put(
+          Uri.parse(url),
+          headers: _buildHeaders(headers),
+          body: encodedBody,
+        ));
+  }
+
+  Future<dynamic> patch(String url, {Map<String, String>? headers, Object? body}) async {
+    final encodedBody = body != null ? jsonEncode(body) : null;
+    return _sendWithRetry(() => _httpClient.patch(
+          Uri.parse(url),
+          headers: _buildHeaders(headers),
+          body: encodedBody,
+        ));
+  }
+
+  Future<dynamic> delete(String url, {Map<String, String>? headers}) async {
+    return _sendWithRetry(() => _httpClient.delete(
+          Uri.parse(url),
+          headers: _buildHeaders(headers),
+        ));
+  }
+
+  Future<dynamic> _sendWithRetry(Future<http.Response> Function() requestFn) async {
+    try {
+      final response = await requestFn().timeout(ApiConfig.requestTimeout);
+      if (response.statusCode == 401) {
+        // Attempt automatic refresh if refresh token available
+        final refreshed = await _attemptRefreshToken();
+        if (refreshed) {
+          final retryResponse = await requestFn().timeout(ApiConfig.requestTimeout);
+          return _handleResponse(retryResponse);
+        }
+      }
+      return _handleResponse(response);
+    } on TimeoutException {
+      throw const ApiException(
+        code: 'NETWORK_TIMEOUT',
+        message: 'The request timed out. Please check your internet connection and try again.',
+        statusCode: 408,
+      );
+    } on SocketException {
+      throw const ApiException(
+        code: 'NO_INTERNET',
+        message: 'Unable to connect to server. Please check your network connection.',
+        statusCode: 0,
+      );
+    } on http.ClientException catch (e) {
+      throw ApiException(
+        code: 'NETWORK_ERROR',
+        message: 'Network communication failure: ${e.message}',
+        statusCode: 0,
+      );
+    } on FormatException {
+      throw const ApiException(
+        code: 'INVALID_RESPONSE',
+        message: 'Server returned an unparseable response format.',
+        statusCode: 500,
+      );
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(
+        code: 'UNKNOWN_ERROR',
+        message: e.toString(),
+        statusCode: 500,
+      );
+    }
+  }
+
+  Future<bool> _attemptRefreshToken() async {
+    final refreshToken = _storage.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
+      await _storage.clearAuthSession();
+      return false;
+    }
+
+    try {
+      final response = await _httpClient
+          .post(
+            Uri.parse(ApiConfig.refreshToken),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refreshToken': refreshToken}),
+          )
+          .timeout(ApiConfig.requestTimeout);
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        if (decoded['success'] == true && decoded['data'] != null) {
+          final data = decoded['data'] as Map<String, dynamic>;
+          final newAccess = data['accessToken'] as String?;
+          final newRefresh = data['refreshToken'] as String?;
+          if (newAccess != null && newRefresh != null) {
+            await _storage.saveAuthTokens(
+              accessToken: newAccess,
+              refreshToken: newRefresh,
+            );
+            return true;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('ApiClient: Refresh token failed: $e');
+    }
+
+    await _storage.clearAuthSession();
+    return false;
+  }
+
+  dynamic _handleResponse(http.Response response) {
+    Map<String, dynamic> body = {};
+    if (response.bodyBytes.isNotEmpty) {
+      try {
+        final bodyString = utf8.decode(response.bodyBytes);
+        body = jsonDecode(bodyString) as Map<String, dynamic>;
+      } catch (_) {
+        if (response.body.isNotEmpty) {
+          try {
+            body = jsonDecode(response.body) as Map<String, dynamic>;
+          } catch (_) {}
+        }
+      }
+    }
+
+    final isSuccess = body['success'] == true || (response.statusCode >= 200 && response.statusCode < 300);
+
+    if (isSuccess) {
+      if (body.containsKey('data')) {
+        return body['data'];
+      }
+      return body;
+    }
+
+    // Process Error Payload
+    final errorObj = body['error'] as Map<String, dynamic>?;
+    final code = errorObj?['code'] as String? ?? 'HTTP_${response.statusCode}';
+    final message = errorObj?['message'] as String? ?? 'Request failed with status code ${response.statusCode}';
+    final requestId = errorObj?['requestId'] as String? ?? response.headers['x-request-id'];
+
+    throw ApiException(
+      code: code,
+      message: message,
+      statusCode: response.statusCode,
+      requestId: requestId,
+    );
+  }
+}

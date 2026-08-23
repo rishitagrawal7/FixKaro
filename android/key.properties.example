@@ -1,0 +1,8 @@
+# FixKaro Android Release Signing Key Configuration Template
+# Copy this file to `android/key.properties` and fill in your keystore values.
+# NEVER COMMIT `key.properties` OR `.jks` KEYSTORE FILES TO GIT.
+
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=YOUR_KEY_ALIAS
+storeFile=../upload-keystore.jks

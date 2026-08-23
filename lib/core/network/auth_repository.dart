@@ -1,0 +1,107 @@
+import 'package:flutter/foundation.dart';
+import '../../features/cart/data/cart_repository.dart';
+import '../../features/home/data/saved_services_repository.dart';
+import '../services/storage_service.dart';
+import 'api_client.dart';
+import 'api_config.dart';
+
+class AuthUser {
+  final String id;
+  final String phone;
+  final String role;
+
+  const AuthUser({
+    required this.id,
+    required this.phone,
+    required this.role,
+  });
+
+  factory AuthUser.fromJson(Map<String, dynamic> json) {
+    return AuthUser(
+      id: json['id'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
+      role: json['role'] as String? ?? 'CUSTOMER',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'phone': phone,
+        'role': role,
+      };
+}
+
+class AuthRepository {
+  final ApiClient _apiClient;
+  final FixKaroStorageService _storage;
+
+  AuthRepository({
+    ApiClient? apiClient,
+    FixKaroStorageService? storage,
+  })  : _apiClient = apiClient ?? ApiClient(),
+        _storage = storage ?? FixKaroStorageService.instance;
+
+  static final AuthRepository instance = AuthRepository();
+
+  final ValueNotifier<AuthUser?> currentUserNotifier = ValueNotifier<AuthUser?>(null);
+
+  bool get isAuthenticated => _storage.getAccessToken() != null && _storage.getAccessToken()!.isNotEmpty;
+
+  Future<void> init() async {
+    final userJson = _storage.getJson(FixKaroStorageService.keyUserData);
+    if (userJson != null) {
+      currentUserNotifier.value = AuthUser.fromJson(userJson);
+    }
+  }
+
+  Future<Map<String, dynamic>> requestOtp(String phone) async {
+    final response = await _apiClient.post(
+      ApiConfig.requestOtp,
+      body: {'phone': phone},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<AuthUser> verifyOtp(String phone, String otp) async {
+    final response = await _apiClient.post(
+      ApiConfig.verifyOtp,
+      body: {'phone': phone, 'otp': otp},
+    );
+
+    final data = response as Map<String, dynamic>;
+    final userJson = data['user'] as Map<String, dynamic>;
+    final tokensJson = data['tokens'] as Map<String, dynamic>;
+
+    final user = AuthUser.fromJson(userJson);
+    final accessToken = tokensJson['accessToken'] as String;
+    final refreshToken = tokensJson['refreshToken'] as String;
+
+    await _storage.saveAuthTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
+    await _storage.setJson(FixKaroStorageService.keyUserData, user.toJson());
+
+    currentUserNotifier.value = user;
+    return user;
+  }
+
+  Future<void> logout() async {
+    final refreshToken = _storage.getRefreshToken();
+    try {
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await _apiClient.post(
+          ApiConfig.logout,
+          body: {'refreshToken': refreshToken},
+        );
+      }
+    } catch (e) {
+      debugPrint('AuthRepository: Logout API call exception: $e');
+    } finally {
+      await _storage.clearAuthSession();
+      CartRepository.instance.clearCart();
+      SavedServicesRepository.instance.clearSaved();
+      currentUserNotifier.value = null;
+    }
+  }
+}

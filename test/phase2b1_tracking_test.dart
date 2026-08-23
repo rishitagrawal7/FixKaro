@@ -1,0 +1,221 @@
+import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
+import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
+import 'package:fixkaro_app/features/booking/presentation/active_booking_tracking_screen.dart';
+import 'package:fixkaro_app/features/booking/presentation/bookings_list_view.dart';
+import 'package:fixkaro_app/features/home/data/home_repository.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  const sampleService = PopularService(
+    id: 'deep-clean',
+    name: 'Full Home Deep Cleaning',
+    description: 'Deep cleaning service',
+    price: 'Starting ₹1499',
+    rating: 4.9,
+    duration: '120 min',
+    categoryId: 'cleaning',
+  );
+
+  const sampleAddress = UserAddress(
+    id: 'track-addr-1',
+    title: 'Home Tracking Test',
+    houseFlatNumber: 'Flat 303',
+    street: 'Main Road',
+    area: 'South Ex',
+    city: 'Delhi',
+    pincode: '110049',
+  );
+
+  group('Phase 2B-1 - Active Booking Tracking Visibility & Navigation', () {
+    testWidgets('Track Booking CTA is visible for active non-terminal bookings and hidden for terminal bookings', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final repo = BookingRepository.instance;
+      // Clear or create specific bookings
+      repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '09:00 AM - 11:00 AM',
+      );
+
+      final completedBooking = repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '11:00 AM - 01:00 PM',
+      );
+      repo.updateBookingStatus(completedBooking.id, BookingStatus.searchingForProfessional);
+      repo.updateBookingStatus(completedBooking.id, BookingStatus.professionalAssigned);
+      repo.updateBookingStatus(completedBooking.id, BookingStatus.professionalAccepted);
+      repo.updateBookingStatus(completedBooking.id, BookingStatus.onTheWay);
+      repo.updateBookingStatus(completedBooking.id, BookingStatus.arrived);
+      repo.updateBookingStatus(completedBooking.id, BookingStatus.serviceStarted);
+      repo.updateBookingStatus(completedBooking.id, BookingStatus.serviceCompleted);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: BookingsListView(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Track Booking button should be present for active booking
+      expect(find.widgetWithText(ElevatedButton, 'Track Booking'), findsWidgets);
+
+      // Verify tapping opens ActiveBookingTrackingScreen
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Track Booking').first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ActiveBookingTrackingScreen), findsOneWidget);
+    });
+  });
+
+  group('Phase 2B-1 - Status Progress Pipeline & Exceptional States UI', () {
+    testWidgets('ActiveBookingTrackingScreen renders 8-step pipeline for normal flow', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final repo = BookingRepository.instance;
+      final booking = repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '02:00 PM - 04:00 PM',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActiveBookingTrackingScreen(bookingId: booking.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Live Booking Status'), findsOneWidget);
+      expect(find.text('Confirmed'), findsWidgets);
+      expect(find.text('Searching for Professional'), findsWidgets);
+      expect(find.text('Professional Assigned'), findsWidgets);
+      expect(find.text('Professional Accepted'), findsWidgets);
+      expect(find.text('On the Way'), findsWidgets);
+      expect(find.text('Arrived at Doorstep'), findsWidgets);
+      expect(find.text('Service in Progress'), findsWidgets);
+      expect(find.text('Completed'), findsWidgets);
+    });
+
+    testWidgets('ActiveBookingTrackingScreen displays exceptional state banners when status is exceptional', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final repo = BookingRepository.instance;
+      final booking = repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '04:00 PM - 06:00 PM',
+      );
+
+      repo.updateBookingStatus(booking.id, BookingStatus.searchingForProfessional);
+      repo.updateBookingStatus(booking.id, BookingStatus.noProfessionalAvailable);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActiveBookingTrackingScreen(bookingId: booking.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No Professional Available'), findsWidgets);
+    });
+  });
+
+  group('Phase 2B-1 - Professional Card, ETA & Static Map Boundary', () {
+    testWidgets('Assigned Professional card & ETA appear when specialist is assigned', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final repo = BookingRepository.instance;
+      final booking = repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '06:00 PM - 08:00 PM',
+      );
+
+      repo.updateBookingStatus(booking.id, BookingStatus.searchingForProfessional);
+      repo.updateBookingStatus(booking.id, BookingStatus.professionalAssigned);
+      repo.updateBookingStatus(booking.id, BookingStatus.professionalAccepted);
+      repo.updateBookingStatus(booking.id, BookingStatus.onTheWay);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActiveBookingTrackingScreen(bookingId: booking.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Professional details card
+      expect(find.text('Assigned Service Specialist'), findsOneWidget);
+      expect(find.text('Ramesh Sharma'), findsWidgets);
+      expect(find.text('Call Specialist'), findsOneWidget);
+      expect(find.text('In-App Chat'), findsOneWidget);
+
+      // ETA card
+      expect(find.textContaining('Estimated Arrival: ~18 mins'), findsOneWidget);
+
+      // Static Map Boundary Placeholder
+      expect(find.textContaining('Boundary'), findsWidgets);
+      expect(find.textContaining('MAP'), findsWidgets);
+    });
+
+    testWidgets('Displays neutral ETA text when no professional is on the way', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final repo = BookingRepository.instance;
+      final booking = repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '09:00 AM - 11:00 AM',
+      );
+
+      repo.updateBookingStatus(booking.id, BookingStatus.searchingForProfessional);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActiveBookingTrackingScreen(bookingId: booking.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('ETA will appear once your professional is on the way'),
+        findsOneWidget,
+      );
+    });
+  });
+}
