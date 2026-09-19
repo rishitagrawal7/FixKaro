@@ -3,13 +3,29 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/services/localization_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_profile_model.dart';
 import '../domain/worker_service_model.dart';
 import '../domain/worker_validators.dart';
+import 'worker_certificates_screen.dart';
+import 'worker_earnings_payout_screen.dart';
+import 'worker_incentives_screen.dart';
+import 'worker_kyc_screen.dart';
+import 'worker_performance_screen.dart';
+import 'worker_referrals_screen.dart';
+import 'worker_reviews_screen.dart';
+import 'worker_schedule_calendar_screen.dart';
+import 'worker_security_sessions_screen.dart';
+import 'worker_service_areas_screen.dart';
 import 'worker_service_selection_grid.dart';
+import 'worker_support_screen.dart';
+
+
+
+
 
 class WorkerProfileView extends StatefulWidget {
   const WorkerProfileView({super.key, required this.onLogout});
@@ -65,6 +81,10 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                   _buildPersonalInfoCard(context, profile, repository),
                   const SizedBox(height: 16),
 
+                  // App Preferences & Language
+                  _buildPreferencesCard(context),
+                  const SizedBox(height: 16),
+
                   // Earnings Summary
                   _buildEarningsCard(context, profile),
                   const SizedBox(height: 24),
@@ -117,17 +137,17 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                     : null,
               ),
               Positioned(
-                bottom: 0,
-                right: 0,
+                bottom: 8,
+                right: 8,
                 child: InkWell(
-                  onTap: () => _showEditProfileSheet(context, profile, repository),
+                  onTap: () => _showPhotoPicker(context, profile, repository),
                   child: Container(
                     padding: const EdgeInsets.all(6),
                     decoration: const BoxDecoration(
                       color: FixKaroTheme.softFawn,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.edit_rounded, size: 14, color: Colors.white),
+                    child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
                   ),
                 ),
               ),
@@ -531,10 +551,264 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.account_balance_wallet_rounded, size: 18),
+              label: const Text('View Financial Statement & Request Payout'),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const WorkerEarningsPayoutScreen()),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                  label: const Text('Schedule'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WorkerScheduleCalendarScreen()),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.verified_rounded, size: 18),
+                  label: const Text('Certificates'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WorkerCertificatesScreen()),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.badge_outlined, size: 18),
+                  label: const Text('KYC Identity'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.help_outline_rounded, size: 18),
+                  label: const Text('Support'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WorkerSupportScreen()),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.star_outline_rounded, size: 18),
+                  label: const Text('Ratings & Reviews'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WorkerReviewsScreen()),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: const Text('Service Areas'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.insights_rounded, size: 18),
+                  label: const Text('Performance'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WorkerPerformanceScreen()),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.card_giftcard_rounded, size: 18),
+                  label: const Text('Incentives'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WorkerIncentivesScreen()),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.group_add_rounded, size: 18),
+              label: const Text('Refer & Earn Partner Rewards'),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const WorkerReferralsScreen()),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.security_rounded, size: 18),
+              label: const Text('Active Devices & Security Sessions'),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const WorkerSecuritySessionsScreen()),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );
   }
+
+  Widget _buildPreferencesCard(BuildContext context) {
+    return ValueListenableBuilder<String>(
+      valueListenable: FixKaroLocalization.instance.currentLanguageNotifier,
+      builder: (context, currentLang, _) {
+        return FixKaroSectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                FixKaroLocalization.tr('preferences'),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.language_rounded, color: FixKaroTheme.softFawn),
+                ),
+                title: Text(
+                  FixKaroLocalization.tr('preferred_language'),
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                subtitle: Text(
+                  currentLang,
+                  style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                ),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                onTap: () => _showLanguageBottomSheet(context),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showLanguageBottomSheet(BuildContext context) {
+    final currentLang = FixKaroLocalization.instance.currentLanguageNotifier.value;
+    final languages = FixKaroLocalization.supportedLanguages;
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(
+                    FixKaroLocalization.tr('select_language'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: languages.length,
+                    itemBuilder: (context, i) {
+                      final lang = languages[i];
+                      final isSelected = currentLang == lang || currentLang.toLowerCase().contains(lang.split(' ')[0].toLowerCase());
+                      return ListTile(
+                        title: Text(
+                          lang,
+                          style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal),
+                        ),
+                        trailing: isSelected
+                            ? const Icon(Icons.check_circle_rounded, color: FixKaroTheme.softFawn)
+                            : null,
+                        onTap: () {
+                          FixKaroLocalization.instance.setLanguage(lang);
+                          Navigator.of(ctx).pop();
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+
+
+
 
   void _showEditProfileSheet(
     BuildContext context,
@@ -698,3 +972,11 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     );
   }
 }
+
+  void _showPhotoPicker(BuildContext context, WorkerProfile profile, WorkerRepository repository) {
+    showModalBottomSheet(context: context, builder: (_) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(leading: const Icon(Icons.camera_alt), title: const Text('Take Photo'), onTap: () => Navigator.pop(context)),
+      ListTile(leading: const Icon(Icons.photo_library), title: const Text('Choose from Gallery'), onTap: () => Navigator.pop(context)),
+      ListTile(leading: const Icon(Icons.delete), title: const Text('Remove Photo'), onTap: () => Navigator.pop(context)),
+    ])));
+  }
