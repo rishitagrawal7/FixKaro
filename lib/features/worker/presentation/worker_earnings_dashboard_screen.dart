@@ -16,9 +16,18 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
   String? _error;
   Map<String, dynamic>? _dashboard;
   List<Map<String, dynamic>> _transactions = [];
-  String _selectedPeriod = 'today';
+  String _selectedPeriod = 'Week';
+  DateTimeRange? _customDateRange;
 
-  final List<String> _periods = ['today', 'week', 'month', 'custom'];
+  static const List<String> periodOptions = [
+    'Week',
+    'Month',
+    'Last Month',
+    '3 Months',
+    '6 Months',
+    'Year',
+    'Custom Date Range',
+  ];
 
   @override
   void initState() {
@@ -26,12 +35,95 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
     _loadData();
   }
 
+  DateTimeRange _getDateRangeForPeriod(String period) {
+    final now = DateTime.now();
+    switch (period) {
+      case 'Week':
+        return DateTimeRange(
+          start: now.subtract(const Duration(days: 7)),
+          end: now,
+        );
+      case 'Month':
+        return DateTimeRange(
+          start: DateTime(now.year, now.month, 1),
+          end: now,
+        );
+      case 'Last Month':
+        final firstDayCurrentMonth = DateTime(now.year, now.month, 1);
+        final lastDayLastMonth = firstDayCurrentMonth.subtract(const Duration(days: 1));
+        final firstDayLastMonth = DateTime(lastDayLastMonth.year, lastDayLastMonth.month, 1);
+        return DateTimeRange(
+          start: firstDayLastMonth,
+          end: DateTime(lastDayLastMonth.year, lastDayLastMonth.month, lastDayLastMonth.day, 23, 59, 59),
+        );
+      case '3 Months':
+        return DateTimeRange(
+          start: now.subtract(const Duration(days: 90)),
+          end: now,
+        );
+      case '6 Months':
+        return DateTimeRange(
+          start: now.subtract(const Duration(days: 180)),
+          end: now,
+        );
+      case 'Year':
+        return DateTimeRange(
+          start: DateTime(now.year, 1, 1),
+          end: now,
+        );
+      case 'Custom Date Range':
+        return _customDateRange ??
+            DateTimeRange(
+              start: now.subtract(const Duration(days: 30)),
+              end: now,
+            );
+      default:
+        return DateTimeRange(
+          start: now.subtract(const Duration(days: 7)),
+          end: now,
+        );
+    }
+  }
+
+  String _formatDate(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  Future<void> _selectCustomDateRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 5),
+      lastDate: now,
+      initialDateRange: _customDateRange ??
+          DateTimeRange(
+            start: now.subtract(const Duration(days: 30)),
+            end: now,
+          ),
+    );
+    if (picked != null) {
+      setState(() {
+        _customDateRange = picked;
+        _selectedPeriod = 'Custom Date Range';
+      });
+      _loadData();
+    }
+  }
+
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
+      final range = _getDateRangeForPeriod(_selectedPeriod);
+      final periodKey = _selectedPeriod.toLowerCase().replaceAll(' ', '_');
       final repo = WorkerRepository.instance;
-      final dash = await repo.fetchAnalyticsDashboard(period: _selectedPeriod);
-      final trans = await repo.fetchEarningsTransactions(period: _selectedPeriod);
+      final dash = await repo.fetchAnalyticsDashboard(
+        period: periodKey,
+        startDate: range.start,
+        endDate: range.end,
+      );
+      final trans = await repo.fetchEarningsTransactions(
+        period: periodKey,
+        startDate: range.start,
+        endDate: range.end,
+      );
       if (mounted) {
         setState(() {
           _dashboard = dash;
@@ -47,6 +139,8 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
 
   @override
   Widget build(BuildContext context) {
+    final activeRange = _getDateRangeForPeriod(_selectedPeriod);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Earnings Dashboard'), actions: [
         IconButton(icon: const Icon(Icons.refresh), onPressed: _loadData),
@@ -58,14 +152,44 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Period selector
+                // Period selector chips
                 Wrap(
                   spacing: 8,
-                  children: _periods.map((p) => ChoiceChip(
-                    label: Text(p[0].toUpperCase() + p.substring(1)),
-                    selected: _selectedPeriod == p,
-                    onSelected: (_) { setState(() => _selectedPeriod = p); _loadData(); },
-                  )).toList(),
+                  runSpacing: 8,
+                  children: periodOptions.map((p) {
+                    final isSelected = _selectedPeriod == p;
+                    return ChoiceChip(
+                      label: Text(p),
+                      selected: isSelected,
+                      onSelected: (_) {
+                        if (p == 'Custom Date Range') {
+                          _selectCustomDateRange();
+                        } else {
+                          setState(() => _selectedPeriod = p);
+                          _loadData();
+                        }
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 8),
+                // Active range display
+                Row(
+                  children: [
+                    const Icon(Icons.date_range_rounded, size: 14, color: FixKaroTheme.mutedText),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${_formatDate(activeRange.start)} - ${_formatDate(activeRange.end)}',
+                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText, fontWeight: FontWeight.w500),
+                    ),
+                    if (_selectedPeriod == 'Custom Date Range') ...[
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: _selectCustomDateRange,
+                        child: const Text('Change', style: TextStyle(fontSize: 12, color: FixKaroTheme.softFawn, decoration: TextDecoration.underline)),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 16),
                 // Summary cards from real backend
@@ -122,7 +246,7 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FixKaroSectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+      Text(title, style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
       const SizedBox(height: 4),
       Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: color ?? FixKaroTheme.softFawn)),
     ]));

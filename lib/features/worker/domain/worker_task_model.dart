@@ -75,6 +75,8 @@ class WorkerTask {
   final String? completionNotes;
   final List<String> photoUrls;
   final List<TaskTimelineEntry> timeline;
+  /// When non-null, the worker must accept before this UTC time or the job auto-expires.
+  final DateTime? acceptanceExpiresAt;
 
   const WorkerTask({
     required this.id,
@@ -96,6 +98,7 @@ class WorkerTask {
     this.completionNotes,
     this.photoUrls = const [],
     this.timeline = const [],
+    this.acceptanceExpiresAt,
   });
 
   factory WorkerTask.fromBackendJson(Map<String, dynamic> json) {
@@ -173,6 +176,9 @@ class WorkerTask {
       estimatedEarnings: estimatedEarnings,
       status: mappedStatus,
       timeline: timelineList.isNotEmpty ? timelineList : const [],
+      acceptanceExpiresAt: json['acceptanceTimeout'] != null
+          ? DateTime.tryParse(json['acceptanceTimeout'] as String)
+          : null,
     );
   }
 
@@ -255,6 +261,7 @@ class WorkerTask {
     String? completionNotes,
     List<String>? photoUrls,
     List<TaskTimelineEntry>? timeline,
+    DateTime? acceptanceExpiresAt,
   }) {
     return WorkerTask(
       id: id ?? this.id,
@@ -276,6 +283,7 @@ class WorkerTask {
       completionNotes: completionNotes ?? this.completionNotes,
       photoUrls: photoUrls ?? this.photoUrls,
       timeline: timeline ?? this.timeline,
+      acceptanceExpiresAt: acceptanceExpiresAt ?? this.acceptanceExpiresAt,
     );
   }
 }

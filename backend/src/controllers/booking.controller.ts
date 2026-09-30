@@ -5,6 +5,10 @@ import { calculateAuthoritativeQuote } from '../services/pricing.service.js';
 import { getBookingWorkerLocationAndEta } from '../services/location-distance.service.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
+import { ACTIVE_COUPONS, computeCouponDiscount } from './coupon.controller.js';
+import { completeReferralOnFirstBooking } from './referral.controller.js';
+import { checkOperationalGate } from '../services/feature-flag.service.js';
+import { getPaymentGateway } from '../services/razorpay.service.js';
 
 let prismaClient: PrismaClient | null = null;
 
@@ -24,7 +28,8 @@ const bookingQuoteSchema = z.object({
     serviceId: z.string().uuid('Invalid serviceId format'),
     quantity: z.number().int().min(1).max(10)
   })).min(1, 'At least one item is required'),
-  addressId: z.string().uuid('Invalid addressId format')
+  addressId: z.string().uuid('Invalid addressId format'),
+  couponCode: z.string().optional()
 });
 
 const createBookingSchema = bookingQuoteSchema.extend({
@@ -56,10 +61,60 @@ export async function getBookingQuoteHandler(request: FastifyRequest, reply: Fas
 
   const prisma = getPrisma();
   try {
+    let discountPaise = BigInt(0);
+    if (parseResult.data.couponCode) {
+      const cleanCode = parseResult.data.couponCode.trim().toUpperCase();
+      const coupon = ACTIVE_COUPONS.find(c => c.code.toUpperCase() === cleanCode && c.isActive);
+      if (!coupon) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'COUPON_NOT_FOUND', message: `Coupon code '${cleanCode}' is invalid or does not exist.`, requestId: request.id }
+        });
+      }
+      if (new Date(coupon.expiryDate) <= new Date()) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'COUPON_EXPIRED', message: `Coupon code '${cleanCode}' has expired.`, requestId: request.id }
+        });
+      }
+
+      if (cleanCode.startsWith('WELCOME')) {
+        const customerProfile = await prisma.customerProfile.findUnique({ where: { userId: request.user!.userId } });
+        if (customerProfile) {
+          const priorBookingCount = await prisma.booking.count({
+            where: { customerId: customerProfile.id, status: { notIn: [BookingStatus.CANCELLED] } }
+          });
+          if (priorBookingCount > 0) {
+            return reply.status(400).send({
+              success: false,
+              error: { code: 'COUPON_FIRST_BOOKING_ONLY', message: 'This welcome coupon is only valid on your first booking.', requestId: request.id }
+            });
+          }
+        }
+      }
+
+      const baseQuote = await calculateAuthoritativeQuote(prisma, {
+        items: parseResult.data.items,
+        addressId: parseResult.data.addressId,
+        customerUserId: request.user!.userId
+      });
+
+      if (baseQuote.subtotalRupees < coupon.minOrderAmount) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'MIN_ORDER_NOT_MET', message: `Minimum booking amount of ₹${coupon.minOrderAmount.toFixed(0)} required for this coupon.`, requestId: request.id }
+        });
+      }
+
+      const discountAmount = computeCouponDiscount(coupon, baseQuote.subtotalRupees);
+      discountPaise = BigInt(Math.round(discountAmount * 100));
+    }
+
     const quote = await calculateAuthoritativeQuote(prisma, {
       items: parseResult.data.items,
       addressId: parseResult.data.addressId,
-      customerUserId: request.user!.userId
+      customerUserId: request.user!.userId,
+      discountPaise
     });
 
     return reply.status(200).send({
@@ -110,13 +165,94 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
   const { items, addressId, scheduledStartTime } = parseResult.data;
   const prisma = getPrisma();
 
+  // Enforce server-authoritative operational gates (Emergency killswitches & Feature flags)
+  const gateCheck = await checkOperationalGate(prisma, 'BOOKINGS');
+  if (!gateCheck.allowed) {
+    return reply.status(503).send({
+      success: false,
+      error: {
+        code: gateCheck.code || 'SERVICE_UNAVAILABLE',
+        message: gateCheck.reason || 'Booking creation temporarily suspended',
+        requestId: request.id
+      }
+    });
+  }
+
   try {
+    let discountPaise = BigInt(0);
+    if (parseResult.data.couponCode) {
+      const cleanCode = parseResult.data.couponCode.trim().toUpperCase();
+      const coupon = ACTIVE_COUPONS.find(c => c.code.toUpperCase() === cleanCode && c.isActive);
+      if (!coupon) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'COUPON_NOT_FOUND', message: `Coupon code '${cleanCode}' is invalid or does not exist.`, requestId: request.id }
+        });
+      }
+      if (new Date(coupon.expiryDate) <= new Date()) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'COUPON_EXPIRED', message: `Coupon code '${cleanCode}' has expired.`, requestId: request.id }
+        });
+      }
+
+      if (cleanCode.startsWith('WELCOME')) {
+        const customerProfile = await prisma.customerProfile.findUnique({ where: { userId: request.user!.userId } });
+        if (customerProfile) {
+          const priorBookingCount = await prisma.booking.count({
+            where: { customerId: customerProfile.id, status: { notIn: [BookingStatus.CANCELLED] } }
+          });
+          if (priorBookingCount > 0) {
+            return reply.status(400).send({
+              success: false,
+              error: { code: 'COUPON_FIRST_BOOKING_ONLY', message: 'This welcome coupon is only valid on your first booking.', requestId: request.id }
+            });
+          }
+        }
+      }
+
+      const baseQuote = await calculateAuthoritativeQuote(prisma, {
+        items,
+        addressId,
+        customerUserId: request.user!.userId
+      });
+
+      if (baseQuote.subtotalRupees < coupon.minOrderAmount) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'MIN_ORDER_NOT_MET', message: `Minimum booking amount of ₹${coupon.minOrderAmount.toFixed(0)} required for this coupon.`, requestId: request.id }
+        });
+      }
+
+      const discountAmount = computeCouponDiscount(coupon, baseQuote.subtotalRupees);
+      discountPaise = BigInt(Math.round(discountAmount * 100));
+    }
+
     // 1. Calculate Authoritative Pricing Quote
     const quote = await calculateAuthoritativeQuote(prisma, {
       items,
       addressId,
-      customerUserId: request.user!.userId
+      customerUserId: request.user!.userId,
+      discountPaise
     });
+
+    // Validate service area availability for target address PIN
+    const addressPincode = quote.address.pincode?.trim();
+    if (addressPincode && (prisma as any).serviceArea) {
+      const area = await prisma.serviceArea.findUnique({
+        where: { pincode: addressPincode }
+      });
+      if (area && !area.isServiceable) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'SERVICE_AREA_NOT_SERVICEABLE',
+            message: `Location PIN code ${addressPincode} is currently not serviceable.`,
+            requestId: request.id
+          }
+        });
+      }
+    }
 
     const customerProfile = await prisma.customerProfile.findUnique({
       where: { userId: request.user!.userId }
@@ -269,6 +405,10 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
       id: booking.id,
       bookingReference: booking.bookingReference,
       status: booking.status,
+      startJobOtp: (() => {
+        const rawRef = booking.bookingReference.replaceAll(/\D/g, '');
+        return (rawRef.length >= 4 ? rawRef.slice(-4) : booking.id.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
+      })(),
       scheduledStartTime: booking.scheduledStartTime,
       scheduledEndTime: booking.scheduledEndTime,
       subtotalPaise: Number(booking.subtotalPaise),
@@ -342,9 +482,9 @@ const inMemoryReviews: Map<string, { rating: number; tags: string[]; comment?: s
 
 const reviewSchema = z.object({
   rating: z.number().min(1).max(5),
-  tags: z.array(z.string()).optional().default([]),
-  comment: z.string().max(1000).optional(),
-  photoUrls: z.array(z.string()).max(5, 'Maximum 5 photos allowed').optional().default([])
+  tags: z.array(z.string().trim().min(1).max(50)).max(10, 'Maximum 10 tags allowed').optional().default([]),
+  comment: z.string().trim().max(1000).optional(),
+  photoUrls: z.array(z.string().trim().url('Invalid photo URL').max(1000)).max(5, 'Maximum 5 photos allowed').optional().default([])
 });
 
 export async function submitBookingReviewHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -365,9 +505,48 @@ export async function submitBookingReviewHandler(request: FastifyRequest, reply:
   }
 
   const { id } = paramParse.data;
+  const prisma = getPrisma();
 
-  // Check duplicate review
+  // 1. Fetch booking to validate customer ownership and completion status
+  const booking = await prisma.booking.findUnique({
+    where: { id },
+    include: { customer: true }
+  });
+
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: `Booking ${id} not found`, requestId: request.id }
+    });
+  }
+
+  // 2. Validate customer ownership server-side
+  const customerUserId = request.user?.userId;
+  if (booking.customer.userId !== customerUserId) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You can only review bookings that you booked.', requestId: request.id }
+    });
+  }
+
+  // 3. Validate booking is completed
+  if (booking.status !== BookingStatus.COMPLETED) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'BOOKING_NOT_COMPLETED', message: 'Reviews can only be submitted for completed bookings.', requestId: request.id }
+    });
+  }
+
+  // 4. Check duplicate review (both in-memory and database)
   if (inMemoryReviews.has(id)) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'DUPLICATE_REVIEW', message: 'Review has already been submitted for this booking.', requestId: request.id }
+    });
+  }
+
+  const existingRating = await prisma.workerRating.findUnique({ where: { bookingId: id } });
+  if (existingRating) {
     return reply.status(409).send({
       success: false,
       error: { code: 'DUPLICATE_REVIEW', message: 'Review has already been submitted for this booking.', requestId: request.id }
@@ -384,6 +563,48 @@ export async function submitBookingReviewHandler(request: FastifyRequest, reply:
 
   inMemoryReviews.set(id, reviewData);
 
+  // 5. If a worker was assigned, persist WorkerRating record and recalculate worker's ratingAvg
+  let assignedWorkerId = (booking as any).assignedWorkerId || null;
+  if (!assignedWorkerId && (prisma as any).auditLog) {
+    const assignmentLog = await (prisma as any).auditLog.findFirst({
+      where: {
+        entityId: id,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId || null;
+  }
+
+  if (assignedWorkerId && customerUserId) {
+    try {
+      await prisma.workerRating.create({
+        data: {
+          bookingId: id,
+          workerId: assignedWorkerId,
+          customerId: customerUserId,
+          score: bodyParse.data.rating,
+          reviewText: bodyParse.data.comment || (bodyParse.data.tags.length > 0 ? bodyParse.data.tags.join(', ') : null),
+          status: 'APPROVED'
+        }
+      });
+
+      const avgAggregate = await prisma.workerRating.aggregate({
+        where: { workerId: assignedWorkerId, status: 'APPROVED' },
+        _avg: { score: true }
+      });
+      if (avgAggregate._avg.score !== null) {
+        const avg = Math.round(avgAggregate._avg.score * 100) / 100;
+        await prisma.workerProfile.updateMany({
+          where: { userId: assignedWorkerId },
+          data: { ratingAvg: avg }
+        });
+      }
+    } catch (err) {
+      request.log.warn({ err }, 'WorkerRating creation non-fatal error');
+    }
+  }
+
   return reply.status(201).send({
     success: true,
     data: reviewData
@@ -399,28 +620,109 @@ export async function getBookingReviewHandler(request: FastifyRequest, reply: Fa
     });
   }
 
-  const review = inMemoryReviews.get(paramParse.data.id);
-  if (!review) {
+  const { id } = paramParse.data;
+  const prisma = getPrisma();
+
+  const booking = await prisma.booking.findUnique({
+    where: { id },
+    include: { customer: true }
+  });
+
+  if (!booking) {
     return reply.status(404).send({
       success: false,
-      error: { code: 'NOT_FOUND', message: 'No review submitted for this booking.', requestId: request.id }
+      error: { code: 'NOT_FOUND', message: `Booking ${id} not found`, requestId: request.id }
     });
   }
 
-  return reply.status(200).send({
-    success: true,
-    data: review
+  const isCustomerOwner = booking.customer?.userId === request.user?.userId || booking.customerId === request.user?.userId;
+  const isAdmin = request.user?.role === 'ADMIN' || request.user?.role === 'STAFF';
+
+  let isAssignedWorker = false;
+  if (!isCustomerOwner && !isAdmin && (prisma as any).auditLog) {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: id,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
+    isAssignedWorker = assignedWorkerId === request.user?.userId;
+  }
+
+  if (!isCustomerOwner && !isAdmin && !isAssignedWorker) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. You do not have permission to view this review.', requestId: request.id }
+    });
+  }
+
+  const review = inMemoryReviews.get(id);
+  if (review) {
+    return reply.status(200).send({
+      success: true,
+      data: review
+    });
+  }
+
+  const dbRating = await prisma.workerRating.findUnique({ where: { bookingId: id } });
+  if (dbRating) {
+    return reply.status(200).send({
+      success: true,
+      data: {
+        rating: dbRating.score,
+        tags: [],
+        comment: dbRating.reviewText || undefined,
+        photoUrls: [],
+        createdAt: dbRating.createdAt.toISOString()
+      }
+    });
+  }
+
+  return reply.status(404).send({
+    success: false,
+    error: { code: 'NOT_FOUND', message: 'No review submitted for this booking.', requestId: request.id }
   });
 }
 
 const photoUploadSchema = z.object({
-  filename: z.string(),
+  filename: z.string().min(1, 'Filename required'),
   mimeType: z.string().refine(m => ['image/jpeg', 'image/png', 'image/webp'].includes(m.toLowerCase()), {
     message: 'Unsupported image format. Allowed formats: JPEG, PNG, WEBP.'
   }),
   sizeBytes: z.number().max(5 * 1024 * 1024, 'Image size exceeds 5MB limit'),
   base64Data: z.string().min(1, 'Base64 image content required')
 });
+
+function sanitizeUploadFilename(rawFilename: string, mimeType: string): string {
+  // Strip null bytes and directory traversal characters
+  const cleanBase = rawFilename
+    .replace(/\0/g, '')
+    .replace(/[/\\]/g, '_')
+    .replace(/\.\.+/g, '_')
+    .replace(/[^a-zA-Z0-9._-]/g, '_');
+
+  const lower = cleanBase.toLowerCase();
+  const dangerousExts = ['.exe', '.sh', '.bat', '.cmd', '.msi', '.php', '.phtml', '.jsp', '.asp', '.js', '.py', '.svg', '.html', '.htm'];
+  for (const ext of dangerousExts) {
+    if (lower.includes(ext)) {
+      throw new Error(`Dangerous file extension detected in '${rawFilename}'.`);
+    }
+  }
+
+  const allowedExtensions: Record<string, string[]> = {
+    'image/jpeg': ['.jpg', '.jpeg'],
+    'image/png': ['.png'],
+    'image/webp': ['.webp'],
+  };
+  const validExts = allowedExtensions[mimeType.toLowerCase()] || [];
+  const hasValidExt = validExts.some(ext => lower.endsWith(ext));
+  if (!hasValidExt) {
+    return `${cleanBase}${validExts[0] || '.jpg'}`;
+  }
+  return cleanBase;
+}
 
 export async function uploadReviewPhotoHandler(request: FastifyRequest, reply: FastifyReply) {
   const parseResult = photoUploadSchema.safeParse(request.body);
@@ -432,8 +734,18 @@ export async function uploadReviewPhotoHandler(request: FastifyRequest, reply: F
   }
 
   const { filename, mimeType, base64Data } = parseResult.data;
+  let safeFilename: string;
+  try {
+    safeFilename = sanitizeUploadFilename(filename, mimeType);
+  } catch (err: any) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_FILE', message: err.message || 'Invalid or dangerous file name.', requestId: request.id }
+    });
+  }
+
   const photoId = `photo_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-  const mockStorageUrl = `https://media.fixkaro.in/reviews/${photoId}_${filename.replaceAll(' ', '_')}`;
+  const mockStorageUrl = `https://media.fixkaro.in/reviews/${photoId}_${safeFilename}`;
 
   return reply.status(200).send({
     success: true,
@@ -485,34 +797,285 @@ const rescheduleSchema = z.object({
   reason: z.string().optional()
 });
 
-export async function rescheduleBookingHandler(request: FastifyRequest, reply: FastifyReply) {
+export async function getBookingAvailableSlotsHandler(request: FastifyRequest, reply: FastifyReply) {
   const { id } = request.params as { id: string };
-  const parseResult = rescheduleSchema.safeParse(request.body);
-  if (!parseResult.success) {
-    return reply.status(400).send({
+  const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
+
+  const booking = await prisma.booking.findUnique({
+    where: { id },
+    include: { customer: true }
+  });
+
+  if (!booking) {
+    return reply.status(404).send({
       success: false,
-      error: {
-        code: 'INVALID_INPUT',
-        message: parseResult.error.errors.map(e => e.message).join(', '),
-        requestId: request.id
-      }
+      error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
     });
   }
 
-  const { newScheduledDate, newScheduledSlot, reason } = parseResult.data;
+  // Customer ownership check
+  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN' && request.user!.role !== 'STAFF') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You are not authorized to view availability for this booking.', requestId: request.id }
+    });
+  }
 
-  // Validate not in past
-  const targetDate = new Date(newScheduledDate);
+  const allSlots = [
+    '09:00 AM - 11:00 AM',
+    '11:00 AM - 01:00 PM',
+    '02:00 PM - 04:00 PM',
+    '04:00 PM - 06:00 PM',
+    '06:00 PM - 08:00 PM',
+  ];
+
   const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  if (!isNaN(targetDate.getTime()) && targetDate < now) {
+  const dates: string[] = [];
+  for (let i = 1; i <= 7; i++) {
+    const d = new Date(now);
+    d.setDate(d.getDate() + i);
+    dates.push(d.toISOString().split('T')[0]);
+  }
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      bookingId: id,
+      availableDates: dates,
+      availableSlots: allSlots,
+    }
+  });
+}
+export function parseSlotTimeRange(dateStr: string, slotStr: string): { start: Date; end: Date } | null {
+  const match = slotStr.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) return null;
+
+  const [_, startHStr, startMStr, startAmPm, endHStr, endMStr, endAmPm] = match;
+  let startH = parseInt(startHStr, 10);
+  const startM = parseInt(startMStr, 10);
+  if (startAmPm.toUpperCase() === 'PM' && startH < 12) startH += 12;
+  if (startAmPm.toUpperCase() === 'AM' && startH === 12) startH = 0;
+
+  let endH = parseInt(endHStr, 10);
+  const endM = parseInt(endMStr, 10);
+  if (endAmPm.toUpperCase() === 'PM' && endH < 12) endH += 12;
+  if (endAmPm.toUpperCase() === 'AM' && endH === 12) endH = 0;
+
+  const start = new Date(`${dateStr}T${String(startH).padStart(2, '0')}:${String(startM).padStart(2, '0')}:00.000Z`);
+  const end = new Date(`${dateStr}T${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}:00.000Z`);
+  return { start, end };
+}
+
+export interface ConflictDetectionResult {
+  hasConflict: boolean;
+  conflictReason?: string;
+  conflictingBookingReference?: string;
+  suggestedSlots: string[];
+}
+
+export async function detectTechnicianScheduleConflict(
+  prisma: any,
+  options: {
+    technicianId?: string | null;
+    targetDate: string;
+    targetSlot: string;
+    excludeBookingId?: string | null;
+  }
+): Promise<ConflictDetectionResult> {
+  const allSlots = [
+    '09:00 AM - 11:00 AM',
+    '11:00 AM - 01:00 PM',
+    '02:00 PM - 04:00 PM',
+    '04:00 PM - 06:00 PM',
+    '06:00 PM - 08:00 PM',
+  ];
+
+  // 1. Validate date not in past
+  const now = new Date();
+  const targetDateObj = new Date(options.targetDate);
+  targetDateObj.setHours(23, 59, 59, 999);
+  if (targetDateObj < now) {
+    return {
+      hasConflict: true,
+      conflictReason: 'Selected date is in the past.',
+      suggestedSlots: allSlots,
+    };
+  }
+
+  // Parse target slot range
+  const timeRange = parseSlotTimeRange(options.targetDate, options.targetSlot);
+  if (!timeRange) {
+    return {
+      hasConflict: true,
+      conflictReason: 'Invalid time slot format.',
+      suggestedSlots: allSlots,
+    };
+  }
+
+  // If no technician assigned to this booking yet, no specialist conflict
+  if (!options.technicianId) {
+    return {
+      hasConflict: false,
+      suggestedSlots: allSlots,
+    };
+  }
+
+  // 2. Find all active bookings assigned to this worker
+  const assignedBookingIds = new Set<string>();
+  if (prisma.auditLog) {
+    const logs = await prisma.auditLog.findMany({
+      where: {
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] },
+        OR: [
+          { actorId: options.technicianId },
+          { newState: { path: ['workerUserId'], equals: options.technicianId } }
+        ]
+      },
+      select: { entityId: true }
+    });
+    for (const log of logs) {
+      if (log.entityId && log.entityId !== options.excludeBookingId) {
+        assignedBookingIds.add(log.entityId);
+      }
+    }
+  }
+
+  if (assignedBookingIds.size === 0) {
+    return {
+      hasConflict: false,
+      suggestedSlots: allSlots,
+    };
+  }
+
+  // 3. Query bookings that are active/blocking (exclude completed and cancelled)
+  const activeStatuses = [
+    BookingStatus.CREATED,
+    BookingStatus.CONFIRMED,
+    BookingStatus.ASSIGNED,
+    BookingStatus.WORKER_EN_ROUTE,
+    (BookingStatus as any).WORKER_ARRIVED || 'WORKER_ARRIVED',
+    BookingStatus.WORK_IN_PROGRESS,
+  ].filter(Boolean);
+
+  const existingBookings = await prisma.booking.findMany({
+    where: {
+      id: {
+        in: Array.from(assignedBookingIds),
+        not: options.excludeBookingId || undefined
+      },
+      status: { in: activeStatuses }
+    }
+  });
+
+  let conflictingBooking: any = null;
+  const occupiedSlots = new Set<string>();
+
+  for (const b of existingBookings) {
+    const bDate = b.scheduledDate
+      ? b.scheduledDate.toISOString().split('T')[0]
+      : (b.scheduledStartTime ? b.scheduledStartTime.toISOString().split('T')[0] : null);
+
+    if (bDate === options.targetDate) {
+      if (b.scheduledSlot) {
+        occupiedSlots.add(b.scheduledSlot);
+        if (b.scheduledSlot === options.targetSlot) {
+          conflictingBooking = b;
+          break;
+        }
+      }
+      // Check time overlap
+      const bStart = b.scheduledStartTime;
+      const bEnd = b.scheduledEndTime || (bStart ? new Date(bStart.getTime() + 2 * 60 * 60 * 1000) : null);
+      if (bStart && bEnd) {
+        if (bStart < timeRange.end && bEnd > timeRange.start) {
+          conflictingBooking = b;
+          break;
+        }
+      }
+    }
+  }
+
+  if (conflictingBooking) {
+    const suggested = allSlots.filter(s => s !== options.targetSlot && !occupiedSlots.has(s));
+    return {
+      hasConflict: true,
+      conflictReason: `Specialist already has an active booking (${conflictingBooking.bookingReference || 'Job'}) during ${options.targetSlot}.`,
+      conflictingBookingReference: conflictingBooking.bookingReference,
+      suggestedSlots: suggested.length > 0 ? suggested : allSlots.filter(s => s !== options.targetSlot),
+    };
+  }
+
+  return {
+    hasConflict: false,
+    suggestedSlots: allSlots,
+  };
+}
+
+export async function checkBookingAvailabilityHandler(request: FastifyRequest, reply: FastifyReply) {
+  const body = (request.body as any) || {};
+  const { bookingId, date, slot, technicianId } = body;
+
+  if (!date) {
     return reply.status(400).send({
       success: false,
-      error: {
-        code: 'PAST_DATE_NOT_ALLOWED',
-        message: 'Cannot reschedule booking to a past date.',
-        requestId: request.id
-      }
+      error: { code: 'INVALID_INPUT', message: 'date is required.', requestId: request.id }
+    });
+  }
+
+  const targetSlot = slot || '10:00 AM - 12:00 PM';
+  const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
+
+  let resolvedWorkerId = technicianId || null;
+  if (!resolvedWorkerId && bookingId) {
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: { customer: true }
+    });
+    if (booking && (prisma as any).auditLog) {
+      const assignmentLog = await prisma.auditLog.findFirst({
+        where: {
+          entityId: bookingId,
+          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+        },
+        orderBy: { createdAt: 'desc' }
+      });
+      resolvedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId || null;
+    }
+  }
+
+  const conflictResult = await detectTechnicianScheduleConflict(prisma, {
+    technicianId: resolvedWorkerId,
+    targetDate: date,
+    targetSlot: targetSlot,
+    excludeBookingId: bookingId,
+  });
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      isAvailable: !conflictResult.hasConflict,
+      hasConflict: conflictResult.hasConflict,
+      conflictReason: conflictResult.conflictReason,
+      conflictingBookingReference: conflictResult.conflictingBookingReference,
+      suggestedSlots: conflictResult.suggestedSlots,
+      date,
+      slot: targetSlot,
+    }
+  });
+}
+
+export async function rescheduleBookingHandler(request: FastifyRequest, reply: FastifyReply) {
+  const { id } = request.params as { id: string };
+  const body = (request.body as any) || {};
+
+  const newScheduledDate = body.newScheduledDate || body.newDate || (body.newStartTime ? body.newStartTime.split('T')[0] : null);
+  const newScheduledSlot = body.newScheduledSlot || body.newSlot || '10:00 AM - 12:00 PM';
+  const reason = body.reason;
+
+  if (!newScheduledDate) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_INPUT', message: 'newScheduledDate or newStartTime is required.', requestId: request.id }
     });
   }
 
@@ -531,7 +1094,7 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
   }
 
   // Customer ownership check
-  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN') {
+  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN' && request.user!.role !== 'STAFF') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You are not authorized to reschedule this booking.', requestId: request.id }
@@ -539,45 +1102,135 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
   }
 
   // Allowed status check
-  const nonReschedulableStatuses = [
+  const nonReschedulableStatuses: any[] = [
+    BookingStatus.WORKER_EN_ROUTE,
+    'WORKER_ARRIVED',
+    (BookingStatus as any).WORKER_ARRIVED,
     BookingStatus.WORK_IN_PROGRESS,
     BookingStatus.COMPLETED,
     BookingStatus.CANCELLED
-  ];
+  ].filter(Boolean);
   if (nonReschedulableStatuses.includes(booking.status)) {
+    const errorMsg = (booking.status === BookingStatus.WORKER_EN_ROUTE || (booking.status as any) === 'WORKER_ARRIVED')
+      ? 'Cannot reschedule a booking while the service professional is already en route / already on the way or on-site. Please contact support.'
+      : `Cannot reschedule a booking in ${booking.status} status.`;
     return reply.status(400).send({
       success: false,
       error: {
         code: 'RESCHEDULE_NOT_ALLOWED',
-        message: `Cannot reschedule a booking in ${booking.status} status.`,
+        message: errorMsg,
         requestId: request.id
       }
     });
   }
 
-  const oldScheduledDate = booking.scheduledDate ? booking.scheduledDate.toISOString() : null;
-  const oldScheduledSlot = booking.scheduledSlot;
-
-  // Preserve history in AuditLog
-  if ((prisma as any).auditLog) {
-    await prisma.auditLog.create({
-      data: {
-        actorId: request.user!.userId,
-        action: 'CUSTOMER_BOOKING_RESCHEDULED',
-        entityType: 'Booking',
-        entityId: id,
-        oldState: {
-          scheduledDate: oldScheduledDate,
-          scheduledSlot: oldScheduledSlot
-        },
-        newState: {
-          scheduledDate: newScheduledDate,
-          scheduledSlot: newScheduledSlot,
-          reason: reason || 'Customer requested reschedule'
-        }
+  // Validate not in past
+  const targetDate = new Date(newScheduledDate);
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  if (!isNaN(targetDate.getTime()) && targetDate < now) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'PAST_DATE_NOT_ALLOWED',
+        message: 'Cannot reschedule booking to a past date.',
+        requestId: request.id
       }
     });
   }
+
+  const validSlots = [
+    '09:00 AM - 11:00 AM',
+    '11:00 AM - 01:00 PM',
+    '02:00 PM - 04:00 PM',
+    '04:00 PM - 06:00 PM',
+    '06:00 PM - 08:00 PM',
+  ];
+  if (!validSlots.includes(newScheduledSlot)) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'SLOT_UNAVAILABLE',
+        message: 'The selected time slot is invalid or unavailable.',
+        requestId: request.id
+      }
+    });
+  }
+
+  const oldScheduledDate = booking.scheduledDate ? booking.scheduledDate.toISOString().split('T')[0] : null;
+  const oldScheduledSlot = booking.scheduledSlot || null;
+
+  // Idempotency check
+  if (oldScheduledDate === newScheduledDate && oldScheduledSlot === newScheduledSlot) {
+    return reply.status(200).send({
+      success: true,
+      message: 'Booking schedule is already up to date.',
+      data: {
+        id: booking.id,
+        bookingReference: booking.bookingReference,
+        scheduledDate: newScheduledDate,
+        scheduledSlot: newScheduledSlot,
+        status: booking.status,
+        isNoOp: true,
+      }
+    });
+  }
+
+  // Resolve assigned technician for conflict verification
+  let assignedWorkerId = (booking as any).assignedWorkerId || null;
+  if (!assignedWorkerId && (prisma as any).auditLog) {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: id,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId || null;
+  }
+
+  // Pre-flight & race-condition conflict check immediately before reschedule
+  const conflictCheck = await detectTechnicianScheduleConflict(prisma, {
+    technicianId: assignedWorkerId,
+    targetDate: newScheduledDate,
+    targetSlot: newScheduledSlot,
+    excludeBookingId: id,
+  });
+
+  if (conflictCheck.hasConflict) {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'SLOT_CONFLICT',
+        message: conflictCheck.conflictReason || 'The selected slot conflicts with the assigned technician schedule. Please pick another slot.',
+        suggestedSlots: conflictCheck.suggestedSlots,
+        requestId: request.id
+      }
+    });
+  }
+
+  const isAdmin = request.user!.role === 'ADMIN' || request.user!.role === 'STAFF';
+
+  // Preserve history in AuditLog
+  await prisma.auditLog.create({
+    data: {
+      actorId: request.user!.userId,
+      action: isAdmin ? 'ADMIN_BOOKING_RESCHEDULED' : 'CUSTOMER_BOOKING_RESCHEDULED',
+      entityType: 'Booking',
+      entityId: id,
+      oldState: {
+        scheduledDate: oldScheduledDate,
+        scheduledSlot: oldScheduledSlot
+      },
+      newState: {
+        scheduledDate: newScheduledDate,
+        scheduledSlot: newScheduledSlot,
+        actorType: isAdmin ? 'ADMIN' : 'CUSTOMER',
+        actorId: request.user!.userId,
+        reason: reason || (isAdmin ? 'Admin reschedule' : 'Customer requested reschedule')
+      }
+    }
+  });
 
   // Update booking schedule
   const updatedBooking = await prisma.booking.update({
@@ -599,6 +1252,52 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
       scheduledSlot: newScheduledSlot,
       status: updatedBooking.status
     }
+  });
+}
+
+export async function getBookingRescheduleHistoryHandler(request: FastifyRequest, reply: FastifyReply) {
+  const { id } = request.params as { id: string };
+  const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
+
+  const booking = await prisma.booking.findUnique({
+    where: { id },
+    include: { customer: true }
+  });
+
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
+    });
+  }
+
+  // Customer ownership check
+  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN' && request.user!.role !== 'STAFF') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You are not authorized to view reschedule history for this booking.', requestId: request.id }
+    });
+  }
+
+  const auditLogs = await prisma.auditLog.findMany({
+    where: {
+      entityId: id,
+      action: { in: ['CUSTOMER_BOOKING_RESCHEDULED', 'ADMIN_BOOKING_RESCHEDULED', 'BOOKING_RESCHEDULED'] }
+    },
+    orderBy: { createdAt: 'desc' }
+  });
+
+  return reply.status(200).send({
+    success: true,
+    data: auditLogs.map((l: any) => ({
+      id: l.id,
+      bookingId: l.entityId,
+      actorId: l.actorId,
+      action: l.action,
+      oldState: l.oldState,
+      newState: l.newState,
+      createdAt: l.createdAt,
+    }))
   });
 }
 
@@ -702,6 +1401,21 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     });
   }
 
+  if (request.user!.role !== 'ADMIN' && (
+    booking.status === BookingStatus.WORK_IN_PROGRESS ||
+    (booking.status as any) === 'WORKER_ARRIVED' ||
+    (booking.status as any) === (BookingStatus as any).WORKER_ARRIVED
+  )) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'CANCELLATION_NOT_ALLOWED',
+        message: 'Cannot cancel booking while service is actively in progress or service professional has already arrived on-site. Please contact FixKaro Support.',
+        requestId: request.id
+      }
+    });
+  }
+
   // Transition booking to CANCELLED
   const updatedBooking = await transitionBookingStatus(
     prisma,
@@ -713,7 +1427,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
 
   let refundData: any = null;
 
-  // Check if paid payment exists and refund
+  // Check if paid payment exists and process real gateway refund
   if ((prisma as any).payment) {
     const capturedPayment = await prisma.payment.findFirst({
       where: {
@@ -723,47 +1437,97 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     });
 
     if (capturedPayment) {
-      // Check existing refunds to ensure idempotency
-      const existingRefunds = (prisma as any).paymentRefund
-        ? await prisma.paymentRefund.findMany({
-            where: { paymentId: capturedPayment.id, status: 'PROCESSED' }
-          })
-        : [];
+      // Atomic reservation to prevent concurrent double-refunds (TOCTOU)
+      let pendingRefundRecord: any = null;
+      try {
+        pendingRefundRecord = await prisma.$transaction(async (tx: any) => {
+          const activeRefunds = await tx.paymentRefund.findMany({
+            where: {
+              paymentId: capturedPayment.id,
+              status: { in: ['PROCESSED', 'PENDING'] }
+            }
+          });
 
-      const totalRefundedPaise = existingRefunds.reduce((sum: bigint, r: any) => sum + BigInt(r.amountPaise), 0n);
-      const refundPaise = BigInt(capturedPayment.amountPaise) - totalRefundedPaise;
+          const totalReservedRefundedPaise = activeRefunds.reduce((sum: bigint, r: any) => sum + BigInt(r.amountPaise), 0n);
+          const calculatedRefundPaise = BigInt(capturedPayment.amountPaise) - totalReservedRefundedPaise;
 
-      if (refundPaise > 0n) {
-        const refundId = `ref_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-        if ((prisma as any).paymentRefund) {
-          refundData = await prisma.paymentRefund.create({
+          if (calculatedRefundPaise <= 0n) {
+            return null; // Already fully refunded
+          }
+
+          return await tx.paymentRefund.create({
             data: {
               paymentId: capturedPayment.id,
               bookingId,
               customerId: booking.customerId,
-              amountPaise: refundPaise,
+              amountPaise: calculatedRefundPaise,
               reason: `Customer Cancellation: ${reason}`,
-              gatewayRefundId: refundId,
-              status: 'PROCESSED'
+              status: 'PENDING'
             }
           });
-        }
-
-        await prisma.payment.update({
-          where: { id: capturedPayment.id },
-          data: { status: 'REFUNDED' }
         });
+      } catch (e) {
+        request.log?.warn?.({ err: e }, 'Refund reservation error during cancellation');
+      }
 
-        if ((prisma as any).financialLedger) {
-          await prisma.financialLedger.create({
-            data: {
-              bookingId,
-              accountType: 'CUSTOMER_PAYMENT',
-              entryType: 'DEBIT',
-              amountPaise: refundPaise,
-              description: `Automated Refund on Cancellation: ${reason}`
+      if (pendingRefundRecord) {
+        let gatewayRefundId: string | null = null;
+        try {
+          if (capturedPayment.gatewayPaymentId) {
+            const gateway = getPaymentGateway();
+            const gwRes = await gateway.createRefund(
+              capturedPayment.gatewayPaymentId,
+              pendingRefundRecord.amountPaise,
+              `Customer Cancellation: ${reason}`
+            );
+            gatewayRefundId = gwRes.gatewayRefundId;
+          } else {
+            gatewayRefundId = `ref_internal_${Date.now()}`;
+          }
+
+          // Finalize refund in DB
+          refundData = await prisma.$transaction(async (tx: any) => {
+            const finalized = typeof tx.paymentRefund.update === 'function'
+              ? await tx.paymentRefund.update({
+                  where: { id: pendingRefundRecord.id },
+                  data: {
+                    status: 'PROCESSED',
+                    gatewayRefundId: gatewayRefundId!
+                  }
+                })
+              : Object.assign(pendingRefundRecord, {
+                  status: 'PROCESSED',
+                  gatewayRefundId: gatewayRefundId!
+                });
+
+            await tx.payment.update({
+              where: { id: capturedPayment.id },
+              data: { status: 'REFUNDED' }
+            });
+
+            if (tx.financialLedger) {
+              await tx.financialLedger.create({
+                data: {
+                  bookingId,
+                  accountType: 'CUSTOMER_PAYMENT',
+                  entryType: 'DEBIT',
+                  amountPaise: pendingRefundRecord.amountPaise,
+                  description: `Automated Refund on Cancellation (Refund ID: ${gatewayRefundId}): ${reason}`
+                }
+              });
             }
+
+            return finalized;
           });
+        } catch (gwErr: any) {
+          // Record failure on reservation record
+          await prisma.paymentRefund.update({
+            where: { id: pendingRefundRecord.id },
+            data: {
+              status: 'FAILED',
+              failureReason: gwErr?.message || 'Payment gateway refund failed during booking cancellation'
+            }
+          }).catch(() => {});
         }
       }
     }
@@ -836,7 +1600,7 @@ export async function updateWorkerJobProgressHandler(request: FastifyRequest, re
       orderBy: { createdAt: 'desc' }
     });
     const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-    if (assignedWorkerId && assignedWorkerId !== request.user.userId) {
+    if (!assignedWorkerId || assignedWorkerId !== request.user.userId) {
       return reply.status(403).send({
         success: false,
         error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
@@ -1052,6 +1816,9 @@ export async function customerConfirmServiceHandler(request: FastifyRequest, rep
     }
   }
 
+  // Trigger referral reward if this was the customer's first completed booking
+  completeReferralOnFirstBooking(booking.customerId).catch(() => {});
+
   return reply.status(200).send({
     success: true,
     message: 'Service confirmed successfully. Thank you!',
@@ -1122,6 +1889,19 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You can only create disputes for your own bookings.', requestId: request.id }
+    });
+  }
+
+  // Ensure booking is in an eligible active or completed state for raising a dispute
+  const ineligibleStatuses = [BookingStatus.CREATED, BookingStatus.PENDING_PAYMENT, BookingStatus.PAYMENT_FAILED, BookingStatus.CANCELLED];
+  if (ineligibleStatuses.includes(booking.status as any)) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'INELIGIBLE_BOOKING_STATUS',
+        message: `Disputes cannot be filed for bookings in ${booking.status} status.`,
+        requestId: request.id
+      }
     });
   }
 
@@ -1317,24 +2097,50 @@ export async function addCustomerDisputeMessageHandler(request: FastifyRequest, 
   }
 
   const isCustomerOwner = booking.customer?.userId === request.user!.userId || booking.customerId === request.user!.userId;
-  if (!isCustomerOwner && request.user!.role !== 'ADMIN' && request.user!.role !== 'WORKER') {
+  let isAssignedWorker = false;
+  if ((prisma as any).auditLog) {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: bookingId,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
+    isAssignedWorker = assignedWorkerId === request.user!.userId;
+  }
+
+  if (!isCustomerOwner && !isAssignedWorker && request.user!.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You are not authorized to send messages on this dispute.', requestId: request.id }
     });
   }
 
-  // Check if ticket is CLOSED
+  // Check if ticket exists and belongs to this booking, and is not CLOSED
   if ((prisma as any).workerSupportTicket && typeof (prisma as any).workerSupportTicket.findUnique === 'function') {
     try {
       const ticket = await prisma.workerSupportTicket.findUnique({ where: { id: ticketId } });
-      if (ticket && ticket.status === 'CLOSED') {
+      if (!ticket || ticket.bookingId !== bookingId) {
+        return reply.status(404).send({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'Dispute ticket not found for this booking.', requestId: request.id }
+        });
+      }
+      if (ticket.status === 'CLOSED') {
         return reply.status(400).send({
           success: false,
           error: { code: 'DISPUTE_CLOSED', message: 'Cannot add messages to a closed dispute.', requestId: request.id }
         });
       }
-    } catch {}
+    } catch (err: any) {
+      if (err?.code === 'NOT_FOUND' || err?.message === 'Dispute ticket not found for this booking.') {
+        return reply.status(404).send({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'Dispute ticket not found for this booking.', requestId: request.id }
+        });
+      }
+    }
   }
 
   let messageRecord: any = null;
@@ -1394,10 +2200,10 @@ export async function resolveCustomerDisputeHandler(request: FastifyRequest, rep
     ticket = await prisma.workerSupportTicket.findUnique({ where: { id: ticketId } });
   }
 
-  if (!ticket) {
+  if (!ticket || ticket.bookingId !== bookingId) {
     return reply.status(404).send({
       success: false,
-      error: { code: 'NOT_FOUND', message: 'Dispute ticket not found.', requestId: request.id }
+      error: { code: 'NOT_FOUND', message: 'Dispute ticket not found for this booking.', requestId: request.id }
     });
   }
 

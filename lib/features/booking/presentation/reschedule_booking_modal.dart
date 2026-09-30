@@ -1,0 +1,345 @@
+import 'package:flutter/material.dart';
+import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/widgets/fixkaro_widgets.dart';
+import '../data/booking_repository.dart';
+import '../domain/booking_model.dart';
+
+class RescheduleBookingModal extends StatefulWidget {
+  const RescheduleBookingModal({
+    super.key,
+    required this.booking,
+    required this.onRescheduled,
+  });
+
+  final BookingModel booking;
+  final VoidCallback onRescheduled;
+
+  @override
+  State<RescheduleBookingModal> createState() => _RescheduleBookingModalState();
+}
+
+class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
+  final BookingRepository _repository = BookingRepository.instance;
+  final TextEditingController _reasonController = TextEditingController();
+
+  late String _selectedDate;
+  String _selectedSlot = '09:00 AM - 11:00 AM';
+  bool _isSubmitting = false;
+  bool _isLoadingSlots = false;
+  String? _errorMessage;
+
+  List<String> _availableSlots = [
+    '09:00 AM - 11:00 AM',
+    '11:00 AM - 01:00 PM',
+    '02:00 PM - 04:00 PM',
+    '04:00 PM - 06:00 PM',
+    '06:00 PM - 08:00 PM',
+  ];
+  List<String> _availableDates = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    _selectedDate = tomorrow.toISOStringDate();
+    _reasonController.text = '';
+    _fetchBackendAvailability();
+  }
+
+  Future<void> _fetchBackendAvailability() async {
+    setState(() => _isLoadingSlots = true);
+    final data = await _repository.fetchBookingAvailableSlots(widget.booking.id);
+    if (!mounted) return;
+    setState(() {
+      _isLoadingSlots = false;
+      if (data != null) {
+        if (data['availableSlots'] is List) {
+          final slots = (data['availableSlots'] as List).map((e) => e.toString()).toList();
+          if (slots.isNotEmpty) {
+            _availableSlots = slots;
+            if (!_availableSlots.contains(_selectedSlot)) {
+              _selectedSlot = _availableSlots.first;
+            }
+          }
+        }
+        if (data['availableDates'] is List) {
+          final dates = (data['availableDates'] as List).map((e) => e.toString()).toList();
+          if (dates.isNotEmpty) {
+            _availableDates = dates;
+            if (!_availableDates.contains(_selectedDate)) {
+              _selectedDate = _availableDates.first;
+            }
+          }
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  bool get _isEligible {
+    final statusName = widget.booking.statusEnum.name.toUpperCase();
+    return !['COMPLETED', 'CANCELLED', 'WORK_IN_PROGRESS', 'IN_PROGRESS'].contains(statusName);
+  }
+
+  Future<void> _handleConfirmReschedule() async {
+    if (!_isEligible || _isSubmitting) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    final preCheck = await _repository.checkBookingAvailability(
+      date: _selectedDate,
+      slot: _selectedSlot,
+      bookingId: widget.booking.id,
+      technicianId: widget.booking.assignedProfessional?.id,
+    );
+
+    if (preCheck['hasConflict'] == true) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = preCheck['conflictReason']?.toString() ??
+            'Selected slot conflicts with specialist schedule. Please choose another slot.';
+      });
+      return;
+    }
+
+    final success = await _repository.rescheduleBooking(
+      widget.booking.id,
+      newScheduledDate: _selectedDate,
+      newScheduledSlot: _selectedSlot,
+      reason: _reasonController.text.trim(),
+    );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Appointment rescheduled to $_selectedDate ($_selectedSlot).'),
+          backgroundColor: FixKaroDesignSystem.successGreen,
+        ),
+      );
+      widget.onRescheduled();
+      Navigator.of(context).pop();
+    } else {
+      setState(() {
+        _errorMessage = 'Failed to reschedule appointment. Please try selecting a different slot.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final formattedDate = widget.booking.date.toIso8601String().split('T')[0];
+    final currentScheduleStr = '$formattedDate (${widget.booking.timeSlot})';
+
+    return Container(
+      padding: EdgeInsets.only(
+        top: 20,
+        left: 20,
+        right: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+          // Header
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Reschedule Appointment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text('Booking ID: ${widget.booking.id.substring(0, widget.booking.id.length > 8 ? 8 : widget.booking.id.length)} • ${widget.booking.service.name}',
+                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                ],
+              ),
+              IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded)),
+            ],
+          ),
+          const Divider(height: 24),
+
+          if (!_isEligible) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.block_rounded, color: FixKaroDesignSystem.errorRose),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Rescheduling is unavailable for completed, cancelled, or in-progress bookings (Status: ${widget.booking.status.toUpperCase()}).',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.errorRose),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+          ] else ...[
+            // Schedule Comparison Card
+            FixKaroSectionCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.history_rounded, size: 16, color: FixKaroTheme.mutedText),
+                      const SizedBox(width: 8),
+                      const Text('Current Appointment:', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(currentScheduleStr, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(Icons.event_available_rounded, size: 16, color: FixKaroDesignSystem.successGreen),
+                      const SizedBox(width: 8),
+                      const Text('Proposed Schedule:', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.successGreen)),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('$_selectedDate ($_selectedSlot)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen))),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Date Picker Chips
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Select New Future Date', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                if (_isLoadingSlots)
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: (_availableDates.isNotEmpty
+                        ? _availableDates
+                        : List.generate(5, (idx) => DateTime.now().add(Duration(days: idx + 1)).toISOStringDate()))
+                    .map((dateStr) {
+                  final parsed = DateTime.tryParse(dateStr);
+                  final label = parsed != null
+                      ? '${parsed.day}/${parsed.month} (${_getDayName(parsed.weekday)})'
+                      : dateStr;
+                  final isSelected = _selectedDate == dateStr;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(label),
+                      selected: isSelected,
+                      selectedColor: FixKaroTheme.carbonBlack,
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : FixKaroTheme.carbonBlack,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      ),
+                      onSelected: (_) => setState(() => _selectedDate = dateStr),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Time Slot Chips
+            const Text('Select Preferred Time Slot', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _availableSlots.map((slot) {
+                final isSelected = _selectedSlot == slot;
+                return ChoiceChip(
+                  label: Text(slot, style: const TextStyle(fontSize: 12)),
+                  selected: isSelected,
+                  selectedColor: FixKaroTheme.softFawn,
+                  labelStyle: TextStyle(color: isSelected ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal),
+                  onSelected: (_) => setState(() => _selectedSlot = slot),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+
+            // Optional Reason Input
+            TextField(
+              controller: _reasonController,
+              decoration: const InputDecoration(
+                labelText: 'Reason for Rescheduling (Optional)',
+                hintText: 'e.g. Schedule conflict, travelling...',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            if (_errorMessage != null) ...[
+              Text(_errorMessage!, style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 12)),
+              const SizedBox(height: 12),
+            ],
+
+            // Submit CTA
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: FixKaroTheme.carbonBlack,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(double.infinity, 48),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: _isSubmitting ? null : _handleConfirmReschedule,
+              child: _isSubmitting
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Confirm Appointment Reschedule', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ],
+      ),
+    ),
+    );
+  }
+
+  String _getDayName(int weekday) {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return days[(weekday - 1) % 7];
+  }
+}
+
+extension DateTimeFormatExt on DateTime {
+  String toISOStringDate() {
+    final y = year.toString().padLeft(4, '0');
+    final m = month.toString().padLeft(2, '0');
+    final d = day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+}

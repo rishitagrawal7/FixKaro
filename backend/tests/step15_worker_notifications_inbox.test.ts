@@ -249,10 +249,48 @@ class Step15MockPrismaClient {
     const self = this;
     return {
       findUnique: async ({ where }: any) => self._bookings.find(b => b.id === where.id) || null,
-      count: async ({ where }: any = {}) => self._bookings.filter(b =>
-        (!where?.assignedWorkerId || b.assignedWorkerId === where.assignedWorkerId) &&
-        (!where?.status || b.status === where.status)
-      ).length,
+      count: async ({ where }: any = {}) => self._bookings.filter(b => {
+        if (where?.OR) {
+          const match = where.OR.some((cond: any) => {
+            if (cond.id?.in && cond.id.in.includes(b.id)) return true;
+            if (cond.assignedWorkerId && b.assignedWorkerId === cond.assignedWorkerId) return true;
+            return false;
+          });
+          if (!match) return false;
+        } else if (where?.assignedWorkerId && b.assignedWorkerId !== where.assignedWorkerId) {
+          return false;
+        } else if (where?.id?.in && !where.id.in.includes(b.id)) {
+          return false;
+        }
+        if (where?.status && b.status !== where.status) return false;
+        return true;
+      }).length,
+    };
+  }
+
+  get bookingChatMessage() {
+    const self = this;
+    return {
+      create: async ({ data }: any) => {
+        const msg = { id: 'chat_' + Date.now() + '_' + Math.random(), ...data, createdAt: new Date() };
+        self._chatMessages.push(msg);
+        return msg;
+      },
+      findMany: async ({ where, orderBy }: any = {}) => {
+        let res = self._chatMessages.filter(m => (!where?.bookingId || m.bookingId === where.bookingId));
+        if (orderBy?.createdAt === 'asc') res = [...res].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+        return res;
+      },
+      updateMany: async ({ where, data }: any = {}) => {
+        let count = 0;
+        for (const m of self._chatMessages) {
+          if ((!where?.bookingId || m.bookingId === where.bookingId) && (!where?.senderId || m.senderId === where.senderId)) {
+            Object.assign(m, data);
+            count++;
+          }
+        }
+        return { count };
+      }
     };
   }
 
@@ -526,6 +564,16 @@ describe('Worker Notifications/Event Inbox API Integration Tests', () => {
         createdAt: new Date('2026-08-22T11:00:00Z')
       }
     );
+
+    const testBookings = ['booking-101', 'booking-102', 'booking-persist-101', 'booking-check-101', 'booking-proof-101'];
+    for (const bId of testBookings) {
+      mockPrisma._bookings.push({
+        id: bId,
+        customerId: 'cust-1',
+        assignedWorkerId: bId === 'booking-102' ? worker2UserId : worker1UserId,
+        status: 'WORK_IN_PROGRESS'
+      });
+    }
 
     app = await buildApp(mockPrisma as any);
 

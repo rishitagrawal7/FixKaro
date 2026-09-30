@@ -117,8 +117,23 @@ extension BookingStatusX on BookingStatus {
     if (clean == 'confirmed') return BookingStatus.confirmed;
     if (clean == 'completed') return BookingStatus.serviceCompleted;
     if (clean == 'cancelled') return BookingStatus.cancelled;
-    if (clean == 'in-progress' || clean == 'in progress') {
+    if (clean == 'in-progress' || clean == 'in progress' || clean == 'work_in_progress' || clean == 'workinprogress') {
       return BookingStatus.serviceStarted;
+    }
+    if (clean == 'created' || clean == 'pending_payment' || clean == 'pending') {
+      return BookingStatus.pending;
+    }
+    if (clean == 'assigning_worker' || clean == 'searchingforprofessional') {
+      return BookingStatus.searchingForProfessional;
+    }
+    if (clean == 'assigned') {
+      return BookingStatus.professionalAssigned;
+    }
+    if (clean == 'worker_en_route' || clean == 'ontheway') {
+      return BookingStatus.onTheWay;
+    }
+    if (clean == 'payment_failed') {
+      return BookingStatus.failed;
     }
     return BookingStatus.confirmed;
   }
@@ -644,24 +659,83 @@ class BookingModel {
   }
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
+    // Parse service from either nested 'service' or first item in 'items' array
+    PopularService resolvedService;
+    if (json['service'] is Map<String, dynamic>) {
+      resolvedService = PopularService.fromJson(json['service'] as Map<String, dynamic>);
+    } else if (json['items'] is List && (json['items'] as List).isNotEmpty) {
+      final firstItem = (json['items'] as List).first as Map<String, dynamic>;
+      final itemName = firstItem['serviceName'] ?? firstItem['name'] ?? 'Home Service';
+      final itemPricePaise = firstItem['unitPricePaise'] ?? firstItem['pricePaise'] ?? 0;
+      resolvedService = PopularService(
+        id: firstItem['serviceId'] as String? ?? 'srv-generic',
+        name: itemName as String,
+        description: 'FixKaro Doorstep Care',
+        price: '₹${((itemPricePaise as num) / 100).toStringAsFixed(0)}',
+        rating: 4.8,
+        duration: '60 mins',
+        categoryId: 'general',
+      );
+    } else {
+      resolvedService = const PopularService(
+        id: 'srv-default',
+        name: 'FixKaro Service',
+        description: 'Standard Service Care',
+        price: '₹299',
+        rating: 4.8,
+        duration: '45 mins',
+        categoryId: 'general',
+      );
+    }
+
+    // Parse date from either 'date' or 'scheduledStartTime'
+    DateTime resolvedDate;
+    if (json['date'] != null) {
+      resolvedDate = DateTime.tryParse(json['date'] as String) ?? DateTime.now();
+    } else if (json['scheduledStartTime'] != null) {
+      resolvedDate = DateTime.tryParse(json['scheduledStartTime'] as String) ?? DateTime.now();
+    } else {
+      resolvedDate = DateTime.now();
+    }
+
+    // Parse paise amounts if present, else fallback to standard double fields
+    final totalFromPaise = (json['totalAmountPaise'] as num?)?.toDouble() != null
+        ? ((json['totalAmountPaise'] as num).toDouble() / 100.0)
+        : null;
+    final baseFromPaise = (json['baseAmountPaise'] as num?)?.toDouble() != null
+        ? ((json['baseAmountPaise'] as num).toDouble() / 100.0)
+        : null;
+    final discountFromPaise = (json['discountPaise'] as num?)?.toDouble() != null
+        ? ((json['discountPaise'] as num).toDouble() / 100.0)
+        : null;
+    final taxFromPaise = (json['taxPaise'] as num?)?.toDouble() != null
+        ? ((json['taxPaise'] as num).toDouble() / 100.0)
+        : null;
+
+    final resolvedTotal = totalFromPaise ?? (json['totalPrice'] as num?)?.toDouble() ?? 0.0;
+    final resolvedBase = baseFromPaise ?? (json['basePrice'] as num?)?.toDouble() ?? (resolvedTotal > 0 ? resolvedTotal * 0.85 : 0.0);
+    final resolvedTax = taxFromPaise ?? (json['tax'] as num?)?.toDouble() ?? (resolvedTotal > 0 ? resolvedTotal * 0.05 : 0.0);
+    final resolvedDiscount = discountFromPaise ?? (json['discountAmount'] as num?)?.toDouble() ?? 0.0;
+    final resolvedServiceFee = (json['serviceFee'] as num?)?.toDouble() ?? 49.0;
+
     return BookingModel(
       id: json['id'] as String? ?? '',
-      service: PopularService.fromJson(json['service'] as Map<String, dynamic>? ?? {}),
+      service: resolvedService,
       address: UserAddress.fromJson(json['address'] as Map<String, dynamic>? ?? {}),
-      date: json['date'] != null ? DateTime.parse(json['date'] as String) : DateTime.now(),
-      timeSlot: json['timeSlot'] as String? ?? '',
-      basePrice: (json['basePrice'] as num?)?.toDouble() ?? 0.0,
-      serviceFee: (json['serviceFee'] as num?)?.toDouble() ?? 0.0,
-      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0.0,
-      tax: (json['tax'] as num?)?.toDouble() ?? 0.0,
-      totalPrice: (json['totalPrice'] as num?)?.toDouble() ?? 0.0,
+      date: resolvedDate,
+      timeSlot: json['timeSlot'] as String? ?? '10:00 AM - 12:00 PM',
+      basePrice: resolvedBase,
+      serviceFee: resolvedServiceFee,
+      discountAmount: resolvedDiscount,
+      tax: resolvedTax,
+      totalPrice: resolvedTotal,
       status: json['status'] as String? ?? 'Confirmed',
-      createdAt: json['createdAt'] != null ? DateTime.parse(json['createdAt'] as String) : DateTime.now(),
+      createdAt: json['createdAt'] != null ? (DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()) : DateTime.now(),
       paymentMethod: json['paymentMethod'] as String? ?? 'Pay on Completion',
       paymentStatus: json['paymentStatus'] as String? ?? 'Pending',
       couponCode: json['couponCode'] as String?,
       cancellationReason: json['cancellationReason'] as String?,
-      cancelledAt: json['cancelledAt'] != null ? DateTime.parse(json['cancelledAt'] as String) : null,
+      cancelledAt: json['cancelledAt'] != null ? DateTime.tryParse(json['cancelledAt'] as String) : null,
       recipient: json['recipient'] != null
           ? BookingRecipient.fromJson(json['recipient'] as Map<String, dynamic>)
           : const BookingRecipient(),

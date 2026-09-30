@@ -1,0 +1,34 @@
+import 'package:flutter/material.dart';
+import '../../../core/theme/fixkaro_theme.dart';
+import '../../booking/domain/booking_model.dart';
+
+class CustomerInvoiceView extends StatelessWidget {
+  final BookingModel booking;
+  const CustomerInvoiceView({super.key, required this.booking});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Invoice / Receipt')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('FixKaro', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroTheme.softFawn)),
+          const SizedBox(height: 4),
+          const Text('Invoice / Receipt', style: TextStyle(fontSize: 14, color: FixKaroTheme.mutedText)),
+          const Divider(height: 24),
+          _item('Booking ID', booking.id),
+          _item('Service', booking.service.name),
+          _item('Date', booking.date.toIso8601String().split('T').first),
+          _item('Amount', '₹${booking.totalPrice.toStringAsFixed(2)}'),
+          if (booking.discountAmount > 0) _item('Discount', '-₹${booking.discountAmount.toStringAsFixed(2)}'),
+          _item('Payment', booking.paymentMethod),
+          _item('Status', booking.paymentStatus),
+          const SizedBox(height: 12),
+          const Text('Thank you for choosing FixKaro.', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+        ]))),
+      ]),
+    );
+  }
+
+  Widget _item(String l, String v) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(l, style: const TextStyle(fontWeight: FontWeight.w500)), Text(v, style: const TextStyle(fontWeight: FontWeight.bold))]));
+}

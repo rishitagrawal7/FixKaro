@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
-import { requireAuth } from '../middleware/auth.middleware.js';
+import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
+import { UserRole } from '@prisma/client';
 import {
   createRazorpayOrderHandler,
   verifyPaymentHandler,
@@ -18,35 +19,36 @@ import { createRateLimiter } from '../middleware/rate-limit.middleware.js';
 
 export async function paymentRoutes(fastify: FastifyInstance) {
   const paymentOrderLimiter = createRateLimiter({ maxRequests: 30, windowMs: 60000 });
+  const customerPaymentAuth = [requireAuth, requireRole('CUSTOMER', 'ADMIN')];
 
   fastify.post(
     '/api/v1/payments/razorpay/order',
-    { preHandler: [requireAuth, paymentOrderLimiter] },
+    { preHandler: [requireAuth, requireRole('CUSTOMER', 'ADMIN'), paymentOrderLimiter] },
     createRazorpayOrderHandler
   );
   fastify.post(
     '/api/v1/payments/create-order',
-    { preHandler: [requireAuth, paymentOrderLimiter] },
+    { preHandler: [requireAuth, requireRole('CUSTOMER', 'ADMIN'), paymentOrderLimiter] },
     createRazorpayOrderHandler
   );
   fastify.post(
     '/api/v1/payments/verify',
-    { preHandler: [requireAuth] },
+    { preHandler: customerPaymentAuth },
     verifyPaymentHandler
   );
   fastify.post(
     '/api/v1/payments/retry',
-    { preHandler: [requireAuth, paymentOrderLimiter] },
+    { preHandler: [requireAuth, requireRole('CUSTOMER', 'ADMIN'), paymentOrderLimiter] },
     retryPaymentOrderHandler
   );
   fastify.post(
     '/api/v1/payments/refund',
-    { preHandler: [requireAuth] },
+    { preHandler: customerPaymentAuth },
     processRefundHandler
   );
   fastify.get(
     '/api/v1/payments/history',
-    { preHandler: [requireAuth] },
+    { preHandler: customerPaymentAuth },
     getPaymentHistoryHandler
   );
 
@@ -60,32 +62,31 @@ export async function paymentRoutes(fastify: FastifyInstance) {
   // Saved Payment Methods
   fastify.get(
     '/api/v1/payments/saved-methods',
-    { preHandler: [requireAuth] },
+    { preHandler: customerPaymentAuth },
     getSavedPaymentMethodsHandler
   );
   fastify.post(
     '/api/v1/payments/saved-methods',
-    { preHandler: [requireAuth] },
+    { preHandler: customerPaymentAuth },
     addSavedPaymentMethodHandler
   );
   fastify.patch(
     '/api/v1/payments/saved-methods/:id/default',
-    { preHandler: [requireAuth] },
+    { preHandler: customerPaymentAuth },
     setDefaultSavedPaymentMethodHandler
   );
   fastify.delete(
     '/api/v1/payments/saved-methods/:id',
-    { preHandler: [requireAuth] },
+    { preHandler: customerPaymentAuth },
     deleteSavedPaymentMethodHandler
   );
 
-  // Reconciliation (admin-ready, requires auth)
+  // Reconciliation (strictly admin/staff only)
   fastify.post(
     '/api/v1/payments/reconcile',
-    { preHandler: [requireAuth] },
+    { preHandler: [requireAuth, requireRole(UserRole.ADMIN, UserRole.STAFF)] },
     reconcilePaymentHandler
   );
 
   fastify.post('/api/v1/payments/razorpay/webhook', razorpayWebhookHandler);
 }
-

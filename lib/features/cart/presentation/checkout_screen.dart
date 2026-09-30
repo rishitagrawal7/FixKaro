@@ -8,6 +8,7 @@ import '../../booking/data/coupon_repository.dart';
 import '../../booking/domain/booking_model.dart';
 import '../../booking/domain/payment_model.dart';
 import '../../booking/presentation/address_form_sheet.dart';
+import '../../booking/presentation/payment_method_selector_card.dart';
 import '../data/cart_repository.dart';
 import '../domain/cart_item.dart';
 import 'review_order_screen.dart';
@@ -48,6 +49,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String? _couponMessage;
   bool _isCouponValid = false;
 
+  // Service area eligibility state
+  bool? _isServiceable; // null = unchecked, true = ok, false = blocked
+  bool _isCheckingServiceability = false;
+  String? _serviceabilityMessage;
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +63,68 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         (a) => a.isDefault,
         orElse: () => addresses.first,
       );
+      // Check serviceability for pre-selected address
+      _checkServiceability(_selectedAddress!);
+    } else {
+      _bookingRepository.fetchAddressesFromBackend().then((list) {
+        if (mounted && list.isNotEmpty && _selectedAddress == null) {
+          setState(() {
+            _selectedAddress =
+                list.firstWhere((a) => a.isDefault, orElse: () => list.first);
+          });
+          _checkServiceability(_selectedAddress!);
+        }
+      });
+    }
+  }
+
+  Future<void> _checkServiceability(UserAddress address) async {
+    if (!mounted) return;
+    setState(() {
+      _isCheckingServiceability = true;
+      _isServiceable = null;
+      _serviceabilityMessage = null;
+    });
+    try {
+      final result = await _bookingRepository.checkServiceEligibility(
+        pincode: address.pincode,
+        city: address.city,
+        latitude: address.latitude,
+        longitude: address.longitude,
+      );
+      if (!mounted) return;
+      if (result != null) {
+        final serviceable = result['serviceAvailable'] as bool? ??
+            result['isEligible'] as bool? ??
+            result['eligible'] as bool? ??
+            result['serviceable'] as bool? ??
+            result['isServed'] as bool? ??
+            false;
+        final message =
+            result['message'] as String? ?? result['reason'] as String?;
+        setState(() {
+          _isServiceable = serviceable;
+          _serviceabilityMessage = message ??
+              (serviceable
+                  ? 'Service is available at your location.'
+                  : 'Sorry, we don\'t currently serve this area.');
+          _isCheckingServiceability = false;
+        });
+      } else {
+        // Network/server error — allow proceeding (fail open) but warn
+        setState(() {
+          _isServiceable = null;
+          _serviceabilityMessage = 'Could not verify service area. You may proceed.';
+          _isCheckingServiceability = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isServiceable = null;
+        _serviceabilityMessage = 'Could not verify service area. You may proceed.';
+        _isCheckingServiceability = false;
+      });
     }
   }
 
@@ -70,11 +138,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     super.dispose();
   }
 
-  void _applyCoupon() {
+  Future<void> _applyCoupon() async {
     final code = _couponCodeController.text.trim();
     final subtotal = _cartRepository.subtotal;
-    final result = _couponRepository.validateCoupon(code, subtotal);
+    final result = await _couponRepository.validateCoupon(code, subtotal);
 
+    if (!mounted) return;
     setState(() {
       _couponMessage = result.message;
       _isCouponValid = result.isValid;
@@ -252,10 +321,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                             builder: (_) =>
                                                 const AddressFormSheet(),
                                           );
-                                          if (newAddr != null) {
+                                           if (newAddr != null) {
                                             setState(() {
                                               _selectedAddress = newAddr;
                                             });
+                                            _checkServiceability(newAddr);
                                           }
                                         },
                                         icon: const Icon(Icons.add_rounded, size: 16),
@@ -269,7 +339,52 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         _bookingRepository.addressesNotifier,
                                     builder: (context, addresses, _) {
                                       if (addresses.isEmpty) {
-                                        return const Text('No saved address available.');
+                                        return Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.all(16),
+                                          decoration: BoxDecoration(
+                                            color: FixKaroDesignSystem.softSand,
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              const Icon(Icons.location_off_outlined,
+                                                  size: 32, color: FixKaroTheme.mutedText),
+                                              const SizedBox(height: 8),
+                                              Text(
+                                                'No saved addresses found',
+                                                style: Theme.of(context).textTheme.titleMedium,
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                'Please add a service delivery address to proceed.',
+                                                style: Theme.of(context).textTheme.bodySmall,
+                                                textAlign: TextAlign.center,
+                                              ),
+                                              const SizedBox(height: 12),
+                                              ElevatedButton.icon(
+                                                onPressed: () async {
+                                                  final newAddr =
+                                                      await showModalBottomSheet<UserAddress>(
+                                                    context: context,
+                                                    isScrollControlled: true,
+                                                    builder: (_) =>
+                                                        const AddressFormSheet(),
+                                                  );
+                                                  if (newAddr != null) {
+                                                    setState(() {
+                                                      _selectedAddress = newAddr;
+                                                    });
+                                                    _checkServiceability(newAddr);
+                                                  }
+                                                },
+                                                icon: const Icon(Icons.add_rounded, size: 16),
+                                                label: const Text('Add Address'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
                                       }
 
                                       return DropdownButtonFormField<String>(
@@ -290,10 +405,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         }).toList(),
                                         onChanged: (id) {
                                           if (id != null) {
+                                            final addr = addresses
+                                                .firstWhere((a) => a.id == id);
                                             setState(() {
-                                              _selectedAddress = addresses
-                                                  .firstWhere((a) => a.id == id);
+                                              _selectedAddress = addr;
                                             });
+                                            _checkServiceability(addr);
                                           }
                                         },
                                       );
@@ -312,6 +429,91 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         style: Theme.of(context).textTheme.bodyMedium,
                                       ),
                                     ),
+                                    const SizedBox(height: 8),
+                                    // Serviceability status banner
+                                    if (_isCheckingServiceability)
+                                      const Row(
+                                        children: [
+                                          SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2),
+                                          ),
+                                          SizedBox(width: 8),
+                                          Text('Checking service availability…'),
+                                        ],
+                                      )
+                                    else if (_serviceabilityMessage != null)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 8),
+                                        decoration: BoxDecoration(
+                                          color: _isServiceable == false
+                                              ? FixKaroDesignSystem.errorRose
+                                                  .withValues(alpha: 0.12)
+                                              : _isServiceable == true
+                                                  ? FixKaroDesignSystem
+                                                      .successGreen
+                                                      .withValues(alpha: 0.12)
+                                                  : FixKaroDesignSystem.softSand,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          border: Border.all(
+                                            color: _isServiceable == false
+                                                ? FixKaroDesignSystem.errorRose
+                                                : _isServiceable == true
+                                                    ? FixKaroDesignSystem
+                                                        .successGreen
+                                                    : FixKaroDesignSystem
+                                                        .cardBorder,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              _isServiceable == false
+                                                  ? Icons.cancel_outlined
+                                                  : _isServiceable == true
+                                                      ? Icons
+                                                          .check_circle_outline
+                                                      : Icons.info_outline,
+                                              size: 16,
+                                              color: _isServiceable == false
+                                                  ? FixKaroDesignSystem
+                                                      .errorRose
+                                                  : _isServiceable == true
+                                                      ? FixKaroDesignSystem
+                                                          .successGreen
+                                                      : FixKaroDesignSystem
+                                                          .mutedBrown,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                _serviceabilityMessage!,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: _isServiceable ==
+                                                              false
+                                                          ? FixKaroDesignSystem
+                                                              .errorRose
+                                                          : _isServiceable ==
+                                                                  true
+                                                              ? FixKaroDesignSystem
+                                                                  .successGreen
+                                                              : FixKaroDesignSystem
+                                                                  .mutedBrown,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                    ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                   ],
                                 ],
                               ),
@@ -672,99 +874,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             const SizedBox(height: FixKaroDesignSystem.spacingLg),
 
                             // Payment Method Selection Card (Authoritative Parity with Direct Book)
-                            FixKaroSectionCard(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Select Payment Method',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  ...PaymentMethodType.values.map((method) {
-                                    final isSelected =
-                                        _selectedPaymentMethod == method;
-                                    return Padding(
-                                      padding:
-                                          const EdgeInsets.only(bottom: 8),
-                                      child: InkWell(
-                                        onTap: () {
-                                          setState(() {
-                                            _selectedPaymentMethod = method;
-                                          });
-                                        },
-                                        borderRadius: BorderRadius.circular(
-                                            FixKaroDesignSystem.radiusMd),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(12),
-                                          decoration: BoxDecoration(
-                                            color: isSelected
-                                                ? FixKaroDesignSystem
-                                                    .heroSurface
-                                                    .withValues(alpha: 0.4)
-                                                : FixKaroDesignSystem
-                                                    .cardSurface,
-                                            borderRadius:
-                                                BorderRadius.circular(
-                                                    FixKaroDesignSystem
-                                                        .radiusMd),
-                                            border: Border.all(
-                                              color: isSelected
-                                                  ? FixKaroTheme.softFawn
-                                                  : FixKaroDesignSystem
-                                                      .cardBorder,
-                                              width: isSelected ? 1.5 : 1.0,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                isSelected
-                                                    ? Icons
-                                                        .radio_button_checked_rounded
-                                                    : Icons
-                                                        .radio_button_off_rounded,
-                                                color: isSelected
-                                                    ? FixKaroTheme.carbonBlack
-                                                    : FixKaroTheme.mutedText,
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment
-                                                          .start,
-                                                  children: [
-                                                    Text(
-                                                      method.displayName,
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .labelLarge,
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      method ==
-                                                              PaymentMethodType
-                                                                  .payOnCompletion
-                                                          ? 'Pay cash or UPI directly to technician after service'
-                                                          : 'Instant 100% secure gateway checkout',
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .bodySmall,
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  }),
-                                ],
-                              ),
+                            PaymentMethodSelectorCard(
+                              selectedMethod: _selectedPaymentMethod,
+                              onChanged: (method) {
+                                setState(() {
+                                  _selectedPaymentMethod = method;
+                                });
+                              },
                             ),
 
                             const SizedBox(height: FixKaroDesignSystem.spacingLg),
@@ -921,10 +1037,39 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 800),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          onPressed: () {
+                      child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_isServiceable == false)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.location_off_outlined,
+                                        size: 14,
+                                        color: FixKaroDesignSystem.errorRose),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        'Service not available at selected address.',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                                color: FixKaroDesignSystem
+                                                    .errorRose),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: (_isCheckingServiceability ||
+                                        _isServiceable == false)
+                                    ? null
+                                    : () {
                             if (_selectedAddress == null) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
@@ -996,11 +1141,24 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 ),
                               ),
                             );
-                          },
-                          icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                          label: const Text('Continue to Review Order'),
+                                    },
+                                icon: _isCheckingServiceability
+                                    ? const SizedBox(
+                                        width: 16, height: 16,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2, color: Colors.white),
+                                      )
+                                    : const Icon(Icons.arrow_forward_rounded,
+                                        size: 18),
+                                label: Text(_isCheckingServiceability
+                                    ? 'Checking area...'
+                                    : _isServiceable == false
+                                        ? 'Area not serviceable'
+                                        : 'Continue to Review Order'),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
                     ),
                   ),
                 ),

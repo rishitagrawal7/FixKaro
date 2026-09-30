@@ -121,12 +121,25 @@ class Step16MockPrismaClient {
 
   paymentRefund = {
     findMany: async ({ where }: any = {}) => {
-      return this.paymentRefunds.filter(r => r.paymentId === where.paymentId && (!where.status || r.status === where.status));
+      return this.paymentRefunds.filter(r => {
+        if (where.paymentId && r.paymentId !== where.paymentId) return false;
+        if (where.status?.in) return where.status.in.includes(r.status);
+        if (where.status) return r.status === where.status;
+        return true;
+      });
     },
     create: async ({ data }: any) => {
       const rec = { id: `rfnd_${Date.now()}`, ...data, createdAt: new Date(), updatedAt: new Date() };
       this.paymentRefunds.push(rec);
       return rec;
+    },
+    update: async ({ where, data }: any) => {
+      const idx = this.paymentRefunds.findIndex(r => r.id === where.id);
+      if (idx >= 0) {
+        this.paymentRefunds[idx] = { ...this.paymentRefunds[idx], ...data, updatedAt: new Date() };
+        return this.paymentRefunds[idx];
+      }
+      throw new Error('Refund not found');
     }
   };
 

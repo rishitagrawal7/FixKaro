@@ -80,78 +80,81 @@ class WorkerNotificationsView extends StatelessWidget {
   ) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
+      child: Material(
         color: notif.isRead
             ? FixKaroDesignSystem.cardSurface
             : FixKaroTheme.softFawn.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-        border: Border.all(
-          color: notif.isRead
-              ? FixKaroDesignSystem.cardBorder
-              : FixKaroTheme.softFawn.withValues(alpha: 0.4),
-        ),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(12),
-        onTap: () {
-          repository.markNotificationAsRead(notif.id);
-          if (notif.relatedTaskId != null) {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => WorkerTaskDetailsScreen(taskId: notif.relatedTaskId!),
-              ),
-            );
-          }
-        },
-        leading: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: notif.type.color.withValues(alpha: 0.15),
-            shape: BoxShape.circle,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+          side: BorderSide(
+            color: notif.isRead
+                ? FixKaroDesignSystem.cardBorder
+                : FixKaroTheme.softFawn.withValues(alpha: 0.4),
           ),
-          child: Icon(notif.type.icon, color: notif.type.color, size: 20),
         ),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                notif.title,
-                style: TextStyle(
-                  fontWeight: notif.isRead ? FontWeight.w600 : FontWeight.bold,
-                  fontSize: 14,
+        child: ListTile(
+          contentPadding: const EdgeInsets.all(12),
+          onTap: () {
+            repository.markNotificationAsRead(notif.id);
+            if (notif.relatedTaskId != null) {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => WorkerTaskDetailsScreen(taskId: notif.relatedTaskId!),
+                ),
+              );
+            }
+          },
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: notif.type.color.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(notif.type.icon, color: notif.type.color, size: 20),
+          ),
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  notif.title,
+                  style: TextStyle(
+                    fontWeight: notif.isRead ? FontWeight.w600 : FontWeight.bold,
+                    fontSize: 14,
+                  ),
                 ),
               ),
-            ),
-            if (!notif.isRead)
-              Container(
-                width: 8,
-                height: 8,
-                margin: const EdgeInsets.only(left: 6),
-                decoration: const BoxDecoration(
-                  color: FixKaroTheme.softFawn,
-                  shape: BoxShape.circle,
+              if (!notif.isRead)
+                Container(
+                  width: 8,
+                  height: 8,
+                  margin: const EdgeInsets.only(left: 6),
+                  decoration: const BoxDecoration(
+                    color: FixKaroTheme.softFawn,
+                    shape: BoxShape.circle,
+                  ),
                 ),
+            ],
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 4),
+              Text(
+                notif.message,
+                style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
               ),
-          ],
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 4),
-            Text(
-              notif.message,
-              style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${notif.timestamp.hour.toString().padLeft(2, '0')}:${notif.timestamp.minute.toString().padLeft(2, '0')} • ${_formatDate(notif.timestamp)}',
-              style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                '${notif.timestamp.hour.toString().padLeft(2, '0')}:${notif.timestamp.minute.toString().padLeft(2, '0')} • ${_formatDate(notif.timestamp)}',
+                style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+
 
   String _formatDate(DateTime dt) {
     final now = DateTime.now();

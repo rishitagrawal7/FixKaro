@@ -186,7 +186,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
         createdAt: DateTime.now(),
       );
 
-      final success = BookingRepository.instance.submitBookingReview(
+      final success = await BookingRepository.instance.submitBookingReview(
         widget.booking.id,
         review,
       );
@@ -214,9 +214,15 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
         await ReviewPhotoUploadService.instance.deletePhotos(uploadedUrls);
       }
       if (!mounted) return;
+      final errStr = e.toString();
+      final errorMsg = (errStr.contains('DUPLICATE_REVIEW') || errStr.contains('already been submitted'))
+          ? 'Review has already been submitted for this booking.'
+          : (errStr.contains('SocketException') || errStr.contains('Network') || errStr.contains('Connection refused'))
+              ? 'Network error. Please check your connection and retry.'
+              : 'Failed to submit review: ${errStr.replaceAll('Exception:', '').trim()}';
       setState(() {
         _isSubmitting = false;
-        _uploadError = 'Failed to submit review. Please try again.';
+        _uploadError = errorMsg;
       });
     }
   }

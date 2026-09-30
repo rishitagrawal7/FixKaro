@@ -549,6 +549,70 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                   ),
                 ),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text("This Month",
+                          style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                      const SizedBox(height: 4),
+                      FutureBuilder<Map<String, dynamic>?>(
+                        future: WorkerRepository.instance.fetchPerformanceDashboard(period: 'month'),
+                        builder: (context, snap) {
+                          final paise = (snap.data?['netEarningsPaise'] ?? snap.data?['grossEarningsPaise'] ?? 0) as int;
+                          return Text(
+                            '₹${paise / 100}',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF10B981),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text("Lifetime / Total",
+                          style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                      const SizedBox(height: 4),
+                      FutureBuilder<Map<String, dynamic>?>(
+                        future: WorkerRepository.instance.fetchPaymentAccount(),
+                        builder: (context, snap) {
+                          final totalPaise = snap.data?['totalEarnedPaise'] as int? ?? 0;
+                          return Text(
+                            '₹${(totalPaise / 100).toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFFF59E0B),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 16),

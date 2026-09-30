@@ -154,17 +154,38 @@ void main() {
       });
 
       final repo = BookingRepository.instance;
-      final booking = repo.createBooking(
+      var booking = repo.createBooking(
         service: sampleService,
         address: sampleAddress,
         date: DateTime.now(),
         timeSlot: '06:00 PM - 08:00 PM',
       );
 
+      // Supply test technician fixture
+      const testPro = AssignedProfessional(
+        id: 'pro-test-101',
+        name: 'Ramesh Sharma',
+        phone: '+91 98765 12345',
+        rating: 4.9,
+        completedJobs: 148,
+        isVerified: true,
+        vehicleNumber: 'DL 01 BK 4321',
+        category: 'Senior Specialist',
+        etaMinutes: 18,
+      );
+
+      final current = List<BookingModel>.from(repo.bookingsNotifier.value);
+      final idx = current.indexWhere((b) => b.id == booking.id);
+      if (idx != -1) {
+        current[idx] = current[idx].copyWith(assignedProfessional: testPro);
+        repo.bookingsNotifier.value = current;
+      }
+
       repo.updateBookingStatus(booking.id, BookingStatus.searchingForProfessional);
       repo.updateBookingStatus(booking.id, BookingStatus.professionalAssigned);
       repo.updateBookingStatus(booking.id, BookingStatus.professionalAccepted);
       repo.updateBookingStatus(booking.id, BookingStatus.onTheWay);
+
 
       await tester.pumpWidget(
         MaterialApp(

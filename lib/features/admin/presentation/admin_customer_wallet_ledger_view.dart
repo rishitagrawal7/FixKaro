@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import '../data/admin_repository.dart';
+
+class AdminCustomerWalletLedgerView extends StatefulWidget {
+  final AdminRepository repository;
+  const AdminCustomerWalletLedgerView({super.key, required this.repository});
+
+  @override
+  State<AdminCustomerWalletLedgerView> createState() => _AdminCustomerWalletLedgerViewState();
+}
+
+class _AdminCustomerWalletLedgerViewState extends State<AdminCustomerWalletLedgerView> {
+  bool _isLoading = true;
+  Map<String, dynamic>? _data;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    setState(() => _isLoading = true);
+    final res = await widget.repository.fetchCustomerWalletLedgerDashboard();
+    if (mounted) {
+      setState(() {
+        _data = res;
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final entries = (_data?['recentLedgerEntries'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Customer Wallet & Stored Value Platform'),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadData),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Card(
+              color: Colors.blueGrey.shade900,
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Row(
+                  children: [
+                    const Icon(Icons.account_balance_wallet, color: Colors.amber, size: 40),
+                    const SizedBox(width: 16),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('ACTIVE WALLETS: ${_data?['totalActiveWalletsCount']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+                        Text('Total Wallet Balance: ₹${((_data?['totalSystemWalletBalancePaise'] ?? 0) / 100).toStringAsFixed(0)}', style: const TextStyle(color: Colors.white70)),
+                        Text('Reconciliation Status: ${_data?['ledgerReconciliationStatus']}', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text('Immutable Wallet Ledger Entries', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: entries.length,
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                return Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.receipt_long, color: Colors.indigo),
+                    title: Text('${entry['customerId']} - ${entry['type']}'),
+                    subtitle: Text('Amount: ₹${((entry['amountPaise'] ?? 0) / 100).toStringAsFixed(0)} | Ref: ${entry['referenceId']}\nBalance After: ₹${((entry['balanceAfterPaise'] ?? 0) / 100).toStringAsFixed(0)}'),
+                    trailing: Text(entry['createdAt'] ?? '', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

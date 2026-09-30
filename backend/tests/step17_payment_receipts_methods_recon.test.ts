@@ -124,9 +124,11 @@ let app: FastifyInstance;
 let mockPrisma: Step17MockPrisma;
 let custToken: string;
 let otherUserToken: string;
+let adminToken: string;
 
 const ownerUserId = uuid("s17-owner-user");
 const otherUserId = uuid("s17-other-user");
+const adminUserId = uuid("s17-admin-user");
 const ownerProfileId = uuid("s17-owner-profile");
 const capturedPaymentId = "pay_captured_s17";
 let savedMethodId: string;
@@ -137,7 +139,8 @@ beforeAll(async () => {
 
   mockPrisma.users.push(
     { id: ownerUserId, phone: "+919800000001", role: "CUSTOMER" },
-    { id: otherUserId, phone: "+919800000002", role: "CUSTOMER" }
+    { id: otherUserId, phone: "+919800000002", role: "CUSTOMER" },
+    { id: adminUserId, phone: "+919800000003", role: "ADMIN" }
   );
   mockPrisma.customerProfiles.push({ id: ownerProfileId, userId: ownerUserId, fullName: "Test Owner" });
 
@@ -176,11 +179,12 @@ beforeAll(async () => {
   app = await buildApp(mockPrisma as any);
   custToken = signJwt({ userId: ownerUserId, role: "CUSTOMER" }, env.JWT_SECRET, 3600);
   otherUserToken = signJwt({ userId: otherUserId, role: "CUSTOMER" }, env.JWT_SECRET, 3600);
+  adminToken = signJwt({ userId: adminUserId, role: "ADMIN" }, env.JWT_SECRET, 3600);
 });
 
 afterAll(async () => { await app.close(); });
 
-describe("Phase 6 — Payment Receipts, Saved Methods & Reconciliation", () => {
+describe("Phase 6 ï¿½ Payment Receipts, Saved Methods & Reconciliation", () => {
   // -- RECEIPTS -------------------------------------------------------------
   it("generates receipt for captured payment", async () => {
     const res = await app.inject({
@@ -195,7 +199,7 @@ describe("Phase 6 — Payment Receipts, Saved Methods & Reconciliation", () => {
     expect(mockPrisma._paymentReceipts.length).toBe(1);
   });
 
-  it("returns existing receipt on duplicate request — idempotent", async () => {
+  it("returns existing receipt on duplicate request ï¿½ idempotent", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/payments/${capturedPaymentId}/receipt`,
@@ -249,7 +253,7 @@ describe("Phase 6 — Payment Receipts, Saved Methods & Reconciliation", () => {
       method: "POST",
       url: "/api/v1/payments/saved-methods",
       headers: { authorization: `Bearer ${custToken}` },
-      payload: { methodType: "card", maskedDetails: "Visa •••• 4242", isDefault: true },
+      payload: { methodType: "card", maskedDetails: "Visa ï¿½ï¿½ï¿½ï¿½ 4242", isDefault: true },
     });
     expect(res.statusCode).toBe(201);
     savedMethodId = res.json().data.id;
@@ -288,11 +292,22 @@ describe("Phase 6 — Payment Receipts, Saved Methods & Reconciliation", () => {
   });
 
   // -- RECONCILIATION -------------------------------------------------------
-  it("reconciles a matched captured payment", async () => {
+  it("rejects payment reconciliation when requested by customer (requires ADMIN/STAFF role)", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/payments/reconcile",
       headers: { authorization: `Bearer ${custToken}` },
+      payload: { paymentId: capturedPaymentId },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.code).toBe("FORBIDDEN");
+  });
+
+  it("reconciles a matched captured payment (ADMIN)", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/payments/reconcile",
+      headers: { authorization: `Bearer ${adminToken}` },
       payload: { paymentId: capturedPaymentId },
     });
     expect(res.statusCode).toBe(200);
@@ -301,22 +316,22 @@ describe("Phase 6 — Payment Receipts, Saved Methods & Reconciliation", () => {
     expect(mockPrisma._paymentReconciliations.length).toBe(1);
   });
 
-  it("reconciliation is idempotent — no duplicate record on second call", async () => {
+  it("reconciliation is idempotent - no duplicate record on second call", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/payments/reconcile",
-      headers: { authorization: `Bearer ${custToken}` },
+      headers: { authorization: `Bearer ${adminToken}` },
       payload: { paymentId: capturedPaymentId },
     });
     expect(res.statusCode).toBe(200);
     expect(mockPrisma._paymentReconciliations.length).toBe(1);
   });
 
-  it("returns 404 reconciling unknown payment", async () => {
+  it("returns 404 reconciling unknown payment (ADMIN)", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/payments/reconcile",
-      headers: { authorization: `Bearer ${custToken}` },
+      headers: { authorization: `Bearer ${adminToken}` },
       payload: { paymentId: "nonexistent-pay" },
     });
     expect(res.statusCode).toBe(404);

@@ -1,3 +1,6 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -7,8 +10,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
 android {
-    namespace = "com.example.fixkaro_app"
+    namespace = "in.fixkaro.customer"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -17,11 +26,43 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePropertiesFile.exists()) {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        }
+    }
+
+    flavorDimensions += "app"
+
+    productFlavors {
+        create("customer") {
+            dimension = "app"
+            applicationId = "in.fixkaro.customer"
+            manifestPlaceholders["GOOGLE_MAPS_API_KEY"] =
+                project.findProperty("GOOGLE_MAPS_API_KEY") as String? ?: "AIzaSyDummyKeyForReleaseAssembly00000"
+        }
+        create("worker") {
+            dimension = "app"
+            applicationId = "in.fixkaro.worker"
+            manifestPlaceholders["GOOGLE_MAPS_API_KEY"] =
+                project.findProperty("GOOGLE_MAPS_API_KEY") as String? ?: "AIzaSyDummyKeyForReleaseAssembly00000"
+        }
+        // Admin operations console: independent applicationId so the Admin APK
+        // installs side-by-side with (and never overwrites) Customer/Worker.
+        create("admin") {
+            dimension = "app"
+            applicationId = "in.fixkaro.admin"
+            manifestPlaceholders["GOOGLE_MAPS_API_KEY"] =
+                project.findProperty("GOOGLE_MAPS_API_KEY") as String? ?: "AIzaSyDummyKeyForReleaseAssembly00000"
+        }
+    }
+
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.fixkaro_app"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -30,19 +71,42 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+            }
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
 flutter {
     source = "../.."
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+tasks.configureEach {
+    if (name.contains("Release", ignoreCase = true) &&
+        name.contains("assemble", ignoreCase = true) &&
+        !name.contains("Admin", ignoreCase = true) &&
+        !keystorePropertiesFile.exists()) {
+        doFirst {
+            throw GradleException(
+                "\n\n[SIGNING ERROR] android/key.properties not found.\n" +
+                "Production release builds require a real keystore.\n" +
+                "Copy android/key.properties.example → android/key.properties and fill in:\n" +
+                "  storeFile=../upload-keystore.jks\n" +
+                "  storePassword=<your_keystore_password>\n" +
+                "  keyAlias=<your_key_alias>\n" +
+                "  keyPassword=<your_key_password>\n"
+            )
+        }
+    }
 }

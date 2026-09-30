@@ -20,9 +20,12 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
 
   int get _upiTotal => _upi.fold(0, (s, e) => s + ((e['amountPaise'] ?? 0) as int));
   int get _cashTotal => _cash.fold(0, (s, e) => s + ((e['cashCollectedPaise'] ?? 0) as int));
+  int get _commissionTotal => _cash.fold(0, (s, e) => s + ((e['commissionPaise'] ?? 0) as int));
   int get _settled => _settlement.where((s) => s['status'] == 'SETTLED').fold(0, (a, s) => a + ((s['amountPaise'] ?? 0) as int));
   int get _pending => _settlement.where((s) => s['status'] == 'PENDING').fold(0, (a, s) => a + ((s['amountPaise'] ?? 0) as int));
-  int get _outstanding => _cashTotal - _settled;
+  // Worker collects cash in hand. Outstanding dues owed to platform equal
+  // total platform commission on cash orders minus amount already settled/deducted.
+  int get _outstanding => (_commissionTotal - _settled).clamp(0, 99999999);
 
   @override
   void initState() { super.initState(); _load(); }
@@ -78,7 +81,7 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             _SectionHeader(title: 'Cash Collected — Settlement Pending'),
             _buildTable(headers: ['Booking','Service','Date','Cash Collected','Commission','Net','Status'], rows: _cash.map((c) => [
               c['bookingId']?.toString() ?? '-', c['service']?.toString() ?? '-', c['date']?.toString() ?? '-', '₹${(c['cashCollectedPaise']??0)/100}', '₹${(c['commissionPaise']??0)/100}', '₹${(c['netEarningPaise']??0)/100}', c['settlementStatus'] ?? 'PENDING'
-            ]).map((r) => r as List<dynamic>).toList()),
+            ]).toList()),
             const SizedBox(height: 16),
             // Settlement history
             _SectionHeader(title: 'Settlement History'),
@@ -98,7 +101,8 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
       columns: headers.map((h) => DataColumn(label: Text(h, style: const TextStyle(fontWeight: FontWeight.bold)))).toList(),
       rows: rows.map((r) => DataRow(cells: r.map((cell) => DataCell(Text(cell?.toString() ?? '-'))).toList())).toList(),
       headingRowHeight: 40,
-      dataRowHeight: 40,
+      dataRowMinHeight: 40,
+      dataRowMaxHeight: 40,
       horizontalMargin: 12,
       columnSpacing: 16,
     )));

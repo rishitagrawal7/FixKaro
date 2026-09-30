@@ -214,7 +214,18 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
 
   if (!user) {
     user = await prisma.user.create({
-      data: { phone, role: UserRole.WORKER }
+      data: {
+        phone,
+        role: UserRole.WORKER,
+        workerProfile: {
+          create: {
+            fullName: 'FixKaro Service Professional',
+            verificationStatus: 'PENDING',
+            isOnline: false,
+            selectedServices: []
+          }
+        }
+      }
     });
   } else if (user.role !== UserRole.WORKER) {
     return reply.status(403).send({
@@ -225,6 +236,20 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
         requestId: request.id
       }
     });
+  } else {
+    // Ensure workerProfile exists for existing worker account
+    const existingProfile = await prisma.workerProfile.findUnique({ where: { userId: user.id } });
+    if (!existingProfile) {
+      await prisma.workerProfile.create({
+        data: {
+          userId: user.id,
+          fullName: 'FixKaro Service Professional',
+          verificationStatus: 'PENDING',
+          isOnline: false,
+          selectedServices: []
+        }
+      });
+    }
   }
 
   const authData = await issueWorkerTokens(user, request.id);

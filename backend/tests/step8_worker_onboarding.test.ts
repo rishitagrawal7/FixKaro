@@ -97,6 +97,16 @@ class Step8MockPrismaClient {
         if (data.isUsed !== undefined) o.isUsed = data.isUsed;
       }
       return o;
+    },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const o of this.otpVerifications) {
+        if (where.id && o.id !== where.id) continue;
+        if (where.isUsed !== undefined && o.isUsed !== where.isUsed) continue;
+        if (data.isUsed !== undefined) o.isUsed = data.isUsed;
+        count++;
+      }
+      return { count };
     }
   };
 

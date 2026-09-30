@@ -1,0 +1,130 @@
+import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/material.dart';
+import '../../../app.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
+import '../../booking/data/booking_repository.dart';
+import '../../booking/presentation/active_booking_tracking_screen.dart';
+
+@pragma('vm:entry-point')
+Future<void> _customerFirebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+  debugPrint('[CUSTOMER-FCM-BG] Background notification received: ${message.messageId} - ${message.data}');
+}
+
+class CustomerFcmService {
+  CustomerFcmService._();
+  static final CustomerFcmService instance = CustomerFcmService._();
+
+  final FirebaseMessaging _fcm = FirebaseMessaging.instance;
+  StreamSubscription<String>? _tokenRefreshSub;
+  StreamSubscription<RemoteMessage>? _foregroundSub;
+  StreamSubscription<RemoteMessage>? _messageOpenedSub;
+
+  Future<void> initialize() async {
+    try {
+      // 1. Request notification permissions
+      final settings = await _fcm.requestPermission(
+        alert: true,
+        announcement: false,
+        badge: true,
+        carPlay: false,
+        criticalAlert: false,
+        provisional: false,
+        sound: true,
+      );
+
+      debugPrint('[CUSTOMER-FCM] Permission status: ${settings.authorizationStatus}');
+
+      // 2. Register background handler
+      FirebaseMessaging.onBackgroundMessage(_customerFirebaseMessagingBackgroundHandler);
+
+      // 3. Register foreground handler
+      _foregroundSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+        debugPrint('[CUSTOMER-FCM-FG] Message received: ${message.notification?.title} - ${message.data}');
+        _handleIncomingMessage(message);
+      });
+
+      // 4. Handle notification tap when app opened from background
+      _messageOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        debugPrint('[CUSTOMER-FCM-TAP-BG] App opened from notification: ${message.data}');
+        _handleNotificationTap(message);
+      });
+
+      // 5. Handle notification tap when app launched from terminated state
+      final initialMessage = await _fcm.getInitialMessage();
+      if (initialMessage != null) {
+        debugPrint('[CUSTOMER-FCM-TAP-TERM] App launched from notification: ${initialMessage.data}');
+        _handleNotificationTap(initialMessage);
+      }
+
+      // 6. Retrieve initial token & sync with backend
+      final token = await _fcm.getToken();
+      if (token != null && token.isNotEmpty) {
+        debugPrint('[CUSTOMER-FCM] Token retrieved: ${token.substring(0, 10)}...');
+        await registerTokenWithBackend(token);
+      }
+
+      // 7. Token refresh listener
+      _tokenRefreshSub = _fcm.onTokenRefresh.listen((newToken) async {
+        debugPrint('[CUSTOMER-FCM] Token refreshed.');
+        await registerTokenWithBackend(newToken);
+      });
+    } catch (e) {
+      debugPrint('[CUSTOMER-FCM] Initialization notice (expected in environments without Google Play): $e');
+    }
+  }
+
+  Future<void> registerTokenWithBackend(String token) async {
+    try {
+      await ApiClient().post(
+        ApiConfig.customerFcmToken,
+        body: {'token': token},
+      );
+      debugPrint('[CUSTOMER-FCM] Successfully registered token with backend.');
+    } catch (e) {
+      debugPrint('[CUSTOMER-FCM] Register token with backend notice: $e');
+    }
+  }
+
+  void _handleIncomingMessage(RemoteMessage message) {
+    // Refresh customer bookings in foreground so UI stays synchronized
+    BookingRepository.instance.syncBookingsFromBackend();
+  }
+
+  void _handleNotificationTap(RemoteMessage message) {
+    final rawBookingId = message.data['bookingId'] ??
+        message.data['id'] ??
+        message.data['booking_id'];
+
+    if (rawBookingId == null || rawBookingId.toString().trim().isEmpty) {
+      debugPrint('[CUSTOMER-FCM] No valid booking ID in notification payload.');
+      return;
+    }
+
+    final bookingId = rawBookingId.toString().trim();
+    navigateToBooking(bookingId);
+  }
+
+  Future<void> navigateToBooking(String bookingId) async {
+    final navState = FixKaroApp.navigatorKey.currentState;
+    if (navState == null) {
+      debugPrint('[CUSTOMER-FCM] Navigator state not ready for booking $bookingId');
+      return;
+    }
+
+    navState.push(
+      MaterialPageRoute(
+        builder: (_) => ActiveBookingTrackingScreen(bookingId: bookingId),
+      ),
+    );
+  }
+
+  void dispose() {
+    _tokenRefreshSub?.cancel();
+    _foregroundSub?.cancel();
+    _messageOpenedSub?.cancel();
+  }
+}

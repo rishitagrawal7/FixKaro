@@ -37,6 +37,30 @@ class PopularService {
   final List<String> keywords;
   final List<String> tags;
 
+  PopularService copyWith({
+    String? id,
+    String? name,
+    String? description,
+    String? price,
+    double? rating,
+    String? duration,
+    String? categoryId,
+    List<String>? keywords,
+    List<String>? tags,
+  }) {
+    return PopularService(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      price: price ?? this.price,
+      rating: rating ?? this.rating,
+      duration: duration ?? this.duration,
+      categoryId: categoryId ?? this.categoryId,
+      keywords: keywords ?? this.keywords,
+      tags: tags ?? this.tags,
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'id': id,
@@ -328,54 +352,57 @@ class HomeRepository {
 
   Future<List<ServiceCategory>> fetchCategoriesFromApi({ApiClient? apiClient}) async {
     final client = apiClient ?? ApiClient();
-    try {
-      final data = await client.get(ApiConfig.categories);
-      final list = data as List<dynamic>;
-      return list.map((item) {
-        final map = Map<String, dynamic>.from(item as Map);
-        return ServiceCategory(
-          id: map['id'] as String? ?? '',
-          name: map['name'] as String? ?? '',
-          icon: map['iconUrl'] as String? ?? '🛠️',
-        );
-      }).toList();
-    } catch (e) {
-      debugPrint('HomeRepository.fetchCategoriesFromApi error: $e');
-      return getCategories();
-    }
+    final data = await client.get(ApiConfig.categories);
+    final list = data as List<dynamic>;
+    return list.map((item) {
+      final map = Map<String, dynamic>.from(item as Map);
+      return ServiceCategory(
+        id: map['id'] as String? ?? '',
+        name: map['name'] as String? ?? '',
+        icon: map['iconUrl'] as String? ?? '🛠️',
+      );
+    }).toList();
   }
 
   Future<List<PopularService>> fetchServicesFromApi({String? categoryId, ApiClient? apiClient}) async {
     final client = apiClient ?? ApiClient();
-    try {
-      final url = categoryId != null && categoryId.isNotEmpty
-          ? '${ApiConfig.services}?categoryId=$categoryId'
-          : ApiConfig.services;
-      final data = await client.get(url);
-      final list = data as List<dynamic>;
-      return list.map((item) {
-        final map = Map<String, dynamic>.from(item as Map);
-        final basePriceRupees = map['basePriceRupees'] as num? ?? 0;
-        final durationMinutes = map['durationMinutes'] as num? ?? 45;
-        return PopularService(
-          id: map['id'] as String? ?? '',
-          name: map['title'] as String? ?? map['name'] as String? ?? '',
-          description: map['description'] as String? ?? '',
-          price: 'Starting ₹$basePriceRupees',
-          rating: 4.8,
-          duration: '$durationMinutes min',
-          categoryId: map['categoryId'] as String? ?? '',
-        );
-      }).toList();
-    } catch (e) {
-      debugPrint('HomeRepository.fetchServicesFromApi error: $e');
-      return getPopularServices();
-    }
+    final url = categoryId != null && categoryId.isNotEmpty
+        ? '${ApiConfig.services}?categoryId=$categoryId'
+        : ApiConfig.services;
+    final data = await client.get(url);
+    final list = data as List<dynamic>;
+    return list.map((item) {
+      final map = Map<String, dynamic>.from(item as Map);
+      final basePriceRupees = map['basePriceRupees'] as num? ?? 0;
+      final durationMinutes = map['durationMinutes'] as num? ?? 45;
+      return PopularService(
+        id: map['id'] as String? ?? '',
+        name: map['title'] as String? ?? map['name'] as String? ?? '',
+        description: map['description'] as String? ?? '',
+        price: 'Starting ₹$basePriceRupees',
+        rating: 4.8,
+        duration: '$durationMinutes min',
+        categoryId: map['categoryId'] as String? ?? '',
+      );
+    }).toList();
   }
 
   Future<Map<String, dynamic>> checkServiceArea(String pincode, {ApiClient? apiClient}) async {
     final client = apiClient ?? ApiClient();
     final data = await client.get(ApiConfig.serviceAreaByPincode(pincode));
     return data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>?> fetchServiceById(String id, {ApiClient? apiClient}) async {
+    final client = apiClient ?? ApiClient();
+    try {
+      final data = await client.get(ApiConfig.serviceById(id));
+      if (data is Map<String, dynamic>) {
+        return data;
+      }
+    } catch (e) {
+      debugPrint('HomeRepository.fetchServiceById error: $e');
+    }
+    return null;
   }
 }

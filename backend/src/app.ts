@@ -19,7 +19,19 @@ import { referralRoutes } from './routes/referral.routes.js';
 import { setReferralPrismaClient } from './controllers/referral.controller.js';
 import { addressRoutes } from './routes/address.routes.js';
 import { setAddressPrismaClient } from './controllers/address.controller.js';
+import { inventoryRoutes } from './routes/inventory.routes.js';
+import { setInventoryPrismaClient } from './controllers/inventory.controller.js';
+import { attendanceRoutes } from './routes/attendance.routes.js';
+import { setAttendancePrismaClient } from './controllers/attendance.controller.js';
+import { warrantyRoutes } from './routes/warranty.routes.js';
+import { setWarrantyPrismaClient } from './controllers/warranty.controller.js';
+import { serviceAreaRoutes } from './routes/service-area.routes.js';
+import { setServiceAreaPrismaClient } from './controllers/service-area.controller.js';
+import { customerProfileRoutes } from './routes/customer-profile.routes.js';
+import { couponRoutes } from './routes/coupon.routes.js';
+import { setCustomerProfilePrismaClient } from './controllers/customer-profile.controller.js';
 import { logUnexpectedError } from './services/observability.service.js';
+import { devOtpRoutes } from './routes/dev.routes.js';
 
 export function buildApp(prisma?: PrismaClient): FastifyInstance {
   const env = getEnv();
@@ -59,13 +71,16 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
   });
 
   // Preserve Raw Body string for Webhook HMAC Signature Verification
-  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body: string, done) => {
-    if (!body || body.trim() === '') {
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    if (!body || (typeof body === 'string' && body.trim() === '')) {
       return done(null, {});
     }
+
+    const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
+    const json = typeof body === 'string' ? JSON.parse(body) : body;
+
     try {
-      const json = JSON.parse(body);
-      (req as any).rawBody = body;
+      (req as any).rawBody = rawBody;
       done(null, json);
     } catch (err) {
       done(err as Error, undefined);
@@ -120,11 +135,18 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     setAdminPrismaClient(prisma);
     setReferralPrismaClient(prisma);
     setAddressPrismaClient(prisma);
+    setInventoryPrismaClient(prisma);
+    setAttendancePrismaClient(prisma);
+    setWarrantyPrismaClient(prisma);
+    setServiceAreaPrismaClient(prisma);
+    setCustomerProfilePrismaClient(prisma);
   }
 
   // Register Core Application Routes
   app.register(healthRoutes);
   app.register(authRoutes);
+  app.register(customerProfileRoutes);
+  app.register(couponRoutes);
   app.register(catalogRoutes);
   app.register(bookingRoutes);
   app.register(paymentRoutes);
@@ -132,6 +154,16 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
   app.register(adminRoutes);
   app.register(referralRoutes);
   app.register(addressRoutes);
+  app.register(inventoryRoutes);
+  app.register(attendanceRoutes);
+  app.register(warrantyRoutes);
+  app.register(serviceAreaRoutes);
+
+  // TEST-ONLY: Mount dev OTP retrieval route when SMS_PROVIDER=dev_test (never in production)
+  // This conditional is evaluated at buildApp() time — the route is never registered in production.
+  if (env.SMS_PROVIDER === 'dev_test' && env.NODE_ENV !== 'production') {
+    app.register(devOtpRoutes);
+  }
 
   // Global Structured Error Handler
   app.setErrorHandler((error: any, request, reply) => {
@@ -146,9 +178,18 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       ? 'DATABASE_ERROR'
       : (error?.code || (statusCode === 429 ? 'RATE_LIMIT_EXCEEDED' : 'INTERNAL_SERVER_ERROR'));
 
-    const safeMessage = (statusCode >= 500 || isPrismaError) && env.NODE_ENV === 'production'
+    const sanitizeMessage = (msg: string): string => {
+      if (!msg) return 'An error occurred.';
+      return msg
+        .replace(/(password|secret|jwt|token|otp|api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|authorization)=[\w\-\.\:\+\/]+/gi, '$1=[REDACTED]')
+        .replace(/("(?:password|secret|jwt|token|otp|apiKey|api_key|authToken|accessToken|refreshToken|authorization)"):\s*"[^"]+"/gi, '$1: "[REDACTED]"');
+    };
+
+    const rawMessage = (statusCode >= 500 || isPrismaError) && env.NODE_ENV === 'production'
       ? 'An internal server error occurred.'
       : (isPrismaError ? 'A database error occurred.' : (error?.message || 'An error occurred'));
+
+    const safeMessage = sanitizeMessage(rawMessage);
 
     // Log without exposing secrets — use structured log only for non-client errors
     if (statusCode >= 500 || isPrismaError) {

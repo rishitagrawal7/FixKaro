@@ -2,15 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/network/auth_repository.dart';
+import '../../../core/services/storage_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../admin/data/admin_repository.dart';
+import '../../admin/presentation/admin_shell.dart';
 import '../../booking/data/booking_repository.dart';
+import '../../booking/domain/booking_model.dart';
 import '../../booking/presentation/address_form_sheet.dart';
 import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
+import 'customer_auth_gate.dart';
 import 'customer_support_screen.dart';
 import 'notifications_screen.dart';
 import 'referral_screen.dart';
+import 'rewards_wallet_screen.dart';
+import '../../booking/presentation/service_details_screen.dart';
+import '../../home/data/home_repository.dart';
+import '../../home/data/saved_services_repository.dart';
+import '../../customer_web/presentation/views/customer_web_membership_modal.dart';
+import '../../customer_web/presentation/views/customer_web_loyalty_modal.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -49,6 +61,7 @@ class ProfileScreen extends StatelessWidget {
                     children: [
                       _buildProfileHeader(context, profile, repository),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                      _buildAdminModeSection(context),
                       _buildAccountSection(context, profile, repository),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
                       _buildPreferencesSection(context, profile, repository),
@@ -82,20 +95,16 @@ class ProfileScreen extends StatelessWidget {
               'Log in to view your profile, manage addresses, check bookings, and update preferences.',
           action: ElevatedButton.icon(
             onPressed: () {
-              repository.login();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Logged back in as Rishi Kumar.'),
-                ),
-              );
+              ensureCustomerAuthenticated(context);
             },
             icon: const Icon(Icons.login_rounded),
-            label: const Text('Log In / Demo Login'),
+            label: const Text('Log In'),
           ),
         ),
       ),
     );
   }
+
 
   Widget _buildProfileHeader(
     BuildContext context,
@@ -193,6 +202,118 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildAdminModeSection(BuildContext context) {
+    return ValueListenableBuilder<AdminContext?>(
+      valueListenable: AdminRepository.instance.adminContextNotifier,
+      builder: (context, adminCtx, _) {
+        final authUser = AuthRepository.instance.currentUserNotifier.value;
+        final hasAdminRole = authUser != null &&
+            (authUser.role == 'ADMIN' ||
+             authUser.role == 'STAFF' ||
+             authUser.role == 'SUPERADMIN');
+
+        // Show only if authenticated user is confirmed ADMIN / STAFF by backend
+        if (adminCtx == null && !hasAdminRole) {
+          return const SizedBox.shrink();
+        }
+
+        final roleLabel = adminCtx?.isSuperAdmin == true || (adminCtx?.role == 'ADMIN')
+            ? 'Super Admin'
+            : (adminCtx?.role ?? authUser?.role ?? 'Admin');
+
+        return Column(
+          children: [
+            FixKaroSectionCard(
+              padding: const EdgeInsets.symmetric(
+                horizontal: FixKaroDesignSystem.spacingMd,
+                vertical: FixKaroDesignSystem.spacingSm,
+              ),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD5B572).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                    border: Border.all(
+                      color: const Color(0xFFD5B572).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.admin_panel_settings_rounded,
+                    color: Color(0xFFD5B572),
+                    size: 24,
+                  ),
+                ),
+                title: Row(
+                  children: [
+                    const Text(
+                      'Universal Admin Mode',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: FixKaroTheme.carbonBlack,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD5B572).withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        roleLabel.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF8C7132),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                subtitle: const Text(
+                  'Access Operations Console, Bookings, Workers & Controls',
+                  style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                ),
+                trailing: const Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 16,
+                  color: Color(0xFFD5B572),
+                ),
+                onTap: () {
+                  final adminRepo = AdminRepository.instance;
+                  if (adminRepo.currentAdminNotifier.value == null) {
+                    final auth = AuthRepository.instance.currentUserNotifier.value;
+                    final prof = ProfileRepository.instance.currentProfile;
+                    final token = FixKaroStorageService.instance.getAccessToken();
+                    adminRepo.currentAdminNotifier.value = AdminUser(
+                      id: auth?.id ?? prof.id,
+                      phone: auth?.phone ?? prof.phone,
+                      email: prof.email,
+                      name: prof.name.isNotEmpty ? prof.name : 'Administrator',
+                      role: auth?.role ?? adminCtx?.role ?? 'ADMIN',
+                      token: token,
+                    );
+                    adminRepo.isAuthenticatedNotifier.value = true;
+                  }
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const AdminShell(),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: FixKaroDesignSystem.spacingLg),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildAccountSection(
     BuildContext context,
     UserProfile profile,
@@ -227,11 +348,29 @@ class ProfileScreen extends StatelessWidget {
           icon: Icons.favorite_border_rounded,
           title: 'Saved Services',
           subtitle: 'Quick access to bookmarked services',
+          onTap: () => _showSavedServicesModal(context),
+        ),
+        _ProfileTile(
+          icon: Icons.account_balance_wallet_outlined,
+          title: 'Rewards & Wallet',
+          subtitle: 'Referral rewards, credits & refunds',
           onTap: () {
-            if (onNavigateToTab != null) {
-              onNavigateToTab!(2);
-            }
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const RewardsWalletScreen()),
+            );
           },
+        ),
+        _ProfileTile(
+          icon: Icons.shield_outlined,
+          title: 'FixKaro Shield AMC',
+          subtitle: 'Annual maintenance & priority repair discounts',
+          onTap: () => CustomerWebMembershipModal.show(context),
+        ),
+        _ProfileTile(
+          icon: Icons.military_tech_outlined,
+          title: 'FixKaro Club & Loyalty',
+          subtitle: 'Tier perks, cashback & reward points',
+          onTap: () => CustomerWebLoyaltyModal.show(context),
         ),
         _ProfileTile(
           icon: Icons.card_giftcard_rounded,
@@ -441,7 +580,7 @@ class ProfileScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     final newName = nameController.text.trim();
                     final newEmail = emailController.text.trim();
                     final rawPhoneDigits =
@@ -468,16 +607,26 @@ class ProfileScreen extends StatelessWidget {
                     final formattedPhone =
                         '+91 ${rawPhoneDigits.substring(0, 5)} ${rawPhoneDigits.substring(5)}';
 
-                    repository.updateProfile(
-                      name: newName,
-                      email: newEmail.isNotEmpty ? newEmail : null,
-                      phone: formattedPhone,
-                    );
-                    Navigator.of(context).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Profile updated successfully.')),
-                    );
+                    try {
+                      await repository.updateProfile(
+                        name: newName,
+                        email: newEmail.isNotEmpty ? newEmail : null,
+                        phone: formattedPhone,
+                      );
+                      if (context.mounted) {
+                        Navigator.of(context).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text('Profile updated successfully.')),
+                        );
+                      }
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Update failed: $e')),
+                        );
+                      }
+                    }
                   },
                   child: const Text('Save Changes'),
                 ),
@@ -536,7 +685,93 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  void _showSavedServicesModal(BuildContext context) {
+    final services = const HomeRepository().getPopularServices();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+            child: ValueListenableBuilder<Set<String>>(
+              valueListenable:
+                  SavedServicesRepository.instance.savedServiceIdsNotifier,
+              builder: (context, savedIds, _) {
+                final savedServices = SavedServicesRepository.instance
+                    .getSavedServices(services);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Saved Services (${savedServices.length})',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 12),
+                    if (savedServices.isEmpty)
+                      const FixKaroEmptyState(
+                        title: 'No saved services',
+                        description:
+                            'Bookmark services on Home or Service details to easily find them later.',
+                      )
+                    else
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: savedServices.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final service = savedServices[index];
+                            return ListTile(
+                              leading: const Icon(
+                                Icons.build_circle_outlined,
+                                color: FixKaroTheme.softFawn,
+                              ),
+                              title: Text(service.name),
+                              subtitle: Text(service.price),
+                              trailing: IconButton(
+                                icon: const Icon(
+                                  Icons.favorite_rounded,
+                                  color: FixKaroDesignSystem.errorRose,
+                                ),
+                                onPressed: () {
+                                  SavedServicesRepository.instance.toggleSave(
+                                    service,
+                                  );
+                                },
+                              ),
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        ServiceDetailsScreen(service: service),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showSavedAddressesModal(BuildContext context) {
+    if (BookingRepository.instance.getAddresses().isEmpty) {
+      BookingRepository.instance.fetchAddressesFromBackend();
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -546,7 +781,9 @@ class ProfileScreen extends StatelessWidget {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final addresses = BookingRepository.instance.getAddresses();
+            return ValueListenableBuilder<List<UserAddress>>(
+              valueListenable: BookingRepository.instance.addressesNotifier,
+              builder: (context, addresses, _) {
 
             return SafeArea(
               child: Padding(
@@ -576,9 +813,21 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     if (addresses.isEmpty)
-                      const FixKaroEmptyState(
+                      FixKaroEmptyState(
                         title: 'No addresses saved',
-                        description: 'Add your home or office address for fast checkout.',
+                        description:
+                            'Add your home or office address for fast checkout.',
+                        action: ElevatedButton.icon(
+                          onPressed: () async {
+                            final res = await AddressFormSheet.show(context);
+                            if (res != null) {
+                              setModalState(() {});
+                            }
+                          },
+                          icon: const Icon(Icons.add_location_alt_rounded,
+                              size: 16),
+                          label: const Text('Add Address'),
+                        ),
                       )
                     else
                       Flexible(
@@ -676,6 +925,8 @@ class ProfileScreen extends StatelessWidget {
                   ],
                 ),
               ),
+            );
+              },
             );
           },
         );

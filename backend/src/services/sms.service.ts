@@ -26,10 +26,77 @@ export class DevSmsProvider implements SmsProvider {
   }
 }
 
+/**
+ * TEST-ONLY SMS provider for local/staging smoke testing.
+ *
+ * Enabled ONLY when SMS_PROVIDER=dev_test.
+ * MUST NEVER be used in NODE_ENV=production (enforced in env.ts and dev.routes.ts).
+ *
+ * Stores the most recent plaintext OTP per phone number in-memory.
+ * Retrievable via GET /dev/otp?phone=... (dev-only endpoint, blocked in production).
+ * The OTP is still stored HASHED in the database and verified through the normal flow.
+ * Expiry, attempt limits, and hash verification are fully preserved.
+ */
+export class DevTestSmsProvider implements SmsProvider {
+  // In-memory store: phone → most recent plaintext OTP
+  // Reset on server restart — not a persistent store
+  private static otpStore: Map<string, string> = new Map();
+
+  async sendOtp(phone: string, otp: string): Promise<boolean> {
+    DevTestSmsProvider.otpStore.set(phone, otp);
+    return true;
+  }
+
+  /**
+   * Retrieve the most recently generated OTP for a phone number.
+   * Returns undefined if no OTP was generated in this server session.
+   * Only callable from the dev-only route — never from production code.
+   */
+  static getOtp(phone: string): string | undefined {
+    return DevTestSmsProvider.otpStore.get(phone);
+  }
+
+  static removeOtp(phone: string): void {
+    DevTestSmsProvider.otpStore.delete(phone);
+  }
+
+  static clearStore(): void {
+    DevTestSmsProvider.otpStore.clear();
+  }
+}
+
 export class ProductionSmsProvider implements SmsProvider {
-  async sendOtp(_phone: string, _otp: string): Promise<boolean> {
-    // Placeholder for real DLT / SMS Gateway integration in Step 3+
-    throw new Error('Production SMS Provider not configured yet');
+  async sendOtp(phone: string, otp: string): Promise<boolean> {
+    const gatewayUrl = process.env.SMS_GATEWAY_URL;
+    const apiKey = process.env.SMS_API_KEY;
+    const senderId = process.env.SMS_SENDER_ID || 'FIXKRO';
+
+    if (!gatewayUrl || !apiKey) {
+      throw new Error('[SMS_PROVIDER_ERROR] Production SMS gateway URL or API key is not configured.');
+    }
+
+    try {
+      const response = await fetch(gatewayUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+          'X-Api-Key': apiKey
+        },
+        body: JSON.stringify({
+          to: phone,
+          sender: senderId,
+          message: `Your FixKaro verification code is ${otp}. Valid for 5 minutes. Do not share it with anyone.`
+        })
+      });
+
+      if (!response.ok) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -38,5 +105,21 @@ export function getSmsProvider(): SmsProvider {
   if (env.SMS_PROVIDER === 'production') {
     return new ProductionSmsProvider();
   }
+  if (env.SMS_PROVIDER === 'dev_test') {
+    return new DevTestSmsProvider();
+  }
   return new DevSmsProvider();
+}
+
+/**
+ * Unified test OTP retrieval helper.
+ *
+ * Works regardless of which dev provider is active:
+ * - SMS_PROVIDER=dev (NODE_ENV=test): reads from DevSmsProvider.testOtpStore
+ * - SMS_PROVIDER=dev_test: reads from DevTestSmsProvider.otpStore
+ *
+ * Use this in tests instead of DevSmsProvider.getTestOtp() directly.
+ */
+export function getTestOtp(phone: string): string | undefined {
+  return DevTestSmsProvider.getOtp(phone) ?? DevSmsProvider.getTestOtp(phone);
 }

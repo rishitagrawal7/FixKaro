@@ -1,6 +1,7 @@
 import { PrismaClient, BookingStatus, VerificationStatus } from '@prisma/client';
 import { transitionBookingStatus } from './booking-state.service.js';
 import { checkWorkerLocationEligibility } from './location-distance.service.js';
+import { sendFcmNotificationToWorker } from '../controllers/worker.controller.js';
 
 export interface MatchedWorkerCandidate {
   id: string;
@@ -225,7 +226,7 @@ export async function dispatchBookingToCandidate(
   // Task 2 & 3: Select top candidate & persist assignment atomically
   const topCandidate = eligibleWorkers[0];
 
-  return await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     // Re-check current booking status inside transaction
     const currentBooking = await tx.booking.findUnique({
       where: { id: bookingId }
@@ -272,6 +273,20 @@ export async function dispatchBookingToCandidate(
       }
     };
   });
+
+  if (result.success && result.matched && result.assignedWorker && result.booking) {
+    sendFcmNotificationToWorker(result.assignedWorker.userId, {
+      title: 'New Service Job Assigned! 🛠️',
+      body: `Booking #${result.booking.bookingReference} has been assigned to you. Tap to review.`,
+      data: {
+        type: 'JOB_ASSIGNED',
+        bookingId: result.booking.id,
+        bookingReference: result.booking.bookingReference
+      }
+    }).catch(() => {});
+  }
+
+  return result;
 }
 
 /**
@@ -355,20 +370,29 @@ export async function reassignBookingToNextCandidate(
   );
 
   if ((prisma as any).auditLog) {
-    await prisma.auditLog.create({
-      data: {
-        actorId: nextCandidate.userId,
+    await prisma.auditLog.create({ data: {
         action: 'WORKER_REASSIGNED',
         entityType: 'Booking',
-        entityId: bookingId,
+        actorId: nextCandidate.userId || null,
         newState: {
           workerProfileId: nextCandidate.id,
           workerUserId: nextCandidate.userId,
           status: BookingStatus.ASSIGNED,
           reason: reassignmentReason
         }
+      } });
+  }
+
+  if (nextCandidate?.userId && assignedBooking) {
+    sendFcmNotificationToWorker(nextCandidate.userId, {
+      title: 'Priority Service Job Assigned! ⚡',
+      body: `Booking #${assignedBooking.bookingReference} is now assigned to you. Tap to view.`,
+      data: {
+        type: 'JOB_ASSIGNED',
+        bookingId: assignedBooking.id,
+        bookingReference: assignedBooking.bookingReference
       }
-    });
+    }).catch(() => {});
   }
 
   return {

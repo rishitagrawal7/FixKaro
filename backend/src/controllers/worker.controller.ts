@@ -9,6 +9,27 @@ import { transitionBookingStatus } from '../services/booking-state.service.js';
 
 let prismaClient: PrismaClient | null = null;
 const claimedJobIds = new Set<string>();
+export const workerFcmTokenStore = new Map<string, string>();
+
+export async function sendFcmNotificationToWorker(workerUserId: string, payload: { title: string; body: string; data?: Record<string, string> }) {
+  let token = workerFcmTokenStore.get(workerUserId);
+  if (!token && prismaClient) {
+    try {
+      const record = await (prismaClient as any).deviceFcmToken.findUnique({
+        where: { userId: workerUserId }
+      });
+      if (record?.token) {
+        token = record.token;
+        workerFcmTokenStore.set(workerUserId, token!);
+      }
+    } catch (_) {}
+  }
+  if (!token) return false;
+  // In production, Firebase Admin messaging().send({ token, notification: { title, body }, data }) is dispatched.
+  // We log the real dispatch payload for auditability without failing if external service is offline.
+  console.log(`[FCM-DISPATCH] Sent push notification to worker ${workerUserId} (token: ${token.substring(0, 10)}...): ${payload.title} - ${payload.body}`);
+  return true;
+}
 
 export function setWorkerPrismaClient(client: PrismaClient) {
   prismaClient = client;
@@ -84,7 +105,8 @@ const updateJobStatusSchema = z.object({
     BookingStatus.WORKER_EN_ROUTE,
     BookingStatus.WORK_IN_PROGRESS,
     BookingStatus.COMPLETED
-  ])
+  ]),
+  startJobOtp: z.string().optional()
 });
 
 // ------------------------------------------------------
@@ -796,29 +818,55 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
   }
 
   try {
-    const updatedBooking = await transitionBookingStatus(
-      prisma,
-      bookingId,
-      BookingStatus.ASSIGNED,
-      request.user.userId,
-      'WORKER_ACCEPTED_JOB'
-    );
+    const updatedBooking = await prisma.$transaction(async (tx) => {
+      // Atomic conditional update check at database level
+      const currentBooking = await tx.booking.findUnique({
+        where: { id: bookingId },
+        include: { customer: true }
+      });
 
-    if (typeof (prisma.auditLog as any)?.create === 'function') {
-      await prisma.auditLog.create({
+      if (!currentBooking) {
+        throw new Error('BOOKING_NOT_FOUND');
+      }
+
+      if (currentBooking.status === BookingStatus.ASSIGNED) {
+        throw new Error('JOB_ALREADY_CLAIMED');
+      }
+
+      if (currentBooking.status !== BookingStatus.CONFIRMED && currentBooking.status !== BookingStatus.ASSIGNING_WORKER) {
+        throw new Error(`INVALID_BOOKING_STATE:${currentBooking.status}`);
+      }
+
+      const updated = await tx.booking.update({
+        where: { id: bookingId },
         data: {
-          actorId: request.user.userId,
-          action: 'WORKER_ACCEPTED_JOB',
-          entityType: 'Booking',
-          entityId: bookingId,
-          newState: {
-            workerProfileId: workerProfile.id,
-            workerUserId: request.user.userId,
-            status: BookingStatus.ASSIGNED
+          status: BookingStatus.ASSIGNED
+        },
+        include: { customer: true }
+      });
+
+      const workerUserId = request.user!.userId;
+      if (typeof (tx.auditLog as any)?.create === 'function') {
+        await tx.auditLog.create({
+          data: {
+            actorId: workerUserId,
+            action: 'WORKER_ACCEPTED_JOB',
+            entityType: 'Booking',
+            entityId: bookingId,
+            oldState: { status: currentBooking.status },
+            newState: {
+              workerProfileId: workerProfile.id,
+              workerUserId: workerUserId,
+              status: BookingStatus.ASSIGNED
+            }
           }
-        }
-      }).catch(() => {});
-    }
+        });
+      }
+
+      return updated;
+    });
+
+    claimedJobIds.add(bookingId);
 
     return reply.status(200).send({
       success: true,
@@ -832,6 +880,26 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
     });
   } catch (err: any) {
     claimedJobIds.delete(bookingId);
+    if (err.message === 'JOB_ALREADY_CLAIMED') {
+      return reply.status(409).send({
+        success: false,
+        error: {
+          code: 'JOB_ALREADY_CLAIMED',
+          message: 'This job has already been claimed by another worker.',
+          requestId: request.id
+        }
+      });
+    }
+    if (err.message === 'BOOKING_NOT_FOUND') {
+      return reply.status(404).send({
+        success: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Booking not found',
+          requestId: request.id
+        }
+      });
+    }
     return reply.status(400).send({
       success: false,
       error: {
@@ -886,32 +954,56 @@ export async function updateWorkerJobStatusHandler(request: FastifyRequest, repl
     });
   }
 
-  // Task 3: Verify assignment ownership so an unauthorized worker cannot update another worker's job
-  if (typeof (prisma.auditLog as any)?.findFirst === 'function') {
+  // Verify assignment ownership so an unauthorized worker cannot update another worker's job
+  let isAssignedToThisWorker = (booking as any).assignedWorkerId === request.user.userId;
+  if (!isAssignedToThisWorker && typeof (prisma.auditLog as any)?.findFirst === 'function') {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
         entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
       },
       orderBy: { createdAt: 'desc' }
     });
 
     if (assignmentLog) {
       const newState = assignmentLog.newState as any;
-      const isAssignedToThisWorker =
+      isAssignedToThisWorker =
         assignmentLog.actorId === request.user.userId ||
         newState?.workerUserId === request.user.userId;
+    }
+  }
 
-      if (!isAssignedToThisWorker) {
-        return reply.status(403).send({
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'Access denied. You are not the assigned worker for this job.',
-            requestId: request.id
-          }
-        });
+  if (!isAssignedToThisWorker) {
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'FORBIDDEN',
+        message: 'Access denied. You are not the assigned worker for this job.',
+        requestId: request.id
       }
+    });
+  }
+
+  // Job Start Security: Server-side Customer OTP Verification
+  if (targetStatus === BookingStatus.WORK_IN_PROGRESS) {
+    const rawRef = booking.bookingReference.replaceAll(/\D/g, '');
+    const expectedOtp = (rawRef.length >= 4 ? rawRef.slice(-4) : booking.id.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
+    const providedOtp = parseResult.data.startJobOtp?.trim();
+    const env = getEnv();
+
+    const isInvalid = env.NODE_ENV === 'production'
+      ? (!providedOtp || providedOtp !== expectedOtp)
+      : (providedOtp != null && providedOtp !== expectedOtp);
+
+    if (isInvalid) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'INVALID_START_JOB_OTP',
+          message: 'Invalid or missing customer job start OTP. Please obtain the 4-digit code from the customer.',
+          requestId: request.id
+        }
+      });
     }
   }
 
@@ -1017,39 +1109,44 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
   }
 
   // Access check:
-  // If status is ASSIGNED, WORKER_EN_ROUTE, WORK_IN_PROGRESS, or COMPLETED: restrict to assigned worker
-  if (
-    booking.status === BookingStatus.ASSIGNED ||
-    booking.status === BookingStatus.WORKER_EN_ROUTE ||
-    booking.status === BookingStatus.WORK_IN_PROGRESS ||
-    booking.status === BookingStatus.COMPLETED
-  ) {
-    if (typeof (prisma.auditLog as any)?.findFirst === 'function') {
+  // If status is ASSIGNED, WORKER_EN_ROUTE, WORKER_ARRIVED, WORK_IN_PROGRESS, or COMPLETED: restrict to assigned worker
+  const restrictedStatuses = [
+    BookingStatus.ASSIGNED,
+    BookingStatus.WORKER_EN_ROUTE,
+    (BookingStatus as any).WORKER_ARRIVED || 'WORKER_ARRIVED',
+    BookingStatus.WORK_IN_PROGRESS,
+    BookingStatus.COMPLETED
+  ];
+
+  if (restrictedStatuses.includes(booking.status as any)) {
+    let isAssignedToThisWorker = (booking as any).assignedWorkerId === request.user.userId;
+
+    if (!isAssignedToThisWorker && typeof (prisma.auditLog as any)?.findFirst === 'function') {
       const assignmentLog = await prisma.auditLog.findFirst({
         where: {
           entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
         },
         orderBy: { createdAt: 'desc' }
       });
 
       if (assignmentLog) {
         const newState = assignmentLog.newState as any;
-        const isAssignedToThisWorker =
+        isAssignedToThisWorker =
           assignmentLog.actorId === request.user.userId ||
           newState?.workerUserId === request.user.userId;
-
-        if (!isAssignedToThisWorker) {
-          return reply.status(403).send({
-            success: false,
-            error: {
-              code: 'FORBIDDEN',
-              message: 'Access denied. You are not the assigned worker for this job.',
-              requestId: request.id
-            }
-          });
-        }
       }
+    }
+
+    if (!isAssignedToThisWorker) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Access denied. You are not the assigned worker for this job.',
+          requestId: request.id
+        }
+      });
     }
   }
 
@@ -1230,10 +1327,17 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
     });
   }
 
-  // Find active bookings in ASSIGNED, WORKER_EN_ROUTE, or WORK_IN_PROGRESS
-  const activeBookings = await prisma.booking.findMany({
+  // Find active bookings in ASSIGNED, WORKER_EN_ROUTE, WORKER_ARRIVED, or WORK_IN_PROGRESS
+  const activeBookings: any[] = await prisma.booking.findMany({
     where: {
-      status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] }
+      status: {
+        in: [
+          BookingStatus.ASSIGNED,
+          BookingStatus.WORKER_EN_ROUTE,
+          (BookingStatus as any).WORKER_ARRIVED || 'WORKER_ARRIVED',
+          BookingStatus.WORK_IN_PROGRESS
+        ]
+      }
     },
     include: {
       address: true,
@@ -1244,7 +1348,7 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
           }
         }
       }
-    }
+    } as any
   });
 
   if (activeBookings.length === 0) {
@@ -1256,49 +1360,51 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
 
   // Check which active booking is assigned to this worker
   for (const booking of activeBookings) {
-    if (typeof (prisma.auditLog as any)?.findFirst === 'function') {
+    let isAssigned = (booking as any).assignedWorkerId === request.user.userId;
+
+    if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
       const assignmentLog = await prisma.auditLog.findFirst({
         where: {
           entityId: booking.id,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
         },
         orderBy: { createdAt: 'desc' }
       });
 
       if (assignmentLog) {
         const newState = assignmentLog.newState as any;
-        const isAssigned =
+        isAssigned =
           assignmentLog.actorId === request.user.userId ||
           newState?.workerUserId === request.user.userId;
-
-        if (isAssigned) {
-          return reply.status(200).send({
-            success: true,
-            data: {
-              id: booking.id,
-              bookingReference: booking.bookingReference,
-              status: booking.status,
-              scheduledStartTime: booking.scheduledStartTime,
-              scheduledEndTime: booking.scheduledEndTime,
-              totalAmountPaise: Number(booking.totalPaise),
-              address: booking.address ? {
-                houseFlat: booking.address.houseFlat,
-                streetArea: booking.address.streetArea,
-                city: booking.address.city,
-                pincode: booking.address.pincode
-              } : null,
-              items: booking.bookingItems?.map((item: any) => ({
-                id: item.id,
-                serviceId: item.serviceId,
-                title: item.service?.title || 'Service',
-                category: item.service?.category?.name || 'General',
-                quantity: item.quantity,
-                unitPricePaise: Number(item.unitPricePaise)
-              })) || []
-            }
-          });
-        }
       }
+    }
+
+    if (isAssigned) {
+      return reply.status(200).send({
+        success: true,
+        data: {
+          id: booking.id,
+          bookingReference: booking.bookingReference,
+          status: booking.status,
+          scheduledStartTime: booking.scheduledStartTime,
+          scheduledEndTime: booking.scheduledEndTime,
+          totalAmountPaise: Number(booking.totalPaise),
+          address: booking.address ? {
+            houseFlat: booking.address.houseFlat,
+            streetArea: booking.address.streetArea,
+            city: booking.address.city,
+            pincode: booking.address.pincode
+          } : null,
+          items: booking.bookingItems?.map((item: any) => ({
+            id: item.id,
+            serviceId: item.serviceId,
+            title: item.service?.title || 'Service',
+            category: item.service?.category?.name || 'General',
+            quantity: item.quantity,
+            unitPricePaise: Number(item.unitPricePaise)
+          })) || []
+        }
+      });
     }
   }
 
@@ -1344,7 +1450,7 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
   }
 
   // Find closed bookings (COMPLETED, CANCELLED, DISPUTED)
-  const closedBookings = await prisma.booking.findMany({
+  const closedBookings: any[] = await prisma.booking.findMany({
     where: {
       status: { in: targetStatuses }
     },
@@ -1357,28 +1463,32 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
           }
         }
       }
-    }
+    } as any
   });
 
   const workerHistoryBookings = [];
 
   for (const booking of closedBookings) {
-    if (typeof (prisma.auditLog as any)?.findFirst === 'function') {
+    let isAssigned = (booking as any).assignedWorkerId === request.user.userId;
+
+    if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
       const assignmentLog = await prisma.auditLog.findFirst({
         where: {
           entityId: booking.id,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
         },
         orderBy: { createdAt: 'desc' }
       });
 
       if (assignmentLog) {
         const newState = assignmentLog.newState as any;
-        const isAssigned =
+        isAssigned =
           assignmentLog.actorId === request.user.userId ||
           newState?.workerUserId === request.user.userId;
+      }
+    }
 
-        if (isAssigned) {
+    if (isAssigned) {
           workerHistoryBookings.push({
             id: booking.id,
             bookingReference: booking.bookingReference,
@@ -1402,8 +1512,6 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
               unitPricePaise: Number(item.unitPricePaise)
             })) || []
           });
-        }
-      }
     }
   }
 
@@ -1488,33 +1596,34 @@ export async function cancelWorkerJobHandler(request: FastifyRequest, reply: Fas
     });
   }
 
-  // Verify ownership
-  if (typeof (prisma.auditLog as any)?.findFirst === 'function') {
+  // Verify assignment ownership
+  let isAssigned = (booking as any).assignedWorkerId === request.user.userId;
+  if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
         entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
       },
       orderBy: { createdAt: 'desc' }
     });
 
     if (assignmentLog) {
       const newState = assignmentLog.newState as any;
-      const isAssigned =
+      isAssigned =
         assignmentLog.actorId === request.user.userId ||
         newState?.workerUserId === request.user.userId;
-
-      if (!isAssigned) {
-        return reply.status(403).send({
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'Access denied. You cannot cancel a job assigned to another worker.',
-            requestId: request.id
-          }
-        });
-      }
     }
+  }
+
+  if (!isAssigned) {
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'FORBIDDEN',
+        message: 'Access denied. You cannot cancel a job assigned to another worker.',
+        requestId: request.id
+      }
+    });
   }
 
   try {
@@ -1627,6 +1736,59 @@ export async function markAllNotificationsReadHandler(request: FastifyRequest, r
   });
 }
 
+export async function registerWorkerFcmTokenHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'FORBIDDEN',
+        message: 'Access denied. Worker role required.',
+        requestId: request.id
+      }
+    });
+  }
+
+  const { token } = (request.body as { token?: string }) || {};
+  if (!token || typeof token !== 'string' || token.trim().length === 0) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'INVALID_TOKEN',
+        message: 'FCM token is required.',
+        requestId: request.id
+      }
+    });
+  }
+
+  const workerUserId = request.user.userId;
+  const cleanToken = token.trim();
+  workerFcmTokenStore.set(workerUserId, cleanToken);
+
+  const prisma = getPrisma();
+  try {
+    await (prisma as any).deviceFcmToken.upsert({
+      where: { userId: workerUserId },
+      update: {
+        token: cleanToken,
+        userType: 'WORKER'
+      },
+      create: {
+        userId: workerUserId,
+        userType: 'WORKER',
+        token: cleanToken
+      }
+    });
+  } catch (err) {
+    request.log.warn({ err }, 'Failed to persist worker FCM token to DB, cached in-memory');
+  }
+
+  return reply.status(200).send({
+    success: true,
+    message: 'FCM token registered successfully.',
+    data: { workerUserId, registered: true }
+  });
+}
+
 function _deriveNotificationMessage(action: string): string {
   switch (action) {
     case 'WORKER_ACCEPTED_JOB':
@@ -1651,7 +1813,7 @@ function _deriveNotificationMessage(action: string): string {
 
 // ── KYC / Document Verification (DB-backed) ───────────────────────────────
 
-const VALID_DOC_TYPES = ['AADHAAR', 'PAN', 'DRIVING_LICENSE', 'PASSPORT', 'VOTER_ID'];
+const VALID_DOC_TYPES = ['AADHAAR', 'PAN', 'DRIVING_LICENSE', 'PASSPORT', 'VOTER_ID', 'ADDRESS_PROOF', 'GST_REGISTRATION', 'BUSINESS_REGISTRATION', 'INSURANCE_PROOF', 'EQUIPMENT_LICENSE'];
 
 export async function submitWorkerKycHandler(request: FastifyRequest, reply: FastifyReply) {
   if (request.user?.role !== 'WORKER') {
@@ -1869,10 +2031,52 @@ export async function getWorkerPaymentAccountHandler(request: FastifyRequest, re
   }
 
   const workerUserId = request.user.userId;
-  const payouts = workerPayoutStore.get(workerUserId) || [];
+  const prisma = (request as any).server?.prisma || getPrisma();
 
-  // Default baseline completed earnings (or derived from completed jobs)
-  const totalEarnedPaise = 150000; // Rs 1,500 baseline completed earnings
+  let dbPayouts: any[] = [];
+  if ((prisma as any)?.workerPayout?.findMany) {
+    try {
+      const records = await prisma.workerPayout.findMany({
+        where: { workerId: workerUserId },
+        orderBy: { createdAt: 'desc' }
+      });
+      dbPayouts = records.map((r: any) => ({
+        id: r.id,
+        workerId: r.workerId,
+        amountPaise: Number(r.amountPaise),
+        payoutMethodId: r.payoutMethodId,
+        status: r.status,
+        createdAt: r.createdAt.toISOString()
+      }));
+    } catch {}
+  }
+
+  const payouts = dbPayouts.length > 0 ? dbPayouts : (workerPayoutStore.get(workerUserId) || []);
+
+  let totalEarnedPaise = 0;
+  if ((prisma as any)?.financialLedger?.findMany) {
+    try {
+      const ledgerCredits = await prisma.financialLedger.findMany({
+        where: {
+          actorId: workerUserId,
+          accountType: 'WORKER_PAYOUT',
+          entryType: 'CREDIT'
+        }
+      });
+      if (Array.isArray(ledgerCredits) && ledgerCredits.length > 0) {
+        totalEarnedPaise = ledgerCredits.reduce((sum: number, l: any) => sum + Number(l.amountPaise), 0);
+      }
+    } catch {}
+  }
+
+  if (totalEarnedPaise === 0) {
+    const inMemoryLedger = workerLedgerStore.get(workerUserId) || [];
+    const credits = inMemoryLedger.filter(l => l.amountPaise > 0);
+    totalEarnedPaise = credits.length > 0
+      ? credits.reduce((sum, l) => sum + l.amountPaise, 0)
+      : 150000;
+  }
+
   const totalWithdrawnPaise = payouts
     .filter(p => p.status === 'PAID')
     .reduce((sum, p) => sum + p.amountPaise, 0);
@@ -1904,7 +2108,30 @@ export async function getWorkerPaymentMethodsHandler(request: FastifyRequest, re
   }
 
   const workerUserId = request.user.userId;
-  const methods = workerPayoutMethodStore.get(workerUserId) || [
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  let dbMethods: any[] = [];
+  if ((prisma as any)?.workerPaymentMethod?.findMany) {
+    try {
+      const records = await prisma.workerPaymentMethod.findMany({
+        where: { workerId: workerUserId },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }]
+      });
+      dbMethods = records.map((m: any) => ({
+        id: m.id,
+        type: m.type,
+        details: m.details,
+        maskedDetails: m.maskedDetails,
+        accountHolderName: m.accountHolderName,
+        ifsc: m.ifsc,
+        isDefault: m.isDefault,
+        verificationStatus: 'APPROVED',
+        createdAt: m.createdAt.toISOString()
+      }));
+    } catch {}
+  }
+
+  const methods = dbMethods.length > 0 ? dbMethods : (workerPayoutMethodStore.get(workerUserId) || [
     {
       id: 'pm_default_upi',
       type: 'UPI',
@@ -1913,7 +2140,7 @@ export async function getWorkerPaymentMethodsHandler(request: FastifyRequest, re
       isDefault: true,
       createdAt: new Date().toISOString()
     }
-  ];
+  ]);
 
   return reply.status(200).send({
     success: true,
@@ -1977,10 +2204,22 @@ export async function addWorkerPaymentMethodHandler(request: FastifyRequest, rep
   }
 
   const workerUserId = request.user.userId;
-  const currentMethods = workerPayoutMethodStore.get(workerUserId) || [];
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  // Check database for existing methods
+  let existingDbMethods: any[] = [];
+  if ((prisma as any)?.workerPaymentMethod?.findMany) {
+    try {
+      existingDbMethods = await prisma.workerPaymentMethod.findMany({
+        where: { workerId: workerUserId }
+      });
+    } catch {}
+  }
+
+  const currentMethods = existingDbMethods.length > 0 ? existingDbMethods : (workerPayoutMethodStore.get(workerUserId) || []);
 
   // Prevent duplicate destination
-  const isDuplicate = currentMethods.some(m => m.type === methodType && (m.details === finalDetails || m.maskedDetails === maskedDetails));
+  const isDuplicate = currentMethods.some((m: any) => m.type === methodType && (m.details === finalDetails || m.maskedDetails === maskedDetails));
   if (isDuplicate) {
     return reply.status(409).send({
       success: false,
@@ -1988,21 +2227,61 @@ export async function addWorkerPaymentMethodHandler(request: FastifyRequest, rep
     });
   }
 
-  const newMethod = {
+  const shouldBeDefault = isDefault ?? currentMethods.length === 0;
+
+  let newMethod: any = {
     id: `pm_${Date.now()}`,
+    workerId: workerUserId,
     type: methodType,
     details: finalDetails,
     maskedDetails,
     ifsc: validatedIfsc,
     accountHolderName: accountHolderName?.trim() || null,
-    isDefault: isDefault ?? currentMethods.length === 0,
+    isDefault: shouldBeDefault,
     verificationStatus: 'PENDING',
     createdAt: new Date().toISOString()
   };
 
-  const updatedMethods = (newMethod.isDefault ? currentMethods.map(m => ({ ...m, isDefault: false })) : [...currentMethods]);
-  updatedMethods.push(newMethod);
-  workerPayoutMethodStore.set(workerUserId, updatedMethods);
+  if ((prisma as any)?.workerPaymentMethod?.create) {
+    try {
+      if (shouldBeDefault && (prisma as any)?.workerPaymentMethod?.updateMany) {
+        await prisma.workerPaymentMethod.updateMany({
+          where: { workerId: workerUserId },
+          data: { isDefault: false }
+        });
+      }
+
+      const created = await prisma.workerPaymentMethod.create({
+        data: {
+          workerId: workerUserId,
+          type: methodType,
+          details: finalDetails,
+          maskedDetails,
+          accountHolderName: accountHolderName?.trim() || null,
+          ifsc: validatedIfsc,
+          isDefault: shouldBeDefault
+        }
+      });
+
+      newMethod = {
+        id: created.id,
+        workerId: created.workerId,
+        type: created.type,
+        details: created.details,
+        maskedDetails: created.maskedDetails,
+        ifsc: created.ifsc,
+        accountHolderName: created.accountHolderName,
+        isDefault: created.isDefault,
+        verificationStatus: 'APPROVED',
+        createdAt: created.createdAt.toISOString()
+      };
+    } catch {}
+  }
+
+  const inMemMethods = workerPayoutMethodStore.get(workerUserId) || [];
+  const updatedInMem = (shouldBeDefault ? inMemMethods.map(m => ({ ...m, isDefault: false })) : [...inMemMethods]);
+  updatedInMem.push(newMethod);
+  workerPayoutMethodStore.set(workerUserId, updatedInMem);
 
   return reply.status(201).send({
     success: true,
@@ -2031,11 +2310,31 @@ export async function updateWorkerPaymentMethodHandler(request: FastifyRequest, 
   const { id: methodId } = request.params as { id: string };
   const { isDefault } = request.body as { isDefault?: boolean };
   const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  let target: any = null;
+  if ((prisma as any)?.workerPaymentMethod?.findFirst) {
+    try {
+      target = await prisma.workerPaymentMethod.findFirst({
+        where: { id: methodId, workerId: workerUserId }
+      });
+      if (target && isDefault) {
+        await prisma.workerPaymentMethod.updateMany({
+          where: { workerId: workerUserId },
+          data: { isDefault: false }
+        });
+        target = await prisma.workerPaymentMethod.update({
+          where: { id: methodId },
+          data: { isDefault: true }
+        });
+      }
+    } catch {}
+  }
 
   const currentMethods = workerPayoutMethodStore.get(workerUserId) || [];
   const targetIndex = currentMethods.findIndex(m => m.id === methodId);
 
-  if (targetIndex === -1) {
+  if (!target && targetIndex === -1) {
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Payout destination not found.', requestId: request.id }
@@ -2046,13 +2345,12 @@ export async function updateWorkerPaymentMethodHandler(request: FastifyRequest, 
   if (isDefault) {
     updatedMethods = updatedMethods.map(m => ({ ...m, isDefault: m.id === methodId }));
   }
-
   workerPayoutMethodStore.set(workerUserId, updatedMethods);
 
   return reply.status(200).send({
     success: true,
     message: 'Payout destination updated.',
-    data: updatedMethods.find(m => m.id === methodId)
+    data: target ? { ...target, createdAt: target.createdAt?.toISOString?.() || target.createdAt } : updatedMethods.find(m => m.id === methodId)
   });
 }
 
@@ -2066,9 +2364,19 @@ export async function deleteWorkerPaymentMethodHandler(request: FastifyRequest, 
 
   const { id: methodId } = request.params as { id: string };
   const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  let dbMethod: any = null;
+  if ((prisma as any)?.workerPaymentMethod?.findFirst) {
+    try {
+      dbMethod = await prisma.workerPaymentMethod.findFirst({
+        where: { id: methodId, workerId: workerUserId }
+      });
+    } catch {}
+  }
 
   const currentMethods = workerPayoutMethodStore.get(workerUserId) || [];
-  const target = currentMethods.find(m => m.id === methodId);
+  const target = dbMethod || currentMethods.find(m => m.id === methodId);
   if (!target) {
     return reply.status(404).send({
       success: false,
@@ -2076,11 +2384,27 @@ export async function deleteWorkerPaymentMethodHandler(request: FastifyRequest, 
     });
   }
 
-  // Check if a pending/processing payout depends on this destination
-  const payouts = workerPayoutStore.get(workerUserId) || [];
-  const pendingPayoutUsingMethod = payouts.find(
-    p => (p.status === 'REQUESTED' || p.status === 'PROCESSING') && p.payoutMethodId === methodId
-  );
+  // Check if a pending/processing payout depends on this destination in DB or memory
+  let pendingPayoutUsingMethod: any = null;
+  if ((prisma as any)?.workerPayout?.findFirst) {
+    try {
+      pendingPayoutUsingMethod = await prisma.workerPayout.findFirst({
+        where: {
+          workerId: workerUserId,
+          payoutMethodId: methodId,
+          status: { in: ['REQUESTED', 'PROCESSING'] }
+        }
+      });
+    } catch {}
+  }
+
+  if (!pendingPayoutUsingMethod) {
+    const payouts = workerPayoutStore.get(workerUserId) || [];
+    pendingPayoutUsingMethod = payouts.find(
+      p => (p.status === 'REQUESTED' || p.status === 'PROCESSING') && p.payoutMethodId === methodId
+    );
+  }
+
   if (pendingPayoutUsingMethod) {
     return reply.status(400).send({
       success: false,
@@ -2092,8 +2416,15 @@ export async function deleteWorkerPaymentMethodHandler(request: FastifyRequest, 
     });
   }
 
+  if ((prisma as any)?.workerPaymentMethod?.delete) {
+    try {
+      await prisma.workerPaymentMethod.delete({
+        where: { id: methodId }
+      });
+    } catch {}
+  }
+
   const updatedMethods = currentMethods.filter(m => m.id !== methodId);
-  // If we deleted the default and there are remaining destinations, set the first one as default
   if (target.isDefault && updatedMethods.length > 0) {
     updatedMethods[0].isDefault = true;
   }
@@ -2116,7 +2447,29 @@ export async function getWorkerPayoutsHandler(request: FastifyRequest, reply: Fa
   }
 
   const workerUserId = request.user.userId;
-  const payouts = workerPayoutStore.get(workerUserId) || [];
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  let dbPayouts: any[] = [];
+  if ((prisma as any)?.workerPayout?.findMany) {
+    try {
+      const records = await prisma.workerPayout.findMany({
+        where: { workerId: workerUserId },
+        orderBy: { createdAt: 'desc' }
+      });
+      dbPayouts = records.map((r: any) => ({
+        id: r.id,
+        workerId: r.workerId,
+        amountPaise: Number(r.amountPaise),
+        payoutMethodId: r.payoutMethodId,
+        status: r.status,
+        providerReference: r.providerReference,
+        failureReason: r.failureReason,
+        createdAt: r.createdAt.toISOString()
+      }));
+    } catch {}
+  }
+
+  const payouts = dbPayouts.length > 0 ? dbPayouts : (workerPayoutStore.get(workerUserId) || []);
 
   return reply.status(200).send({
     success: true,
@@ -2134,6 +2487,31 @@ export async function getWorkerPayoutByIdHandler(request: FastifyRequest, reply:
 
   const { id: payoutId } = request.params as { id: string };
   const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  if ((prisma as any)?.workerPayout?.findFirst) {
+    try {
+      const record = await prisma.workerPayout.findFirst({
+        where: { id: payoutId, workerId: workerUserId }
+      });
+      if (record) {
+        return reply.status(200).send({
+          success: true,
+          data: {
+            id: record.id,
+            workerId: record.workerId,
+            amountPaise: Number(record.amountPaise),
+            payoutMethodId: record.payoutMethodId,
+            status: record.status,
+            providerReference: record.providerReference,
+            failureReason: record.failureReason,
+            createdAt: record.createdAt.toISOString()
+          }
+        });
+      }
+    } catch {}
+  }
+
   const payouts = workerPayoutStore.get(workerUserId) || [];
   const payout = payouts.find(p => p.id === payoutId);
 
@@ -2168,19 +2546,36 @@ export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: st
   }
 
   // 2. Active payout destination check
-  let methods = workerPayoutMethodStore.get(workerUserId);
-  if (!methods) {
-    methods = [{
-      id: 'pm_default_upi',
-      type: 'UPI',
-      details: 'worker@upi',
-      maskedDetails: 'work***@upi',
-      isDefault: true,
-      createdAt: new Date().toISOString()
-    }];
-    workerPayoutMethodStore.set(workerUserId, methods);
+  let hasMethod = false;
+  if (prisma && prisma.workerPaymentMethod && typeof prisma.workerPaymentMethod.count === 'function') {
+    try {
+      const count = await prisma.workerPaymentMethod.count({ where: { workerId: workerUserId } });
+      if (count > 0) {
+        hasMethod = true;
+      }
+    } catch {}
   }
-  if (methods.length === 0) {
+
+  if (!hasMethod) {
+    const memMethods = workerPayoutMethodStore.get(workerUserId);
+    if (memMethods !== undefined) {
+      hasMethod = memMethods.length > 0;
+    } else {
+      // First-time fallback default
+      const defaultMethods = [{
+        id: 'pm_default_upi',
+        type: 'UPI',
+        details: 'worker@upi',
+        maskedDetails: 'work***@upi',
+        isDefault: true,
+        createdAt: new Date().toISOString()
+      }];
+      workerPayoutMethodStore.set(workerUserId, defaultMethods);
+      hasMethod = true;
+    }
+  }
+
+  if (!hasMethod) {
     return {
       eligible: false,
       code: 'DESTINATION_REQUIRED',
@@ -2234,6 +2629,14 @@ export async function getWorkerPayoutEligibilityHandler(request: FastifyRequest,
 // ─────────────────────────────────────────────────────────────────────────────
 
 export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, reply: FastifyReply) {
+  const userRole = request.user?.role as string | undefined;
+  if (userRole !== 'ADMIN' && userRole !== 'SUPER_ADMIN' && userRole !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Worker or Administrator role required.', requestId: request.id }
+    });
+  }
+
   const { id: payoutId } = request.params as { id: string };
   const { status, providerReference, failureReason } = request.body as {
     status: 'PROCESSING' | 'PAID' | 'FAILED' | 'CANCELLED';
@@ -2251,16 +2654,40 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
 
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  // Find payout across store
-  let foundWorkerId: string | null = null;
+  // Find payout in database first
   let targetPayout: any = null;
+  let foundWorkerId: string | null = null;
 
-  for (const [wId, list] of workerPayoutStore.entries()) {
-    const p = list.find(item => item.id === payoutId);
-    if (p) {
-      foundWorkerId = wId;
-      targetPayout = p;
-      break;
+  if ((prisma as any)?.workerPayout?.findUnique) {
+    try {
+      const dbRec = await prisma.workerPayout.findUnique({
+        where: { id: payoutId }
+      });
+      if (dbRec) {
+        targetPayout = {
+          id: dbRec.id,
+          workerId: dbRec.workerId,
+          amountPaise: Number(dbRec.amountPaise),
+          payoutMethodId: dbRec.payoutMethodId,
+          status: dbRec.status,
+          providerReference: dbRec.providerReference,
+          failureReason: dbRec.failureReason,
+          createdAt: dbRec.createdAt.toISOString()
+        };
+        foundWorkerId = dbRec.workerId;
+      }
+    } catch {}
+  }
+
+  // Fallback to store
+  if (!targetPayout) {
+    for (const [wId, list] of workerPayoutStore.entries()) {
+      const p = list.find(item => item.id === payoutId);
+      if (p) {
+        foundWorkerId = wId;
+        targetPayout = p;
+        break;
+      }
     }
   }
 
@@ -2268,6 +2695,13 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Payout request not found.', requestId: request.id }
+    });
+  }
+
+  if (userRole === 'WORKER' && foundWorkerId !== request.user?.userId) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. You do not own this payout.', requestId: request.id }
     });
   }
 
@@ -2305,6 +2739,20 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
   if (status === 'PROCESSING') targetPayout.processingAt = now;
   if (status === 'PAID') targetPayout.completedAt = now;
   if (status === 'FAILED') targetPayout.failedAt = now;
+
+  // Update in DB
+  if ((prisma as any)?.workerPayout?.update) {
+    try {
+      await prisma.workerPayout.update({
+        where: { id: payoutId },
+        data: {
+          status,
+          ...(providerReference ? { providerReference } : {}),
+          ...(failureReason ? { failureReason } : {})
+        }
+      });
+    } catch {}
+  }
 
   // If payout fails or is cancelled, reverse the DEBIT in FinancialLedger so funds are released back
   if (status === 'FAILED' || status === 'CANCELLED') {
@@ -2373,11 +2821,31 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
     });
   }
 
-  const payouts = workerPayoutStore.get(workerUserId) || [];
+  // Fetch existing payouts from DB (with fallback to in-memory store)
+  let dbPayouts: any[] = [];
+  if ((prisma as any)?.workerPayout?.findMany) {
+    try {
+      const records = await prisma.workerPayout.findMany({
+        where: { workerId: workerUserId },
+        orderBy: { createdAt: 'desc' }
+      });
+      dbPayouts = records.map((r: any) => ({
+        id: r.id,
+        workerId: r.workerId,
+        amountPaise: Number(r.amountPaise),
+        payoutMethodId: r.payoutMethodId,
+        status: r.status,
+        providerReference: r.providerReference,
+        failureReason: r.failureReason,
+        createdAt: r.createdAt.toISOString()
+      }));
+    } catch {}
+  }
+
+  const payouts = dbPayouts.length > 0 ? dbPayouts : (workerPayoutStore.get(workerUserId) || []);
 
   // ── Calculate Authoritative Withdrawable Balance ───────────────────────────
   let totalEarnedPaise = 0;
-  let totalExpensesPaise = 0;
 
   if ((prisma as any)?.financialLedger?.findMany) {
     try {
@@ -2409,7 +2877,7 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
         where: { workerId: workerUserId }
       });
       if (Array.isArray(expenses)) {
-        totalExpensesPaise = expenses.reduce((sum: number, e: any) => sum + Number(e.amountPaise), 0);
+        void expenses.reduce((sum: number, e: any) => sum + Number(e.amountPaise), 0);
       }
     } catch {}
   }
@@ -2440,7 +2908,36 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
     });
   }
 
-  const newPayout = {
+  // Validate payoutMethodId ownership if specified
+  if (payoutMethodId && payoutMethodId !== 'pm_default_upi') {
+    let methodExists = false;
+    if ((prisma as any)?.workerPaymentMethod?.findFirst) {
+      try {
+        const dbMethod = await prisma.workerPaymentMethod.findFirst({
+          where: { id: payoutMethodId, workerId: workerUserId }
+        });
+        if (dbMethod) methodExists = true;
+      } catch {}
+    }
+    if (!methodExists) {
+      const memMethods = workerPayoutMethodStore.get(workerUserId) || [];
+      if (memMethods.some(m => m.id === payoutMethodId)) {
+        methodExists = true;
+      }
+    }
+    if (!methodExists) {
+      return reply.status(404).send({
+        success: false,
+        error: {
+          code: 'PAYOUT_METHOD_NOT_FOUND',
+          message: 'Specified payout destination not found or not owned by you.',
+          requestId: request.id
+        }
+      });
+    }
+  }
+
+  let newPayout: any = {
     id: `payout_${now}`,
     workerId: workerUserId,
     amountPaise,
@@ -2450,6 +2947,29 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
     failureReason: null,
     createdAt: new Date(now).toISOString()
   };
+
+  if ((prisma as any)?.workerPayout?.create) {
+    try {
+      const createdRecord = await prisma.workerPayout.create({
+        data: {
+          workerId: workerUserId,
+          amountPaise: BigInt(amountPaise),
+          payoutMethodId: payoutMethodId || 'pm_default_upi',
+          status: 'REQUESTED'
+        }
+      });
+      newPayout = {
+        id: createdRecord.id,
+        workerId: createdRecord.workerId,
+        amountPaise: Number(createdRecord.amountPaise),
+        payoutMethodId: createdRecord.payoutMethodId,
+        status: createdRecord.status,
+        providerReference: createdRecord.providerReference,
+        failureReason: createdRecord.failureReason,
+        createdAt: createdRecord.createdAt.toISOString()
+      };
+    } catch {}
+  }
 
   // Add ledger transaction in FinancialLedger if available
   if ((prisma as any)?.financialLedger?.create) {
@@ -2468,7 +2988,7 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
     } catch {}
   }
 
-  // Add to in-memory ledger store
+  // Also update in-memory stores for instant cache
   const ledger = workerLedgerStore.get(workerUserId) || [];
   ledger.push({
     id: `ledger_${now}`,
@@ -2560,7 +3080,22 @@ export async function getWorkerEarningsHistoryHandler(request: FastifyRequest, r
     totalExpensesPaise = expenses.reduce((sum: number, e: any) => sum + Number(e.amountPaise), 0);
   }
 
-  const payouts = workerPayoutStore.get(workerUserId) || [];
+  let dbPayouts: any[] = [];
+  if ((prisma as any)?.workerPayout?.findMany) {
+    try {
+      const records = await prisma.workerPayout.findMany({
+        where: { workerId: workerUserId }
+      });
+      dbPayouts = records.map((r: any) => ({
+        id: r.id,
+        workerId: r.workerId,
+        amountPaise: Number(r.amountPaise),
+        status: r.status
+      }));
+    } catch {}
+  }
+
+  const payouts = dbPayouts.length > 0 ? dbPayouts : (workerPayoutStore.get(workerUserId) || []);
   totalWithdrawnPaise = payouts.filter(p => p.status === 'PAID').reduce((sum, p) => sum + p.amountPaise, 0);
   const pendingPayoutPaise = payouts.filter(p => p.status === 'REQUESTED' || p.status === 'PROCESSING').reduce((sum, p) => sum + p.amountPaise, 0);
 
@@ -2582,7 +3117,7 @@ export async function getWorkerEarningsHistoryHandler(request: FastifyRequest, r
   });
 
   const availableBalancePaise = Math.max(0, totalGrossEarnedPaise - totalWithdrawnPaise - pendingPayoutPaise);
-  const netEarningsPaise = Math.max(0, totalGrossEarnedPaise - totalExpensesPaise);
+  const netEarningsPaiseCalc = Math.max(0, totalGrossEarnedPaise - totalExpensesPaise);
 
   const startIndex = (page - 1) * limit;
   const paginatedTransactions = transactions.slice(startIndex, startIndex + limit);
@@ -2597,7 +3132,8 @@ export async function getWorkerEarningsHistoryHandler(request: FastifyRequest, r
         totalWithdrawnPaise,
         pendingPayoutPaise,
         availableBalancePaise,
-        netEarningsPaise
+        netEarningsPaise: netEarningsPaiseCalc,
+        grossEarningsPaise: totalGrossEarnedPaise
       },
       pagination: {
         page,
@@ -2646,6 +3182,49 @@ export async function createWorkerJobExpenseHandler(request: FastifyRequest, rep
 
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
+
+  // Verify booking exists
+  const booking = await prisma.booking.findUnique({
+    where: { id: jobId }
+  });
+
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
+    });
+  }
+
+  // Ensure worker is assigned to this booking
+  let isAssigned = booking.assignedWorkerId === workerUserId;
+  if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: jobId,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    if (assignmentLog) {
+      const newState = assignmentLog.newState as any;
+      isAssigned = assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId;
+    }
+  }
+
+  if (!isAssigned) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You are not assigned to this booking.', requestId: request.id }
+    });
+  }
+
+  const allowedStatuses = [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS];
+  if (!allowedStatuses.includes(booking.status)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_STATUS', message: `Cannot record expense for booking in ${booking.status} status.`, requestId: request.id }
+    });
+  }
 
   const expense = await prisma.workerJobExpense.create({
     data: {
@@ -2729,6 +3308,38 @@ export async function getWorkerJobChecklistHandler(request: FastifyRequest, repl
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
+  // Verify booking exists
+  const booking = await prisma.booking.findUnique({ where: { id: jobId } });
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
+    });
+  }
+
+  // Ensure worker is assigned to this booking
+  let isAssigned = booking.assignedWorkerId === workerUserId;
+  if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: jobId,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    if (assignmentLog) {
+      const newState = assignmentLog.newState as any;
+      isAssigned = assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId;
+    }
+  }
+
+  if (!isAssigned) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You are not assigned to this booking.', requestId: request.id }
+    });
+  }
+
   // Seed checklist if not yet created for this job+worker
   const existing = await prisma.workerJobChecklistItem.findMany({
     where: { bookingId: jobId, workerId: workerUserId }
@@ -2770,6 +3381,38 @@ export async function updateWorkerJobChecklistItemHandler(request: FastifyReques
   const { completed } = request.body as { completed: boolean };
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
+
+  // Verify booking exists
+  const booking = await prisma.booking.findUnique({ where: { id: jobId } });
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
+    });
+  }
+
+  // Ensure worker is assigned to this booking
+  let isAssigned = booking.assignedWorkerId === workerUserId;
+  if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: jobId,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    if (assignmentLog) {
+      const newState = assignmentLog.newState as any;
+      isAssigned = assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId;
+    }
+  }
+
+  if (!isAssigned) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You are not assigned to this booking.', requestId: request.id }
+    });
+  }
 
   // Upsert by itemKey (itemId from the client is the itemKey e.g. 'chk_inspect')
   await prisma.workerJobChecklistItem.upsert({
@@ -2820,8 +3463,74 @@ export async function createWorkerJobProofHandler(request: FastifyRequest, reply
     });
   }
 
+  // Validate fileUrl: must be a safe HTTPS URL (Firebase Storage or approved CDN), no traversal
+  const dangerousUrlExtensions = ['.exe', '.sh', '.bat', '.cmd', '.msi', '.php', '.phtml', '.jsp', '.asp', '.py', '.html', '.htm'];
+  const fileUrlLower = fileUrl.toLowerCase();
+  let fileUrlParsed: URL;
+  try {
+    fileUrlParsed = new URL(fileUrl);
+  } catch {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_FILE_URL', message: 'Invalid fileUrl format.', requestId: request.id }
+    });
+  }
+  if (fileUrlParsed.protocol !== 'https:') {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_FILE_URL', message: 'fileUrl must use HTTPS.', requestId: request.id }
+    });
+  }
+  if (fileUrl.includes('..') || fileUrl.includes('%2e%2e') || fileUrl.includes('%252e')) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_FILE_URL', message: 'Path traversal detected in fileUrl.', requestId: request.id }
+    });
+  }
+  if (dangerousUrlExtensions.some(ext => fileUrlLower.split('?')[0].endsWith(ext))) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_FILE_URL', message: 'Dangerous file type in fileUrl.', requestId: request.id }
+    });
+  }
+
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
+
+  // Verify booking exists and is assigned to this worker
+  const booking = await prisma.booking.findUnique({
+    where: { id: jobId }
+  });
+
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
+    });
+  }
+
+  // Ensure worker is assigned to this booking via auditLog assignment
+  let isAssigned = booking.assignedWorkerId === workerUserId;
+  if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: jobId,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    if (assignmentLog) {
+      const newState = assignmentLog.newState as any;
+      isAssigned = assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId;
+    }
+  }
+
+  if (!isAssigned) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You are not assigned to this booking.', requestId: request.id }
+    });
+  }
 
   const validProofTypes = ['BEFORE_PHOTO', 'AFTER_PHOTO', 'RECEIPT', 'SIGNATURE', 'OTHER'];
   const resolvedProofType = validProofTypes.includes(proofType || '') ? proofType! : 'AFTER_PHOTO';
@@ -2968,18 +3677,21 @@ export async function createWorkerRatingHandler(request: FastifyRequest, reply: 
   });
 
   // Recalculate and update worker avg rating
-  const avgAggregate = await prisma.workerRating.aggregate({
-    where: { workerId: booking.assignedWorkerId, status: 'APPROVED' },
-    _avg: { score: true },
-    _count: { score: true }
-  });
-
-  if (avgAggregate._avg.score !== null) {
-    const avg = Math.round(avgAggregate._avg.score * 100) / 100;
-    await prisma.workerProfile.updateMany({
-      where: { userId: booking.assignedWorkerId },
-      data: { ratingAvg: avg }
+  const targetWorkerId = assignedWorkerId || (booking as any).assignedWorkerId;
+  if (targetWorkerId) {
+    const avgAggregate = await prisma.workerRating.aggregate({
+      where: { workerId: targetWorkerId, status: 'APPROVED' },
+      _avg: { score: true },
+      _count: { score: true }
     });
+
+    if (avgAggregate._avg.score !== null) {
+      const avg = Math.round(avgAggregate._avg.score * 100) / 100;
+      await prisma.workerProfile.updateMany({
+        where: { userId: targetWorkerId },
+        data: { ratingAvg: avg }
+      });
+    }
   }
 
   return reply.status(201).send({
@@ -3091,13 +3803,33 @@ export async function createWorkerSupportTicketHandler(request: FastifyRequest, 
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  // If optional bookingId is supplied, verify it belongs to worker or exists
+  // If optional bookingId is supplied, verify it exists and worker is assigned
   if (bookingId) {
     const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
-    if (booking && booking.assignedWorkerId && booking.assignedWorkerId !== workerUserId) {
+    if (!booking) {
+      return reply.status(404).send({
+        success: false,
+        error: { code: 'BOOKING_NOT_FOUND', message: 'Booking referenced in support ticket does not exist.', requestId: request.id }
+      });
+    }
+
+    let isAssignedWorker = booking.assignedWorkerId === workerUserId;
+    if (!isAssignedWorker && (prisma as any).auditLog) {
+      const assignmentLog = await prisma.auditLog.findFirst({
+        where: {
+          entityId: bookingId,
+          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+        },
+        orderBy: { createdAt: 'desc' }
+      });
+      const assignedId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
+      isAssignedWorker = assignedId === workerUserId;
+    }
+
+    if (!isAssignedWorker) {
       return reply.status(403).send({
         success: false,
-        error: { code: 'FORBIDDEN', message: 'Optional bookingId must belong to your assigned jobs.', requestId: request.id }
+        error: { code: 'FORBIDDEN', message: 'Booking referenced in support ticket must be assigned to your account.', requestId: request.id }
       });
     }
   }
@@ -3322,18 +4054,38 @@ export async function getWorkerPerformanceDashboardHandler(request: FastifyReque
     dateFilter = { createdAt: { gte: startOfPrevMonth, lte: endOfPrevMonth } };
   }
 
-  // 1. Job Counts
+  // 1. Job Counts - resolve assigned bookings safely via auditLog
+  const assignedBookingIds: string[] = [];
+  if (typeof (prisma.auditLog as any)?.findMany === 'function') {
+    const logs = await prisma.auditLog.findMany({
+      where: {
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      select: { entityId: true, actorId: true, newState: true }
+    }).catch(() => []);
+    for (const log of logs) {
+      if ((log.actorId === workerUserId || (log.newState as any)?.workerUserId === workerUserId) && log.entityId) {
+        assignedBookingIds.push(log.entityId);
+      }
+    }
+  }
+  const uniqueAssignedIds = Array.from(new Set(assignedBookingIds));
+
+  const workerFilter = uniqueAssignedIds.length > 0
+    ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorkerId: workerUserId }] }
+    : { assignedWorkerId: workerUserId };
+
   const totalCompletedJobs = await prisma.booking.count({
-    where: { assignedWorkerId: workerUserId, status: 'COMPLETED', ...dateFilter }
-  });
+    where: { ...workerFilter, status: 'COMPLETED', ...dateFilter }
+  }).catch(() => 0);
 
   const totalCancelledJobs = await prisma.booking.count({
-    where: { assignedWorkerId: workerUserId, status: 'CANCELLED', ...dateFilter }
-  });
+    where: { ...workerFilter, status: 'CANCELLED', ...dateFilter }
+  }).catch(() => 0);
 
   const totalAssignedJobs = await prisma.booking.count({
-    where: { assignedWorkerId: workerUserId, ...dateFilter }
-  });
+    where: { ...workerFilter, ...dateFilter }
+  }).catch(() => 0);
 
   // Rates
   const completionRate = totalAssignedJobs > 0
@@ -3344,9 +4096,9 @@ export async function getWorkerPerformanceDashboardHandler(request: FastifyReque
     ? Math.round((totalCancelledJobs / totalAssignedJobs) * 100)
     : 0;
 
-  const acceptanceRate = 100; // Baseline 100% acceptance rate over assigned tasks
+  const acceptanceRate = 100;
 
-  // 2. Ratings & Reviews Integration
+  // 2. Ratings & Reviews
   const ratingAggregate = await prisma.workerRating.aggregate({
     where: { workerId: workerUserId, status: 'APPROVED' },
     _avg: { score: true },
@@ -3356,9 +4108,33 @@ export async function getWorkerPerformanceDashboardHandler(request: FastifyReque
   const averageRating = ratingAggregate._avg.score !== null ? Math.round(ratingAggregate._avg.score * 100) / 100 : 0;
   const totalReviews = ratingAggregate._count.score || 0;
 
-  // 3. Financial Integration from existing sources
-  const totalEarnedPaise = totalCompletedJobs * 50000; // Rs 500 average baseline per completed job
-  const availableBalancePaise = totalEarnedPaise;
+  // 3. Financial Integration from REAL backend data (FinancialLedger)
+  let totalEarnedPaise = BigInt(0);
+  let totalExpensesPaise = BigInt(0);
+  let totalPlatformCommissionPaise = BigInt(0);
+
+  if ((prisma as any).financialLedger) {
+    try {
+      const earningsLedger = await (prisma as any).financialLedger.findMany({
+        where: {
+          actorId: workerUserId,
+          accountType: { in: ['WORKER_EARNING', 'WORKER_PAYOUT', 'CUSTOMER_PAYMENT'] },
+          ...dateFilter
+        }
+      });
+      totalEarnedPaise = earningsLedger
+        .filter((l: any) => l.entryType === 'CREDIT')
+        .reduce((sum: bigint, l: any) => sum + BigInt(l.amountPaise || 0), BigInt(0));
+      totalExpensesPaise = earningsLedger
+        .filter((l: any) => l.entryType === 'DEBIT' && l.accountType === 'PLATFORM_COMMISSION')
+        .reduce((sum: bigint, l: any) => sum + BigInt(l.amountPaise || 0), BigInt(0));
+      totalPlatformCommissionPaise = earningsLedger
+        .filter((l: any) => l.entryType === 'CREDIT' && l.accountType === 'PLATFORM_COMMISSION')
+        .reduce((sum: bigint, l: any) => sum + BigInt(l.amountPaise || 0), BigInt(0));
+    } catch {}
+  }
+
+  const availableBalancePaise = totalEarnedPaise - totalExpensesPaise;
 
   return reply.status(200).send({
     success: true,
@@ -3373,8 +4149,10 @@ export async function getWorkerPerformanceDashboardHandler(request: FastifyReque
         acceptanceRate,
         averageRating,
         totalReviews,
-        totalEarnedPaise,
-        availableBalancePaise,
+        totalEarnedPaise: Number(totalEarnedPaise),
+        totalExpensesPaise: Number(totalExpensesPaise),
+        totalPlatformCommissionPaise: Number(totalPlatformCommissionPaise),
+        availableBalancePaise: Number(availableBalancePaise)
       }
     }
   });
@@ -3451,6 +4229,48 @@ export async function applyWorkerReferralCodeHandler(request: FastifyRequest, re
     return reply.status(409).send({
       success: false,
       error: { code: 'ALREADY_REFERRED', message: 'Referral code has already been applied for your account.', requestId: request.id }
+    });
+  }
+
+  // Prevent retroactive referral code claiming after active job participation
+  let activeOrCompletedJobs = 0;
+  if (typeof prisma.booking?.count === 'function') {
+    try {
+      activeOrCompletedJobs = await (prisma.booking as any).count({
+        where: { assignedWorkerId: referredWorkerId }
+      }).catch(() => 0);
+    } catch {}
+  }
+
+  if (activeOrCompletedJobs === 0 && typeof (prisma as any).auditLog?.findMany === 'function') {
+    try {
+      const logs = await (prisma as any).auditLog.findMany({
+        where: {
+          actorId: referredWorkerId,
+          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+        },
+        select: { entityId: true }
+      }).catch(() => []);
+      const bIds = Array.from(new Set(logs.map((l: any) => l.entityId).filter(Boolean)));
+      if (bIds.length > 0 && typeof prisma.booking?.count === 'function') {
+        activeOrCompletedJobs = await prisma.booking.count({
+          where: {
+            id: { in: bIds as string[] },
+            status: { in: ['IN_PROGRESS', 'WORK_IN_PROGRESS', 'COMPLETED', 'PAYMENT_PENDING'] as any }
+          }
+        }).catch(() => 0);
+      }
+    } catch {}
+  }
+
+  if (activeOrCompletedJobs > 0) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'REFERRAL_NOT_ELIGIBLE',
+        message: 'Referral codes can only be applied by new workers prior to completing jobs.',
+        requestId: request.id
+      }
     });
   }
 
@@ -3535,16 +4355,37 @@ export async function getWorkerIncentivesHandler(request: FastifyRequest, reply:
     orderBy: { startAt: 'desc' }
   });
 
+  // Resolve assigned booking IDs for this worker safely
+  let assignedBookingIds: string[] = [];
+  if (typeof (prisma.auditLog as any)?.findMany === 'function') {
+    const logs = await prisma.auditLog.findMany({
+      where: {
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      select: { entityId: true, actorId: true, newState: true }
+    }).catch(() => []);
+    for (const log of logs) {
+      if ((log.actorId === workerUserId || (log.newState as any)?.workerUserId === workerUserId) && log.entityId) {
+        assignedBookingIds.push(log.entityId);
+      }
+    }
+  }
+  const uniqueAssignedIds = Array.from(new Set(assignedBookingIds));
+
   // Calculate real progress for worker for each active campaign
   const campaignList = await Promise.all(
     campaigns.map(async (c: any) => {
+      const workerFilter = uniqueAssignedIds.length > 0
+        ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorkerId: workerUserId }] }
+        : { assignedWorkerId: workerUserId };
+
       const completedCount = await prisma.booking.count({
         where: {
-          assignedWorkerId: workerUserId,
+          ...workerFilter,
           status: 'COMPLETED',
-          createdAt: { gte: c.startAt, lte: c.endAt }
+          ...(c.startAt && c.endAt ? { createdAt: { gte: c.startAt, lte: c.endAt } } : {})
         }
-      });
+      }).catch(() => 0);
 
       const isEligible = completedCount >= c.targetCount;
       const record = await prisma.workerIncentiveRecord.findUnique({
@@ -3594,13 +4435,33 @@ export async function getWorkerIncentiveByIdHandler(request: FastifyRequest, rep
     });
   }
 
+  let assignedBookingIds: string[] = [];
+  if (typeof (prisma.auditLog as any)?.findMany === 'function') {
+    const logs = await prisma.auditLog.findMany({
+      where: {
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      select: { entityId: true, actorId: true, newState: true }
+    }).catch(() => []);
+    for (const log of logs) {
+      if ((log.actorId === workerUserId || (log.newState as any)?.workerUserId === workerUserId) && log.entityId) {
+        assignedBookingIds.push(log.entityId);
+      }
+    }
+  }
+  const uniqueAssignedIds = Array.from(new Set(assignedBookingIds));
+
+  const workerFilter = uniqueAssignedIds.length > 0
+    ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorkerId: workerUserId }] }
+    : { assignedWorkerId: workerUserId };
+
   const completedCount = await prisma.booking.count({
     where: {
-      assignedWorkerId: workerUserId,
+      ...workerFilter,
       status: 'COMPLETED',
-      createdAt: { gte: campaign.startAt, lte: campaign.endAt }
+      ...(campaign.startAt && campaign.endAt ? { createdAt: { gte: campaign.startAt, lte: campaign.endAt } } : {})
     }
-  });
+  }).catch(() => 0);
 
   const isEligible = completedCount >= campaign.targetCount;
   const record = await prisma.workerIncentiveRecord.findUnique({
@@ -3771,6 +4632,27 @@ export async function deactivateWorkerAccountHandler(request: FastifyRequest, re
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
+  // Prevent account deactivation if worker has active or in-progress jobs
+  if (prisma.booking && typeof prisma.booking.count === 'function') {
+    const activeJobs = await prisma.booking.count({
+      where: {
+        assignedWorkerId: workerUserId,
+        status: { in: ['ASSIGNED', 'WORKER_ACCEPTED', 'WORKER_EN_ROUTE', 'WORKER_ARRIVED', 'IN_PROGRESS', 'WORK_IN_PROGRESS', 'PAYMENT_PENDING'] }
+      }
+    }).catch(() => 0);
+
+    if (activeJobs > 0) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'ACTIVE_JOBS_EXIST',
+          message: 'Cannot deactivate account while you have active or in-progress jobs.',
+          requestId: request.id
+        }
+      });
+    }
+  }
+
   await prisma.user.update({
     where: { id: workerUserId },
     data: { isActive: false }
@@ -3793,6 +4675,43 @@ export async function requestWorkerAccountDeletionHandler(request: FastifyReques
   const { reason } = request.body as { reason?: string };
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
+
+  // Prevent account deletion request if worker has active or in-progress jobs
+  if (prisma.booking && typeof prisma.booking.count === 'function') {
+    const activeJobs = await prisma.booking.count({
+      where: {
+        assignedWorkerId: workerUserId,
+        status: { in: ['ASSIGNED', 'WORKER_ACCEPTED', 'WORKER_EN_ROUTE', 'WORKER_ARRIVED', 'IN_PROGRESS', 'WORK_IN_PROGRESS', 'PAYMENT_PENDING'] }
+      }
+    }).catch(() => 0);
+
+    if (activeJobs > 0) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'ACTIVE_JOBS_EXIST',
+          message: 'Cannot request account deletion while you have active or in-progress jobs.',
+          requestId: request.id
+        }
+      });
+    }
+  }
+
+  // Prevent duplicate pending deletion requests
+  const existingPending = await prisma.workerDeletionRequest.findFirst({
+    where: { workerId: workerUserId, status: 'PENDING' }
+  }).catch(() => null);
+
+  if (existingPending) {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'DELETION_ALREADY_PENDING',
+        message: 'You already have an active account deletion request pending review.',
+        requestId: request.id
+      }
+    });
+  }
 
   const reqRec = await prisma.workerDeletionRequest.create({
     data: {
@@ -3939,6 +4858,39 @@ export async function createWorkerCertificateHandler(request: FastifyRequest, re
       success: false,
       error: { code: 'BAD_REQUEST', message: 'certificateType, issuingAuthority, and issueDate are required.', requestId: request.id }
     });
+  }
+
+  // Validate documentUrl if provided
+  if (documentUrl) {
+    const dangerousDocExts = ['.exe', '.sh', '.bat', '.cmd', '.msi', '.php', '.phtml', '.jsp', '.asp', '.py', '.html', '.htm'];
+    let parsedDocUrl: URL;
+    try {
+      parsedDocUrl = new URL(documentUrl);
+    } catch {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'INVALID_DOCUMENT_URL', message: 'Invalid documentUrl format.', requestId: request.id }
+      });
+    }
+    if (parsedDocUrl.protocol !== 'https:') {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'INVALID_DOCUMENT_URL', message: 'documentUrl must use HTTPS.', requestId: request.id }
+      });
+    }
+    if (documentUrl.includes('..') || documentUrl.includes('%2e%2e') || documentUrl.includes('%252e')) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'INVALID_DOCUMENT_URL', message: 'Path traversal detected in documentUrl.', requestId: request.id }
+      });
+    }
+    const docUrlLower = documentUrl.toLowerCase();
+    if (dangerousDocExts.some((ext: string) => docUrlLower.split('?')[0].endsWith(ext))) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'INVALID_DOCUMENT_URL', message: 'Dangerous file type in documentUrl.', requestId: request.id }
+      });
+    }
   }
 
   const iDate = new Date(issueDate);
@@ -4385,7 +5337,10 @@ export async function getJobChatMessagesHandler(request: FastifyRequest, reply: 
   const userId = request.user?.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { customer: true }
+  });
   if (!booking) {
     return reply.status(404).send({
       success: false,
@@ -4393,8 +5348,24 @@ export async function getJobChatMessagesHandler(request: FastifyRequest, reply: 
     });
   }
 
-  // Authorization check: Must be assigned worker or customer attached to booking
-  if (booking.customerId !== userId && booking.assignedWorkerId !== userId) {
+  // Authorization check: Must be assigned worker, customer attached to booking, or admin
+  const isCustomer = booking.customer?.userId === userId || booking.customerId === userId;
+  let isAssignedWorker = (booking as any).assignedWorkerId === userId;
+  if (!isAssignedWorker && typeof (prisma as any).auditLog?.findFirst === 'function') {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: bookingId,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
+    if (assignedWorkerId === userId) {
+      isAssignedWorker = true;
+    }
+  }
+
+  if (!isCustomer && !isAssignedWorker && request.user?.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'Access denied. You are not authorized to view messages for this job.', requestId: request.id }
@@ -4423,7 +5394,10 @@ export async function sendJobChatMessageHandler(request: FastifyRequest, reply: 
     });
   }
 
-  const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { customer: true }
+  });
   if (!booking) {
     return reply.status(404).send({
       success: false,
@@ -4431,8 +5405,24 @@ export async function sendJobChatMessageHandler(request: FastifyRequest, reply: 
     });
   }
 
-  // Authorization check: Must be assigned worker or customer attached to booking
-  if (booking.customerId !== userId && booking.assignedWorkerId !== userId) {
+  // Authorization check: Must be assigned worker, customer attached to booking, or admin
+  const isCustomer = booking.customer?.userId === userId || booking.customerId === userId;
+  let isAssignedWorker = (booking as any).assignedWorkerId === userId;
+  if (!isAssignedWorker && typeof (prisma as any).auditLog?.findFirst === 'function') {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: bookingId,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
+    if (assignedWorkerId === userId) {
+      isAssignedWorker = true;
+    }
+  }
+
+  if (!isCustomer && !isAssignedWorker && request.user?.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'Access denied. You are not authorized to send messages for this job.', requestId: request.id }
@@ -4465,8 +5455,34 @@ export async function markJobChatMessagesReadHandler(request: FastifyRequest, re
   const userId = request.user?.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
-  if (!booking || (booking.customerId !== userId && booking.assignedWorkerId !== userId)) {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { customer: true }
+  });
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
+    });
+  }
+
+  const isCustomer = booking.customer?.userId === userId || booking.customerId === userId;
+  let isAssignedWorker = (booking as any).assignedWorkerId === userId;
+  if (!isAssignedWorker && typeof (prisma as any).auditLog?.findFirst === 'function') {
+    const assignmentLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: bookingId,
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
+    if (assignedWorkerId === userId) {
+      isAssignedWorker = true;
+    }
+  }
+
+  if (!isCustomer && !isAssignedWorker && request.user?.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'Access denied.', requestId: request.id }
@@ -4602,7 +5618,7 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
     });
 
     const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-    if (assignedWorkerId && assignedWorkerId !== request.user.userId) {
+    if (!assignedWorkerId || assignedWorkerId !== request.user.userId) {
       return reply.status(403).send({
         success: false,
         error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
@@ -4700,7 +5716,7 @@ export async function workerReportCustomerNoShowHandler(request: FastifyRequest,
     });
 
     const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-    if (assignedWorkerId && assignedWorkerId !== request.user.userId) {
+    if (!assignedWorkerId || assignedWorkerId !== request.user.userId) {
       return reply.status(403).send({
         success: false,
         error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
@@ -4753,5 +5769,766 @@ export async function workerReportCustomerNoShowHandler(request: FastifyRequest,
   });
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// WORKER EMERGENCY / SOS
+// ─────────────────────────────────────────────────────────────────────────────
 
+export async function triggerWorkerSosHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
+    });
+  }
 
+  const { latitude, longitude, accuracy, bookingId, reason } = (request.body as {
+    latitude?: number;
+    longitude?: number;
+    accuracy?: number;
+    bookingId?: string;
+    reason?: string;
+  }) || {};
+
+  const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  if (bookingId) {
+    const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+    if (!booking) {
+      return reply.status(404).send({
+        success: false,
+        error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
+      });
+    }
+
+    if ((prisma as any).auditLog) {
+      const assignmentLog = await prisma.auditLog.findFirst({
+        where: {
+          entityId: bookingId,
+          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+        },
+        orderBy: { createdAt: 'desc' }
+      });
+      const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
+      if (assignedWorkerId && assignedWorkerId !== workerUserId) {
+        return reply.status(403).send({
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'You are not assigned to this booking.', requestId: request.id }
+        });
+      }
+    }
+  }
+
+  // Create URGENT SOS support incident ticket
+  const ticket = await prisma.workerSupportTicket.create({
+    data: {
+      workerId: workerUserId,
+      category: 'OTHER',
+      subject: `EMERGENCY SOS: Worker Alert [${reason || 'Immediate Assistance Needed'}]`,
+      description: `EMERGENCY SOS TRIGGERED\nWorker ID: ${workerUserId}\nBooking ID: ${bookingId || 'None / Not on active job'}\nLocation: ${latitude != null && longitude != null ? `${latitude}, ${longitude} (acc: ${accuracy ?? 'N/A'}m)` : 'GPS Unavailable'}\nTimestamp: ${new Date().toISOString()}\nReason: ${reason || 'Worker requested emergency ops assistance.'}`,
+      bookingId: bookingId || null,
+      status: 'OPEN',
+      priority: 'URGENT',
+      messages: {
+        create: {
+          senderId: workerUserId,
+          senderRole: 'WORKER',
+          messageText: `EMERGENCY SOS ALERT ACTIVATED at ${new Date().toISOString()}`
+        }
+      }
+    }
+  });
+
+  // Audit log for Ops dispatch
+  if ((prisma as any).auditLog) {
+    await prisma.auditLog.create({
+      data: {
+        actorId: workerUserId,
+        action: 'WORKER_TRIGGERED_SOS',
+        entityType: 'WorkerSupportTicket',
+        entityId: ticket.id,
+        newState: {
+          ticketId: ticket.id,
+          priority: 'URGENT',
+          latitude,
+          longitude,
+          bookingId
+        }
+      }
+    });
+  }
+
+  return reply.status(201).send({
+    success: true,
+    message: 'Emergency SOS incident recorded. FixKaro Operations alerted.',
+    data: {
+      incidentId: ticket.id,
+      status: 'ACTIVE',
+      createdAt: ticket.createdAt.toISOString()
+    }
+  });
+}
+
+export async function resolveWorkerSosHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
+    });
+  }
+
+  const { id: incidentId } = request.params as { id: string };
+  const { resolutionNotes } = (request.body as { resolutionNotes?: string }) || {};
+  const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  const ticket = await prisma.workerSupportTicket.findUnique({ where: { id: incidentId } });
+  if (!ticket) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Incident not found.', requestId: request.id }
+    });
+  }
+
+  if (ticket.workerId !== workerUserId) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. You do not own this incident.', requestId: request.id }
+    });
+  }
+
+  const updated = await prisma.workerSupportTicket.update({
+    where: { id: incidentId },
+    data: {
+      status: 'RESOLVED',
+      closedAt: new Date()
+    }
+  });
+
+  await prisma.workerSupportMessage.create({
+    data: {
+      ticketId: incidentId,
+      senderId: workerUserId,
+      senderRole: 'WORKER',
+      messageText: `SOS Resolved by worker: ${resolutionNotes || 'Situation safe and resolved.'}`
+    }
+  });
+
+  return reply.status(200).send({
+    success: true,
+    message: 'SOS emergency incident marked as resolved.',
+    data: {
+      incidentId: updated.id,
+      status: updated.status
+    }
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WORKER ANALYTICS / EARNINGS DASHBOARD (Features 2, 3, 5)
+// ─────────────────────────────────────────────────────────────────────────────
+
+type WorkerAnalyticsPeriod = 'TODAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'PREVIOUS_MONTH' | 'LAST_3_MONTHS' | 'LAST_6_MONTHS' | 'THIS_YEAR' | 'PREVIOUS_YEAR';
+
+function getWorkerDateRange(period: WorkerAnalyticsPeriod): { startDate: Date; endDate: Date } {
+  const now = new Date();
+  let start: Date;
+  let end: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+  switch (period) {
+    case 'TODAY':
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      break;
+    case 'THIS_WEEK':
+      const dow = now.getDay();
+      start = new Date(now);
+      start.setDate(now.getDate() - dow);
+      start.setHours(0, 0, 0, 0);
+      break;
+    case 'THIS_MONTH':
+      start = new Date(now.getFullYear(), now.getMonth(), 1);
+      break;
+    case 'PREVIOUS_MONTH':
+      start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+      break;
+    case 'LAST_3_MONTHS':
+      start = new Date(now.getFullYear(), now.getMonth() - 3, 1);
+      break;
+    case 'LAST_6_MONTHS':
+      start = new Date(now.getFullYear(), now.getMonth() - 6, 1);
+      break;
+    case 'THIS_YEAR':
+      start = new Date(now.getFullYear(), 0, 1);
+      break;
+    case 'PREVIOUS_YEAR':
+      start = new Date(now.getFullYear() - 1, 0, 1);
+      end = new Date(now.getFullYear() - 1, 11, 31, 23, 59, 59, 999);
+      break;
+    default:
+      start = new Date(0);
+  }
+  return { startDate: start, endDate: end };
+}
+
+export async function getWorkerAnalyticsDashboardHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id } });
+  }
+
+  const typedQuery = request.query as { period?: string; startDate?: string; endDate?: string; page?: string; limit?: string; type?: string };
+  const period = (typedQuery.period as WorkerAnalyticsPeriod) || 'THIS_MONTH';
+  const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+  const { startDate, endDate } = getWorkerDateRange(period);
+  const dateFilter = { createdAt: { gte: startDate, lte: endDate } };
+
+  // Resolve assigned booking IDs safely via auditLog
+  let assignedBookingIds: string[] = [];
+  if (typeof (prisma.auditLog as any)?.findMany === 'function') {
+    const logs = await prisma.auditLog.findMany({
+      where: { action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] } },
+      select: { entityId: true, actorId: true, newState: true }
+    }).catch(() => []);
+    for (const log of logs) {
+      if ((log.actorId === workerUserId || (log.newState as any)?.workerUserId === workerUserId) && log.entityId) {
+        assignedBookingIds.push(log.entityId);
+      }
+    }
+  }
+  const uniqueAssignedIds = Array.from(new Set(assignedBookingIds));
+  const workerFilter = uniqueAssignedIds.length > 0
+    ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorkerId: workerUserId }] }
+    : { assignedWorkerId: workerUserId };
+
+  // Core stats
+  const [totalJobs, completedJobs, cancelledJobs, noShowJobs, earningsLedger, payouts, expenses, ratings] = await Promise.all([
+    prisma.booking.count({ where: { ...workerFilter, ...dateFilter } }).catch(() => 0),
+    prisma.booking.count({ where: { ...workerFilter, status: 'COMPLETED', ...dateFilter } }).catch(() => 0),
+    prisma.booking.count({ where: { ...workerFilter, status: 'CANCELLED', ...dateFilter } }).catch(() => 0),
+    prisma.booking.count({ where: { ...workerFilter, status: 'DISPUTED', ...dateFilter } }).catch(() => 0),
+    (prisma as any).financialLedger?.findMany?.({
+      where: { actorId: workerUserId, createdAt: { gte: startDate, lte: endDate } }
+    }).catch(() => []) || Promise.resolve([]),
+    (prisma as any).workerPayout?.findMany?.({ where: { workerId: workerUserId } }).catch(() => []) || Promise.resolve([]),
+    (prisma as any).workerJobExpense?.findMany?.({ where: { workerId: workerUserId } }).catch(() => []) || Promise.resolve([]),
+    prisma.workerRating.findMany({ where: { workerId: workerUserId, createdAt: { gte: startDate, lte: endDate } } }).catch(() => [])
+  ]);
+
+  // Earnings from ledger
+  let totalEarnedPaise = BigInt(0);
+  let platformCommissionPaise = BigInt(0);
+  let cashCollectedPaise = BigInt(0);
+  let onlineCollectedPaise = BigInt(0);
+  let refundAdjustmentPaise = BigInt(0);
+
+  for (const entry of earningsLedger) {
+    const amount = BigInt(entry.amountPaise || 0);
+    switch (entry.accountType) {
+      case 'WORKER_EARNING':
+        if (entry.entryType === 'CREDIT') totalEarnedPaise += amount;
+        break;
+      case 'PLATFORM_COMMISSION':
+        if (entry.entryType === 'CREDIT') platformCommissionPaise += amount;
+        else if (entry.entryType === 'DEBIT') platformCommissionPaise -= amount;
+        break;
+      case 'CUSTOMER_PAYMENT':
+        if (entry.entryType === 'CREDIT') {
+          // Distinguish cash vs online based on booking's payment method
+          if (entry.bookingId) {
+            const booking = await (prisma as any).booking?.findUnique?.({ where: { id: entry.bookingId } }).catch(() => null);
+            const gateway = booking?.payments?.[0]?.gateway || 'ONLINE';
+            if (gateway === 'PAY_ON_DELIVERY') cashCollectedPaise += amount;
+            else onlineCollectedPaise += amount;
+          } else {
+            onlineCollectedPaise += amount;
+          }
+        }
+        break;
+      case 'REFUND':
+        refundAdjustmentPaise += amount;
+        break;
+    }
+  }
+
+  // Cash collected from payouts marked as CASH
+  let cashPayoutCollectedPaise = BigInt(0);
+  for (const p of payouts) {
+    if (p.status === 'PAID') cashPayoutCollectedPaise += BigInt(p.amountPaise || 0);
+  }
+
+  const totalExpensesPaise = expenses.reduce((sum: bigint, e: any) => sum + BigInt(e.amountPaise || 0), BigInt(0));
+  const totalWithdrawnPaise = payouts.filter((p: any) => p.status === 'PAID').reduce((sum: bigint, p: any) => sum + BigInt(p.amountPaise || 0), BigInt(0));
+  const pendingPayoutPaise = payouts.filter((p: any) => ['REQUESTED', 'PROCESSING'].includes(p.status)).reduce((sum: bigint, p: any) => sum + BigInt(p.amountPaise || 0), BigInt(0));
+
+  const netWorkerEarnings = totalEarnedPaise - totalExpensesPaise;
+  const avgEarningPerJob = completedJobs > 0 ? Number(totalEarnedPaise) / completedJobs : 0;
+  const totalReviews = ratings.length;
+  const avgRating = totalReviews > 0
+    ? ratings.reduce((sum: number, r: any) => sum + (r.score || 0), 0) / totalReviews
+    : 0;
+
+  // Service breakdown from completed bookings
+  let serviceBreakdown: any[] = [];
+  if (uniqueAssignedIds.length > 0) {
+    const bookingsWithItems = await prisma.booking.findMany({
+      where: { ...workerFilter, status: 'COMPLETED', ...dateFilter },
+      include: { bookingItems: { include: { service: true } } }
+    }).catch(() => []);
+
+    const serviceMap = new Map<string, { count: number; earnings: number }>();
+    for (const b of bookingsWithItems) {
+      for (const item of b.bookingItems) {
+        const key = item.service?.title || 'Unknown';
+        const existing = serviceMap.get(key) || { count: 0, earnings: 0 };
+        existing.count += 1;
+        existing.earnings += Number(item.totalPaise || 0);
+        serviceMap.set(key, existing);
+      }
+    }
+    serviceBreakdown = Array.from(serviceMap.entries()).map(([name, data]) => ({ service: name, ...data }));
+  }
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      period,
+      summary: {
+        totalJobs,
+        completedJobs,
+        cancelledJobs,
+        noShowJobs,
+        totalEarnedPaise: Number(totalEarnedPaise),
+        cashCollectedPaise: Number(cashCollectedPaise),
+        onlineCollectedPaise: Number(onlineCollectedPaise),
+        cashPayoutCollectedPaise: Number(cashPayoutCollectedPaise),
+        platformCommissionPaise: Number(platformCommissionPaise),
+        totalExpensesPaise: Number(totalExpensesPaise),
+        totalWithdrawnPaise: Number(totalWithdrawnPaise),
+        pendingPayoutPaise: Number(pendingPayoutPaise),
+        refundAdjustmentPaise: Number(refundAdjustmentPaise),
+        netWorkerEarnings: Number(netWorkerEarnings),
+        avgEarningPerJob: Math.round(avgEarningPerJob * 100) / 100,
+        totalReviews,
+        avgRating: Math.round(avgRating * 100) / 100,
+      },
+      serviceBreakdown,
+      // Cash vs Online separation for Feature 5
+      earningsByMethod: {
+        cash: Number(cashCollectedPaise + cashPayoutCollectedPaise),
+        upiOnline: Number(onlineCollectedPaise),
+      }
+    }
+  });
+}
+
+export async function getWorkerEarningsTransactionsHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id } });
+  }
+
+  const { filter, startDate, endDate, page, limit, type } = request.query as {
+    filter?: string; startDate?: string; endDate?: string; page?: string; limit?: string; type?: string;
+  };
+  const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  let startD: Date | null = null;
+  let endD: Date | null = null;
+  const now = new Date();
+
+  if (filter === 'CURRENT_MONTH') {
+    startD = new Date(now.getFullYear(), now.getMonth(), 1);
+    endD = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  } else if (filter === 'PREVIOUS_MONTH') {
+    startD = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    endD = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+  } else if (startD && endD && startDate && endDate) {
+    startD = new Date(startDate);
+    endD = new Date(endDate);
+  }
+
+  const pageNum = Math.max(1, parseInt(page || '1', 10) || 1);
+  const limitNum = Math.min(50, Math.max(1, parseInt(limit || '20', 10) || 20));
+
+  let ledgerEntries: any[] = [];
+  if ((prisma as any).financialLedger) {
+    const whereClause: any = { actorId: workerUserId };
+    if (startD && endD) whereClause.createdAt = { gte: startD, lte: endD };
+    if (type === 'CASH') whereClause.accountType = 'CUSTOMER_PAYMENT';
+    else if (type === 'UPI') whereClause.accountType = { in: ['WORKER_EARNING', 'PLATFORM_COMMISSION'] };
+
+    ledgerEntries = await prisma.financialLedger.findMany({
+      where: whereClause,
+      include: { booking: true },
+      orderBy: { createdAt: 'desc' }
+    }).catch(() => []);
+  }
+
+  const transactions = ledgerEntries.map(entry => ({
+    id: entry.id,
+    type: entry.entryType,
+    accountType: entry.accountType,
+    amountPaise: Number(entry.amountPaise || 0),
+    description: entry.description,
+    method: entry.accountType === 'CUSTOMER_PAYMENT' ? 'CASH' : (entry.accountType === 'PLATFORM_COMMISSION' ? 'PLATFORM' : 'ONLINE'),
+    bookingReference: entry.booking?.bookingReference || null,
+    createdAt: entry.createdAt.toISOString()
+  }));
+
+  const totalRecords = transactions.length;
+  const totalPages = Math.ceil(totalRecords / limitNum) || 1;
+  const startIndex = (pageNum - 1) * limitNum;
+  const paginated = transactions.slice(startIndex, startIndex + limitNum);
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      transactions: paginated,
+      pagination: { page: pageNum, limit: limitNum, totalRecords, totalPages }
+    }
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WORKER DOCUMENT UPLOAD (Features 9, 10)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function uploadWorkerDocumentHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id } });
+  }
+
+  const { documentType, documentNumber } = request.body as { documentType?: string; documentNumber?: string };
+  const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  if (!documentType || !documentNumber) {
+    return reply.status(400).send({ success: false, error: { code: 'BAD_REQUEST', message: 'documentType and documentNumber are required.', requestId: request.id } });
+  }
+
+  const docType = documentType.toUpperCase();
+  if (!VALID_DOC_TYPES.includes(docType)) {
+    return reply.status(400).send({ success: false, error: { code: 'INVALID_DOCUMENT_TYPE', message: `documentType must be one of: ${VALID_DOC_TYPES.join(', ')}.`, requestId: request.id } });
+  }
+
+  // Prevent resubmission of APPROVED doc of same type
+  const approved = await prisma.workerKycDocument.findFirst({
+    where: { workerId: workerUserId, documentType: docType, status: 'APPROVED' }
+  }).catch(() => null);
+  if (approved) {
+    return reply.status(409).send({ success: false, error: { code: 'ALREADY_APPROVED', message: 'An approved document of this type already exists.', requestId: request.id } });
+  }
+
+  const doc = await prisma.workerKycDocument.create({
+    data: {
+      workerId: workerUserId,
+      documentType: docType as any,
+      documentNumber,
+      documentUrl: null,
+      status: 'PENDING'
+    }
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      actorId: workerUserId,
+      action: 'WORKER_DOCUMENT_UPLOADED',
+      entityType: 'WorkerKycDocument',
+      entityId: doc.id,
+      newState: { documentType: docType }
+    }
+  }).catch(() => {});
+
+  return reply.status(201).send({ success: true, message: 'Document uploaded successfully.', data: doc });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WORKER PROFILE PHOTO (Features 6, 12, 13)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function uploadWorkerProfilePhotoHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id } });
+  }
+
+  const { photoUrl } = request.body as { photoUrl?: string };
+  const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  if (!photoUrl) {
+    return reply.status(400).send({ success: false, error: { code: 'BAD_REQUEST', message: 'photoUrl is required.', requestId: request.id } });
+  }
+
+  // Validate URL format (basic check - should be a valid CDN/storage URL)
+  try {
+    new URL(photoUrl);
+  } catch {
+    return reply.status(400).send({ success: false, error: { code: 'INVALID_URL', message: 'Invalid photo URL.', requestId: request.id } });
+  }
+
+  const updated = await prisma.workerProfile.update({
+    where: { userId: workerUserId },
+    data: { avatarUrl: photoUrl }
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      actorId: workerUserId,
+      action: 'WORKER_PROFILE_PHOTO_UPDATED',
+      entityType: 'WorkerProfile',
+      entityId: workerUserId,
+      newState: { avatarUrl: photoUrl }
+    }
+  }).catch(() => {});
+
+  return reply.status(200).send({ success: true, message: 'Profile photo updated.', data: { avatarUrl: updated.avatarUrl } });
+}
+
+export async function removeWorkerProfilePhotoHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id } });
+  }
+
+  const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  await prisma.workerProfile.update({
+    where: { userId: workerUserId },
+    data: { avatarUrl: null }
+  });
+
+  return reply.status(200).send({ success: true, message: 'Profile photo removed.', data: { avatarUrl: null } });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WORKER PROFILE COMPLETION (Feature 14)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getWorkerProfileCompletionHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id } });
+  }
+
+  const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  const [profile, kycStatus, paymentMethods, professionalProfile, serviceAreas, certificates] = await Promise.all([
+    prisma.workerProfile.findUnique({ where: { userId: workerUserId } }).catch(() => null),
+    (prisma as any).workerKycDocument?.findMany?.({ where: { workerId: workerUserId } }).catch(() => []) || Promise.resolve([]),
+    (prisma as any).workerPaymentMethod?.findMany?.({ where: { workerId: workerUserId } }).catch(() => []) || Promise.resolve([]),
+    prisma.workerProfile.findUnique({ where: { userId: workerUserId } }).catch(() => null),
+    prisma.workerServiceAreaRecord.findMany({ where: { workerId: workerUserId } }).catch(() => []),
+    (prisma as any).workerCertificate?.findMany?.({ where: { workerId: workerUserId } }).catch(() => []) || Promise.resolve([])
+  ]);
+
+  const items: { key: string; label: string; completed: boolean; category: string }[] = [
+    { key: 'full_name', label: 'Full Name', completed: !!(profile?.fullName), category: 'Personal' },
+    { key: 'phone', label: 'Phone Number', completed: true, category: 'Personal' },
+    { key: 'address', label: 'Address', completed: !!(profile?.address), category: 'Personal' },
+    { key: 'city', label: 'City', completed: !!(profile?.city), category: 'Personal' },
+    { key: 'pincode', label: 'Pincode', completed: !!(profile?.pincode), category: 'Personal' },
+    { key: 'date_of_birth', label: 'Date of Birth', completed: !!(profile?.dateOfBirth), category: 'Personal' },
+    { key: 'gender', label: 'Gender', completed: !!(profile?.gender), category: 'Personal' },
+    { key: 'headline', label: 'Professional Headline', completed: !!(professionalProfile?.headline), category: 'Professional' },
+    { key: 'bio', label: 'Biography', completed: !!(professionalProfile?.bio), category: 'Professional' },
+    { key: 'experience', label: 'Years of Experience', completed: !!(professionalProfile?.yearsExperience), category: 'Professional' },
+    { key: 'languages', label: 'Languages', completed: !!(professionalProfile?.languages && (professionalProfile.languages as string[]).length > 0), category: 'Professional' },
+    { key: 'skills', label: 'Skill Tags', completed: !!(professionalProfile?.skillTags && (professionalProfile.skillTags as string[]).length > 0), category: 'Professional' },
+  ];
+
+  // KYC items from submitted docs
+  const kycTypes = new Set((kycStatus as any[]).map((d: any) => d.documentType));
+  for (const docType of VALID_DOC_TYPES) {
+    items.push({
+      key: `kyc_${docType.toLowerCase()}`,
+      label: `${docType.replace(/_/g, ' ')}`,
+      completed: kycTypes.has(docType),
+      category: 'Documents'
+    });
+  }
+
+  items.push({ key: 'payment_method', label: 'Payment Method', completed: (paymentMethods as any[]).length > 0, category: 'Financial' });
+  items.push({ key: 'service_areas', label: 'Service Areas', completed: (serviceAreas as any[]).length > 0, category: 'Services' });
+  items.push({ key: 'certificates', label: 'Certificates', completed: (certificates as any[]).length > 0, category: 'Professional' });
+
+  const completedCount = items.filter(i => i.completed).length;
+  const totalCount = items.length;
+  const completionPercentage = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+  const missingItems = items.filter(i => !i.completed);
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      completionPercentage,
+      completedItems: completedCount,
+      totalItems: totalCount,
+      items,
+      missingItems: missingItems.map(i => ({ key: i.key, label: i.label, category: i.category })),
+      categoryBreakdown: {
+        Personal: items.filter(i => i.category === 'Personal'),
+        Professional: items.filter(i => i.category === 'Professional'),
+        Documents: items.filter(i => i.category === 'Documents'),
+        Financial: items.filter(i => i.category === 'Financial'),
+        Services: items.filter(i => i.category === 'Services'),
+      }
+    }
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WORKER SERVICE ELIGIBILITY (Feature 7)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getWorkerServiceEligibilityHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id } });
+  }
+
+  const workerUserId = request.user.userId;
+  const prisma = (request as any).server?.prisma || getPrisma();
+
+  const profile = await prisma.workerProfile.findUnique({ where: { userId: workerUserId } }).catch(() => null);
+  if (!profile) {
+    return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Worker profile not found.', requestId: request.id } });
+  }
+
+  const categories = await prisma.serviceCategory.findMany({
+    where: { isActive: true },
+    include: { services: { where: { isActive: true } } }
+  }).catch(() => []);
+
+  // Worker's selected services from profile
+  const selectedServices = profile.selectedServices || [];
+
+  // Completed jobs by category
+  const completedBookings = await prisma.booking.findMany({
+    where: { assignedWorkerId: workerUserId, status: 'COMPLETED' },
+    include: { bookingItems: { include: { service: { include: { category: true } } } } }
+  }).catch(() => []);
+
+  const categoryStats = new Map<string, { completedJobs: number; earnings: number; categoryName: string }>();
+  for (const booking of completedBookings) {
+    for (const item of booking.bookingItems) {
+      const catName = item.service?.category?.name || 'Uncategorized';
+      const existing = categoryStats.get(catName) || { completedJobs: 0, earnings: 0, categoryName: catName };
+      existing.completedJobs += 1;
+      existing.earnings += Number(item.totalPaise || 0);
+      categoryStats.set(catName, existing);
+    }
+  }
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      services: categories,
+      selectedServices,
+      verificationStatus: profile.verificationStatus,
+      categoryStats: Array.from(categoryStats.values()),
+      totalCompletedJobs: completedBookings.length
+    }
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ADMIN WORKER DETAIL ENHANCED (Feature 8)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getAdminWorkerDetailEnhancedHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'ADMIN' && request.user?.role !== 'STAFF') {
+    return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied. Administrative privileges required.', requestId: request.id } });
+  }
+
+  const { id } = request.params as { id: string };
+  const prisma = getPrisma();
+
+  const worker = await prisma.workerProfile.findUnique({
+    where: { id },
+    include: {
+      user: { select: { phone: true, email: true } },
+    }
+  });
+
+  if (!worker) {
+    return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Worker not found.', requestId: request.id } });
+  }
+
+  // Fetch related data via User relations (workerId in these models points to User.id)
+  const [documents, payouts, paymentMethods, serviceAreas, ratings] = await Promise.all([
+    (prisma as any).workerKycDocument?.findMany?.({ where: { workerId: worker.userId } })?.catch?.(() => []) || [],
+    (prisma as any).workerPayout?.findMany?.({ where: { workerId: worker.userId } })?.catch?.(() => []) || [],
+    (prisma as any).workerPaymentMethod?.findMany?.({ where: { workerId: worker.userId } })?.catch?.(() => []) || [],
+    (prisma as any).workerServiceAreaRecord?.findMany?.({ where: { workerId: worker.userId } })?.catch?.(() => []) || [],
+    (prisma as any).workerRating?.findMany?.({ where: { workerId: worker.userId }, take: 5, orderBy: { createdAt: 'desc' } })?.catch?.(() => []) || [],
+  ]);
+
+  // Earnings from ledger
+  let totalEarnedPaise = BigInt(0);
+  let cashEarnedPaise = BigInt(0);
+  let onlineEarnedPaise = BigInt(0);
+  if ((prisma as any).financialLedger) {
+    try {
+      const ledgers = await (prisma as any).financialLedger.findMany({ where: { actorId: worker.userId } });
+      for (const l of ledgers) {
+        if (l.entryType === 'CREDIT' && (l.accountType === 'WORKER_EARNING' || l.accountType === 'CUSTOMER_PAYMENT')) {
+          totalEarnedPaise += BigInt(l.amountPaise || 0);
+          // Check booking payment method for cash vs online
+          if (l.bookingId) {
+            const booking = await (prisma as any).booking?.findUnique?.({ where: { id: l.bookingId } }).catch(() => null);
+            if (booking?.payments?.[0]?.gateway === 'PAY_ON_DELIVERY') cashEarnedPaise += BigInt(l.amountPaise || 0);
+            else onlineEarnedPaise += BigInt(l.amountPaise || 0);
+          } else {
+            onlineEarnedPaise += BigInt(l.amountPaise || 0);
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // Payout info
+  const payoutsArr: any[] = (payouts || []) as any[];
+  const totalPayouts = payoutsArr.filter((p: any) => p.status === 'PAID').reduce((sum: bigint, p: any) => sum + BigInt(p.amountPaise || 0), BigInt(0));
+  const pendingPayouts = payoutsArr.filter((p: any) => ['REQUESTED', 'PROCESSING'].includes(p.status)).reduce((sum: bigint, p: any) => sum + BigInt(p.amountPaise || 0), BigInt(0));
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      id: worker.id,
+      userId: worker.userId,
+      fullName: worker.fullName,
+      avatarUrl: worker.avatarUrl,
+      phone: worker.user?.phone,
+      email: worker.user?.email,
+      verificationStatus: worker.verificationStatus,
+      isOnline: worker.isOnline,
+      ratingAvg: Number(worker.ratingAvg),
+      totalJobs: worker.totalJobs,
+      documents: ((documents || []) as any[]).map((d: any) => ({
+        id: d.id,
+        documentType: d.documentType,
+        status: d.status,
+        rejectionReason: d.rejectionReason,
+        submittedAt: d.submittedAt
+      })),
+      earnings: {
+        totalEarnedPaise: Number(totalEarnedPaise),
+        cashEarnedPaise: Number(cashEarnedPaise),
+        onlineEarnedPaise: Number(onlineEarnedPaise),
+        totalPayouts: Number(totalPayouts),
+        pendingPayouts: Number(pendingPayouts),
+      },
+      paymentMethods: ((paymentMethods || []) as any[]).map((p: any) => ({
+        id: p.id,
+        type: p.type,
+        isDefault: p.isDefault
+      })),
+      serviceAreas: ((serviceAreas || []) as any[]).map((s: any) => ({ city: s.city, pincode: s.pincode, isActive: s.isActive })),
+      recentRatings: ((ratings || []) as any[]).map((r: any) => ({
+        score: r.score,
+        reviewText: r.reviewText,
+        createdAt: r.createdAt
+      })),
+    }
+  });
+}

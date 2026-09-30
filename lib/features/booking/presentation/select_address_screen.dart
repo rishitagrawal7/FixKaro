@@ -6,6 +6,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../home/data/home_repository.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
+import '../../profile/presentation/customer_auth_gate.dart';
 import 'address_form_sheet.dart';
 import 'select_schedule_screen.dart';
 
@@ -44,6 +45,12 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final authed = await ensureCustomerAuthenticated(context);
+      if (!authed && mounted) {
+        Navigator.of(context).pop();
+      }
+    });
     _loadAddresses();
   }
 
@@ -52,6 +59,63 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
     _recipientNameController.dispose();
     _recipientPhoneController.dispose();
     super.dispose();
+  }
+
+  bool? _isServiceable;
+  bool _isCheckingServiceability = false;
+  String? _serviceabilityMessage;
+
+  Future<void> _checkServiceability(UserAddress address) async {
+    if (!mounted) return;
+    setState(() {
+      _isCheckingServiceability = true;
+      _isServiceable = null;
+      _serviceabilityMessage = null;
+    });
+    try {
+      final result = await _repository.checkServiceEligibility(
+        serviceId: widget.service.id,
+        categorySlug: widget.service.categoryId,
+        pincode: address.pincode,
+        city: address.city,
+        latitude: address.latitude,
+        longitude: address.longitude,
+      );
+      if (!mounted) return;
+      if (result != null) {
+        final serviceable = result['serviceAvailable'] as bool? ??
+            result['isEligible'] as bool? ??
+            result['eligible'] as bool? ??
+            result['serviceable'] as bool? ??
+            result['isServed'] as bool? ??
+            false;
+        final message =
+            result['message'] as String? ?? result['reason'] as String?;
+        setState(() {
+          _isServiceable = serviceable;
+          _serviceabilityMessage = message ??
+              (serviceable
+                  ? 'Service is available at this address.'
+                  : 'Sorry, this location is currently outside our service area.');
+          _isCheckingServiceability = false;
+        });
+      } else {
+        setState(() {
+          _isServiceable = null;
+          _serviceabilityMessage =
+              'Could not verify service area. You may proceed.';
+          _isCheckingServiceability = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isServiceable = null;
+        _serviceabilityMessage =
+            'Could not verify service area. You may proceed.';
+        _isCheckingServiceability = false;
+      });
+    }
   }
 
   void _loadAddresses() {
@@ -66,6 +130,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
           _addresses = list;
           if (_selectedAddress == null || !_addresses.any((a) => a.id == _selectedAddress!.id)) {
             _selectedAddress = _addresses.firstWhere((a) => a.isDefault, orElse: () => _addresses.first);
+            _checkServiceability(_selectedAddress!);
           }
         });
       }
@@ -406,12 +471,89 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 960),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _selectedAddress == null
-                          ? null
-                          : () {
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_isServiceable == false)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.location_off_outlined,
+                                      size: 16,
+                                      color: FixKaroDesignSystem.errorRose),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _serviceabilityMessage ??
+                                          'Selected address is outside our active service area.',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                              color: FixKaroDesignSystem.errorRose,
+                                              fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: () => _showAddAddressModal(),
+                                  icon: const Icon(Icons.add_location_alt_outlined, size: 14),
+                                  label: const Text('Add Serviceable Address',
+                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: FixKaroTheme.carbonBlack,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (_serviceabilityMessage != null && _isServiceable == true)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.check_circle_outline,
+                                  size: 14,
+                                  color: FixKaroDesignSystem.successGreen),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _serviceabilityMessage!,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                          color: FixKaroDesignSystem.successGreen),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: (_selectedAddress == null ||
+                                  _isCheckingServiceability ||
+                                  _isServiceable == false)
+                              ? null
+                              : () {
                               if (!_isForSelf) {
                                 final name = _recipientNameController.text.trim();
                                 final rawPhone = _recipientPhoneController.text.trim();
@@ -449,9 +591,22 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 ),
                               );
                             },
-                      icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                      label: const Text('Continue to Schedule'),
-                    ),
+                          icon: _isCheckingServiceability
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Icon(Icons.arrow_forward_rounded, size: 18),
+                          label: Text(_isCheckingServiceability
+                              ? 'Checking service area...'
+                              : _isServiceable == false
+                                  ? 'Area not serviceable'
+                                  : 'Continue to Schedule'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

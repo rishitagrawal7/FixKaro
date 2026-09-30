@@ -1,0 +1,392 @@
+import '../../../core/design_system/fixkaro_design_system.dart';
+import 'package:flutter/material.dart';
+import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/widgets/fixkaro_widgets.dart';
+import '../data/admin_repository.dart';
+
+class AdminServiceAreaView extends StatefulWidget {
+  const AdminServiceAreaView({super.key});
+
+  @override
+  State<AdminServiceAreaView> createState() => _AdminServiceAreaViewState();
+}
+
+class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with SingleTickerProviderStateMixin {
+  final AdminRepository _repository = AdminRepository.instance;
+  late TabController _tabController;
+
+  bool _isLoading = true;
+  String? _errorMessage;
+  List<Map<String, dynamic>> _cities = [];
+  List<Map<String, dynamic>> _areas = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final cities = await _repository.fetchServiceCities();
+      final areas = await _repository.fetchServiceAreas();
+
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _cities = cities;
+        _areas = areas;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = 'Failed to load operational service areas.';
+        });
+      }
+    }
+  }
+
+  Future<void> _openAddCityDialog() async {
+    final nameController = TextEditingController();
+    final stateController = TextEditingController(text: 'Delhi NCR');
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Operational City'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Expand FixKaro operations to a new city:'),
+            const SizedBox(height: 14),
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(labelText: 'City Name', hintText: 'e.g. Gurugram, Noida, Bengaluru', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: stateController,
+              decoration: const InputDecoration(labelText: 'State / Region', border: OutlineInputBorder()),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+            onPressed: () async {
+              final name = nameController.text.trim();
+              final state = stateController.text.trim();
+              if (name.isEmpty || state.isEmpty) return;
+
+              final ok = await _repository.createServiceCity(name: name, state: state);
+              if (ctx.mounted) Navigator.of(ctx).pop(ok);
+            },
+            child: const Text('Add City'),
+          ),
+        ],
+      ),
+    );
+
+    if (created == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Operating city added successfully.'),
+          backgroundColor: FixKaroDesignSystem.successGreen,
+        ),
+      );
+      _loadData();
+    }
+  }
+
+  Future<void> _openAddAreaDialog() async {
+    if (_cities.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please add an operating city first.')),
+      );
+      return;
+    }
+
+    String selectedCityId = _cities.first['id']?.toString() ?? '';
+    final pincodeController = TextEditingController();
+    final nameController = TextEditingController();
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Add Serviceable PIN Code / Zone'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Target City:'),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                initialValue: selectedCityId,
+                decoration: const InputDecoration(border: OutlineInputBorder()),
+                items: _cities.map((c) {
+                  return DropdownMenuItem<String>(
+                    value: c['id']?.toString() ?? '',
+                    child: Text(c['name']?.toString() ?? 'City'),
+                  );
+                }).toList(),
+                onChanged: (val) {
+                  if (val != null) setDialogState(() => selectedCityId = val);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pincodeController,
+                decoration: const InputDecoration(labelText: 'PIN Code', hintText: 'e.g. 110001, 122001', border: OutlineInputBorder()),
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(labelText: 'Zone / Sector Name', hintText: 'e.g. Connaught Place, Cyber City', border: OutlineInputBorder()),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+              onPressed: () async {
+                final pincode = pincodeController.text.trim();
+                final name = nameController.text.trim();
+                if (pincode.isEmpty || name.isEmpty) return;
+
+                final ok = await _repository.createServiceArea(
+                  cityId: selectedCityId,
+                  pincode: pincode,
+                  areaName: name,
+                );
+                if (ctx.mounted) Navigator.of(ctx).pop(ok);
+              },
+              child: const Text('Add PIN Code Zone'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (created == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Serviceable PIN code added successfully.'),
+          backgroundColor: FixKaroDesignSystem.successGreen,
+        ),
+      );
+      _loadData();
+    }
+  }
+
+  Future<void> _toggleAreaStatus(String areaId, bool currentActive) async {
+    final success = await _repository.updateServiceArea(areaId, isActive: !currentActive);
+    if (mounted && success) {
+      _loadData();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // Header
+        Container(
+          padding: const EdgeInsets.all(20),
+          color: Colors.white,
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Multi-City Service Areas & Coverage', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Manage operating cities (${_cities.length}) and serviceable PIN code zones (${_areas.length} configured).',
+                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                    ),
+                  ],
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: _openAddCityDialog,
+                icon: const Icon(Icons.location_city_rounded, size: 18),
+                label: const Text('Add City'),
+              ),
+              const SizedBox(width: 10),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                onPressed: _openAddAreaDialog,
+                icon: const Icon(Icons.add_location_alt_rounded, size: 18),
+                label: const Text('Add PIN Code'),
+              ),
+            ],
+          ),
+        ),
+
+        // Tabs
+        Container(
+          color: Colors.white,
+          child: TabBar(
+            controller: _tabController,
+            labelColor: FixKaroTheme.carbonBlack,
+            unselectedLabelColor: FixKaroTheme.mutedText,
+            indicatorColor: FixKaroTheme.carbonBlack,
+            tabs: const [
+              Tab(icon: Icon(Icons.map_rounded, size: 18), text: 'PIN Code Coverage Zones'),
+              Tab(icon: Icon(Icons.location_city_rounded, size: 18), text: 'Operating Cities'),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+
+        // Body List
+        Expanded(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _errorMessage != null
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
+                          const SizedBox(height: 12),
+                          Text(_errorMessage!, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Retry'),
+                            onPressed: _loadData,
+                          ),
+                        ],
+                      ),
+                    )
+                  : TabBarView(
+                      controller: _tabController,
+                      children: [
+                        // Tab 1: PIN Code Zones
+                        RefreshIndicator(
+                          onRefresh: _loadData,
+                          child: _areas.isEmpty
+                              ? const Center(
+                                  child: FixKaroEmptyState(
+                                    title: 'No PIN Codes Configured',
+                                    description: 'Click "Add PIN Code" above to configure service zones.',
+                                  ),
+                                )
+                              : ListView.separated(
+                                  padding: const EdgeInsets.all(20),
+                                  itemCount: _areas.length,
+                                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                                  itemBuilder: (ctx, idx) {
+                                    final area = _areas[idx];
+                                    final id = area['id']?.toString() ?? '';
+                                    final pincode = area['pincode']?.toString() ?? '';
+                                    final name = area['areaName']?.toString() ?? 'Zone';
+                                    final isActive = area['isActive'] != false;
+
+                                    return FixKaroSectionCard(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(10),
+                                            decoration: BoxDecoration(
+                                              color: isActive ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.12) : FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            child: Icon(Icons.pin_drop_rounded, color: isActive ? FixKaroDesignSystem.successGreen : FixKaroTheme.mutedText, size: 20),
+                                          ),
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text('PIN: $pincode • $name', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                                                const SizedBox(height: 4),
+                                                Text(isActive ? 'Serviceable Doorstep Area' : 'Temporarily Disabled', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                              ],
+                                            ),
+                                          ),
+                                          Switch(
+                                            value: isActive,
+                                            activeThumbColor: FixKaroDesignSystem.successGreen,
+                                            onChanged: (val) => _toggleAreaStatus(id, isActive),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                        ),
+
+                        // Tab 2: Operating Cities
+                        RefreshIndicator(
+                          onRefresh: _loadData,
+                          child: _cities.isEmpty
+                              ? const Center(
+                                  child: FixKaroEmptyState(
+                                    title: 'No Operating Cities',
+                                    description: 'Click "Add City" above to launch FixKaro in a new city.',
+                                  ),
+                                )
+                              : ListView.separated(
+                                  padding: const EdgeInsets.all(20),
+                                  itemCount: _cities.length,
+                                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                                  itemBuilder: (ctx, idx) {
+                                    final city = _cities[idx];
+                                    final name = city['name']?.toString() ?? 'City';
+                                    final state = city['state']?.toString() ?? 'Region';
+
+                                    return FixKaroSectionCard(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Row(
+                                        children: [
+                                          CircleAvatar(
+                                            backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                                            child: Text(name.substring(0, 1).toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                                          ),
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                                const SizedBox(height: 4),
+                                                Text('State: $state', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                              ],
+                                            ),
+                                          ),
+                                          FixKaroStatusBadge(label: 'OPERATIONAL', color: FixKaroDesignSystem.successGreen),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
+                    ),
+        ),
+      ],
+    );
+  }
+}

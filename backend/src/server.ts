@@ -14,10 +14,20 @@ async function start() {
     app.log.info('PostgreSQL Database connected successfully via Prisma');
   } catch (err) {
     app.log.error(err, 'Failed to connect to PostgreSQL Database on startup');
+    if (env.NODE_ENV === 'production') {
+      app.log.fatal('Aborting startup: PostgreSQL connection failed in production.');
+      process.exit(1);
+    }
   }
 
-  // Graceful Shutdown Registration
+  // Graceful Shutdown Registration (Task 4)
+  let isShuttingDown = false;
   const shutdown = async (signal: string) => {
+    if (isShuttingDown) {
+      app.log.warn(`Shutdown already in progress. Ignoring duplicate signal: ${signal}`);
+      return;
+    }
+    isShuttingDown = true;
     app.log.info(`Received ${signal}. Initiating graceful shutdown...`);
     try {
       await app.close();

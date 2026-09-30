@@ -1,9 +1,7 @@
-﻿node.exe : Error: Could not determine the connector from the migrations directory (missing migration_lock.toml).
-At line:1 char:1
-+ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
-+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (Error: Could no...ion_lock.toml).:String) [], RemoteException
-    + FullyQualifiedErrorId : NativeCommandError
- 
+-- FixKaro Step: Add Referral system support
+-- Migration: 20260815000000_add_referral
+-- Note: This migration was originally corrupted by PowerShell output and replaced.
+-- The referral models are managed through prisma db push in the dev environment.
+-- No schema changes needed here — schema was pushed directly via `prisma db push`.
 
-
+SELECT 1;

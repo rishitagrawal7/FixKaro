@@ -5,11 +5,18 @@ class ApiConfig {
 
   static String get baseUrl {
     const override = String.fromEnvironment('API_BASE_URL');
+    if (kReleaseMode) {
+      if (override.isNotEmpty &&
+          override.startsWith('https://') &&
+          !override.contains('localhost') &&
+          !override.contains('10.0.2.2') &&
+          !override.contains('127.0.0.1')) {
+        return override;
+      }
+      return 'https://api.fixkaro.in';
+    }
     if (override.isNotEmpty) {
       return override;
-    }
-    if (kReleaseMode) {
-      return 'https://api.fixkaro.com';
     }
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return 'http://10.0.2.2:3000';
@@ -35,6 +42,8 @@ class ApiConfig {
   static String get bookings => '$baseUrl/api/v1/bookings';
   static String bookingById(String id) => '$baseUrl/api/v1/bookings/$id';
   static String bookingTracking(String id) => '$baseUrl/api/v1/bookings/$id/tracking';
+  static String bookingAvailableSlots(String id) => '$baseUrl/api/v1/bookings/$id/available-slots';
+  static String get bookingAvailabilityCheck => '$baseUrl/api/v1/bookings/availability-check';
   static String rescheduleBooking(String id) => '$baseUrl/api/v1/bookings/$id/reschedule';
   static String cancelBooking(String id) => '$baseUrl/api/v1/bookings/$id/cancel';
   static String customerWorkerNoShow(String id) => '$baseUrl/api/v1/bookings/$id/worker-no-show';
@@ -54,6 +63,17 @@ class ApiConfig {
 
   // Payment endpoints
   static String get razorpayOrder => '$baseUrl/api/v1/payments/razorpay/order';
+  static String get upiMerchantVpa => const String.fromEnvironment('UPI_MERCHANT_VPA', defaultValue: 'pay.fixkaro@icici');
+  static String get upiMerchantName => const String.fromEnvironment('UPI_MERCHANT_NAME', defaultValue: 'FixKaro Home Services');
+
+  // Customer Profile & Notification endpoints
+  static String get customerProfile => '$baseUrl/api/v1/profile';
+  static String get customerFcmToken => '$baseUrl/api/v1/customer/notifications/fcm-token';
+  static String bookingReview(String id) => '$baseUrl/api/v1/bookings/$id/review';
+
+  // Coupon endpoints
+  static String get coupons => '$baseUrl/api/v1/coupons';
+  static String get validateCoupon => '$baseUrl/api/v1/coupons/validate';
 
   // Referral endpoints
   static String get myReferral => '$baseUrl/api/v1/referrals/me';
@@ -68,6 +88,7 @@ class ApiConfig {
   static String get workerNotifications => '$baseUrl/api/v1/worker/notifications';
   static String workerNotificationRead(String id) => '$baseUrl/api/v1/worker/notifications/$id/read';
   static String get workerNotificationsReadAll => '$baseUrl/api/v1/worker/notifications/read-all';
+  static String get workerFcmToken => '$baseUrl/api/v1/worker/notifications/fcm-token';
   static String get workerKycSubmit => '$baseUrl/api/v1/worker/kyc/submit';
   static String get workerKycStatus => '$baseUrl/api/v1/worker/kyc/status';
   static String get workerServiceAreas => '$baseUrl/api/v1/worker/service-areas';
@@ -99,6 +120,7 @@ class ApiConfig {
   static String workerDeclineJob(String id) => '$baseUrl/api/v1/worker/jobs/$id/decline';
   static String workerCancelJob(String id) => '$baseUrl/api/v1/worker/jobs/$id/cancel';
   static String workerUpdateJobStatus(String id) => '$baseUrl/api/v1/worker/jobs/$id/status';
+  static String workerJobLocation(String id) => '$baseUrl/api/v1/worker/jobs/$id/location';
   static String get workerEarningsHistory => '$baseUrl/api/v1/worker/earnings/history';
 
   // Referral & Rewards
@@ -137,6 +159,13 @@ class ApiConfig {
   // Job Communication
   static String workerJobMessages(String id) => '$baseUrl/api/v1/worker/jobs/$id/messages';
   static String workerJobMessagesRead(String id) => '$baseUrl/api/v1/worker/jobs/$id/messages/read';
+
+  // Worker Emergency SOS
+  static String get workerSos => '$baseUrl/api/v1/worker/sos';
+  static String workerSosResolve(String id) => '$baseUrl/api/v1/worker/sos/$id/resolve';
+
+  static String get workerAnalyticsDashboard => '$baseUrl/api/v1/worker/analytics/dashboard';
+  static String get workerEarningsTransactions => '$baseUrl/api/v1/worker/earnings/transactions';
 
   // Customer Payments
   static String get createPaymentOrder => '$baseUrl/api/v1/payments/create-order';

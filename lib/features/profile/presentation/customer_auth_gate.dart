@@ -1,0 +1,260 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/network/auth_repository.dart';
+import '../data/profile_repository.dart';
+
+import 'customer_login_screen.dart';
+
+/// Checks if the customer is authenticated.
+/// If not, launches the dedicated login screen and waits for successful authentication.
+/// Returns true if authenticated, false if dismissed/cancelled.
+Future<bool> ensureCustomerAuthenticated(BuildContext context) async {
+  if (ProfileRepository.instance.isLoggedInNotifier.value &&
+      AuthRepository.instance.currentUserNotifier.value != null) {
+    return true;
+  }
+
+  final result = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(builder: (_) => const CustomerLoginScreen()),
+  );
+
+  return result ?? false;
+}
+
+class CustomerAuthSheet extends StatefulWidget {
+  const CustomerAuthSheet({super.key});
+
+  @override
+  State<CustomerAuthSheet> createState() => _CustomerAuthSheetState();
+}
+
+class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
+  static DateTime? _cooldownUntil;
+
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _otpController = TextEditingController();
+
+  bool _otpSent = false;
+  bool _isSubmitting = false;
+  String? _errorMessage;
+  int _resendCooldown = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkExistingCooldown();
+  }
+
+  void _checkExistingCooldown() {
+    if (_cooldownUntil != null && _cooldownUntil!.isAfter(DateTime.now())) {
+      final remaining = _cooldownUntil!.difference(DateTime.now()).inSeconds;
+      if (remaining > 0) {
+        _resendCooldown = remaining;
+        _startTimer();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _phoneController.dispose();
+    _otpController.dispose();
+    super.dispose();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final rem = _cooldownUntil != null ? _cooldownUntil!.difference(DateTime.now()).inSeconds : 0;
+      if (rem <= 0) {
+        timer.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown = rem);
+      }
+    });
+  }
+
+  void _startCooldown() {
+    _cooldownUntil = DateTime.now().add(const Duration(seconds: 30));
+    setState(() => _resendCooldown = 30);
+    _startTimer();
+  }
+
+  Future<void> _handleRequestOtp() async {
+    final phone = _phoneController.text.trim();
+    if (phone.isEmpty || phone.length < 10) {
+      setState(() => _errorMessage = 'Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    if (_cooldownUntil != null && _cooldownUntil!.isAfter(DateTime.now())) {
+      final rem = _cooldownUntil!.difference(DateTime.now()).inSeconds;
+      setState(() => _errorMessage = 'Please wait ${rem}s before requesting another OTP.');
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await AuthRepository.instance.requestOtp(phone);
+      if (!mounted) return;
+      setState(() {
+        _otpSent = true;
+        _isSubmitting = false;
+      });
+      _startCooldown();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('OTP sent successfully to your mobile number.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = 'Failed to send OTP: $e';
+      });
+    }
+  }
+
+  Future<void> _handleVerifyOtp() async {
+    final phone = _phoneController.text.trim();
+    final otp = _otpController.text.trim();
+
+    if (otp.length != 6) {
+      setState(() => _errorMessage = 'Please enter the complete 6-digit OTP.');
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await AuthRepository.instance.verifyOtp(phone, otp);
+      await ProfileRepository.instance.onLoginSuccess(phone);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = 'Invalid OTP: $e';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: FixKaroDesignSystem.cardSurface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        FixKaroDesignSystem.spacingLg,
+        FixKaroDesignSystem.spacingLg,
+        FixKaroDesignSystem.spacingLg,
+        FixKaroDesignSystem.spacingLg + bottomInset,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _otpSent ? 'Enter Verification Code' : 'Login to Continue',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.of(context).pop(false),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _otpSent
+                  ? 'We have sent a 6-digit OTP to ${_phoneController.text.trim()}'
+                  : 'Please enter your phone number to secure and confirm your booking.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: FixKaroTheme.mutedText),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _phoneController,
+              decoration: InputDecoration(
+                labelText: 'Mobile Number',
+                hintText: '98765 43210',
+                prefixText: '+91 ',
+                prefixIcon: const Icon(Icons.phone_outlined),
+                suffixIcon: _otpSent
+                    ? TextButton(
+                        onPressed: (_isSubmitting || _resendCooldown > 0) ? null : _handleRequestOtp,
+                        child: Text(
+                          _resendCooldown > 0 ? 'Resend (${_resendCooldown}s)' : 'Resend',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      )
+                    : null,
+              ),
+              keyboardType: TextInputType.phone,
+              enabled: !_otpSent && !_isSubmitting,
+            ),
+            if (_otpSent) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _otpController,
+                decoration: const InputDecoration(
+                  labelText: '6-Digit OTP',
+                  hintText: '123456',
+                  prefixIcon: Icon(Icons.lock_outline_rounded),
+                ),
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                enabled: !_isSubmitting,
+                autofocus: true,
+              ),
+            ],
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _errorMessage!,
+                style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13),
+              ),
+            ],
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isSubmitting ? null : (_otpSent ? _handleVerifyOtp : _handleRequestOtp),
+                child: _isSubmitting
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(_otpSent ? 'Verify & Continue' : 'Send OTP'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

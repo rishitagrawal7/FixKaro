@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../home/data/home_repository.dart';
+import '../../profile/data/notification_repository.dart';
 import '../data/booking_repository.dart';
 import '../data/coupon_repository.dart';
 import '../data/payment_repository.dart';
@@ -11,7 +12,10 @@ import '../domain/booking_model.dart';
 import '../domain/coupon_model.dart';
 import '../domain/payment_model.dart';
 import '../domain/pricing_engine.dart';
+import '../../profile/presentation/customer_auth_gate.dart';
 import 'booking_confirmation_screen.dart';
+import 'payment_method_selector_card.dart';
+
 
 class SelectPaymentScreen extends StatefulWidget {
   const SelectPaymentScreen({
@@ -47,13 +51,31 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
     super.dispose();
   }
 
-  void _applyCoupon() {
+  bool _isValidatingCoupon = false;
+
+  Future<void> _applyCoupon() async {
     final code = _couponController.text.trim();
+    if (code.isEmpty) {
+      setState(() {
+        _couponMessage = 'Please enter a coupon code.';
+        _isCouponError = true;
+      });
+      return;
+    }
+
+    setState(() {
+      _isValidatingCoupon = true;
+      _couponMessage = null;
+    });
+
     final basePrice = PricingEngine.parsePriceString(widget.service.price);
     final subtotal = basePrice + PricingEngine.defaultServiceFee;
 
-    final result = CouponRepository.instance.validateCoupon(code, subtotal);
+    final result = await CouponRepository.instance.validateCoupon(code, subtotal);
+    if (!mounted) return;
+
     setState(() {
+      _isValidatingCoupon = false;
       if (result.isValid) {
         _appliedCoupon = result.coupon;
         _discountAmount = result.discountAmount;
@@ -78,56 +100,154 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
     });
   }
 
+  @override
+  void initState() {
+    super.initState();
+    CouponRepository.instance.fetchCoupons();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final authed = await ensureCustomerAuthenticated(context);
+      if (!authed && mounted) {
+        Navigator.of(context).pop();
+      }
+    });
+  }
+
+  DateTime _buildScheduledStart(DateTime date, String timeSlot) {
+    int startHour = 9;
+    final lower = timeSlot.toLowerCase();
+    if (lower.contains('12:00') || lower.contains('12 pm')) {
+      startHour = 12;
+    } else if (lower.contains('03:00') || lower.contains('3 pm')) {
+      startHour = 15;
+    } else if (lower.contains('06:00') || lower.contains('6 pm')) {
+      startHour = 18;
+    }
+    return DateTime(date.year, date.month, date.day, startHour, 0);
+  }
+
   Future<void> _handlePaymentAndBooking() async {
+    final authed = await ensureCustomerAuthenticated(context);
+    if (!authed || !mounted) return;
+
     setState(() {
       _isProcessing = true;
     });
 
-    final basePrice = PricingEngine.parsePriceString(widget.service.price);
-    final breakdown = PricingEngine.calculate(
-      basePrice: basePrice,
-      discountAmount: _discountAmount,
-      couponCode: _appliedCoupon?.code,
-    );
-
-    // 1. Create booking in repository
-    final booking = BookingRepository.instance.createBooking(
-      service: widget.service,
-      address: widget.address,
-      date: widget.date,
-      timeSlot: widget.timeSlot,
-      paymentMethod: _selectedMethod.displayName,
-      paymentStatus: _selectedMethod == PaymentMethodType.payOnCompletion
-          ? 'Pending'
-          : 'Paid Online',
-      discountAmount: _discountAmount,
-      couponCode: _appliedCoupon?.code,
-    );
-
-    // 2. Process via PaymentRepository
-    final paymentResult = await PaymentRepository.instance.processPayment(
-      bookingId: booking.id,
-      method: _selectedMethod,
-      amount: breakdown.totalAmount,
-    );
-
-    if (!mounted) return;
-
-    setState(() {
-      _isProcessing = false;
-    });
-
-    if (paymentResult.isSuccess) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (_) => BookingConfirmationScreen(booking: booking),
-        ),
-        (route) => route.isFirst,
+    try {
+      final basePrice = PricingEngine.parsePriceString(widget.service.price);
+      final breakdown = PricingEngine.calculate(
+        basePrice: basePrice,
+        discountAmount: _discountAmount,
+        couponCode: _appliedCoupon?.code,
       );
-    } else {
+
+      final items = [
+        {
+          'serviceId': widget.service.id,
+          'name': widget.service.name,
+          'quantity': 1,
+          'unitPricePaise': (basePrice * 100).toInt(),
+        }
+      ];
+
+      final scheduledStart = _buildScheduledStart(widget.date, widget.timeSlot);
+
+      // 1. Create booking in real backend via API
+      final responseMap = await BookingRepository.instance.createBookingFromApi(
+        items: items,
+        addressId: widget.address.id,
+        scheduledStartTime: scheduledStart,
+        couponCode: _appliedCoupon?.code,
+      );
+
+      final data = (responseMap.containsKey('data') && responseMap['data'] is Map<String, dynamic>)
+          ? (responseMap['data'] as Map<String, dynamic>)
+          : responseMap;
+
+      final backendBookingId = data['id'] as String? ?? '';
+      if (backendBookingId.isEmpty) {
+        throw Exception('Server failed to return booking identifier.');
+      }
+
+      // 2. Process via PaymentRepository (Official Razorpay checkout or Pay on Completion)
+      final paymentResult = await PaymentRepository.instance.processPayment(
+        bookingId: backendBookingId,
+        method: _selectedMethod,
+        amount: breakdown.totalAmount,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _isProcessing = false;
+      });
+
+      if (paymentResult.isSuccess) {
+        final confirmedBooking = BookingModel.fromJson({
+          ...data,
+          'service': widget.service.toJson(),
+          'address': widget.address.toJson(),
+          'date': widget.date.toIso8601String(),
+          'timeSlot': widget.timeSlot,
+          'paymentMethod': _selectedMethod.displayName,
+          'paymentStatus': _selectedMethod == PaymentMethodType.payOnCompletion
+              ? 'Pending'
+              : 'Paid Online',
+          'discountAmount': _discountAmount,
+          'couponCode': _appliedCoupon?.code,
+          'totalPrice': breakdown.totalAmount,
+        });
+
+        // Update local notifier so it is immediately visible in My Bookings
+        final currentBookings = List<BookingModel>.from(BookingRepository.instance.bookingsNotifier.value);
+        currentBookings.removeWhere((b) => b.id == confirmedBooking.id);
+        currentBookings.insert(0, confirmedBooking);
+        BookingRepository.instance.bookingsNotifier.value = currentBookings;
+
+        // Emit in-app notification events
+        NotificationRepository.instance.emitEvent(
+          BookingCreatedEvent(backendBookingId, widget.service.name),
+        );
+        if (_selectedMethod != PaymentMethodType.payOnCompletion) {
+          NotificationRepository.instance.emitEvent(
+            PaymentSuccessEvent(
+              backendBookingId,
+              breakdown.totalAmount.toStringAsFixed(0),
+              _selectedMethod.displayName,
+            ),
+          );
+        }
+
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => BookingConfirmationScreen(booking: confirmedBooking),
+          ),
+          (route) => route.isFirst,
+        );
+      } else {
+        // Emit payment failed notification
+        NotificationRepository.instance.emitEvent(
+          PaymentFailedEvent(
+            backendBookingId,
+            reason: paymentResult.message,
+          ),
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(paymentResult.message ?? 'Payment failed.'),
+            backgroundColor: FixKaroDesignSystem.errorRose,
+          ),
+        );
+      }
+
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isProcessing = false;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(paymentResult.message ?? 'Payment failed.'),
+          content: Text('Failed to confirm booking: $e'),
           backgroundColor: FixKaroDesignSystem.errorRose,
         ),
       );
@@ -201,8 +321,14 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
                                           )
                                         else
                                           ElevatedButton(
-                                            onPressed: _applyCoupon,
-                                            child: const Text('Apply'),
+                                            onPressed: _isValidatingCoupon ? null : _applyCoupon,
+                                            child: _isValidatingCoupon
+                                                ? const SizedBox(
+                                                    width: 16,
+                                                    height: 16,
+                                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                                  )
+                                                : const Text('Apply'),
                                           ),
                                       ],
                                     ),
@@ -226,80 +352,14 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
                                 height: FixKaroDesignSystem.spacingLg,
                               ),
 
-                              // Payment Method Selection
-                              FixKaroSectionCard(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Select Payment Method',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleLarge,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    ...PaymentMethodType.values.map((method) {
-                                      final isSelected = _selectedMethod == method;
-                                      return Padding(
-                                        padding: const EdgeInsets.only(bottom: 8),
-                                        child: InkWell(
-                                          onTap: () {
-                                            setState(() {
-                                              _selectedMethod = method;
-                                            });
-                                          },
-                                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-                                          child: Container(
-                                            padding: const EdgeInsets.all(12),
-                                            decoration: BoxDecoration(
-                                              color: isSelected
-                                                  ? FixKaroDesignSystem.heroSurface.withValues(alpha: 0.4)
-                                                  : FixKaroDesignSystem.cardSurface,
-                                              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-                                              border: Border.all(
-                                                color: isSelected
-                                                    ? FixKaroTheme.softFawn
-                                                    : FixKaroDesignSystem.cardBorder,
-                                                width: isSelected ? 1.5 : 1.0,
-                                              ),
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                Icon(
-                                                  isSelected
-                                                      ? Icons.radio_button_checked_rounded
-                                                      : Icons.radio_button_off_rounded,
-                                                  color: isSelected
-                                                      ? FixKaroTheme.carbonBlack
-                                                      : FixKaroTheme.mutedText,
-                                                ),
-                                                const SizedBox(width: 12),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(
-                                                        method.displayName,
-                                                        style: Theme.of(context).textTheme.labelLarge,
-                                                      ),
-                                                      const SizedBox(height: 2),
-                                                      Text(
-                                                        method == PaymentMethodType.payOnCompletion
-                                                            ? 'Pay cash or UPI directly to technician after service'
-                                                            : 'Instant 100% secure gateway checkout',
-                                                        style: Theme.of(context).textTheme.bodySmall,
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    }),
-                                  ],
-                                ),
+                              // Payment Method Selection (Authoritative Shared Component)
+                              PaymentMethodSelectorCard(
+                                selectedMethod: _selectedMethod,
+                                onChanged: (method) {
+                                  setState(() {
+                                    _selectedMethod = method;
+                                  });
+                                },
                               ),
                               const SizedBox(
                                 height: FixKaroDesignSystem.spacingLg,

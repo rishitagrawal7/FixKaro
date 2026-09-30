@@ -19,10 +19,18 @@ class _WorkerTasksViewState extends State<WorkerTasksView> {
   String _searchQuery = '';
 
   @override
+  void initState() {
+    super.initState();
+    WorkerRepository.instance.refreshTasksFromBackend();
+  }
+
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -115,39 +123,53 @@ class _WorkerTasksViewState extends State<WorkerTasksView> {
               ),
             ),
 
-            // Task List View
+            // Task List View with Pull-to-Refresh
             Expanded(
-              child: filteredTasks.isEmpty
-                  ? Center(
-                      child: FixKaroEmptyState(
-                        title: 'No jobs available yet',
-                        description: _searchQuery.isNotEmpty ||
-                                _selectedStatusFilter != null
-                            ? 'No service orders match your active search or filter.'
-                            : 'Check back later or go online to receive new work.',
-                        action: _searchQuery.isNotEmpty ||
-                                _selectedStatusFilter != null
-                            ? OutlinedButton(
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() {
-                                    _searchQuery = '';
-                                    _selectedStatusFilter = null;
-                                  });
-                                },
-                                child: const Text('Reset Filters'),
-                              )
-                            : null,
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  await repository.refreshTasksFromBackend();
+                },
+                child: filteredTasks.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          SizedBox(
+                            height: MediaQuery.of(context).size.height * 0.45,
+                            child: Center(
+                              child: FixKaroEmptyState(
+                                title: 'No jobs available yet',
+                                description: _searchQuery.isNotEmpty ||
+                                        _selectedStatusFilter != null
+                                    ? 'No service orders match your active search or filter.'
+                                    : 'Check back later or go online to receive new work.',
+                                action: _searchQuery.isNotEmpty ||
+                                        _selectedStatusFilter != null
+                                    ? OutlinedButton(
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          setState(() {
+                                            _searchQuery = '';
+                                            _selectedStatusFilter = null;
+                                          });
+                                        },
+                                        child: const Text('Reset Filters'),
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
+                        itemCount: filteredTasks.length,
+                        itemBuilder: (context, index) {
+                          final task = filteredTasks[index];
+                          return _buildTaskCard(context, task);
+                        },
                       ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
-                      itemCount: filteredTasks.length,
-                      itemBuilder: (context, index) {
-                        final task = filteredTasks[index];
-                        return _buildTaskCard(context, task);
-                      },
-                    ),
+              ),
             ),
           ],
         );

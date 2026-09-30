@@ -34,7 +34,8 @@ export class DevPaymentGateway implements PaymentGateway {
 
   verifyPaymentSignature(razorpayOrderId: string, razorpayPaymentId: string, signature: string, secret: string): boolean {
     if (!razorpayOrderId || !razorpayPaymentId || !signature || !secret) return false;
-    if (signature === 'mock_valid_signature') return true;
+    const env = getEnv();
+    if (env.NODE_ENV === 'test' && signature === 'mock_valid_signature') return true;
 
     const payload = `${razorpayOrderId}|${razorpayPaymentId}`;
     const expectedSignature = crypto

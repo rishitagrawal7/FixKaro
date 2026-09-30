@@ -12,6 +12,7 @@ class CartItem {
     required this.addedAt,
     this.preferredSlot,
     this.assignedProfessionalId,
+    this.isSavedForLater = false,
   });
 
   final String id;
@@ -25,6 +26,9 @@ class CartItem {
   // Flexible marketplace dispatch fields
   final String? preferredSlot;
   final String? assignedProfessionalId;
+
+  /// Item stays in cart but is visually dimmed — user saved it for later.
+  final bool isSavedForLater;
 
   String get categoryId => service.categoryId;
   String get estimatedDuration => service.duration;
@@ -41,6 +45,7 @@ class CartItem {
     DateTime? addedAt,
     String? preferredSlot,
     String? assignedProfessionalId,
+    bool? isSavedForLater,
   }) {
     return CartItem(
       id: id ?? this.id,
@@ -53,6 +58,7 @@ class CartItem {
       preferredSlot: preferredSlot ?? this.preferredSlot,
       assignedProfessionalId:
           assignedProfessionalId ?? this.assignedProfessionalId,
+      isSavedForLater: isSavedForLater ?? this.isSavedForLater,
     );
   }
 
@@ -67,6 +73,7 @@ class CartItem {
       'addedAt': addedAt.toIso8601String(),
       'preferredSlot': preferredSlot,
       'assignedProfessionalId': assignedProfessionalId,
+      'isSavedForLater': isSavedForLater,
     };
   }
 
@@ -87,6 +94,7 @@ class CartItem {
           : DateTime.now(),
       preferredSlot: json['preferredSlot'] as String?,
       assignedProfessionalId: json['assignedProfessionalId'] as String?,
+      isSavedForLater: json['isSavedForLater'] as bool? ?? false,
     );
   }
 }

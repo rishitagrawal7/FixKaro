@@ -203,6 +203,35 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> registerFcmToken(String token) async {
+    final response = await _post(
+      ApiConfig.workerFcmToken,
+      body: {'token': token},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateLocation({
+    required double latitude,
+    required double longitude,
+    double? accuracy,
+    String? bookingId,
+  }) async {
+    final Map<String, dynamic> body = {
+      'latitude': latitude,
+      'longitude': longitude,
+    };
+    if (accuracy != null) body['accuracy'] = accuracy;
+    if (bookingId != null) body['bookingId'] = bookingId;
+
+    final url = bookingId != null
+        ? ApiConfig.workerJobLocation(bookingId)
+        : ApiConfig.workerLocation;
+
+    final response = await _post(url, body: body);
+    return response as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> submitKycDocument({
     required String documentType,
     required String documentNumber,
@@ -275,16 +304,24 @@ class WorkerApiClient {
 
   Future<Map<String, dynamic>> addPaymentMethod({
     required String type,
-    required String details,
+    String? details,
+    String? accountNumber,
+    String? ifsc,
+    String? accountHolderName,
     bool? isDefault,
   }) async {
+    final body = <String, dynamic>{
+      'type': type,
+      'isDefault': isDefault,
+    };
+    if (details != null && details.isNotEmpty) body['details'] = details;
+    if (accountNumber != null && accountNumber.isNotEmpty) body['accountNumber'] = accountNumber;
+    if (ifsc != null && ifsc.isNotEmpty) body['ifsc'] = ifsc;
+    if (accountHolderName != null && accountHolderName.isNotEmpty) body['accountHolderName'] = accountHolderName;
+
     final response = await _post(
       ApiConfig.workerPaymentMethods,
-      body: {
-        'type': type,
-        'details': details,
-        'isDefault': isDefault,
-      },
+      body: body,
     );
     return response as Map<String, dynamic>;
   }
@@ -434,10 +471,14 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> updateJobStatus(String jobId, String status) async {
+  Future<Map<String, dynamic>> updateJobStatus(String jobId, String status, {String? startJobOtp}) async {
+    final body = <String, dynamic>{'status': status};
+    if (startJobOtp != null && startJobOtp.isNotEmpty) {
+      body['startJobOtp'] = startJobOtp;
+    }
     final response = await _patch(
       ApiConfig.workerUpdateJobStatus(jobId),
-      body: {'status': status},
+      body: body,
     );
     return response as Map<String, dynamic>;
   }
@@ -581,10 +622,23 @@ class WorkerApiClient {
     }
 
     final errorObj = body['error'] as Map<String, dynamic>?;
+    final code = errorObj?['code'] as String? ?? 'HTTP_${response.statusCode}';
+    String message = errorObj?['message'] as String? ??
+        'Request failed with status code ${response.statusCode}';
+
+    if (response.statusCode >= 500) {
+      if (message.contains('PrismaClient') ||
+          message.contains('syntax error') ||
+          message.contains('ECONNREFUSED') ||
+          message.contains('Stack trace') ||
+          message.toLowerCase().contains('fatal error')) {
+        message = 'An unexpected server error occurred. Please try again shortly.';
+      }
+    }
+
     throw ApiException(
-      code: errorObj?['code'] as String? ?? 'HTTP_${response.statusCode}',
-      message: errorObj?['message'] as String? ??
-          'Request failed with status code ${response.statusCode}',
+      code: code,
+      message: message,
       statusCode: response.statusCode,
       requestId: errorObj?['requestId'] as String? ?? response.headers['x-request-id'],
     );
@@ -670,11 +724,18 @@ class WorkerApiClient {
   }
 
   // Performance Dashboard
-  Future<Map<String, dynamic>> fetchPerformanceDashboard({String? period}) async {
-    final url = period != null
-        ? '${ApiConfig.workerPerformanceDashboard}?period=$period'
-        : ApiConfig.workerPerformanceDashboard;
-    final response = await _get(url);
+  Future<Map<String, dynamic>> fetchPerformanceDashboard({
+    String? period,
+    String? startDate,
+    String? endDate,
+  }) async {
+    final queryParams = <String, String>{};
+    if (period != null) queryParams['period'] = period;
+    if (startDate != null) queryParams['startDate'] = startDate;
+    if (endDate != null) queryParams['endDate'] = endDate;
+    final uri = Uri.parse(ApiConfig.workerPerformanceDashboard)
+        .replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
+    final response = await _get(uri.toString());
     return response as Map<String, dynamic>;
   }
 
@@ -835,6 +896,48 @@ class WorkerApiClient {
 
   Future<Map<String, dynamic>> markJobChatMessagesRead(String jobId) async {
     final response = await _patch(ApiConfig.workerJobMessagesRead(jobId));
+    return response as Map<String, dynamic>;
+  }
+
+  // Live Location Telemetry
+  Future<Map<String, dynamic>> updateWorkerLocation({
+    required double latitude,
+    required double longitude,
+    String? bookingId,
+  }) async {
+    final Map<String, dynamic> body = {
+      'latitude': latitude,
+      'longitude': longitude,
+    };
+    if (bookingId != null) body['bookingId'] = bookingId;
+    final response = await _post(ApiConfig.workerLocation, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  // Emergency SOS Safety
+  Future<Map<String, dynamic>> triggerSos({
+    double? latitude,
+    double? longitude,
+    double? accuracy,
+    String? bookingId,
+    String? reason,
+  }) async {
+    final Map<String, dynamic> body = {};
+    if (latitude != null) body['latitude'] = latitude;
+    if (longitude != null) body['longitude'] = longitude;
+    if (accuracy != null) body['accuracy'] = accuracy;
+    if (bookingId != null) body['bookingId'] = bookingId;
+    if (reason != null) body['reason'] = reason;
+
+    final response = await _post(ApiConfig.workerSos, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> resolveSos(String incidentId, {String? resolutionNotes}) async {
+    final Map<String, dynamic> body = {};
+    if (resolutionNotes != null) body['resolutionNotes'] = resolutionNotes;
+
+    final response = await _post(ApiConfig.workerSosResolve(incidentId), body: body);
     return response as Map<String, dynamic>;
   }
 }

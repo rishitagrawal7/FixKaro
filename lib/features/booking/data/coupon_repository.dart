@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
 import '../domain/coupon_model.dart';
 
 class CouponRepository {
@@ -5,43 +8,43 @@ class CouponRepository {
 
   static final CouponRepository instance = CouponRepository._internal();
 
-  final List<CouponModel> _coupons = [
-    CouponModel(
-      code: 'FIXKARO50',
-      title: '₹50 Flat Discount',
-      description: 'Get ₹50 off on all home service bookings above ₹299.',
-      type: CouponType.flat,
-      value: 50.0,
-      minOrderAmount: 299.0,
-      expiryDate: DateTime.now().add(const Duration(days: 30)),
-    ),
-    CouponModel(
-      code: 'WELCOME10',
-      title: '10% Welcome Offer',
-      description: 'Get 10% instant discount up to ₹100 on your first booking.',
-      type: CouponType.percentage,
-      value: 10.0,
-      minOrderAmount: 199.0,
-      maxDiscountAmount: 100.0,
-      expiryDate: DateTime.now().add(const Duration(days: 60)),
-    ),
-    CouponModel(
-      code: 'MONSOON20',
-      title: '20% Monsoon Special',
-      description: 'Get 20% off on plumbing & electrical maintenance above ₹499.',
-      type: CouponType.percentage,
-      value: 20.0,
-      minOrderAmount: 499.0,
-      maxDiscountAmount: 150.0,
-      expiryDate: DateTime.now().add(const Duration(days: 15)),
-    ),
-  ];
+  List<CouponModel> _cachedCoupons = [];
+  List<CouponModel> get cachedCoupons => List.unmodifiable(_cachedCoupons);
 
-  List<CouponModel> getAvailableCoupons() {
-    return List.unmodifiable(_coupons.where((c) => !c.isExpired));
+  /// Fetches live, active coupons directly from the backend.
+  Future<List<CouponModel>> fetchCoupons({ApiClient? apiClient}) async {
+    final client = apiClient ?? ApiClient();
+    try {
+      final response = await client.get(ApiConfig.coupons);
+      final list = (response is Map<String, dynamic> && response.containsKey('data'))
+          ? response['data'] as List<dynamic>
+          : (response is List<dynamic> ? response : <dynamic>[]);
+
+      _cachedCoupons = list
+          .whereType<Map<String, dynamic>>()
+          .map((json) => CouponModel.fromJson(json))
+          .toList();
+
+      return _cachedCoupons;
+    } catch (e) {
+      debugPrint('[CouponRepository] fetchCoupons error: $e');
+      return _cachedCoupons;
+    }
   }
 
-  CouponValidationResult validateCoupon(String code, double subtotal) {
+  /// Synchronously returns cached active coupons (populated after fetchCoupons).
+  List<CouponModel> getAvailableCoupons() {
+    final now = DateTime.now();
+    return List.unmodifiable(_cachedCoupons.where((c) => c.expiryDate.isAfter(now)));
+  }
+
+  /// Validates the coupon with the backend server.
+  /// Enforces server-authoritative discount calculation — client values are never trusted.
+  Future<CouponValidationResult> validateCoupon(
+    String code,
+    double subtotal, {
+    ApiClient? apiClient,
+  }) async {
     final cleanCode = code.trim().toUpperCase();
     if (cleanCode.isEmpty) {
       return const CouponValidationResult(
@@ -50,48 +53,61 @@ class CouponRepository {
       );
     }
 
-    final match = _coupons.firstWhere(
-      (c) => c.code == cleanCode,
-      orElse: () => CouponModel(
-        code: '',
-        title: '',
-        description: '',
-        type: CouponType.flat,
-        value: 0,
-        expiryDate: DateTime.now(),
-      ),
-    );
-
-    if (match.code.isEmpty) {
-      return const CouponValidationResult(
-        isValid: false,
-        message: 'Invalid coupon code. Try FIXKARO50 or WELCOME10.',
+    final client = apiClient ?? ApiClient();
+    try {
+      final response = await client.post(
+        ApiConfig.validateCoupon,
+        body: {
+          'code': cleanCode,
+          'orderAmount': subtotal,
+        },
       );
-    }
 
-    if (match.isExpired) {
+      final data = (response is Map<String, dynamic> && response.containsKey('data'))
+          ? response['data'] as Map<String, dynamic>
+          : (response is Map<String, dynamic> ? response : <String, dynamic>{});
+
+      final bool isValid = data['isValid'] == true;
+      final double discountAmount = (data['discountAmount'] as num?)?.toDouble() ?? 0.0;
+      final String message = data['message'] as String? ?? 'Coupon applied!';
+      CouponModel? couponModel;
+
+      if (data['coupon'] is Map<String, dynamic>) {
+        couponModel = CouponModel.fromJson(data['coupon'] as Map<String, dynamic>);
+      } else {
+        // Fallback to cached coupon metadata if available
+        couponModel = _cachedCoupons.where((c) => c.code.toUpperCase() == cleanCode).firstOrNull;
+      }
+
+      return CouponValidationResult(
+        isValid: isValid,
+        coupon: couponModel,
+        discountAmount: discountAmount,
+        message: message,
+      );
+    } on ApiException catch (e) {
+      debugPrint('[CouponRepository] ApiException validating coupon: ${e.message}');
       return CouponValidationResult(
         isValid: false,
-        coupon: match,
-        message: 'Coupon code $cleanCode has expired.',
+        message: e.message.isNotEmpty ? e.message : 'Coupon $cleanCode is invalid or has expired.',
       );
-    }
+    } catch (e) {
+      debugPrint('[CouponRepository] Generic error validating coupon: $e');
+      final errStr = e.toString();
+      final userMessage = (errStr.contains('SocketException') || errStr.contains('Connection') || errStr.contains('network'))
+          ? 'Network error. Please check your internet connection and try again.'
+          : (errStr.contains('COUPON_NOT_FOUND') || errStr.contains('invalid'))
+              ? 'Coupon code \'$cleanCode\' is invalid.'
+              : (errStr.contains('COUPON_EXPIRED') || errStr.contains('expired'))
+                  ? 'Coupon code \'$cleanCode\' has expired.'
+                  : (errStr.contains('MIN_ORDER_NOT_MET'))
+                      ? 'Minimum order amount not met for this coupon.'
+                      : 'Unable to apply coupon. Please try again.';
 
-    if (subtotal < match.minOrderAmount) {
       return CouponValidationResult(
         isValid: false,
-        coupon: match,
-        message:
-            'Minimum order amount of ₹${match.minOrderAmount.toStringAsFixed(0)} required for this coupon.',
+        message: userMessage,
       );
     }
-
-    final discount = match.calculateDiscount(subtotal);
-    return CouponValidationResult(
-      isValid: true,
-      coupon: match,
-      discountAmount: discount,
-      message: 'Coupon $cleanCode applied! Saved ₹${discount.toStringAsFixed(0)}.',
-    );
   }
 }

@@ -73,6 +73,7 @@ class PaymentTransaction {
     required this.status,
     required this.createdAt,
     this.gatewayOrderId,
+    this.gatewayPaymentId,
     this.failureReason,
   });
 
@@ -83,5 +84,6 @@ class PaymentTransaction {
   final PaymentStatus status;
   final DateTime createdAt;
   final String? gatewayOrderId;
+  final String? gatewayPaymentId;
   final String? failureReason;
 }

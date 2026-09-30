@@ -21,7 +21,7 @@ class BookingReceiptDialog extends StatelessWidget {
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -43,20 +43,21 @@ class BookingReceiptDialog extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'FixKaro Official Receipt',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      Text(
-                        'GST Tax Invoice & Booking Summary',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'FixKaro Official Receipt',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        Text(
+                          'GST Tax Invoice & Booking Summary',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
-                  const Spacer(),
                   IconButton(
                     icon: const Icon(Icons.close_rounded),
                     onPressed: () => Navigator.of(context).pop(),
@@ -69,22 +70,34 @@ class BookingReceiptDialog extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Booking ID', style: Theme.of(context).textTheme.bodySmall),
-                      Text(booking.id, style: Theme.of(context).textTheme.labelLarge),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Booking ID', style: Theme.of(context).textTheme.bodySmall),
+                        Text(
+                          booking.id,
+                          style: Theme.of(context).textTheme.labelLarge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('Date & Time', style: Theme.of(context).textTheme.bodySmall),
-                      Text(
-                        '${booking.formattedDate} (${booking.timeSlot})',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                    ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('Date & Time', style: Theme.of(context).textTheme.bodySmall),
+                        Text(
+                          '${booking.formattedDate} (${booking.timeSlot})',
+                          style: Theme.of(context).textTheme.labelLarge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

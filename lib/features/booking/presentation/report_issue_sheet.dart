@@ -1,0 +1,512 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/widgets/fixkaro_widgets.dart';
+import '../data/booking_repository.dart';
+import '../domain/booking_model.dart';
+
+class ReportIssueSheet extends StatefulWidget {
+  final BookingModel booking;
+
+  const ReportIssueSheet({
+    super.key,
+    required this.booking,
+  });
+
+  static Future<void> show(BuildContext context, BookingModel booking) {
+    return showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => ReportIssueSheet(booking: booking),
+    );
+  }
+
+  @override
+  State<ReportIssueSheet> createState() => _ReportIssueSheetState();
+}
+
+class _ReportIssueSheetState extends State<ReportIssueSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _subjectController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _followUpController = TextEditingController();
+
+  String _selectedCategory = 'SERVICE_QUALITY';
+  bool _isLoading = true;
+  bool _isSubmitting = false;
+  String? _errorMessage;
+  List<Map<String, dynamic>> _existingDisputes = [];
+
+  static const Map<String, String> _categories = {
+    'SERVICE_QUALITY': 'Service Quality Issue',
+    'WORK_NOT_COMPLETED': 'Work Not Completed',
+    'DAMAGE': 'Damage or Property Issue',
+    'BILLING': 'Billing / Overcharging',
+    'WORKER_CONDUCT': 'Professional Conduct Issue',
+    'OTHER': 'Other Complaint',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDisputes();
+  }
+
+  @override
+  void dispose() {
+    _subjectController.dispose();
+    _descriptionController.dispose();
+    _followUpController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDisputes() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final disputes = await BookingRepository.instance
+          .fetchCustomerDisputes(widget.booking.id);
+      if (mounted) {
+        setState(() {
+          _existingDisputes = disputes;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _submitDispute() async {
+    if (!_formKey.currentState!.validate() || _isSubmitting) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final res = await BookingRepository.instance.createCustomerDispute(
+        bookingId: widget.booking.id,
+        category: _selectedCategory,
+        subject: _subjectController.text.trim(),
+        description: _descriptionController.text.trim(),
+      );
+
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+
+        if (res != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Complaint registered. Our support team will investigate promptly.',
+              ),
+              backgroundColor: FixKaroDesignSystem.successGreen,
+              duration: Duration(seconds: 4),
+            ),
+          );
+          _loadDisputes();
+        }
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = e.message;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = 'Failed to submit report. Please retry.';
+        });
+      }
+    }
+  }
+
+  Future<void> _sendFollowUp(String ticketId) async {
+    final text = _followUpController.text.trim();
+    if (text.isEmpty || _isSubmitting) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final success = await BookingRepository.instance.addCustomerDisputeMessage(
+        bookingId: widget.booking.id,
+        ticketId: ticketId,
+        messageText: text,
+      );
+
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+
+        if (success) {
+          _followUpController.clear();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Follow-up message added to ticket.'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+          _loadDisputes();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to add message. Please try again.'),
+            backgroundColor: FixKaroDesignSystem.errorRose,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: SafeArea(
+        child: Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85,
+          ),
+          padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.report_problem_rounded,
+                    color: FixKaroDesignSystem.warningAmber,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Report an Issue',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Service: ${widget.booking.service.name} • ${widget.booking.formattedDate}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const Divider(height: 20),
+              if (_isLoading)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: CircularProgressIndicator(),
+                  ),
+                )
+              else
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: _existingDisputes.isNotEmpty
+                        ? _buildExistingDisputeView(_existingDisputes.first)
+                        : _buildCreateDisputeForm(),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExistingDisputeView(Map<String, dynamic> dispute) {
+    final status = dispute['status'] as String? ?? 'OPEN';
+    final category = dispute['category'] as String? ?? '';
+    final subject = dispute['subject'] as String? ?? 'Dispute Ticket';
+    final description = dispute['description'] as String? ?? '';
+    final ticketId = dispute['id'] as String? ?? '';
+    final messages = (dispute['messages'] as List<dynamic>? ?? [])
+        .map((m) => m as Map<String, dynamic>)
+        .toList();
+
+    final isClosed = status.toUpperCase() == 'RESOLVED' ||
+        status.toUpperCase() == 'CLOSED';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: FixKaroDesignSystem.softSand,
+            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+            border: Border.all(color: FixKaroDesignSystem.cardBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _categories[category] ?? category,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: FixKaroTheme.carbonBlack,
+                    ),
+                  ),
+                  FixKaroStatusBadge(
+                    label: status,
+                    color: isClosed
+                        ? FixKaroDesignSystem.successGreen
+                        : FixKaroDesignSystem.warningAmber,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                subject,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                description,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Support Thread (${messages.length})',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (messages.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'A support executive will review your ticket and update here.',
+              style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+            ),
+          )
+        else
+          ...messages.map((msg) {
+            final senderRole = msg['senderRole'] as String? ?? 'CUSTOMER';
+            final text = msg['messageText'] as String? ?? '';
+            final isSupport = senderRole.toUpperCase() != 'CUSTOMER';
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: isSupport
+                    ? FixKaroDesignSystem.heroSurface
+                    : FixKaroDesignSystem.cardSurface,
+                borderRadius:
+                    BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        isSupport
+                            ? Icons.support_agent_rounded
+                            : Icons.person_rounded,
+                        size: 16,
+                        color: FixKaroTheme.softFawn,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isSupport ? 'FixKaro Support' : 'You',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(text, style: const TextStyle(fontSize: 13)),
+                ],
+              ),
+            );
+          }),
+        if (!isClosed) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _followUpController,
+                  decoration: const InputDecoration(
+                    hintText: 'Add follow-up information...',
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: _isSubmitting ? null : () => _sendFollowUp(ticketId),
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Send'),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCreateDisputeForm() {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_errorMessage != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+                borderRadius:
+                    BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                border: Border.all(color: FixKaroDesignSystem.errorRose),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline,
+                      color: FixKaroDesignSystem.errorRose, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _errorMessage!,
+                      style: const TextStyle(
+                        color: FixKaroDesignSystem.errorRose,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Text('Issue Category', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<String>(
+            initialValue: _selectedCategory,
+            decoration: const InputDecoration(
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            ),
+            items: _categories.entries.map((entry) {
+              return DropdownMenuItem<String>(
+                value: entry.key,
+                child: Text(entry.value),
+              );
+            }).toList(),
+            onChanged: (val) {
+              if (val != null) {
+                setState(() => _selectedCategory = val);
+              }
+            },
+          ),
+          const SizedBox(height: 14),
+          Text('Subject', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
+          TextFormField(
+            controller: _subjectController,
+            decoration: const InputDecoration(
+              hintText: 'Brief summary of the issue',
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            ),
+            validator: (v) {
+              if (v == null || v.trim().length < 3) {
+                return 'Subject must be at least 3 characters.';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 14),
+          Text('Description', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
+          TextFormField(
+            controller: _descriptionController,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              hintText: 'Please describe in detail what went wrong...',
+              contentPadding: EdgeInsets.all(14),
+            ),
+            validator: (v) {
+              if (v == null || v.trim().length < 5) {
+                return 'Description must be at least 5 characters.';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _isSubmitting ? null : _submitDispute,
+              icon: _isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.send_rounded, size: 18),
+              label: Text(_isSubmitting ? 'Submitting...' : 'Submit Report'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -39,6 +39,7 @@ void main() {
         pincode: '110001',
         selectedServices: const ['Plumber'],
       );
+      repo.loadMockTasksForTesting();
     }
 
     group('Auth', () {

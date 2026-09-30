@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Admin flavor only: distinct launcher label so the Admin app is
+         identifiable next to the Customer and Worker apps on device. -->
+    <application
+        android:label="FixKaro Admin"
+        tools:replace="android:label" />
+</manifest>

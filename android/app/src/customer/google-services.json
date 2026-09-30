@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "755964891714",
+    "project_id": "fixkaro-ff614",
+    "storage_bucket": "fixkaro-ff614.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:755964891714:android:45445a24887a4c360693dc",
+        "android_client_info": {
+          "package_name": "in.fixkaro.customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBRXLaiQaMsefU6QyGt2uSiS1nr3E-_fic"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

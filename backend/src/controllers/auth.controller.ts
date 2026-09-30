@@ -2,8 +2,10 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { getEnv } from '../config/env.js';
-import { hashValue, generateOtp, generateRandomToken, signJwt } from '../utils/crypto.js';
-import { getSmsProvider } from '../services/sms.service.js';
+import { hashValue, generateOtp, generateRandomToken, signJwt, verifyJwt } from '../utils/crypto.js';
+import { getSmsProvider, DevTestSmsProvider } from '../services/sms.service.js';
+import { customerFcmTokenStore } from './customer-profile.controller.js';
+import { workerFcmTokenStore } from './worker.controller.js';
 
 // Phone normalization helper (+91XXXXXXXXXX)
 export function normalizeIndianPhone(input: string): string {
@@ -106,6 +108,17 @@ export async function requestOtpHandler(request: FastifyRequest, reply: FastifyR
   const otpHash = hashValue(otp);
   const expiresAt = new Date(Date.now() + env.OTP_EXPIRY_SECONDS * 1000);
 
+  // Invalidate previous unused OTPs for this phone so only the newest OTP is active
+  await prisma.otpVerification.updateMany({
+    where: {
+      phone,
+      isUsed: false
+    },
+    data: {
+      isUsed: true
+    }
+  });
+
   // Store OTP Verification in DB
   await prisma.otpVerification.create({
     data: {
@@ -182,26 +195,46 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
   // Compare Hashes
   const providedOtpHash = hashValue(otp);
   if (providedOtpHash !== otpRecord.otpHash) {
+    const updatedAttempts = otpRecord.attempts + 1;
     await prisma.otpVerification.update({
       where: { id: otpRecord.id },
-      data: { attempts: { increment: 1 } }
+      data: {
+        attempts: updatedAttempts,
+        isUsed: updatedAttempts >= env.MAX_OTP_ATTEMPTS ? true : false
+      }
     });
 
     return reply.status(400).send({
       success: false,
       error: {
-        code: 'INVALID_OTP',
-        message: 'Incorrect OTP. Please check and try again.',
+        code: updatedAttempts >= env.MAX_OTP_ATTEMPTS ? 'MAX_ATTEMPTS_EXCEEDED' : 'INVALID_OTP',
+        message: updatedAttempts >= env.MAX_OTP_ATTEMPTS
+          ? 'Maximum invalid OTP attempts reached. Please request a new OTP.'
+          : 'Incorrect OTP. Please check and try again.',
         requestId: request.id
       }
     });
   }
 
-  // Mark OTP as used (Single-use protection)
-  await prisma.otpVerification.update({
-    where: { id: otpRecord.id },
+  // Atomic single-use transition: Only ONE concurrent request can transition isUsed from false to true
+  const markResult = await prisma.otpVerification.updateMany({
+    where: { id: otpRecord.id, isUsed: false },
     data: { isUsed: true }
   });
+
+  if (markResult.count === 0) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'OTP_ALREADY_USED',
+        message: 'This OTP has already been verified.',
+        requestId: request.id
+      }
+    });
+  }
+
+  // Evict from dev_test store so stale OTP is not returned
+  DevTestSmsProvider.removeOtp(phone);
 
   // Upsert User by phone (Default role: CUSTOMER)
   let user = await prisma.user.findUnique({
@@ -290,6 +323,26 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
   });
 
   if (!tokenRecord || !tokenRecord.user) {
+    // Check if token was previously revoked (Refresh Token Replay Attack Detection)
+    const revokedRecord = await prisma.refreshToken.findFirst({
+      where: { tokenHash, isRevoked: true }
+    });
+    if (revokedRecord) {
+      // Security breach: Revoke all active refresh tokens for this user immediately!
+      await prisma.refreshToken.updateMany({
+        where: { userId: revokedRecord.userId },
+        data: { isRevoked: true }
+      });
+      return reply.status(401).send({
+        success: false,
+        error: {
+          code: 'INVALID_REFRESH_TOKEN',
+          message: 'Security alert: Stale or revoked session detected. Please log in again.',
+          requestId: request.id
+        }
+      });
+    }
+
     return reply.status(401).send({
       success: false,
       error: {
@@ -337,16 +390,55 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
 }
 
 export async function logoutHandler(request: FastifyRequest, reply: FastifyReply) {
-  const body = (request.body as { refreshToken?: string }) || {};
+  const body = (request.body as { refreshToken?: string; fcmToken?: string }) || {};
   const refreshToken = body.refreshToken;
+  const prisma = getPrisma();
+  const env = getEnv();
+
+  let userId = request.user?.userId;
+
+  if (!userId && request.headers.authorization?.startsWith('Bearer ')) {
+    try {
+      const token = request.headers.authorization.substring(7);
+      const decoded = verifyJwt(token, env.JWT_SECRET);
+      if (decoded?.sub) {
+        userId = decoded.sub;
+      }
+    } catch {
+      // Ignore token verification failure during logout
+    }
+  }
 
   if (refreshToken) {
-    const prisma = getPrisma();
     const tokenHash = hashValue(refreshToken);
+    if (!userId) {
+      const tokenRecord = await prisma.refreshToken.findFirst({
+        where: { tokenHash },
+        select: { userId: true }
+      });
+      if (tokenRecord?.userId) {
+        userId = tokenRecord.userId;
+      }
+    }
     await prisma.refreshToken.updateMany({
       where: { tokenHash },
       data: { isRevoked: true }
     });
+  }
+
+  if (userId) {
+    customerFcmTokenStore.delete(userId);
+    workerFcmTokenStore.delete(userId);
+    if ((prisma as any).deviceFcmToken) {
+      await (prisma as any).deviceFcmToken.deleteMany({ where: { userId } }).catch(() => {});
+    }
+  }
+
+  if (body.fcmToken && typeof body.fcmToken === 'string') {
+    const cleanToken = body.fcmToken.trim();
+    if (cleanToken && (prisma as any).deviceFcmToken) {
+      await (prisma as any).deviceFcmToken.deleteMany({ where: { token: cleanToken } }).catch(() => {});
+    }
   }
 
   return reply.status(200).send({

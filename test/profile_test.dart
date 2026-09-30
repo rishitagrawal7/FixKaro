@@ -4,12 +4,23 @@ import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
+
 void main() {
   setUp(() {
-    // Reset to default logged-in state before each test
-    ProfileRepository.instance.login();
+    // Reset to default logged-in state with test fixture before each test
+    ProfileRepository.instance.login(
+      profile: UserProfile(
+        id: 'usr-101',
+        name: 'Rishi Kumar',
+        email: 'rishi.kumar@fixkaro.com',
+        phone: '+91 98765 43210',
+        memberSince: DateTime(2025, 1, 15),
+      ),
+    );
     SavedServicesRepository.instance.clearSaved();
   });
+
 
   test('ProfileRepository updates profile and preferences correctly', () {
     final repository = ProfileRepository.instance;
@@ -146,15 +157,17 @@ void main() {
 
     // Verify logged-out empty state
     expect(find.text('You are Logged Out'), findsOneWidget);
-    expect(find.text('Log In / Demo Login'), findsOneWidget);
+    expect(find.text('Log In'), findsOneWidget);
 
     // Tap Log In button
-    await tester.tap(find.text('Log In / Demo Login'));
+    await tester.tap(find.text('Log In'));
     await tester.pumpAndSettle();
 
-    // Verify back to logged in state
-    expect(find.text('Rishi Kumar'), findsOneWidget);
+    // Verify Customer Login Dialog appeared
+    expect(find.text('Customer Login'), findsOneWidget);
+    expect(find.text('Verify & Log In'), findsOneWidget);
   });
+
 
   testWidgets('Opening Notifications screen from Profile opens preferences and empty state',
       (WidgetTester tester) async {

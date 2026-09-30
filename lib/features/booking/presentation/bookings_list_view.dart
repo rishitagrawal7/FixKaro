@@ -8,6 +8,9 @@ import '../domain/booking_model.dart';
 import 'active_booking_tracking_screen.dart';
 import 'booking_receipt_dialog.dart';
 import 'rating_review_dialog.dart';
+import 'report_issue_sheet.dart';
+import 'service_details_screen.dart';
+import '../../customer/presentation/customer_payment_status_view.dart';
 
 enum BookingFilterTab { all, upcoming, completed, cancelled }
 
@@ -25,6 +28,64 @@ class BookingsListView extends StatefulWidget {
 
 class _BookingsListViewState extends State<BookingsListView> {
   BookingFilterTab _selectedTab = BookingFilterTab.all;
+  bool _isInitialSyncing = false;
+  String? _syncErrorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _performInitialSync();
+  }
+
+  Future<void> _performInitialSync() async {
+    if (_isInitialSyncing) return;
+    final repository = BookingRepository.instance;
+    final hasExistingBookings = repository.bookingsNotifier.value.isNotEmpty;
+
+    if (!hasExistingBookings) {
+      setState(() {
+        _isInitialSyncing = true;
+        _syncErrorMessage = null;
+      });
+    }
+
+    try {
+      final list = await repository.fetchCustomerBookingsFromApi();
+      final fetchedBookings = <BookingModel>[];
+      for (final item in list) {
+        if (item is Map<String, dynamic>) {
+          try {
+            fetchedBookings.add(BookingModel.fromJson(item));
+          } catch (_) {}
+        }
+      }
+
+      if (fetchedBookings.isNotEmpty || repository.bookingsNotifier.value.isNotEmpty) {
+        final fetchedIds = fetchedBookings.map((b) => b.id).toSet();
+        final localOnly = repository.bookingsNotifier.value.where((b) => !fetchedIds.contains(b.id)).toList();
+        repository.bookingsNotifier.value = [...fetchedBookings, ...localOnly];
+      } else {
+        repository.bookingsNotifier.value = [];
+      }
+
+      if (mounted) {
+        setState(() {
+          _isInitialSyncing = false;
+          _syncErrorMessage = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isInitialSyncing = false;
+          if (!hasExistingBookings && repository.bookingsNotifier.value.isEmpty) {
+            _syncErrorMessage = 'Failed to load bookings. Please check your connection and try again.';
+          }
+        });
+      }
+    }
+  }
+
 
   Color _getStatusColor(BookingStatus status) {
     switch (status) {
@@ -49,48 +110,177 @@ class _BookingsListViewState extends State<BookingsListView> {
     final reasonController = TextEditingController();
     showDialog(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Cancel Booking'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Are you sure you want to cancel booking ${booking.id} (${booking.service.name})?',
-                style: Theme.of(context).textTheme.bodyMedium,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        bool isCancelling = false;
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: const Text('Cancel Booking'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Are you sure you want to cancel booking ${booking.id} (${booking.service.name})?',
+                    style: Theme.of(dialogContext).textTheme.bodyMedium,
+                  ),
+                  if (booking.paymentStatus == 'Paid Online' ||
+                      booking.paymentStatus == 'paid') ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(Icons.info_outline,
+                            size: 14, color: FixKaroDesignSystem.warningAmber),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'A refund will be initiated if eligible.',
+                            style: Theme.of(dialogContext)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                    color: FixKaroDesignSystem.warningAmber),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  FixKaroInputField(
+                    label: 'Cancellation Reason (Optional)',
+                    hintText: 'e.g. Schedule conflict, booked by mistake',
+                    controller: reasonController,
+                  ),
+                  if (isCancelling) ...[
+                    const SizedBox(height: 16),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        SizedBox(width: 10),
+                        Text('Processing cancellation…'),
+                      ],
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 12),
-              FixKaroInputField(
-                label: 'Cancellation Reason (Optional)',
-                hintText: 'e.g. Schedule conflict, booked by mistake',
-                controller: reasonController,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Keep Booking'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroDesignSystem.errorRose,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () {
-                final reason = reasonController.text.trim().isEmpty
-                    ? 'Customer request'
-                    : reasonController.text.trim();
-                BookingRepository.instance.cancelBooking(booking.id, reason: reason);
-                Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Booking cancelled successfully.')),
-                );
-              },
-              child: const Text('Cancel Booking'),
-            ),
-          ],
+              actions: [
+                TextButton(
+                  onPressed: isCancelling
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Keep Booking'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: FixKaroDesignSystem.errorRose,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: isCancelling
+                      ? null
+                      : () async {
+                          final reason =
+                              reasonController.text.trim().isEmpty
+                                  ? 'Customer request'
+                                  : reasonController.text.trim();
+                          setDialogState(() => isCancelling = true);
+
+                          final backendResult =
+                              await BookingRepository.instance
+                                  .cancelBookingOnBackend(booking.id,
+                                      reason: reason);
+
+                          if (!dialogContext.mounted) return;
+                          Navigator.of(dialogContext).pop();
+
+                          if (backendResult != null) {
+                            // Server confirmed — sync local state.
+                            BookingRepository.instance
+                                .cancelBooking(booking.id, reason: reason);
+                            BookingRepository.instance.syncBookingsFromBackend();
+                            BookingRepository.instance.fetchPaymentHistory();
+
+                            // Parse refund info from backend response.
+                            final refundData =
+                                backendResult['refund'] as Map<String, dynamic>?;
+
+                            if (context.mounted) {
+                              if (refundData != null) {
+                                final amountPaise =
+                                    (refundData['amountPaise'] as num?)
+                                            ?.toInt() ??
+                                        0;
+                                final amountRupees = amountPaise / 100;
+                                final refundStatus =
+                                    refundData['status'] as String? ??
+                                        'PROCESSING';
+
+                                final String refundMessage;
+                                if (refundStatus == 'PROCESSED') {
+                                  refundMessage =
+                                      'Booking cancelled. Refund of ₹${amountRupees.toStringAsFixed(0)} is being processed to your original payment method.';
+                                } else {
+                                  refundMessage =
+                                      'Booking cancelled. Refund of ₹${amountRupees.toStringAsFixed(0)} has been initiated.';
+                                }
+
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Row(
+                                      children: [
+                                        const Icon(Icons.check_circle,
+                                            color: Colors.white, size: 18),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: Text(refundMessage)),
+                                      ],
+                                    ),
+                                    backgroundColor:
+                                        FixKaroDesignSystem.successGreen,
+                                    duration: const Duration(seconds: 5),
+                                  ),
+                                );
+                              } else {
+                                // COD or no captured payment — no refund.
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'Booking cancelled successfully.'),
+                                    duration: Duration(seconds: 3),
+                                  ),
+                                );
+                              }
+                            }
+                          } else {
+                            // Backend rejected or unreachable.
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Cancellation failed. Please retry or contact support.'),
+                                  backgroundColor:
+                                      FixKaroDesignSystem.errorRose,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                  child: isCancelling
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Cancel Booking'),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -181,8 +371,8 @@ class _BookingsListViewState extends State<BookingsListView> {
                         onPressed: () {
                           BookingRepository.instance.rescheduleBooking(
                             booking.id,
-                            newDate: selectedDate,
-                            newTimeSlot: selectedSlot,
+                            newScheduledDate: selectedDate.toIso8601String().split('T')[0],
+                            newScheduledSlot: selectedSlot,
                           );
                           Navigator.of(context).pop();
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -297,37 +487,80 @@ class _BookingsListViewState extends State<BookingsListView> {
 
             // Main Content Area
             Expanded(
-              child: filteredList.isEmpty
-                  ? Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 600),
-                          child: FixKaroEmptyState(
-                            title: _getEmptyStateTitle(),
-                            description: bookings.isEmpty
-                                ? 'You haven\'t booked any home services yet. Explore our top services and schedule standard doorstep care.'
-                                : 'No bookings matched the selected filter.',
-                            action: widget.onExplorePressed != null
-                                ? ElevatedButton(
-                                    onPressed: widget.onExplorePressed,
-                                    child: const Text('Explore Services'),
-                                  )
-                                : null,
-                          ),
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  try {
+                    await repository.syncBookingsFromBackend();
+                  } catch (_) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Could not refresh bookings. Displaying offline records.'),
+                          duration: Duration(seconds: 2),
                         ),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
-                      itemCount: filteredList.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: FixKaroDesignSystem.spacingMd),
-                      itemBuilder: (context, index) {
-                        final booking = filteredList[index];
-                        final statusEnum = booking.statusEnum;
-                        final statusColor = _getStatusColor(statusEnum);
-                        final isTerminal = statusEnum.isTerminal;
+                      );
+                    }
+                  }
+                },
+                child: _isInitialSyncing && bookings.isEmpty
+                    ? const Center(
+                        child: FixKaroLoadingState(
+                          message: 'Loading your bookings...',
+                        ),
+                      )
+                    : _syncErrorMessage != null && bookings.isEmpty
+                        ? SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 600),
+                                child: FixKaroEmptyState(
+                                  title: 'Unable to Load Bookings',
+                                  description: _syncErrorMessage!,
+                                  action: ElevatedButton.icon(
+                                    onPressed: _performInitialSync,
+                                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                                    label: const Text('Retry'),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        : filteredList.isEmpty
+                            ? SingleChildScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 600),
+                                    child: FixKaroEmptyState(
+                                      title: _getEmptyStateTitle(),
+                                      description: bookings.isEmpty
+                                          ? 'You haven\'t booked any home services yet. Explore our top services and schedule standard doorstep care.'
+                                          : 'No bookings matched the selected filter.',
+                                      action: widget.onExplorePressed != null
+                                          ? ElevatedButton(
+                                              onPressed: widget.onExplorePressed,
+                                              child: const Text('Explore Services'),
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
+                        itemCount: filteredList.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: FixKaroDesignSystem.spacingMd),
+                        itemBuilder: (context, index) {
+                          final booking = filteredList[index];
+                          final statusEnum = booking.statusEnum;
+                          final statusColor = _getStatusColor(statusEnum);
+                          final isTerminal = statusEnum.isTerminal;
+
 
             return Center(
               child: ConstrainedBox(
@@ -338,11 +571,15 @@ class _BookingsListViewState extends State<BookingsListView> {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            booking.id,
-                            style: Theme.of(context).textTheme.bodyMedium,
+                          Expanded(
+                            child: Text(
+                              booking.id,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           FixKaroStatusBadge(
                             label: statusEnum.displayName,
                             color: statusColor,
@@ -435,6 +672,40 @@ class _BookingsListViewState extends State<BookingsListView> {
                               icon: const Icon(Icons.my_location_rounded, size: 16),
                               label: const Text('Track Booking'),
                             ),
+                          if (isTerminal)
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => ServiceDetailsScreen(
+                                      service: booking.service,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.replay_rounded, size: 16),
+                              label: const Text('Book Again'),
+                            ),
+                          if (!isTerminal &&
+                              (booking.paymentStatus.toUpperCase() == 'FAILED' ||
+                               booking.paymentStatus.toUpperCase() == 'PAYMENT_FAILED'))
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: FixKaroDesignSystem.errorRose,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => CustomerPaymentStatusView(
+                                      booking: booking,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.payment_rounded, size: 16),
+                              label: const Text('Retry Payment'),
+                            ),
                           OutlinedButton.icon(
                             onPressed: () {
                               showDialog(
@@ -445,6 +716,13 @@ class _BookingsListViewState extends State<BookingsListView> {
                             },
                             icon: const Icon(Icons.receipt_long_rounded, size: 16),
                             label: const Text('Receipt'),
+                          ),
+                          TextButton.icon(
+                            onPressed: () =>
+                                ReportIssueSheet.show(context, booking),
+                            icon: const Icon(Icons.report_problem_outlined,
+                                size: 16),
+                            label: const Text('Report Issue'),
                           ),
                           if (statusEnum == BookingStatus.serviceCompleted) ...[
                             if (booking.review != null)
@@ -488,8 +766,10 @@ class _BookingsListViewState extends State<BookingsListView> {
           },
         ),
       ),
-    ],
-  );
+    ),
+  ],
+);
+
 },
 );
 }

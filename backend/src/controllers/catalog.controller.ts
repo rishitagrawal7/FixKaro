@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -28,7 +29,12 @@ const serviceIdParamSchema = z.object({
   id: z.string().uuid('Invalid service ID format')
 });
 
-export async function getCategoriesHandler(_request: FastifyRequest, reply: FastifyReply) {
+function computeETag(data: any): string {
+  const json = JSON.stringify(data);
+  return `"${crypto.createHash('md5').update(json).digest('hex')}"`;
+}
+
+export async function getCategoriesHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = getPrisma();
   const categories = await prisma.serviceCategory.findMany({
     where: { isActive: true },
@@ -42,10 +48,22 @@ export async function getCategoriesHandler(_request: FastifyRequest, reply: Fast
     }
   });
 
-  return reply.status(200).send({
+  const responseBody = {
     success: true,
     data: categories
-  });
+  };
+
+  // HTTP Caching & ETag (Task 3)
+  const etag = computeETag(responseBody);
+  reply.header('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
+  reply.header('ETag', etag);
+
+  const ifNoneMatch = request.headers['if-none-match'];
+  if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === `W/${etag}` || ifNoneMatch === '*')) {
+    return reply.status(304).send();
+  }
+
+  return reply.status(200).send(responseBody);
 }
 
 export async function getServicesHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -96,10 +114,22 @@ export async function getServicesHandler(request: FastifyRequest, reply: Fastify
     };
   });
 
-  return reply.status(200).send({
+  const responseBody = {
     success: true,
     data: formattedServices
-  });
+  };
+
+  // HTTP Caching & ETag (Task 3)
+  const etag = computeETag(responseBody);
+  reply.header('Cache-Control', 'public, max-age=180, s-maxage=1800, stale-while-revalidate=86400');
+  reply.header('ETag', etag);
+
+  const ifNoneMatch = request.headers['if-none-match'];
+  if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === `W/${etag}` || ifNoneMatch === '*')) {
+    return reply.status(304).send();
+  }
+
+  return reply.status(200).send(responseBody);
 }
 
 export async function getServiceByIdHandler(request: FastifyRequest, reply: FastifyReply) {

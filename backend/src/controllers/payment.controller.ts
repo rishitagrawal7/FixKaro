@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { getEnv } from '../config/env.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
+import { sendFcmNotificationToCustomer } from './customer-profile.controller.js';
+import { checkOperationalGate } from '../services/feature-flag.service.js';
 
 let prismaClient: PrismaClient | null = null;
 
@@ -41,6 +43,19 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
   const { bookingId } = parseResult.data;
   const prisma = getPrisma(request);
   const env = getEnv();
+
+  // Enforce server-authoritative operational gates (Emergency killswitches & Feature flags)
+  const gateCheck = await checkOperationalGate(prisma, 'PAYMENTS');
+  if (!gateCheck.allowed) {
+    return reply.status(503).send({
+      success: false,
+      error: {
+        code: gateCheck.code || 'SERVICE_UNAVAILABLE',
+        message: gateCheck.reason || 'Online payments temporarily suspended',
+        requestId: request.id
+      }
+    });
+  }
 
   // 1. Fetch Booking and verify Customer Ownership
   const booking = await prisma.booking.findUnique({
@@ -232,6 +247,16 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
 
   await transitionBookingStatus(prisma, paymentRecord.bookingId, BookingStatus.CONFIRMED, request.user!.userId, 'Razorpay Verified Payment');
 
+  sendFcmNotificationToCustomer(paymentRecord.booking.customer.userId, {
+    title: 'Booking Confirmed',
+    body: 'Your payment was successful and your booking is confirmed!',
+    data: {
+      bookingId: paymentRecord.bookingId,
+      status: 'CONFIRMED',
+      type: 'BOOKING_CONFIRMED'
+    }
+  }).catch(() => {});
+
   return reply.status(200).send({
     success: true,
     message: 'Payment verified and captured successfully.',
@@ -361,37 +386,78 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
     });
   }
 
-  // Calculate existing refunds for this payment
-  const existingRefunds = await prisma.paymentRefund.findMany({
-    where: { paymentId: capturedPayment.id, status: 'PROCESSED' }
-  });
+  // Atomic reservation to prevent concurrent double-refunds (TOCTOU)
+  let pendingRefundRecord: any;
+  try {
+    pendingRefundRecord = await prisma.$transaction(async (tx) => {
+      const activeRefunds = await tx.paymentRefund.findMany({
+        where: {
+          paymentId: capturedPayment.id,
+          status: { in: ['PROCESSED', 'PENDING'] }
+        }
+      });
 
-  const totalRefundedPaise = existingRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
-  const refundPaise = amountPaise ? BigInt(amountPaise) : (capturedPayment.amountPaise - totalRefundedPaise);
+      const totalReservedRefundedPaise = activeRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
+      const calculatedRefundPaise = amountPaise ? BigInt(amountPaise) : (capturedPayment.amountPaise - totalReservedRefundedPaise);
 
-  if (refundPaise <= 0n || (totalRefundedPaise + refundPaise) > capturedPayment.amountPaise) {
-    return reply.status(400).send({
+      if (calculatedRefundPaise <= 0n || (totalReservedRefundedPaise + calculatedRefundPaise) > capturedPayment.amountPaise) {
+        throw new Error('INSUFFICIENT_REFUND_BALANCE');
+      }
+
+      return await tx.paymentRefund.create({
+        data: {
+          paymentId: capturedPayment.id,
+          bookingId: booking.id,
+          customerId: booking.customerId,
+          amountPaise: calculatedRefundPaise,
+          reason: reason || 'Customer Requested Refund',
+          status: 'PENDING'
+        }
+      });
+    });
+  } catch (err: any) {
+    if (err.message === 'INSUFFICIENT_REFUND_BALANCE') {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'INVALID_REFUND_AMOUNT', message: 'Refund amount exceeds captured amount available or a refund is already pending.', requestId: request.id }
+      });
+    }
+    throw err;
+  }
+
+  const refundPaise = pendingRefundRecord.amountPaise;
+
+  let gatewayRefundId: string;
+  try {
+    const gateway = getPaymentGateway();
+    const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason);
+    gatewayRefundId = gwRes.gatewayRefundId;
+  } catch (gwErr: any) {
+    // Mark pending refund as failed if gateway rejected
+    await prisma.paymentRefund.update({
+      where: { id: pendingRefundRecord.id },
+      data: { status: 'FAILED', failureReason: gwErr?.message || 'Gateway refund invocation failed' }
+    }).catch(() => {});
+    return reply.status(502).send({
       success: false,
-      error: { code: 'INVALID_REFUND_AMOUNT', message: 'Refund amount exceeds captured amount available.', requestId: request.id }
+      error: { code: 'GATEWAY_ERROR', message: gwErr?.message || 'Payment gateway refund failed.', requestId: request.id }
     });
   }
 
-  const gateway = getPaymentGateway();
-  const { gatewayRefundId } = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason);
-
-  const isFullRefund = (totalRefundedPaise + refundPaise) === capturedPayment.amountPaise;
-  const newPaymentStatus = isFullRefund ? PaymentStatus.REFUNDED : PaymentStatus.CAPTURED;
-
+  // Finalize refund in DB
   const refundRecord = await prisma.$transaction(async (tx) => {
-    const rRec = await tx.paymentRefund.create({
+    const allProcessedRefunds = await tx.paymentRefund.findMany({
+      where: { paymentId: capturedPayment.id, status: 'PROCESSED' }
+    });
+    const alreadyProcessedPaise = allProcessedRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
+    const isFullRefund = (alreadyProcessedPaise + refundPaise) >= capturedPayment.amountPaise;
+    const newPaymentStatus = isFullRefund ? PaymentStatus.REFUNDED : PaymentStatus.CAPTURED;
+
+    const finalized = await tx.paymentRefund.update({
+      where: { id: pendingRefundRecord.id },
       data: {
-        paymentId: capturedPayment.id,
-        bookingId: booking.id,
-        customerId: booking.customerId,
-        amountPaise: refundPaise,
-        reason: reason || 'Customer Requested Refund',
-        gatewayRefundId,
-        status: 'PROCESSED'
+        status: 'PROCESSED',
+        gatewayRefundId
       }
     });
 
@@ -410,7 +476,7 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
       }
     });
 
-    return rRec;
+    return finalized;
   });
 
   return reply.status(200).send({
@@ -506,6 +572,50 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
 
   const prisma = getPrisma(request);
 
+  // ── REPLAY PROTECTION & IDEMPOTENCY (TASK 2) ───────────────────────────
+  // If this gateway event has already been recorded and processed, return 200 immediately
+  // without repeating payment state transitions or financial ledger mutations.
+  try {
+    const existingEvent = await (prisma as any).webhookEventLog.findUnique({
+      where: {
+        gateway_eventId: {
+          gateway: 'RAZORPAY',
+          eventId
+        }
+      }
+    });
+
+    if (existingEvent) {
+      request.log.info({ eventId, eventType }, 'Webhook already processed (idempotent replay detected). Skipping execution.');
+      return reply.status(200).send({
+        success: true,
+        message: 'Webhook already processed. Replay ignored.',
+        data: { eventId, status: existingEvent.status, replayed: true }
+      });
+    }
+
+    // Atomic log insertion to prevent concurrent double-deliveries
+    await (prisma as any).webhookEventLog.create({
+      data: {
+        gateway: 'RAZORPAY',
+        eventId,
+        eventType,
+        payload: typeof payload === 'object' ? payload : {},
+        status: 'PROCESSING'
+      }
+    });
+  } catch (err: any) {
+    // Unique constraint violation P2002 means another concurrent thread grabbed this event
+    if (err.code === 'P2002' || err.message?.includes('unique constraint')) {
+      request.log.info({ eventId }, 'Concurrent webhook arrival caught by unique constraint. Handled idempotently.');
+      return reply.status(200).send({
+        success: true,
+        message: 'Concurrent webhook already accepted.',
+        data: { eventId, replayed: true }
+      });
+    }
+  }
+
   // Extract Razorpay payment entity or order entity
   const paymentEntity = payload.payload?.payment?.entity;
   const gatewayOrderId = paymentEntity?.order_id || payload.payload?.order?.entity?.id;
@@ -541,16 +651,72 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
     });
   }
 
-  // 2. Idempotency Guard: Record event with unique idempotencyKey constraint
+  // Record and process the event in one transaction so a retry cannot be
+  // acknowledged after recording an event but before applying its effects.
   try {
-    await prisma.paymentEvent.create({
-      data: {
-        paymentId: paymentRecord.id,
-        eventType,
-        payload,
-        idempotencyKey: eventId
+    let shouldConfirmBooking = false;
+    await prisma.$transaction(async (tx) => {
+      await tx.paymentEvent.create({
+        data: {
+          paymentId: paymentRecord.id,
+          eventType,
+          payload,
+          idempotencyKey: eventId
+        }
+      });
+
+      if (['payment.captured', 'order.paid'].includes(eventType)) {
+        const paymentUpdate = {
+          status: PaymentStatus.CAPTURED,
+          gatewayPaymentId: gatewayPaymentId || paymentRecord.gatewayPaymentId
+        };
+        let updatedCount = 0;
+        if (typeof (tx.payment as any).updateMany === 'function') {
+          const updated = await (tx.payment as any).updateMany({
+            where: {
+              id: paymentRecord.id,
+              status: { not: PaymentStatus.CAPTURED }
+            },
+            data: paymentUpdate
+          });
+          updatedCount = updated.count;
+        } else if (paymentRecord.status !== PaymentStatus.CAPTURED) {
+          await tx.payment.update({
+            where: { id: paymentRecord.id },
+            data: paymentUpdate
+          });
+          updatedCount = 1;
+        }
+
+        if (updatedCount > 0) {
+          await tx.financialLedger.create({
+            data: {
+              bookingId: paymentRecord.bookingId,
+              accountType: LedgerAccountType.CUSTOMER_PAYMENT,
+              entryType: LedgerEntryType.CREDIT,
+              amountPaise: paymentRecord.amountPaise,
+              description: `Customer Payment Captured via ${paymentRecord.gateway} (Order: ${paymentRecord.gatewayOrderId})`
+            }
+          });
+          shouldConfirmBooking = true;
+        }
+      } else if (eventType === 'payment.failed') {
+        await tx.payment.update({
+          where: { id: paymentRecord.id },
+          data: { status: PaymentStatus.FAILED }
+        });
       }
     });
+
+    if (shouldConfirmBooking) {
+      await transitionBookingStatus(prisma, paymentRecord.bookingId, BookingStatus.CONFIRMED, undefined, 'Razorpay Payment Captured');
+    } else if (eventType === 'payment.failed') {
+      const booking = paymentRecord.booking
+        ?? await prisma.booking.findUnique({ where: { id: paymentRecord.bookingId } });
+      if (booking?.status !== BookingStatus.CONFIRMED) {
+        await transitionBookingStatus(prisma, paymentRecord.bookingId, BookingStatus.PAYMENT_FAILED, undefined, 'Razorpay Payment Failed');
+      }
+    }
   } catch (err: any) {
     // Unique constraint violation (P2002) means this event was already processed! Return 200 OK safely.
     if (err.code === 'P2002' || err.message?.includes('Unique constraint')) {
@@ -561,44 +727,6 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
       });
     }
     throw err;
-  }
-
-  // 3. Process Webhook Event Types
-  if (['payment.captured', 'order.paid'].includes(eventType)) {
-    if (paymentRecord.status !== PaymentStatus.CAPTURED) {
-      await prisma.$transaction(async (tx) => {
-        await tx.payment.update({
-          where: { id: paymentRecord.id },
-          data: {
-            status: PaymentStatus.CAPTURED,
-            gatewayPaymentId: gatewayPaymentId || paymentRecord.gatewayPaymentId
-          }
-        });
-
-        await tx.financialLedger.create({
-          data: {
-            bookingId: paymentRecord.bookingId,
-            accountType: LedgerAccountType.CUSTOMER_PAYMENT,
-            entryType: LedgerEntryType.CREDIT,
-            amountPaise: paymentRecord.amountPaise,
-            description: `Customer Payment Captured via ${paymentRecord.gateway} (Order: ${paymentRecord.gatewayOrderId})`
-          }
-        });
-      });
-
-      await transitionBookingStatus(prisma, paymentRecord.bookingId, BookingStatus.CONFIRMED, undefined, 'Razorpay Payment Captured');
-    }
-  } else if (['payment.failed'].includes(eventType)) {
-    await prisma.payment.update({
-      where: { id: paymentRecord.id },
-      data: { status: PaymentStatus.FAILED }
-    });
-
-    const booking = paymentRecord.booking
-      ?? await prisma.booking.findUnique({ where: { id: paymentRecord.bookingId } });
-    if (booking?.status !== BookingStatus.CONFIRMED) {
-      await transitionBookingStatus(prisma, paymentRecord.bookingId, BookingStatus.PAYMENT_FAILED, undefined, 'Razorpay Payment Failed');
-    }
   }
 
   return reply.status(200).send({
@@ -851,7 +979,7 @@ export async function reconcilePaymentHandler(request: FastifyRequest, reply: Fa
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
     include: {
-      booking: true,
+      booking: { include: { customer: true } },
       refunds: { where: { status: 'PROCESSED' } }
     }
   });
@@ -860,6 +988,14 @@ export async function reconcilePaymentHandler(request: FastifyRequest, reply: Fa
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Payment not found for reconciliation.', requestId: request.id }
+    });
+  }
+
+  const isAdminRequest = request.user!.role === 'ADMIN' || request.user!.role === 'STAFF';
+  if (!isAdminRequest) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Administrative role required for reconciliation.', requestId: request.id }
     });
   }
 
@@ -920,4 +1056,3 @@ export async function reconcilePaymentHandler(request: FastifyRequest, reply: Fa
     }
   });
 }
-

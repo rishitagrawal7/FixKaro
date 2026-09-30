@@ -39,7 +39,7 @@ class ApiClient {
     return 'req-flt-$now-$rand';
   }
 
-  Map<String, String> _buildHeaders(Map<String, String>? customHeaders) {
+    Map<String, String> _buildHeaders(Map<String, String>? customHeaders) {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'x-request-id': _generateRequestId(),
@@ -47,7 +47,7 @@ class ApiClient {
 
     final token = _storage.getAccessToken();
     if (token != null && token.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $token';
+      headers['Authorization'] = 'Bearer ' + token;
     }
 
     if (customHeaders != null) {
@@ -209,8 +209,18 @@ class ApiClient {
     // Process Error Payload
     final errorObj = body['error'] as Map<String, dynamic>?;
     final code = errorObj?['code'] as String? ?? 'HTTP_${response.statusCode}';
-    final message = errorObj?['message'] as String? ?? 'Request failed with status code ${response.statusCode}';
+    String message = errorObj?['message'] as String? ?? 'Request failed with status code ${response.statusCode}';
     final requestId = errorObj?['requestId'] as String? ?? response.headers['x-request-id'];
+
+    if (response.statusCode >= 500) {
+      if (message.contains('PrismaClient') ||
+          message.contains('syntax error') ||
+          message.contains('ECONNREFUSED') ||
+          message.contains('Stack trace') ||
+          message.toLowerCase().contains('fatal error')) {
+        message = 'An unexpected server error occurred. Please try again shortly.';
+      }
+    }
 
     throw ApiException(
       code: code,

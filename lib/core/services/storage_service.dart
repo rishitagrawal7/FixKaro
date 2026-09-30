@@ -80,6 +80,7 @@ class FixKaroStorageService {
   static const String keyAccessToken = 'auth_access_token';
   static const String keyRefreshToken = 'auth_refresh_token';
   static const String keyUserData = 'auth_user_data';
+  static const String keyCustomerWebActiveRoute = 'customer_web_active_route';
 
   Future<void> saveAuthTokens({required String accessToken, required String refreshToken}) async {
     await setString(keyAccessToken, accessToken);

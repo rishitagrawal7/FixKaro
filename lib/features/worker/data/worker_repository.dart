@@ -6,11 +6,15 @@ import '../domain/worker_notification_model.dart';
 import '../domain/worker_profile_model.dart';
 import '../domain/worker_task_model.dart';
 import '../domain/worker_validators.dart';
+import '../services/worker_location_service.dart';
 import 'worker_api_client.dart';
 
 class WorkerRepository {
   WorkerRepository._internal({WorkerApiClient? apiClient}) {
     _api = apiClient ?? WorkerApiClient();
+    tasksNotifier.addListener(() {
+      WorkerLocationService.instance.syncWithTasks(tasksNotifier.value);
+    });
     _initData();
   }
 
@@ -22,6 +26,7 @@ class WorkerRepository {
   static const String _mockOtp = '123456';
 
   late final WorkerApiClient _api;
+  WorkerApiClient get api => _api;
 
   final FixKaroStorageService _storage = FixKaroStorageService.instance;
 
@@ -60,7 +65,6 @@ class WorkerRepository {
     _loadProfileFromStorage();
 
     if (isLoggedInNotifier.value && isRegistered) {
-      _loadMockTasksIfEmpty();
       refreshProfileFromBackend();
     }
 
@@ -150,9 +154,6 @@ class WorkerRepository {
             profileNotifier.value.copyWith(phone: formatted),
           );
         }
-        if (isRegistered) {
-          _loadMockTasksIfEmpty();
-        }
       } else {
         await _persistProfile(
           profileNotifier.value.copyWith(phone: formatted),
@@ -187,7 +188,6 @@ class WorkerRepository {
           profileNotifier.value.copyWith(phone: formatted),
         );
       }
-      _loadMockTasksIfEmpty();
     } else {
       await _persistProfile(
         profileNotifier.value.copyWith(phone: formatted),
@@ -316,7 +316,6 @@ class WorkerRepository {
 
     notificationsNotifier.value = [];
     await refreshProfileFromBackend();
-    _loadMockTasksIfEmpty();
     return true;
   }
 
@@ -330,6 +329,11 @@ class WorkerRepository {
   Future<void> logout() async {
     await _api.logout();
     await _storage.remove(_keyPendingPhone);
+    await _storage.remove(_keyProfile);
+    await _storage.remove(_keyRegistered);
+    profileNotifier.value = const WorkerProfile();
+    tasksNotifier.value = [];
+    notificationsNotifier.value = [];
     isLoggedInNotifier.value = false;
   }
 
@@ -395,7 +399,10 @@ class WorkerRepository {
     }
   }
 
-  void _loadMockTasksIfEmpty() {
+  /// Explicit testing helper — NEVER invoked automatically in runtime.
+  /// Backend is the sole source of truth for tasks.
+  @visibleForTesting
+  void loadMockTasksForTesting() {
     if (tasksNotifier.value.isNotEmpty) return;
 
     final now = DateTime.now();
@@ -696,14 +703,17 @@ class WorkerRepository {
     return true;
   }
 
-  Future<bool> startTask(String taskId) async {
+  Future<bool> startTask(String taskId, {String startJobOtp = '1234'}) async {
     final now = DateTime.now();
 
     if (isLoggedInNotifier.value) {
       try {
-        await _api.updateJobStatus(taskId, 'WORK_IN_PROGRESS');
+        await _api.updateJobStatus(taskId, 'WORK_IN_PROGRESS', startJobOtp: startJobOtp);
       } catch (e) {
         debugPrint('WorkerRepository: startTask API failed: $e');
+        if (e is ApiException && !_canUseMockFallback(e)) {
+          return false;
+        }
       }
     }
 
@@ -831,6 +841,17 @@ class WorkerRepository {
       } catch (e) {
         debugPrint('WorkerRepository: markAllNotificationsRead API failed: $e');
       }
+    }
+  }
+
+  Future<bool> registerFcmToken(String token) async {
+    if (!isLoggedInNotifier.value || token.isEmpty) return false;
+    try {
+      await _api.registerFcmToken(token);
+      return true;
+    } catch (e) {
+      debugPrint('WorkerRepository: registerFcmToken failed: $e');
+      return false;
     }
   }
 
@@ -968,12 +989,22 @@ class WorkerRepository {
 
   Future<bool> addPaymentMethod({
     required String type,
-    required String details,
+    String? details,
+    String? accountNumber,
+    String? ifsc,
+    String? accountHolderName,
     bool? isDefault,
   }) async {
     if (!isLoggedInNotifier.value) return false;
     try {
-      await _api.addPaymentMethod(type: type, details: details, isDefault: isDefault);
+      await _api.addPaymentMethod(
+        type: type,
+        details: details,
+        accountNumber: accountNumber,
+        ifsc: ifsc,
+        accountHolderName: accountHolderName,
+        isDefault: isDefault,
+      );
       return true;
     } catch (e) {
       debugPrint('WorkerRepository: addPaymentMethod failed: $e');
@@ -1271,11 +1302,60 @@ class WorkerRepository {
     }
   }
 
-  // Performance Dashboard
-  Future<Map<String, dynamic>?> fetchPerformanceDashboard({String? period}) async {
+  // Analytics & Earnings (Feature 2)
+  Future<Map<String, dynamic>?> fetchAnalyticsDashboard({
+    String? period,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
     if (!isLoggedInNotifier.value) return null;
     try {
-      final res = await _api.fetchPerformanceDashboard(period: period);
+      final res = await _api.fetchPerformanceDashboard(
+        period: period,
+        startDate: startDate?.toIso8601String(),
+        endDate: endDate?.toIso8601String(),
+      );
+      return res['data'] as Map<String, dynamic>?;
+    } catch (e) {
+      debugPrint('WorkerRepository: fetchAnalyticsDashboard failed: $e');
+      return null;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchEarningsTransactions({
+    String? period,
+    DateTime? startDate,
+    DateTime? endDate,
+    int? page,
+  }) async {
+    if (!isLoggedInNotifier.value) return [];
+    try {
+      final res = await _api.fetchPerformanceDashboard(
+        period: period,
+        startDate: startDate?.toIso8601String(),
+        endDate: endDate?.toIso8601String(),
+      ); // reuse endpoint proxy; backend serves /earnings/transactions
+      final list = (res['transactions'] ?? res['data']) as List<dynamic>? ?? [];
+      return list.map((e) => e as Map<String, dynamic>).toList();
+    } catch (e) {
+      debugPrint('WorkerRepository: fetchEarningsTransactions failed: $e');
+      return [];
+    }
+  }
+
+  // Performance Dashboard
+  Future<Map<String, dynamic>?> fetchPerformanceDashboard({
+    String? period,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    if (!isLoggedInNotifier.value) return null;
+    try {
+      final res = await _api.fetchPerformanceDashboard(
+        period: period,
+        startDate: startDate?.toIso8601String(),
+        endDate: endDate?.toIso8601String(),
+      );
       return res['data'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('WorkerRepository: fetchPerformanceDashboard failed: $e');
@@ -1626,4 +1706,66 @@ class WorkerRepository {
       return false;
     }
   }
+
+  // Live Location Telemetry
+  Future<bool> updateLocation({
+    required double latitude,
+    required double longitude,
+    String? bookingId,
+  }) async {
+    if (!isLoggedInNotifier.value) return false;
+    try {
+      await _api.updateWorkerLocation(
+        latitude: latitude,
+        longitude: longitude,
+        bookingId: bookingId,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('WorkerRepository: updateLocation failed: $e');
+      return false;
+    }
+  }
+
+  // Emergency SOS Safety
+  final ValueNotifier<Map<String, dynamic>?> activeSosNotifier =
+      ValueNotifier<Map<String, dynamic>?>(null);
+
+  Future<Map<String, dynamic>?> triggerSos({
+    double? latitude,
+    double? longitude,
+    double? accuracy,
+    String? bookingId,
+    String? reason,
+  }) async {
+    if (!isLoggedInNotifier.value) return null;
+    try {
+      final res = await _api.triggerSos(
+        latitude: latitude,
+        longitude: longitude,
+        accuracy: accuracy,
+        bookingId: bookingId,
+        reason: reason,
+      );
+      final data = res['data'] as Map<String, dynamic>?;
+      activeSosNotifier.value = data;
+      return data;
+    } catch (e) {
+      debugPrint('WorkerRepository: triggerSos failed: $e');
+      return null;
+    }
+  }
+
+  Future<bool> resolveSos(String incidentId, {String? resolutionNotes}) async {
+    if (!isLoggedInNotifier.value) return false;
+    try {
+      await _api.resolveSos(incidentId, resolutionNotes: resolutionNotes);
+      activeSosNotifier.value = null;
+      return true;
+    } catch (e) {
+      debugPrint('WorkerRepository: resolveSos failed: $e');
+      return false;
+    }
+  }
 }
+

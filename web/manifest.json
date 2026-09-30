@@ -1,12 +1,12 @@
 {
-    "name": "fixkaro_app",
-    "short_name": "fixkaro_app",
+    "name": "FixKaro - On-Demand Home Services & Repairs",
+    "short_name": "FixKaro",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#FAF8F5",
+    "theme_color": "#FAF8F5",
+    "description": "Book trusted electricians, plumbers, carpenters, cleaning, and appliance repair professionals in minutes with FixKaro.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

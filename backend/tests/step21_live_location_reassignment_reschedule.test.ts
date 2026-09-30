@@ -320,7 +320,7 @@ describe("Phase 7 — Worker Live Location, Smart Reassignment & Booking Reschedul
       url: `/api/v1/bookings/${activeBookingId}/reschedule`,
       headers: { authorization: `Bearer ${custToken}` },
       payload: {
-        newScheduledDate: "2026-09-05",
+        newScheduledDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
         newScheduledSlot: "02:00 PM - 04:00 PM",
         reason: "Customer requested afternoon slot",
       },

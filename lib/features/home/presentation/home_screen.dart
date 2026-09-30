@@ -19,6 +19,7 @@ import '../data/location_service.dart';
 import '../data/location_state.dart';
 import '../data/pin_code_service.dart';
 import '../data/saved_services_repository.dart';
+import '../data/search_repository.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -31,17 +32,76 @@ class _HomeScreenState extends State<HomeScreen> {
   final HomeRepository _repository = const HomeRepository();
   final FixKaroLocationService _locationService =
       const FixKaroLocationService();
+  final SearchRepository _searchRepository = SearchRepository.instance;
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   Timer? _searchDebounceTimer;
   FixKaroLocationState _locationState = const FixKaroLocationState();
-  String _selectedCategoryId = 'plumbing';
+  String _selectedCategoryId = '';
   String _searchQuery = '';
   int _currentTabIndex = 0;
+  bool _showSearchSuggestions = false;
+
+  bool _isLoadingCatalog = true;
+  String? _catalogError;
+  List<ServiceCategory> _categories = [];
+  List<PopularService> _services = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCatalog();
+  }
+
+  Future<void> _loadCatalog() async {
+    setState(() {
+      _isLoadingCatalog = true;
+      _catalogError = null;
+    });
+
+    try {
+      final results = await Future.wait([
+        _repository.fetchCategoriesFromApi(),
+        _repository.fetchServicesFromApi(),
+      ]);
+      final cats = results[0] as List<ServiceCategory>;
+      final servs = results[1] as List<PopularService>;
+
+      if (mounted) {
+        setState(() {
+          _categories = cats;
+          _services = servs;
+          _isLoadingCatalog = false;
+          _catalogError = null;
+          if (_categories.isNotEmpty &&
+              (_selectedCategoryId.isEmpty ||
+                  !_categories.any((c) => c.id == _selectedCategoryId))) {
+            _selectedCategoryId = _categories.first.id;
+          }
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _categories = _repository.getCategories();
+          _services = _repository.getPopularServices();
+          _isLoadingCatalog = false;
+          _catalogError = null;
+          if (_categories.isNotEmpty &&
+              (_selectedCategoryId.isEmpty ||
+                  !_categories.any((c) => c.id == _selectedCategoryId))) {
+            _selectedCategoryId = _categories.first.id;
+          }
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
     _searchDebounceTimer?.cancel();
     _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -50,8 +110,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return ValueListenableBuilder<String>(
       valueListenable: FixKaroLocalization.instance.currentLanguageNotifier,
       builder: (context, currentLang, _) {
-        final categories = _repository.getCategories();
-        final services = _repository.getPopularServices();
+        final categories = _categories;
+        final services = _services;
         final query = _searchQuery.trim().toLowerCase();
         final filteredServices = services.where((service) {
           final category = categories.firstWhere(
@@ -103,20 +163,30 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: IconButton(
-                  tooltip: FixKaroLocalization.tr('notifications'),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const NotificationsScreen(),
+                child: ValueListenableBuilder<List<FixKaroNotification>>(
+                  valueListenable: NotificationRepository.instance.notificationsNotifier,
+                  builder: (context, notifications, _) {
+                    final unread = notifications.where((n) => !n.isRead).length;
+                    return Badge(
+                      isLabelVisible: unread > 0,
+                      label: Text(unread > 9 ? '9+' : '$unread'),
+                      child: IconButton(
+                        tooltip: FixKaroLocalization.tr('notifications'),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const NotificationsScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.notifications_none_rounded),
                       ),
                     );
                   },
-                  icon: const Icon(Icons.notifications_none_rounded),
                 ),
               ),
             ],
-          ),
+            ),
           body: SafeArea(
             child: _currentTabIndex == 1
                 ? BookingsListView(
@@ -202,8 +272,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                             Icons.keyboard_arrow_down_rounded,
                                           ),
                                         ],
-                                      ),
-                                    ),
+                          ),
+                      ),
                                   ),
                                 ),
                                 const SizedBox(
@@ -211,61 +281,103 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 Semantics(
                                   label: FixKaroLocalization.tr('search_hint'),
-                                  child: TextField(
-                                    controller: _searchController,
-                                    onChanged: (value) {
-                                      _searchDebounceTimer?.cancel();
-                                      _searchDebounceTimer = Timer(
-                                        const Duration(milliseconds: 150),
-                                        () {
-                                          if (mounted) {
-                                            setState(
-                                              () => _searchQuery = value.trim(),
-                                            );
+                                  child: Column(
+                                    children: [
+                                      TextField(
+                                        controller: _searchController,
+                                        focusNode: _searchFocusNode,
+                                        onChanged: (value) {
+                                          _searchDebounceTimer?.cancel();
+                                          _searchDebounceTimer = Timer(
+                                            const Duration(milliseconds: 150),
+                                            () {
+                                              if (mounted) {
+                                                setState(
+                                                  () => _searchQuery = value.trim(),
+                                                );
+                                              }
+                                            },
+                                          );
+                                          setState(() {
+                                            _showSearchSuggestions = value.trim().isNotEmpty || _searchFocusNode.hasFocus;
+                                          });
+                                        },
+                                        onTap: () {
+                                          setState(() {
+                                            _showSearchSuggestions = true;
+                                          });
+                                        },
+                                        onSubmitted: (value) {
+                                          if (value.trim().isNotEmpty) {
+                                            _searchRepository.addRecentSearch(value.trim());
+                                            setState(() {
+                                              _searchQuery = value.trim();
+                                              _showSearchSuggestions = false;
+                                            });
+                                            _searchFocusNode.unfocus();
                                           }
                                         },
-                                      );
-                                    },
-                                    decoration: InputDecoration(
-                                      hintText: FixKaroLocalization.tr(
-                                        'search_hint',
+                                        decoration: InputDecoration(
+                                          hintText: FixKaroLocalization.tr(
+                                            'search_hint',
+                                          ),
+                                          prefixIcon: const Icon(
+                                            Icons.search_rounded,
+                                            color: FixKaroTheme.softFawn,
+                                          ),
+                                          suffixIcon:
+                                              _searchController.text.isNotEmpty
+                                              ? IconButton(
+                                                  tooltip: 'Clear search',
+                                                  onPressed: () {
+                                                    _searchDebounceTimer?.cancel();
+                                                    _searchController.clear();
+                                                    setState(
+                                                      () {
+                                                        _searchQuery = '';
+                                                        _showSearchSuggestions = false;
+                                                      },
+                                                    );
+                                                  },
+                                                  icon: const Icon(
+                                                    Icons.clear_rounded,
+                                                  ),
+                                                )
+                                              : null,
+                                        ),
                                       ),
-                                      prefixIcon: const Icon(
-                                        Icons.search_rounded,
-                                        color: FixKaroTheme.softFawn,
-                                      ),
-                                      suffixIcon:
-                                          _searchController.text.isNotEmpty
-                                          ? IconButton(
-                                              tooltip: 'Clear search',
-                                              onPressed: () {
-                                                _searchDebounceTimer?.cancel();
-                                                _searchController.clear();
-                                                setState(
-                                                  () => _searchQuery = '',
-                                                );
-                                              },
-                                              icon: const Icon(
-                                                Icons.clear_rounded,
-                                              ),
-                                            )
-                                          : null,
-                                    ),
+                                      if (_showSearchSuggestions) _buildSearchOverlay(services, categories),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(
                                   height: FixKaroDesignSystem.spacingLg,
                                 ),
-                                Text(
-                                  FixKaroLocalization.tr('browse_categories'),
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
+                                if (query.isEmpty)
+                                  Text(
+                                    FixKaroLocalization.tr('browse_categories'),
+                                    style: Theme.of(context).textTheme.titleLarge,
+                                  ),
                                 const SizedBox(height: 12),
-                                SizedBox(
-                                  height: 104,
-                                  child: ListView.separated(
-                                    scrollDirection: Axis.horizontal,
-                                    itemCount: categories.length,
+                                if (query.isEmpty && _isLoadingCatalog && categories.isEmpty)
+                                  const SizedBox(
+                                    height: 104,
+                                    child: Center(
+                                      child: SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else if (query.isEmpty && categories.isNotEmpty)
+                                  SizedBox(
+                                    height: 104,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: categories.length,
                                     separatorBuilder: (_, _) =>
                                         const SizedBox(width: 10),
                                     itemBuilder: (context, index) {
@@ -348,10 +460,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                     },
                                   ),
                                 ),
-                                const SizedBox(
-                                  height: FixKaroDesignSystem.spacingXl,
-                                ),
-                                Container(
+                                if (query.isEmpty) ...[
+                                  const SizedBox(
+                                    height: FixKaroDesignSystem.spacingXl,
+                                  ),
+                                  Container(
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(
                                     FixKaroDesignSystem.spacingLg,
@@ -402,6 +515,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ],
                                   ),
                                 ),
+                                ],
                                 const SizedBox(
                                   height: FixKaroDesignSystem.spacingXl,
                                 ),
@@ -410,7 +524,34 @@ class _HomeScreenState extends State<HomeScreen> {
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
                                 const SizedBox(height: 12),
-                                if (filteredServices.isEmpty)
+                                if (_isLoadingCatalog && services.isEmpty)
+                                  const Center(
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(vertical: 40),
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                  )
+                                else if (_catalogError != null && services.isEmpty)
+                                  FixKaroEmptyState(
+                                    title: 'Unable to load services',
+                                    description: _catalogError!,
+                                    action: ElevatedButton.icon(
+                                      onPressed: _loadCatalog,
+                                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                                      label: const Text('Retry'),
+                                    ),
+                                  )
+                                else if (services.isEmpty)
+                                  FixKaroEmptyState(
+                                    title: 'No services available',
+                                    description: 'There are currently no active services in this catalog.',
+                                    action: ElevatedButton.icon(
+                                      onPressed: _loadCatalog,
+                                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                                      label: const Text('Refresh'),
+                                    ),
+                                  )
+                                else if (filteredServices.isEmpty)
                                   FixKaroEmptyState(
                                     title: FixKaroLocalization.tr(
                                       'no_services_found',
@@ -468,7 +609,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         style: Theme.of(
                                           context,
                                         ).textTheme.titleLarge,
-                                      ),
+                                        ),
                                       const SizedBox(height: 12),
                                       Wrap(
                                         spacing: 10,
@@ -593,6 +734,126 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildSearchOverlay(List<PopularService> services, List<ServiceCategory> categories) {
+    final query = _searchController.text.trim().toLowerCase();
+    final recentSearches = _searchRepository.getRecentSearches();
+
+    // Generate suggestions based on current input
+    final suggestions = <String>[];
+    if (query.isNotEmpty) {
+      for (final service in services) {
+        if (service.name.toLowerCase().contains(query)) {
+          suggestions.add(service.name);
+        }
+        if (suggestions.length >= 5) break;
+      }
+      if (suggestions.length < 5) {
+        for (final category in categories) {
+          if (category.name.toLowerCase().contains(query) && !suggestions.contains(category.name)) {
+            suggestions.add(category.name);
+          }
+          if (suggestions.length >= 5) break;
+        }
+      }
+    }
+
+    final showRecent = query.isEmpty && recentSearches.isNotEmpty;
+    final showSuggestions = query.isNotEmpty && suggestions.isNotEmpty;
+
+    if (!showRecent && !showSuggestions) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.cardSurface,
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+        border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showRecent) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.history_rounded, size: 16, color: FixKaroTheme.mutedText),
+                  const SizedBox(width: 8),
+                  const Text('Recent Searches', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () async {
+                      await _searchRepository.clearRecentSearches();
+                      setState(() => _showSearchSuggestions = false);
+                    },
+                    style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 28)),
+                    child: const Text('Clear', style: TextStyle(fontSize: 11)),
+                  ),
+                ],
+              ),
+            ),
+            ...recentSearches.take(5).map((recent) => ListTile(
+              dense: true,
+              leading: const Icon(Icons.history_rounded, size: 18, color: FixKaroTheme.softFawn),
+              title: Text(recent, style: const TextStyle(fontSize: 14)),
+              trailing: IconButton(
+                icon: const Icon(Icons.close_rounded, size: 16),
+                onPressed: () async {
+                  await _searchRepository.removeRecentSearch(recent);
+                  setState(() {});
+                },
+              ),
+              onTap: () {
+                _searchController.text = recent;
+                setState(() {
+                  _searchQuery = recent;
+                  _showSearchSuggestions = false;
+                });
+                _searchFocusNode.unfocus();
+              },
+            )),
+          ],
+          if (showSuggestions) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.lightbulb_outline_rounded, size: 16, color: FixKaroTheme.mutedText),
+                  SizedBox(width: 8),
+                  Text('Suggestions', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
+                ],
+              ),
+            ),
+            ...suggestions.map((suggestion) => ListTile(
+              dense: true,
+              leading: const Icon(Icons.search_rounded, size: 18, color: FixKaroTheme.softFawn),
+              title: Text(suggestion, style: const TextStyle(fontSize: 14)),
+              onTap: () {
+                _searchController.text = suggestion;
+                _searchRepository.addRecentSearch(suggestion);
+                setState(() {
+                  _searchQuery = suggestion;
+                  _showSearchSuggestions = false;
+                });
+                _searchFocusNode.unfocus();
+              },
+            )),
+          ],
+        ],
+      ),
     );
   }
 

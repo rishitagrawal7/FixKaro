@@ -21,6 +21,34 @@ class CouponModel {
   final double? maxDiscountAmount;
   final DateTime expiryDate;
 
+  factory CouponModel.fromJson(Map<String, dynamic> json) {
+    final typeStr = (json['type'] as String?)?.toLowerCase() ?? 'flat';
+    return CouponModel(
+      code: json['code'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      type: typeStr == 'percentage' ? CouponType.percentage : CouponType.flat,
+      value: (json['value'] as num?)?.toDouble() ?? 0.0,
+      minOrderAmount: (json['minOrderAmount'] as num?)?.toDouble() ?? 0.0,
+      maxDiscountAmount: (json['maxDiscountAmount'] as num?)?.toDouble(),
+      expiryDate: json['expiryDate'] != null
+          ? DateTime.tryParse(json['expiryDate'] as String) ??
+              DateTime.now().add(const Duration(days: 30))
+          : DateTime.now().add(const Duration(days: 30)),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'code': code,
+    'title': title,
+    'description': description,
+    'type': type == CouponType.percentage ? 'percentage' : 'flat',
+    'value': value,
+    'minOrderAmount': minOrderAmount,
+    'maxDiscountAmount': maxDiscountAmount,
+    'expiryDate': expiryDate.toIso8601String(),
+  };
+
   bool get isExpired => DateTime.now().isAfter(expiryDate);
 
   double calculateDiscount(double subtotal) {

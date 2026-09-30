@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -288,7 +290,7 @@ class WorkerDashboardView extends StatelessWidget {
               context,
               title: "Today's Earnings",
               value: '₹${profile.todayEarnings.toStringAsFixed(0)}',
-              subtitle: 'Placeholder — payouts in Phase 2',
+              subtitle: "Today's job earnings",
               icon: Icons.currency_rupee_rounded,
               color: FixKaroDesignSystem.successGreen,
             ),
@@ -336,15 +338,20 @@ class WorkerDashboardView extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: FixKaroTheme.mutedText,
-                      fontWeight: FontWeight.w500,
-                    ),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: FixKaroTheme.mutedText,
+                        fontWeight: FontWeight.w500,
+                      ),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+              const SizedBox(width: 4),
               Icon(icon, size: 18, color: color),
             ],
+
           ),
           Text(
             value,
@@ -409,129 +416,7 @@ class WorkerDashboardView extends StatelessWidget {
     WorkerTask task,
     WorkerRepository repository,
   ) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: FixKaroDesignSystem.cardSurface,
-        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-        border: Border.all(color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.5)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => WorkerTaskDetailsScreen(taskId: task.id),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      FixKaroStatusBadge(
-                        label: task.priority.label,
-                        color: task.priority.color,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        task.taskNumber,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: FixKaroTheme.mutedText,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    '₹${task.estimatedEarnings.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: FixKaroDesignSystem.successGreen,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                task.title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                task.description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: FixKaroTheme.mutedText,
-                    ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const Icon(Icons.location_on_outlined, size: 15, color: FixKaroTheme.mutedText),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      '${task.address}, ${task.city}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: FixKaroDesignSystem.errorRose,
-                        side: const BorderSide(color: FixKaroDesignSystem.errorRose),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                      ),
-                      onPressed: () => _showRejectDialog(context, task, repository),
-                      child: const Text('Reject'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroDesignSystem.successGreen,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                      ),
-                      onPressed: () {
-                        repository.acceptTask(task.id);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Accepted task ${task.taskNumber}!'),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      },
-                      child: const Text('Accept Job'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    return _UrgentTaskCard(task: task, repository: repository);
   }
 
   Widget _buildActiveTaskCard(
@@ -627,56 +512,278 @@ class WorkerDashboardView extends StatelessWidget {
       ),
     );
   }
+}
 
-  void _showRejectDialog(
-    BuildContext context,
-    WorkerTask task,
-    WorkerRepository repository,
-  ) {
-    final reasonController = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Reject Task Assignment'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Provide reason for declining ${task.taskNumber}:'),
-            const SizedBox(height: 10),
-            TextField(
-              controller: reasonController,
-              decoration: const InputDecoration(
-                hintText: 'e.g., Distance too far, schedule conflict, tools unavailable',
+
+// ---------------------------------------------------------------------------
+// Stateful urgent task card with acceptance countdown timer
+// ---------------------------------------------------------------------------
+class _UrgentTaskCard extends StatefulWidget {
+  const _UrgentTaskCard({required this.task, required this.repository});
+  final WorkerTask task;
+  final WorkerRepository repository;
+
+  @override
+  State<_UrgentTaskCard> createState() => _UrgentTaskCardState();
+}
+
+class _UrgentTaskCardState extends State<_UrgentTaskCard> {
+  Timer? _timer;
+  Duration _remaining = Duration.zero;
+  bool _expired = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startCountdown();
+  }
+
+  void _startCountdown() {
+    final expiresAt = widget.task.acceptanceExpiresAt;
+    if (expiresAt == null) return; // no expiry — no countdown
+
+    final now = DateTime.now().toUtc();
+    final diff = expiresAt.toUtc().difference(now);
+
+    if (diff.isNegative) {
+      _expired = true;
+      return;
+    }
+
+    _remaining = diff;
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final remaining = widget.task.acceptanceExpiresAt!.toUtc().difference(DateTime.now().toUtc());
+      if (!mounted) return;
+      if (remaining.isNegative) {
+        setState(() {
+          _remaining = Duration.zero;
+          _expired = true;
+        });
+        _timer?.cancel();
+      } else {
+        setState(() => _remaining = remaining);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String _formatRemaining() {
+    final m = _remaining.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = _remaining.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final task = widget.task;
+    final repository = widget.repository;
+    final hasCountdown = task.acceptanceExpiresAt != null;
+    final borderColor = _expired
+        ? FixKaroDesignSystem.errorRose.withValues(alpha: 0.6)
+        : FixKaroDesignSystem.warningAmber.withValues(alpha: 0.5);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.cardSurface,
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+        border: Border.all(color: borderColor),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+        onTap: _expired
+            ? null
+            : () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => WorkerTaskDetailsScreen(taskId: task.id),
+                  ),
+                ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Top row: badge + task number + earnings
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      FixKaroStatusBadge(
+                        label: task.priority.label,
+                        color: task.priority.color,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        task.taskNumber,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: FixKaroTheme.mutedText,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '₹${task.estimatedEarnings.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: FixKaroDesignSystem.successGreen,
+                    ),
+                  ),
+                ],
               ),
-              maxLines: 3,
-            ),
-          ],
+
+              // Countdown row (only when expiry is set)
+              if (hasCountdown) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      _expired ? Icons.timer_off_outlined : Icons.timer_outlined,
+                      size: 14,
+                      color: _expired
+                          ? FixKaroDesignSystem.errorRose
+                          : (_remaining.inSeconds <= 30
+                              ? FixKaroDesignSystem.errorRose
+                              : FixKaroDesignSystem.warningAmber),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _expired
+                          ? 'Acceptance window expired'
+                          : 'Accept within ${_formatRemaining()}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: _expired
+                            ? FixKaroDesignSystem.errorRose
+                            : (_remaining.inSeconds <= 30
+                                ? FixKaroDesignSystem.errorRose
+                                : FixKaroDesignSystem.warningAmber),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+
+              const SizedBox(height: 8),
+              Text(
+                task.title,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                task.description,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: FixKaroTheme.mutedText,
+                    ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Icon(Icons.location_on_outlined, size: 15, color: FixKaroTheme.mutedText),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      '${task.address}, ${task.city}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              if (_expired)
+                // Expired state: single muted label, no action buttons
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'Job re-dispatched — acceptance window closed',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: FixKaroDesignSystem.errorRose,
+                    ),
+                  ),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: FixKaroDesignSystem.errorRose,
+                          side: const BorderSide(color: FixKaroDesignSystem.errorRose),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        onPressed: () {
+                          showDialog<void>(
+                            context: context,
+                            builder: (dialogCtx) => AlertDialog(
+                              title: Text('Reject ${task.taskNumber}?'),
+                              content: const Text('Are you sure you want to decline this job?'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                                  child: const Text('Cancel'),
+                                ),
+                                TextButton(
+                                  onPressed: () {
+                                    repository.rejectTask(task.id, 'Declined by worker');
+                                    Navigator.of(dialogCtx).pop();
+                                  },
+                                  child: const Text('Reject', style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                        child: const Text('Reject'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: FixKaroDesignSystem.successGreen,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        onPressed: () {
+                          repository.acceptTask(task.id);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Accepted task ${task.taskNumber}!'),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                        child: const Text('Accept Job'),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: FixKaroDesignSystem.errorRose,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () {
-              final reason = reasonController.text.trim();
-              repository.rejectTask(
-                task.id,
-                reason.isNotEmpty ? reason : 'Declined by specialist',
-              );
-              Navigator.of(dialogCtx).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Task ${task.taskNumber} declined.')),
-              );
-            },
-            child: const Text('Confirm Reject'),
-          ),
-        ],
       ),
     );
   }

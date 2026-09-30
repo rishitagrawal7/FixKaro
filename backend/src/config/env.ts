@@ -19,13 +19,17 @@ const envSchema = z.object({
   REFRESH_TOKEN_EXPIRY_DAYS: z.coerce.number().default(7),
   OTP_EXPIRY_SECONDS: z.coerce.number().default(300),
   MAX_OTP_ATTEMPTS: z.coerce.number().default(3),
-  SMS_PROVIDER: z.enum(['dev', 'production']).default('dev'),
+  SMS_PROVIDER: z.enum(['dev', 'dev_test', 'production']).default('dev'),
 
   // Razorpay & Payment Gateway Configuration
   RAZORPAY_KEY_ID: z.string().default('rzp_test_dev_key_id'),
   RAZORPAY_KEY_SECRET: z.string().default('rzp_test_dev_key_secret_32_chars'),
   RAZORPAY_WEBHOOK_SECRET: z.string().default('rzp_webhook_secret_dev_32_chars'),
   PAYMENT_GATEWAY_PROVIDER: z.enum(['dev', 'razorpay']).default('dev'),
+
+  // SMS Gateway (required when SMS_PROVIDER=production)
+  SMS_GATEWAY_URL: z.string().url().optional(),
+  SMS_API_KEY: z.string().optional(),
 
   // Referral Configuration (server-authoritative, never sent from client)
   REFERRAL_REWARD_PAISE: z.coerce.number().int().min(0).default(5000) // default ₹50
@@ -68,6 +72,24 @@ export function getEnv(): Env {
       }
       if (_env.RAZORPAY_WEBHOOK_SECRET === DEV_RZP_HOOK) {
         throw new Error('[PRODUCTION] RAZORPAY_WEBHOOK_SECRET is still set to the development default.');
+      }
+      if (_env.SMS_PROVIDER === 'dev_test' || _env.SMS_PROVIDER === 'dev') {
+        throw new Error('[PRODUCTION] SMS_PROVIDER=dev_test/dev is a test-only mechanism and must never be used in production.');
+      }
+      if (_env.PAYMENT_GATEWAY_PROVIDER === 'dev') {
+        throw new Error('[PRODUCTION] PAYMENT_GATEWAY_PROVIDER=dev is a mock mechanism and must never be used in production.');
+      }
+      const DEV_DB = 'postgresql://postgres:postgres@localhost:5432/fixkaro_db?schema=public';
+      if (_env.DATABASE_URL === DEV_DB || _env.DATABASE_URL.includes('localhost:5432/fixkaro_db')) {
+        throw new Error('[PRODUCTION] DATABASE_URL is set to local default. Configure production PostgreSQL connection string.');
+      }
+      if (_env.SMS_PROVIDER === 'production') {
+        if (!_env.SMS_GATEWAY_URL) {
+          throw new Error('[PRODUCTION] SMS_GATEWAY_URL is required when SMS_PROVIDER=production.');
+        }
+        if (!_env.SMS_API_KEY) {
+          throw new Error('[PRODUCTION] SMS_API_KEY is required when SMS_PROVIDER=production.');
+        }
       }
     }
   }

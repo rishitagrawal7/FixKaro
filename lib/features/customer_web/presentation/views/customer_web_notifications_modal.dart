@@ -1,0 +1,277 @@
+import 'package:flutter/material.dart';
+import '../../../../core/design_system/fixkaro_design_system.dart';
+import '../../../../core/theme/fixkaro_theme.dart';
+import '../../../profile/data/notification_repository.dart';
+
+class CustomerWebNotificationsModal extends StatelessWidget {
+  final ValueChanged<String>? onOpenBooking;
+
+  const CustomerWebNotificationsModal({super.key, this.onOpenBooking});
+
+  static Future<void> show(BuildContext context, {ValueChanged<String>? onOpenBooking}) {
+    return showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: FixKaroDesignSystem.cardSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 600),
+          child: CustomerWebNotificationsModal(onOpenBooking: onOpenBooking),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notificationRepo = NotificationRepository.instance;
+
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.notifications_active_rounded, color: FixKaroTheme.softFawn, size: 24),
+                  SizedBox(width: 10),
+                  Text(
+                    'Notifications',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: FixKaroTheme.carbonBlack,
+                    ),
+                  ),
+                ],
+              ),
+              ValueListenableBuilder<List<FixKaroNotification>>(
+                valueListenable: notificationRepo.notificationsNotifier,
+                builder: (context, list, _) {
+                  if (list.isEmpty) {
+                    return IconButton(
+                      icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                      onPressed: () => Navigator.of(context).pop(),
+                    );
+                  }
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PopupMenuButton<String>(
+                        icon: const Icon(Icons.more_vert_rounded, color: FixKaroTheme.mutedText),
+                        onSelected: (val) {
+                          if (val == 'mark_all') {
+                            notificationRepo.markAllAsRead();
+                          } else if (val == 'clear_all') {
+                            notificationRepo.clearAll();
+                          }
+                        },
+                        itemBuilder: (ctx) => [
+                          const PopupMenuItem(
+                            value: 'mark_all',
+                            child: Text('Mark all as read'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'clear_all',
+                            child: Text('Clear all'),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Divider(color: FixKaroDesignSystem.cardBorder, height: 1),
+          const SizedBox(height: 12),
+          Expanded(
+            child: ValueListenableBuilder<List<FixKaroNotification>>(
+              valueListenable: notificationRepo.notificationsNotifier,
+              builder: (context, notifications, _) {
+                if (notifications.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.notifications_off_outlined,
+                          size: 48,
+                          color: FixKaroTheme.mutedText.withValues(alpha: 0.4),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'No notifications yet',
+                          style: TextStyle(
+                            color: FixKaroTheme.carbonBlack,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'You will receive live updates on your service bookings here.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                return ListView.separated(
+                  itemCount: notifications.length,
+                  separatorBuilder: (ctx, i) => const Divider(color: FixKaroDesignSystem.cardBorder, height: 1),
+                  itemBuilder: (ctx, i) {
+                    final item = notifications[i];
+                    final hasBooking = item.bookingId != null && item.bookingId!.isNotEmpty;
+                    return InkWell(
+                      onTap: () {
+                        notificationRepo.markAsRead(item.id);
+                        if (hasBooking) {
+                          Navigator.of(context).pop();
+                          onOpenBooking?.call(item.bookingId!);
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: item.isRead
+                              ? FixKaroDesignSystem.cardSurface
+                              : FixKaroTheme.softFawn.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: FixKaroDesignSystem.heroSurface,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                              ),
+                              child: Icon(
+                                _getNotificationIcon(item.type),
+                                color: FixKaroTheme.carbonBlack,
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          item.title,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: item.isRead ? FontWeight.w600 : FontWeight.bold,
+                                            color: FixKaroTheme.carbonBlack,
+                                          ),
+                                        ),
+                                      ),
+                                      if (!item.isRead)
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: const BoxDecoration(
+                                            color: FixKaroDesignSystem.errorRose,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    item.body,
+                                    style: const TextStyle(
+                                      color: FixKaroTheme.mutedText,
+                                      fontSize: 12,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                  if (hasBooking) ...[
+                                    const SizedBox(height: 6),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'View Booking #${item.bookingId} →',
+                                          style: const TextStyle(
+                                            color: FixKaroTheme.softFawn,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    _formatTimestamp(item.timestamp),
+                                    style: TextStyle(
+                                      color: FixKaroTheme.mutedText.withValues(alpha: 0.7),
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  IconData _getNotificationIcon(String type) {
+    switch (type.toLowerCase()) {
+      case 'booking':
+      case 'booking_created':
+        return Icons.receipt_long_rounded;
+      case 'assigned':
+      case 'technician':
+        return Icons.person_rounded;
+      case 'payment':
+        return Icons.payment_rounded;
+      case 'rating':
+        return Icons.star_rounded;
+      default:
+        return Icons.notifications_rounded;
+    }
+  }
+
+  String _formatTimestamp(DateTime dt) {
+    final now = DateTime.now();
+    final diff = now.difference(dt);
+
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${dt.day}/${dt.month}/${dt.year}';
+  }
+}

@@ -11,6 +11,7 @@ import '../../home/data/saved_services_repository.dart';
 import '../data/booking_repository.dart';
 import '../domain/pricing_engine.dart';
 
+import '../../profile/presentation/customer_auth_gate.dart';
 import 'select_address_screen.dart';
 
 class ServiceDetailsScreen extends StatefulWidget {
@@ -36,6 +37,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   int _quantity = 1;
   bool _isAddingToCart = false;
 
+  late PopularService _currentService;
+
   final List<String> _availableOptions = const [
     'Standard Service',
     'Express Service (+₹100)',
@@ -44,7 +47,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
 
   /// Returns the unit price for the currently selected option.
   double _computeUnitPrice() {
-    final base = PricingEngine.parsePriceString(widget.service.price);
+    final base = PricingEngine.parsePriceString(_currentService.price);
     if (_selectedOption.startsWith('Express Service')) {
       return base + 100.0;
     }
@@ -60,6 +63,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   @override
   void initState() {
     super.initState();
+    _currentService = widget.service;
     _loadDetails();
   }
 
@@ -70,7 +74,22 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
     });
 
     try {
-      await Future.delayed(const Duration(milliseconds: 250));
+      final backendData = await const HomeRepository().fetchServiceById(widget.service.id);
+      if (backendData != null && mounted) {
+        final title = backendData['title'] as String? ?? backendData['name'] as String? ?? _currentService.name;
+        final description = backendData['description'] as String? ?? _currentService.description;
+        final basePriceRupees = backendData['basePriceRupees'] as num?;
+        final durationMinutes = backendData['durationMinutes'] as num?;
+        final categoryId = backendData['categoryId'] as String? ?? (backendData['category'] is Map ? (backendData['category'] as Map)['id'] as String? : null) ?? _currentService.categoryId;
+
+        _currentService = _currentService.copyWith(
+          name: title,
+          description: description,
+          price: basePriceRupees != null ? 'Starting ₹$basePriceRupees' : _currentService.price,
+          duration: durationMinutes != null ? '$durationMinutes min' : _currentService.duration,
+          categoryId: categoryId,
+        );
+      }
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -95,7 +114,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
 
     try {
       final success = _cartRepository.addToCart(
-        widget.service,
+        _currentService,
         selectedOption: _selectedOption,
         quantity: _quantity,
         customUnitPrice: _computeUnitPrice(),
@@ -108,7 +127,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text('${widget.service.name} added to cart!'),
+              content: Text('${_currentService.name} added to cart!'),
               duration: const Duration(seconds: 2),
               action: SnackBarAction(
                 label: 'View Cart',
@@ -141,17 +160,17 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final details = _repository.getServiceDetails(widget.service);
+    final details = _repository.getServiceDetails(_currentService);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.service.name),
+        title: Text(_currentService.name),
         actions: [
           ValueListenableBuilder<Set<String>>(
             valueListenable:
                 SavedServicesRepository.instance.savedServiceIdsNotifier,
             builder: (context, savedIds, _) {
-              final isSaved = savedIds.contains(widget.service.id);
+              final isSaved = savedIds.contains(_currentService.id);
               return IconButton(
                 tooltip: isSaved ? 'Unsave' : 'Save',
                 icon: Icon(
@@ -161,13 +180,13 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                   color: isSaved ? FixKaroDesignSystem.errorRose : null,
                 ),
                 onPressed: () {
-                  SavedServicesRepository.instance.toggleSave(widget.service);
+                  SavedServicesRepository.instance.toggleSave(_currentService);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
                         isSaved
-                            ? '${widget.service.name} removed from saved.'
-                            : '${widget.service.name} saved!',
+                            ? '${_currentService.name} removed from saved.'
+                            : '${_currentService.name} saved!',
                       ),
                       duration: const Duration(seconds: 2),
                     ),
@@ -276,14 +295,14 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                                 children: [
                                                   FixKaroStatusBadge(
                                                     label:
-                                                        '${widget.service.rating.toStringAsFixed(1)} ★',
+                                                        '${_currentService.rating.toStringAsFixed(1)} ★',
                                                     color:
                                                         FixKaroDesignSystem.warningAmber,
                                                   ),
                                                   const SizedBox(width: 8),
                                                   FixKaroStatusBadge(
                                                     label:
-                                                        widget.service.duration,
+                                                        _currentService.duration,
                                                     color:
                                                         FixKaroDesignSystem.mutedBrown,
                                                   ),
@@ -291,14 +310,14 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                               ),
                                               const SizedBox(height: 8),
                                               Text(
-                                                widget.service.name,
+                                                _currentService.name,
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .headlineMedium,
                                               ),
                                               const SizedBox(height: 4),
                                               Text(
-                                                widget.service.description,
+                                                _currentService.description,
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .bodyMedium,
@@ -563,41 +582,32 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Price (×$_quantity)',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodyMedium,
-                                        ),
-                                        Text(
-                                          _formattedTotalPrice(),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleLarge
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                    const Spacer(),
-                                    OutlinedButton.icon(
-                                      onPressed: _isAddingToCart
-                                          ? null
-                                          : _onAddToCartPressed,
-                                      icon: const Icon(
-                                        Icons.add_shopping_cart_rounded,
-                                        size: 18,
+                                    Flexible(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Price (×$_quantity)',
+                                            style: Theme.of(context).textTheme.bodyMedium,
+                                          ),
+                                          Text(
+                                            _formattedTotalPrice(),
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      label: Text(_isAddingToCart
-                                          ? 'Adding...'
-                                          : 'Add to Cart'),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    OutlinedButton.icon(
+                                      onPressed: _isAddingToCart ? null : _onAddToCartPressed,
+                                      icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
+                                      label: Text(_isAddingToCart ? 'Adding...' : 'Add to Cart'),
                                     ),
                                   ],
                                 ),
@@ -605,11 +615,13 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                 SizedBox(
                                   width: double.infinity,
                                   child: ElevatedButton.icon(
-                                    onPressed: () {
+                                    onPressed: () async {
+                                      final authed = await ensureCustomerAuthenticated(context);
+                                      if (!authed || !context.mounted) return;
                                       Navigator.of(context).push(
                                         MaterialPageRoute(
                                           builder: (_) => SelectAddressScreen(
-                                            service: widget.service,
+                                            service: _currentService,
                                           ),
                                         ),
                                       );

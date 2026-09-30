@@ -1,8 +1,9 @@
 import { PrismaClient, BookingStatus } from '@prisma/client';
+import { sendFcmNotificationToCustomer } from '../controllers/customer-profile.controller.js';
 
 // Allowed State Transitions Map
 const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
-  [BookingStatus.CREATED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CANCELLED],
+  [BookingStatus.CREATED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
   [BookingStatus.PENDING_PAYMENT]: [BookingStatus.CONFIRMED, BookingStatus.PAYMENT_FAILED, BookingStatus.CANCELLED],
   [BookingStatus.PAYMENT_FAILED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CANCELLED],
   [BookingStatus.CONFIRMED]: [BookingStatus.ASSIGNING_WORKER, BookingStatus.ASSIGNED, BookingStatus.CANCELLED],
@@ -28,9 +29,10 @@ export async function transitionBookingStatus(
   actorUserId?: string,
   reason?: string
 ) {
-  return await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const booking = await tx.booking.findUnique({
-      where: { id: bookingId }
+      where: { id: bookingId },
+      include: { customer: true }
     });
 
     if (!booking) {
@@ -51,7 +53,8 @@ export async function transitionBookingStatus(
       data: {
         status: targetStatus,
         ...(reason ? { cancellationReason: reason } : {})
-      }
+      },
+      include: { customer: true }
     });
 
     // Create Audit Log Entry for transition
@@ -68,4 +71,32 @@ export async function transitionBookingStatus(
 
     return updatedBooking;
   });
+
+  // Push notification to customer on lifecycle events
+  if (result && (result as any).customer?.userId) {
+    const customerUserId = (result as any).customer.userId;
+    const messages: Record<string, { title: string; body: string }> = {
+      CONFIRMED: { title: 'Booking Confirmed', body: 'Your FixKaro booking has been confirmed.' },
+      ASSIGNED: { title: 'Professional Assigned', body: 'A verified professional has been assigned to your booking.' },
+      WORKER_EN_ROUTE: { title: 'Professional En Route', body: 'Your professional is on the way to your address.' },
+      WORK_IN_PROGRESS: { title: 'Service Started', body: 'Work on your booking has begun.' },
+      COMPLETED: { title: 'Service Completed', body: 'Your service is complete. Please rate your experience!' },
+      CANCELLED: { title: 'Booking Cancelled', body: `Your booking has been cancelled.${reason ? ` Reason: ${reason}` : ''}` }
+    };
+
+    const msg = messages[targetStatus];
+    if (msg) {
+      sendFcmNotificationToCustomer(customerUserId, {
+        title: msg.title,
+        body: msg.body,
+        data: {
+          bookingId,
+          status: targetStatus,
+          type: 'BOOKING_LIFECYCLE'
+        }
+      }).catch(() => {});
+    }
+  }
+
+  return result;
 }

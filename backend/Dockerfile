@@ -37,12 +37,17 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
 
+# Copy startup script
+COPY deployment/entrypoint.sh ./entrypoint.sh
+RUN chmod +x entrypoint.sh
+
 USER fastify
 
 EXPOSE 3000
 
 # Health Check Directive
-HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1
 
-CMD ["node", "dist/server.js"]
+# Run migrations then start server
+CMD ["./entrypoint.sh"]

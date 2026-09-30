@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../profile/data/notification_repository.dart';
 import '../data/booking_repository.dart';
 import '../data/tracking_repository.dart';
 import '../domain/booking_model.dart';
+import 'booking_tracking_sheet.dart';
 import 'chat_screen.dart';
+
 
 class ActiveBookingTrackingScreen extends StatefulWidget {
   const ActiveBookingTrackingScreen({
@@ -26,18 +31,97 @@ class _ActiveBookingTrackingScreenState
   final BookingRepository _bookingRepo = BookingRepository.instance;
   final WorkerTrackingRepository _trackingRepo =
       WorkerTrackingRepository.instance;
+  Timer? _pollingTimer;
 
   @override
   void initState() {
     super.initState();
-    _trackingRepo.startTrackingSession(widget.bookingId, 'pro-101');
+
+    // Resolve the real assigned professional ID from the booking — never use a hardcoded stub.
+    final booking = _bookingRepo.bookingsNotifier.value
+        .where((b) => b.id == widget.bookingId)
+        .firstOrNull;
+    final proId = booking?.assignedProfessional?.id ?? '';
+    _trackingRepo.startTrackingSession(widget.bookingId, proId);
+    _pollTracking();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted) _pollTracking();
+    });
   }
 
   @override
   void dispose() {
+    _pollingTimer?.cancel();
     _trackingRepo.stopTrackingSession();
     super.dispose();
   }
+
+  Future<void> _pollTracking() async {
+    try {
+      final res = await _bookingRepo.fetchBookingTracking(widget.bookingId);
+      if (res != null && mounted) {
+        final workerLoc = res['workerLocation'] as Map<String, dynamic>?;
+        if (workerLoc != null && workerLoc['latitude'] != null && workerLoc['longitude'] != null) {
+          _trackingRepo.updateRealLocation(
+            TrackingLocation(
+              latitude: (workerLoc['latitude'] as num).toDouble(),
+              longitude: (workerLoc['longitude'] as num).toDouble(),
+              accuracy: (workerLoc['accuracy'] as num?)?.toDouble() ?? 10.0,
+              heading: (workerLoc['heading'] as num?)?.toDouble() ?? 0.0,
+              speed: (workerLoc['speed'] as num?)?.toDouble() ?? 0.0,
+              timestamp: DateTime.now(),
+              isOnline: true,
+              status: TrackingStatusState.live,
+            ),
+          );
+        }
+        // Update booking status in notifier if changed on server
+        final serverStatusStr = res['bookingStatus'] as String?;
+        if (serverStatusStr != null) {
+          final serverStatus = BookingStatus.values.firstWhere(
+            (s) => s.name.toLowerCase() == serverStatusStr.toLowerCase() ||
+                   s.displayName.toLowerCase() == serverStatusStr.toLowerCase(),
+            orElse: () => BookingStatus.confirmed,
+          );
+          final changed = _bookingRepo.updateBookingStatus(widget.bookingId, serverStatus);
+          if (changed && serverStatus != _lastNotifiedStatus) {
+            _lastNotifiedStatus = serverStatus;
+            _emitStatusNotification(serverStatus, res);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  BookingStatus? _lastNotifiedStatus;
+
+  void _emitStatusNotification(BookingStatus status, Map<String, dynamic> res) {
+    final workerName = (res['workerName'] as String?) ?? 'Your worker';
+    final serviceName = (res['serviceName'] as String?) ?? 'service';
+    final nr = NotificationRepository.instance;
+    switch (status) {
+      case BookingStatus.professionalAssigned:
+      case BookingStatus.professionalAccepted:
+        nr.emitEvent(WorkerAssignedEvent(widget.bookingId, workerName));
+        break;
+      case BookingStatus.onTheWay:
+        nr.emitEvent(WorkerEnRouteEvent(widget.bookingId, workerName));
+        break;
+      case BookingStatus.serviceStarted:
+        nr.emitEvent(JobStartedEvent(widget.bookingId, serviceName));
+        break;
+      case BookingStatus.serviceCompleted:
+        final amount = (res['totalAmount'] as num?)?.toStringAsFixed(0) ?? '0';
+        nr.emitEvent(JobCompletedEvent(widget.bookingId, serviceName, amount));
+        break;
+      case BookingStatus.cancelled:
+        nr.emitEvent(BookingCancelledEvent(widget.bookingId, serviceName));
+        break;
+      default:
+        break;
+    }
+  }
+
 
   BookingModel? _getBooking() {
     final list = _bookingRepo.bookingsNotifier.value;
@@ -436,6 +520,7 @@ class _ActiveBookingTrackingScreenState
                             valueListenable: _trackingRepo.statusNotifier,
                             builder: (context, trackingStatus, _) {
                               return _GoogleMapsBoundaryWidget(
+                                bookingId: widget.bookingId,
                                 address: booking.address,
                                 assignedPro: pro,
                                 realLocation: realLocation,
@@ -720,8 +805,9 @@ class _ExceptionalStateBanner extends StatelessWidget {
   }
 }
 
-class _GoogleMapsBoundaryWidget extends StatelessWidget {
+class _GoogleMapsBoundaryWidget extends StatefulWidget {
   const _GoogleMapsBoundaryWidget({
+    required this.bookingId,
     required this.address,
     this.assignedPro,
     this.realLocation,
@@ -729,6 +815,7 @@ class _GoogleMapsBoundaryWidget extends StatelessWidget {
     required this.isTrackingEligible,
   });
 
+  final String bookingId;
   final UserAddress address;
   final AssignedProfessional? assignedPro;
   final TrackingLocation? realLocation;
@@ -736,11 +823,87 @@ class _GoogleMapsBoundaryWidget extends StatelessWidget {
   final bool isTrackingEligible;
 
   @override
+  State<_GoogleMapsBoundaryWidget> createState() => _GoogleMapsBoundaryWidgetState();
+}
+
+class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
+  GoogleMapController? _mapController;
+
+  @override
+  void dispose() {
+    _mapController?.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_GoogleMapsBoundaryWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.realLocation != null &&
+        widget.realLocation!.isValid &&
+        widget.realLocation != oldWidget.realLocation &&
+        _mapController != null) {
+      _mapController!.animateCamera(
+        CameraUpdate.newLatLng(
+          LatLng(widget.realLocation!.latitude, widget.realLocation!.longitude),
+        ),
+      );
+    }
+  }
+
+  Set<Marker> _buildMarkers(bool hasCustomerLoc, bool hasWorkerLoc) {
+    final markers = <Marker>{};
+
+    if (hasCustomerLoc) {
+      markers.add(
+        Marker(
+          markerId: const MarkerId('customer_service_location'),
+          position: LatLng(widget.address.latitude!, widget.address.longitude!),
+          infoWindow: InfoWindow(
+            title: 'Service Delivery Spot',
+            snippet: widget.address.street,
+          ),
+          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+        ),
+      );
+    }
+
+    if (hasWorkerLoc) {
+      final proName = widget.assignedPro?.name ?? 'Specialist';
+      markers.add(
+        Marker(
+          markerId: const MarkerId('specialist_live_location'),
+          position: LatLng(widget.realLocation!.latitude, widget.realLocation!.longitude),
+          infoWindow: InfoWindow(
+            title: '$proName (Live)',
+            snippet: 'Acc: ±${widget.realLocation!.accuracy.toStringAsFixed(0)}m',
+          ),
+          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+        ),
+      );
+    }
+
+    return markers;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final hasValidGps = isTrackingEligible &&
-        realLocation != null &&
-        realLocation!.isValid &&
-        trackingStatus.isTrackingActive;
+    final hasWorkerLoc = widget.isTrackingEligible &&
+        widget.realLocation != null &&
+        widget.realLocation!.isValid &&
+        widget.trackingStatus.isTrackingActive;
+
+    final hasCustomerLoc = widget.address.latitude != null &&
+        widget.address.longitude != null &&
+        widget.address.latitude != 0.0 &&
+        widget.address.longitude != 0.0;
+
+    final hasAnyCoords = hasWorkerLoc || hasCustomerLoc;
+
+    final LatLng initialTarget = hasWorkerLoc
+        ? LatLng(widget.realLocation!.latitude, widget.realLocation!.longitude)
+        : (hasCustomerLoc
+            ? LatLng(widget.address.latitude!, widget.address.longitude!)
+            : const LatLng(28.6139, 77.2090)); // Fallback center if waiting
 
     return FixKaroSectionCard(
       child: Column(
@@ -752,7 +915,7 @@ class _GoogleMapsBoundaryWidget extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Google Maps Integration Boundary',
+                  'Live Service Route Map',
                   style: Theme.of(context).textTheme.titleLarge,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -761,17 +924,17 @@ class _GoogleMapsBoundaryWidget extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: hasValidGps
+                  color: hasWorkerLoc
                       ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15)
                       : Colors.grey.shade200,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  hasValidGps ? 'REAL GPS ACTIVE' : 'MAP BOUNDARY READY',
+                  hasWorkerLoc ? 'REAL GPS ACTIVE' : widget.trackingStatus.displayName.toUpperCase(),
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 10,
                     fontWeight: FontWeight.bold,
-                    color: hasValidGps
+                    color: hasWorkerLoc
                         ? FixKaroDesignSystem.successGreen
                         : Colors.grey.shade700,
                   ),
@@ -780,88 +943,93 @@ class _GoogleMapsBoundaryWidget extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            height: 180,
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: FixKaroDesignSystem.heroSurface.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+          if (hasAnyCoords) ...[
+            Container(
+              height: 220,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+                border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: GoogleMap(
+                initialCameraPosition: CameraPosition(
+                  target: initialTarget,
+                  zoom: 14.5,
+                ),
+                markers: _buildMarkers(hasCustomerLoc, hasWorkerLoc),
+                onMapCreated: (controller) => _mapController = controller,
+                myLocationButtonEnabled: false,
+                zoomControlsEnabled: true,
+              ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Customer Address Marker
-                    Column(
-                      children: [
-                        const Icon(
-                          Icons.person_pin_circle_rounded,
-                          color: FixKaroDesignSystem.errorRose,
-                          size: 32,
-                        ),
-                        Text(
-                          'Customer',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(width: 32),
-                    const Icon(
-                      Icons.more_horiz_rounded,
-                      color: FixKaroTheme.mutedText,
-                    ),
-                    const SizedBox(width: 32),
-                    // Professional Marker
-                    Column(
-                      children: [
-                        Icon(
-                          Icons.build_circle_rounded,
-                          color: hasValidGps
-                              ? FixKaroDesignSystem.successGreen
-                              : FixKaroTheme.mutedText,
-                          size: 32,
-                        ),
-                        Text(
-                          assignedPro != null ? assignedPro!.name : 'Specialist',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Customer Address: ${address.fullAddress}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                if (hasValidGps)
+          ] else ...[
+            Container(
+              height: 180,
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.heroSurface.withValues(alpha: 0.4),
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+                border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.location_searching_rounded,
+                    size: 36,
+                    color: FixKaroTheme.softFawn,
+                  ),
+                  const SizedBox(height: 8),
                   Text(
-                    'Real GPS: ${realLocation!.latitude.toStringAsFixed(4)}°, ${realLocation!.longitude.toStringAsFixed(4)}° (Acc: ±${realLocation!.accuracy.toStringAsFixed(0)}m)',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    'Waiting for Specialist GPS Signal',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
-                          color: FixKaroDesignSystem.successGreen,
-                        ),
-                  )
-                else
-                  Text(
-                    trackingStatus == TrackingStatusState.offline
-                        ? 'Specialist is offline. Live location stream paused.'
-                        : 'No active real GPS stream for this booking.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: FixKaroTheme.mutedText,
-                          fontStyle: FontStyle.italic,
                         ),
                   ),
-              ],
+                  const SizedBox(height: 4),
+                  Text(
+                    'Live map will activate automatically once the specialist is en route.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: FixKaroTheme.mutedText,
+                        ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
             ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'Address: ${widget.address.fullAddress}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  BookingTrackingSheet.show(
+                    context,
+                    bookingId: widget.bookingId,
+                    bookingReference: widget.bookingId,
+                    customerLatitude: widget.address.latitude,
+                    customerLongitude: widget.address.longitude,
+                  );
+                },
+                icon: const Icon(Icons.fullscreen_rounded, size: 16),
+                label: const Text('Full View'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ],
           ),
         ],
       ),

@@ -70,3 +70,5 @@ export function createRateLimiter(config: RateLimitConfig = { maxRequests: 20, w
     record.timestamps.push(now);
   };
 }
+
+export const adminSensitiveRateLimiter = createRateLimiter({ maxRequests: 20, windowMs: 60000 });

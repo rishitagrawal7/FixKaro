@@ -21,8 +21,21 @@ void main() {
     categoryId: 'plumbing',
   );
 
+  const sampleAddress = UserAddress(
+    id: 'addr-1',
+    title: 'Home',
+    street: 'Flat 402, Green Glen Layout',
+    area: 'Bellandur',
+    landmark: 'Near Central Mall',
+    city: 'Bengaluru',
+    pincode: '560103',
+    isDefault: true,
+  );
+
   setUp(() {
     CartRepository.instance.clearCart();
+    BookingRepository.instance.addressesNotifier.value = [sampleAddress];
+    BookingRepository.instance.bookingsNotifier.value = [];
   });
 
   group('Cart Checkout Payment Method Parity Tests', () {
