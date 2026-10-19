@@ -17,7 +17,8 @@ class _AdminCostPlanningViewState extends State<AdminCostPlanningView>
   String? _error;
   Map<String, dynamic>? _dashboard;
   List<Map<String, dynamic>> _budgets = [];
-  List<Map<String, dynamic>> _variance = [];
+  // fetchCostVariance returns Map? (summary + items list), not a bare List
+  Map<String, dynamic>? _varianceData;
   List<Map<String, dynamic>> _alerts = [];
   Map<String, dynamic>? _simulationResult;
 
@@ -59,11 +60,11 @@ class _AdminCostPlanningViewState extends State<AdminCostPlanningView>
       ]);
       if (mounted) {
         setState(() {
-          _dashboard = results[0] as Map<String, dynamic>?;
-          _budgets = results[1] as List<Map<String, dynamic>>;
-          _variance = results[2] as List<Map<String, dynamic>>;
-          _alerts = results[3] as List<Map<String, dynamic>>;
-          _isLoading = false;
+          _dashboard   = results[0] as Map<String, dynamic>?;
+          _budgets     = (results[1] as List?)?.cast<Map<String, dynamic>>() ?? [];
+          _varianceData = results[2] as Map<String, dynamic>?;
+          _alerts      = (results[3] as List?)?.cast<Map<String, dynamic>>() ?? [];
+          _isLoading   = false;
         });
       }
     } catch (e) {
@@ -288,7 +289,10 @@ class _AdminCostPlanningViewState extends State<AdminCostPlanningView>
 
   // ---- Variance Tab -------------------------------------------------------
   Widget _buildVarianceTab() {
-    if (_variance.isEmpty) {
+    // fetchCostVariance returns a Map; the line items are under 'items' key
+    final items = (_varianceData?['items'] as List?)
+        ?.cast<Map<String, dynamic>>() ?? [];
+    if (items.isEmpty) {
       return const Center(child: Text('No variance analysis data available.'));
     }
     return SingleChildScrollView(
@@ -308,13 +312,16 @@ class _AdminCostPlanningViewState extends State<AdminCostPlanningView>
               DataColumn(label: Text('Variance (Rs)'), numeric: true),
               DataColumn(label: Text('Variance %'), numeric: true),
             ],
-            rows: _variance.map((v) => DataRow(cells: [
+            rows: items.map((v) => DataRow(cells: [
               DataCell(Text(v['category']?.toString() ?? '')),
               DataCell(Text(v['city']?.toString() ?? '')),
               DataCell(Text('Rs${_fmt(v['allocatedRupees'])}')),
               DataCell(Text('Rs${_fmt(v['spentRupees'])}')),
-              DataCell(Text('Rs${_fmt(v['absoluteVarianceRupees'])}', style: TextStyle(color: (v['isOverBudget'] == true) ? Colors.red : Colors.green, fontWeight: FontWeight.bold))),
-              DataCell(Text('${v['percentageVariancePct']}%')),
+              DataCell(Text('Rs${_fmt(v['absoluteVarianceRupees'])}',
+                  style: TextStyle(
+                      color: (v['isOverBudget'] == true) ? Colors.red : Colors.green,
+                      fontWeight: FontWeight.bold))),
+              DataCell(Text('${v['percentageVariancePct'] ?? 0}%')),
             ])).toList(),
           ),
         ),

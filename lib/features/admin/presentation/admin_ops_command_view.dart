@@ -1,7 +1,7 @@
+import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/design_system/admin_editorial_theme.dart';
 import '../../../core/widgets/admin_editorial_widgets.dart';
-import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -17,160 +17,312 @@ class _AdminOpsCommandViewState extends State<AdminOpsCommandView> {
 
   bool _isLoading = true;
   String? _errorMessage;
-  Map<String, dynamic>? _commandData;
-  List<Map<String, dynamic>> _alerts = [];
-  int _unassignedCount = 0;
-  int _pendingKycCount = 0;
-  int _pendingPayoutsCount = 0;
-  int _dlqCount = 0;
-  int _openDisputesCount = 0;
+
+  // Filter state
+  String _selectedDate = '';
+  String _selectedStatus = 'ALL';
+  String _selectedServiceId = 'ALL';
+  String _selectedArea = 'ALL';
+  String? _selectedKpiKey;
+
+  // Authoritative Telemetry Data
+  Map<String, dynamic> _kpis = {
+    'bookingsToday': 0,
+    'pendingUnassigned': 0,
+    'activeJobs': 0,
+    'completedJobs': 0,
+    'cancellations': 0,
+    'workersOnline': 0,
+    'paymentFailures': 0,
+    'urgentCases': 0,
+  };
+  List<Map<String, dynamic>> _records = [];
+  List<Map<String, dynamic>> _services = [];
+  List<Map<String, dynamic>> _areas = [];
 
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _loadCommandCenter();
   }
 
-  Future<void> _loadData() async {
+  Future<void> _loadCommandCenter() async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final results = await Future.wait([
-        _repository.fetchOpsCommandFeed(),
-        _repository.fetchOpsAlerts(),
-        _repository.fetchBookings(status: 'CONFIRMED'),
-        _repository.fetchKycQueue(status: 'PENDING'),
-        _repository.fetchPayouts(),
-        _repository.fetchCacheQueueManagementDashboard(),
-        _repository.fetchDisputes(),
-      ]);
+      final res = await _repository.fetchOperationsCommandCenter(
+        date: _selectedDate.isNotEmpty ? _selectedDate : null,
+        status: _selectedStatus != 'ALL' ? _selectedStatus : null,
+        serviceId: _selectedServiceId != 'ALL' ? _selectedServiceId : null,
+        area: _selectedArea != 'ALL' ? _selectedArea : null,
+        kpi: _selectedKpiKey,
+      );
 
       if (!mounted) return;
 
-      final unassigned = results[2] as List<Map<String, dynamic>>? ?? [];
-      final kycDocs = results[3] as List<Map<String, dynamic>>? ?? [];
-      final payouts = results[4] as List<Map<String, dynamic>>? ?? [];
-      final queueDash = results[5] as Map<String, dynamic>? ?? {};
-      final disputes = results[6] as List<Map<String, dynamic>>? ?? [];
-
-      setState(() {
-        _isLoading = false;
-        _commandData = results[0] as Map<String, dynamic>?;
-        _alerts = (results[1] as List<Map<String, dynamic>>?) ?? [];
-        _unassignedCount = unassigned.length;
-        _pendingKycCount = kycDocs.length;
-        _pendingPayoutsCount = payouts.where((p) => p['status'] == 'PROCESSING').length;
-        _dlqCount = (queueDash['metrics']?['deadLetterQueueSize'] as num?)?.toInt() ?? 0;
-        _openDisputesCount = disputes.where((d) => d['status'] == 'OPEN' || d['status'] == 'IN_PROGRESS').length;
-      });
+      if (res != null) {
+        setState(() {
+          _isLoading = false;
+          _kpis = Map<String, dynamic>.from(res['kpis'] ?? _kpis);
+          _records = List<Map<String, dynamic>>.from(
+            (res['records'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)),
+          );
+          _services = List<Map<String, dynamic>>.from(
+            (res['services'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)),
+          );
+          _areas = List<Map<String, dynamic>>.from(
+            (res['areas'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)),
+          );
+        });
+      } else {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Failed to load real-time operational telemetry.';
+          _errorMessage = 'Failed to load real-time operational command center data.';
         });
       }
     }
   }
 
-  Future<void> _acknowledgeAlert(String id) async {
-    final success = await _repository.acknowledgeOpsAlert(id);
-    if (success) _loadData();
+  void _onKpiSelected(String kpiKey) {
+    setState(() {
+      if (_selectedKpiKey == kpiKey) {
+        _selectedKpiKey = null; // Toggle off
+      } else {
+        _selectedKpiKey = kpiKey;
+      }
+    });
+    _loadCommandCenter();
   }
 
-  Future<void> _resolveAlert(String id) async {
-    final success = await _repository.resolveOpsAlert(id);
-    if (success) _loadData();
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate.isNotEmpty ? (DateTime.tryParse(_selectedDate) ?? now) : now,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 1),
+      builder: (ctx, child) => Theme(
+        data: ThemeData.dark().copyWith(
+          colorScheme: const ColorScheme.dark(
+            primary: Color(0xFF2563EB),
+            surface: Color(0xFF1E293B),
+          ),
+        ),
+        child: child!,
+      ),
+    );
+
+    if (picked != null) {
+      final y = picked.year.toString().padLeft(4, '0');
+      final m = picked.month.toString().padLeft(2, '0');
+      final d = picked.day.toString().padLeft(2, '0');
+      setState(() => _selectedDate = '$y-$m-$d');
+      _loadCommandCenter();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return const Center(child: CircularProgressIndicator());
-
-    if (_errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-            const SizedBox(height: 12),
-            Text(_errorMessage!, style: const TextStyle(color: Colors.white)),
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: _loadData, child: const Text('Retry')),
-          ],
-        ),
-      );
-    }
-
-    final feed = (_commandData?['activityFeed'] as List? ?? []).map((e) => e as Map<String, dynamic>).toList();
-
     return RefreshIndicator(
-      onRefresh: _loadData,
+      onRefresh: _loadCommandCenter,
       child: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         children: [
-          // ─── EDITORIAL HEADER ──────────────────────────────────────
+          // ─── HEADER ────────────────────────────────────────────────────────
           AdminEditorialHeader(
             eyebrow: 'FIXKARO / OPERATIONS',
             title: 'Operations Command Center',
-            subtitle: 'Real-time operational KPI cards, dispatch tracking & system telemetry',
+            subtitle: 'Real-time authoritative operational KPIs, dispatch tracking & incident triage',
             statusBadgeText: 'LIVE TELEMETRY',
             action: IconButton(
               icon: const Icon(Icons.refresh_rounded, color: AdminEditorialTheme.textPrimary),
-              onPressed: _loadData,
-              tooltip: 'Refresh Telemetry',
+              onPressed: _loadCommandCenter,
+              tooltip: 'Refresh Command Center',
             ),
           ),
 
-          // ─── OPERATIONAL KPI SUMMARY CARDS ─────────────────────────
+          // ─── FILTER BAR ────────────────────────────────────────────────────
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF334155)),
+            ),
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                // Date filter button
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Color(0xFF475569)),
+                  ),
+                  icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                  label: Text(_selectedDate.isEmpty ? 'Today (All Day)' : _selectedDate),
+                  onPressed: _pickDate,
+                ),
+                if (_selectedDate.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 16, color: Colors.grey),
+                    tooltip: 'Clear Date Filter',
+                    onPressed: () {
+                      setState(() => _selectedDate = '');
+                      _loadCommandCenter();
+                    },
+                  ),
+
+                // Status Filter
+                DropdownButton<String>(
+                  value: _selectedStatus,
+                  dropdownColor: const Color(0xFF1E293B),
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  underline: const SizedBox(),
+                  items: const [
+                    DropdownMenuItem(value: 'ALL', child: Text('All Statuses')),
+                    DropdownMenuItem(value: 'CONFIRMED', child: Text('Confirmed')),
+                    DropdownMenuItem(value: 'ASSIGNING_WORKER', child: Text('Assigning Worker')),
+                    DropdownMenuItem(value: 'ASSIGNED', child: Text('Assigned')),
+                    DropdownMenuItem(value: 'WORK_IN_PROGRESS', child: Text('In Progress')),
+                    DropdownMenuItem(value: 'COMPLETED', child: Text('Completed')),
+                    DropdownMenuItem(value: 'CANCELLED', child: Text('Cancelled')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() => _selectedStatus = val);
+                      _loadCommandCenter();
+                    }
+                  },
+                ),
+
+                // Service Filter
+                DropdownButton<String>(
+                  value: _selectedServiceId,
+                  dropdownColor: const Color(0xFF1E293B),
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  underline: const SizedBox(),
+                  items: [
+                    const DropdownMenuItem(value: 'ALL', child: Text('All Services')),
+                    ..._services.map(
+                      (s) => DropdownMenuItem(
+                        value: s['id']?.toString() ?? '',
+                        child: Text(s['title']?.toString() ?? 'Service'),
+                      ),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() => _selectedServiceId = val);
+                      _loadCommandCenter();
+                    }
+                  },
+                ),
+
+                // Area Filter
+                DropdownButton<String>(
+                  value: _selectedArea,
+                  dropdownColor: const Color(0xFF1E293B),
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  underline: const SizedBox(),
+                  items: [
+                    const DropdownMenuItem(value: 'ALL', child: Text('All Areas')),
+                    ..._areas.map(
+                      (a) => DropdownMenuItem(
+                        value: a['city']?.toString() ?? a['name']?.toString() ?? '',
+                        child: Text('${a['city'] ?? a['name']}'),
+                      ),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() => _selectedArea = val);
+                      _loadCommandCenter();
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // ─── 8 OPERATIONAL KPI CARDS ───────────────────────────────────────
           LayoutBuilder(
             builder: (context, constraints) {
-              final crossAxisCount = constraints.maxWidth > 1100 ? 3 : (constraints.maxWidth > 700 ? 2 : 1);
+              final crossAxisCount = constraints.maxWidth > 1200 ? 4 : (constraints.maxWidth > 700 ? 2 : 1);
               return GridView.count(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisCount: crossAxisCount,
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 16,
-                childAspectRatio: 1.75,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 2.1,
                 children: [
-                  AdminMetricCard(
-                    label: 'Unassigned Bookings',
-                    value: '$_unassignedCount',
-                    trend: _unassignedCount > 0 ? 'Action required' : 'Fully assigned',
-                    trendIsPositive: _unassignedCount == 0,
+                  _buildInteractiveKpiCard(
+                    title: 'Bookings Today',
+                    count: _kpis['bookingsToday'] ?? 0,
+                    kpiKey: 'BOOKINGS_TODAY',
+                    icon: Icons.calendar_today_rounded,
+                    accentColor: const Color(0xFF38BDF8),
+                  ),
+                  _buildInteractiveKpiCard(
+                    title: 'Pending Unassigned',
+                    count: _kpis['pendingUnassigned'] ?? 0,
+                    kpiKey: 'PENDING_UNASSIGNED',
                     icon: Icons.assignment_late_rounded,
+                    accentColor: const Color(0xFFFBBF24),
                   ),
-                  AdminMetricCard(
-                    label: 'Pending KYC',
-                    value: '$_pendingKycCount',
-                    trend: _pendingKycCount > 0 ? 'Verification queue' : 'Up to date',
-                    trendIsPositive: _pendingKycCount == 0,
-                    icon: Icons.badge_rounded,
+                  _buildInteractiveKpiCard(
+                    title: 'Active Jobs',
+                    count: _kpis['activeJobs'] ?? 0,
+                    kpiKey: 'ACTIVE_JOBS',
+                    icon: Icons.run_circle_rounded,
+                    accentColor: const Color(0xFF34D399),
                   ),
-                  AdminMetricCard(
-                    label: 'Pending Payouts',
-                    value: '$_pendingPayoutsCount',
-                    trend: 'Processing ledger',
-                    trendIsPositive: true,
-                    icon: Icons.account_balance_wallet_rounded,
+                  _buildInteractiveKpiCard(
+                    title: 'Completed Jobs',
+                    count: _kpis['completedJobs'] ?? 0,
+                    kpiKey: 'COMPLETED',
+                    icon: Icons.check_circle_rounded,
+                    accentColor: FixKaroDesignSystem.successGreen,
                   ),
-                  AdminMetricCard(
-                    label: 'Dead-Letter (DLQ)',
-                    value: '$_dlqCount',
-                    trend: _dlqCount > 0 ? 'Failed queue jobs' : 'Queue clean',
-                    trendIsPositive: _dlqCount == 0,
-                    icon: Icons.running_with_errors_rounded,
+                  _buildInteractiveKpiCard(
+                    title: 'Cancellations',
+                    count: _kpis['cancellations'] ?? 0,
+                    kpiKey: 'CANCELLATIONS',
+                    icon: Icons.cancel_rounded,
+                    accentColor: FixKaroDesignSystem.errorRose,
                   ),
-                  AdminMetricCard(
-                    label: 'Open Disputes',
-                    value: '$_openDisputesCount',
-                    trend: _openDisputesCount > 0 ? 'Active desk tickets' : 'No open tickets',
-                    trendIsPositive: _openDisputesCount == 0,
-                    icon: Icons.gavel_rounded,
+                  _buildInteractiveKpiCard(
+                    title: 'Workers Online',
+                    count: _kpis['workersOnline'] ?? 0,
+                    kpiKey: 'WORKERS_ONLINE',
+                    icon: Icons.person_pin_rounded,
+                    accentColor: const Color(0xFF818CF8),
+                  ),
+                  _buildInteractiveKpiCard(
+                    title: 'Payment Failures',
+                    count: _kpis['paymentFailures'] ?? 0,
+                    kpiKey: 'PAYMENT_FAILURES',
+                    icon: Icons.credit_card_off_rounded,
+                    accentColor: Colors.deepOrangeAccent,
+                  ),
+                  _buildInteractiveKpiCard(
+                    title: 'Urgent / Replacement',
+                    count: _kpis['urgentCases'] ?? 0,
+                    kpiKey: 'URGENT',
+                    icon: Icons.warning_amber_rounded,
+                    accentColor: Colors.amberAccent,
                   ),
                 ],
               );
@@ -178,111 +330,203 @@ class _AdminOpsCommandViewState extends State<AdminOpsCommandView> {
           ),
           const SizedBox(height: 28),
 
-          // Critical Alerts Section
-          const Text(
-            'CRITICAL OPERATIONAL ALERTS',
-            style: TextStyle(
-              color: AdminEditorialTheme.textSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.5,
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          _alerts.isEmpty
-              ? const FixKaroEmptyState(title: 'No Operational Alerts', description: 'All dispatch systems operating within normal parameters.')
-              : ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _alerts.length,
-                  separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
-                  itemBuilder: (ctx, idx) {
-                    final alt = _alerts[idx];
-                    final title = alt['title']?.toString() ?? '';
-                    final sev = alt['severity']?.toString() ?? 'HIGH';
-                    final status = alt['status']?.toString() ?? 'OPEN';
-                    final city = alt['city']?.toString() ?? '';
-
-                    Color sevColor = Colors.amber;
-                    if (sev == 'CRITICAL') sevColor = FixKaroDesignSystem.errorRose;
-
-                    return Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF111827),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFF1F2937)),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.warning_amber_rounded, color: sevColor, size: 24),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                                    const SizedBox(width: 8),
-                                    FixKaroStatusBadge(label: sev, color: sevColor),
-                                    const SizedBox(width: 8),
-                                    FixKaroStatusBadge(label: status, color: const Color(0xFF60A5FA)),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text('City: $city • Booking: #${alt['bookingId']}', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
-                              ],
-                            ),
-                          ),
-                          if (status == 'OPEN')
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
-                              onPressed: () => _acknowledgeAlert(alt['id']?.toString() ?? ''),
-                              child: const Text('Acknowledge'),
-                            ),
-                          if (status != 'RESOLVED') ...[
-                            const SizedBox(width: 10),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.successGreen, foregroundColor: Colors.black),
-                              onPressed: () => _resolveAlert(alt['id']?.toString() ?? ''),
-                              child: const Text('Resolve'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    );
+          // ─── FILTERED OPERATIONAL RECORDS LIST ─────────────────────────────
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _selectedKpiKey != null
+                    ? 'RECORDS FOR: $_selectedKpiKey (${_records.length})'
+                    : 'LIVE OPERATIONAL RECORDS (${_records.length})',
+                style: const TextStyle(
+                  color: AdminEditorialTheme.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              if (_selectedKpiKey != null)
+                TextButton.icon(
+                  icon: const Icon(Icons.clear_rounded, size: 14),
+                  label: const Text('Reset KPI Filter'),
+                  onPressed: () {
+                    setState(() => _selectedKpiKey = null);
+                    _loadCommandCenter();
                   },
                 ),
-          const SizedBox(height: 24),
-
-          // Activity Stream
-          const Text('Live Booking Activity Stream', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+            ],
+          ),
           const SizedBox(height: 12),
 
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: feed.length,
-            separatorBuilder: (ctx, idx) => const SizedBox(height: 8),
-            itemBuilder: (ctx, idx) {
-              final f = feed[idx];
-              return Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: const Color(0xFF1E293B), borderRadius: BorderRadius.circular(8)),
-                child: Row(
-                  children: [
-                    const Icon(Icons.bolt_rounded, color: Color(0xFF60A5FA), size: 20),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(f['description']?.toString() ?? '', style: const TextStyle(color: Colors.white, fontSize: 13))),
-                    Text(f['timestamp']?.toString().split('T')[1].substring(0, 5) ?? '', style: const TextStyle(color: Color(0xFF6B7280), fontSize: 11)),
-                  ],
-                ),
-              );
-            },
-          ),
+          if (_isLoading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(40),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_errorMessage != null)
+            FixKaroEmptyState(
+              title: 'Command Center Telemetry Error',
+              description: _errorMessage!,
+            )
+          else if (_records.isEmpty)
+            const FixKaroEmptyState(
+              title: 'No Matching Operational Records',
+              description: 'No bookings or dispatch tasks match the selected operational filters.',
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _records.length,
+              separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
+              itemBuilder: (ctx, idx) {
+                final rec = _records[idx];
+                final ref = rec['bookingReference']?.toString() ?? 'BK-REF';
+                final service = rec['serviceTitle']?.toString() ?? 'Home Service';
+                final customer = rec['customerName']?.toString() ?? 'Customer';
+                final status = rec['status']?.toString() ?? 'CONFIRMED';
+                final rupees = rec['totalRupees']?.toString() ?? '0';
+                final isUrgent = rec['isUrgent'] == true;
+
+                Color statusColor = const Color(0xFF38BDF8);
+                if (status == 'COMPLETED') statusColor = FixKaroDesignSystem.successGreen;
+                if (status == 'CANCELLED') statusColor = FixKaroDesignSystem.errorRose;
+                if (status == 'CONFIRMED') statusColor = const Color(0xFFFBBF24);
+
+                return Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF111827),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isUrgent ? Colors.amber : const Color(0xFF1F2937),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isUrgent ? Icons.priority_high_rounded : Icons.confirmation_number_rounded,
+                        color: isUrgent ? Colors.amber : const Color(0xFF64748B),
+                        size: 24,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  '#$ref',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                FixKaroStatusBadge(label: status, color: statusColor),
+                                if (isUrgent) ...[
+                                  const SizedBox(width: 6),
+                                  const FixKaroStatusBadge(label: 'URGENT', color: Colors.amber),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '$service • Customer: $customer • City: ${rec['addressCity'] ?? 'Bangalore'}',
+                              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '₹$rupees',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildInteractiveKpiCard({
+    required String title,
+    required dynamic count,
+    required String kpiKey,
+    required IconData icon,
+    required Color accentColor,
+  }) {
+    final isSelected = _selectedKpiKey == kpiKey;
+
+    return InkWell(
+      onTap: () => _onKpiSelected(kpiKey),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? accentColor.withValues(alpha: 0.15) : const Color(0xFF1E293B),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? accentColor : const Color(0xFF334155),
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: accentColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, color: accentColor, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: isSelected ? Colors.white : const Color(0xFF94A3B8),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      color: accentColor,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              isSelected ? Icons.check_circle_rounded : Icons.chevron_right_rounded,
+              color: isSelected ? accentColor : const Color(0xFF64748B),
+              size: 18,
+            ),
+          ],
+        ),
       ),
     );
   }

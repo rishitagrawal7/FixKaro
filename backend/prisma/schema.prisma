@@ -199,6 +199,10 @@ model AdminUser {
   userId     String   @unique @map("user_id") @db.Uuid
   fullName   String   @map("full_name") @db.VarChar(100)
   department String   @db.VarChar(50)
+  passwordHash String? @map("password_hash") @db.VarChar(255)
+  passwordResetRequired Boolean @default(true) @map("password_reset_required")
+  failedLoginAttempts   Int     @default(0) @map("failed_login_attempts")
+  lockedUntil          DateTime? @map("locked_until") @db.Timestamptz
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -2098,15 +2102,52 @@ model WorkerPaymentMethod {
   @@map("worker_payment_methods")
 }
 
+// ==========================================
+// PERSISTENT DRAFTS: EXTRA WORK QUOTES & MATERIAL REQUESTS
+// ==========================================
 
+model WorkerExtraWorkQuote {
+  id                  String    @id @db.VarChar(100)
+  bookingId           String    @map("booking_id") @db.VarChar(255)
+  workerUserId        String    @map("worker_user_id") @db.VarChar(255)
+  title               String    @db.VarChar(255)
+  description         String    @db.Text
+  partsCostPaise      BigInt    @map("parts_cost_paise")
+  laborCostPaise      BigInt    @map("labor_cost_paise")
+  totalAmountPaise    BigInt    @map("total_amount_paise")
+  status              String    @default("PENDING_CUSTOMER_APPROVAL") @db.VarChar(50)
+  customerApprovedAt  DateTime? @map("customer_approved_at") @db.Timestamptz
+  executedAt          DateTime? @map("executed_at") @db.Timestamptz
+  ledgerTransactionId String?   @map("ledger_transaction_id") @db.VarChar(255)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
+  @@index([bookingId])
+  @@index([workerUserId])
+  @@index([status])
+  @@map("worker_extra_work_quotes")
+}
 
+model WorkerMaterialRequest {
+  id                 String    @id @db.VarChar(100)
+  bookingId          String    @map("booking_id") @db.VarChar(255)
+  workerUserId       String    @map("worker_user_id") @db.VarChar(255)
+  itemName           String    @map("item_name") @db.VarChar(255)
+  quantity           Int       @default(1)
+  unit               String    @default("units") @db.VarChar(50)
+  estimatedCostPaise BigInt    @map("estimated_cost_paise")
+  justification      String    @db.Text
+  catalogItemId      String?   @map("catalog_item_id") @db.VarChar(100)
+  status             String    @default("REQUESTED") @db.VarChar(50)
+  receiptUrl         String?   @map("receipt_url") @db.VarChar(2000)
+  actualCostPaise    BigInt?   @map("actual_cost_paise")
+  linkedExpenseId    String?   @map("linked_expense_id") @db.VarChar(255)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-
-
-
-
-
-
-
+  @@index([bookingId])
+  @@index([workerUserId])
+  @@index([status])
+  @@map("worker_material_requests")
+}
 

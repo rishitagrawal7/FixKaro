@@ -182,16 +182,18 @@ class _AdminAiCopilotViewState extends State<AdminAiCopilotView> {
           // Input Bar
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4)],
+            decoration: const BoxDecoration(
+              color: Color(0xFF111827),
+              border: Border(top: BorderSide(color: Color(0xFF1F2937))),
             ),
             child: Row(children: [
               Expanded(
                 child: TextField(
                   controller: _queryController,
+                  style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(
                     hintText: 'Ask AI Copilot about operational metrics...',
+                    hintStyle: TextStyle(color: Color(0xFF9CA3AF)),
                     border: OutlineInputBorder(),
                     contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   ),
@@ -217,7 +219,7 @@ class _AdminAiCopilotViewState extends State<AdminAiCopilotView> {
         margin: const EdgeInsets.only(bottom: 12, left: 48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.indigo,
+          color: const Color(0xFF2563EB),
           borderRadius: BorderRadius.circular(16).copyWith(bottomRight: Radius.zero),
         ),
         child: Text(prompt, style: const TextStyle(color: Colors.white, fontSize: 14)),
@@ -238,35 +240,35 @@ class _AdminAiCopilotViewState extends State<AdminAiCopilotView> {
         margin: const EdgeInsets.only(bottom: 16, right: 32),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.grey.shade100,
-          border: Border.all(color: Colors.grey.shade300),
+          color: const Color(0xFF161B26),
+          border: Border.all(color: const Color(0xFF222B3D)),
           borderRadius: BorderRadius.circular(16).copyWith(bottomLeft: Radius.zero),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(Icons.auto_awesome, color: Colors.indigo, size: 16),
+            const Icon(Icons.auto_awesome, color: Color(0xFF60A5FA), size: 16),
             const SizedBox(width: 6),
-            Text('Copilot ($provider)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.indigo)),
+            Text('Copilot ($provider)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF60A5FA))),
             const Spacer(),
             if (data['sanitized'] == true)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(color: Colors.green.shade100, borderRadius: BorderRadius.circular(4)),
-                child: Text('PII Sanitized', style: TextStyle(fontSize: 10, color: Colors.green.shade800, fontWeight: FontWeight.bold)),
+                decoration: BoxDecoration(color: const Color(0xFF065F46).withValues(alpha: 0.3), borderRadius: BorderRadius.circular(4)),
+                child: const Text('PII Sanitized', style: TextStyle(fontSize: 10, color: Color(0xFF34D399), fontWeight: FontWeight.bold)),
               ),
           ]),
           const SizedBox(height: 8),
-          Text(answer, style: const TextStyle(fontSize: 14, height: 1.4)),
+          Text(answer, style: const TextStyle(fontSize: 14, height: 1.4, color: Color(0xFFF4F4F5))),
           if (metrics.isNotEmpty) ...[
             const SizedBox(height: 12),
-            const Text('Key Metrics:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            const Text('Key Metrics:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
             const SizedBox(height: 4),
             Wrap(
               spacing: 8, runSpacing: 6,
               children: metrics.map((m) => Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.grey.shade300)),
-                child: Text('${m['label']}: ${m['value']}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                decoration: BoxDecoration(color: const Color(0xFF0D1117), borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFF1F2937))),
+                child: Text('${m['label']}: ${m['value']}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFD5B572))),
               )).toList(),
             ),
           ],

@@ -94,6 +94,19 @@ class Step3MockPrismaClient {
       const bPayments = this.payments.filter(p => p.bookingId === b.id);
       return { ...b, customer, address, bookingItems: bItems, payments: bPayments };
     },
+    findFirst: async ({ where, include }: any) => {
+      const id = where?.id || where?.OR?.[0]?.id;
+      const ref = where?.bookingReference || where?.OR?.[1]?.bookingReference || where?.OR?.[0]?.bookingReference;
+      const b = this.bookings.find(x => (id && x.id === id) || (ref && x.bookingReference === ref));
+      if (!b) return null;
+      const customer = this.customerProfiles.find(c => c.id === b.customerId);
+      const address = this.addresses.find(a => a.id === b.addressId);
+      const bItems = this.bookingItems
+        .filter(bi => bi.bookingId === b.id)
+        .map(bi => ({ ...bi, service: this.services.find(s => s.id === bi.serviceId) }));
+      const bPayments = this.payments.filter(p => p.bookingId === b.id);
+      return { ...b, customer, address, bookingItems: bItems, payments: bPayments };
+    },
     findMany: async ({ where }: any = {}) => {
       return this.bookings
         .filter(b => {

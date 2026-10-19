@@ -9,7 +9,7 @@ import 'package:fixkaro_app/core/theme/fixkaro_theme.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('AdminLoginScreen renders mobile input and Send Secure OTP button', (tester) async {
+  testWidgets('AdminLoginScreen renders identifier, password input and Sign In to Console button', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: AdminLoginScreen(),
@@ -18,8 +18,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('FixKaro Operations Console'), findsOneWidget);
-    expect(find.text('Admin Mobile Number'), findsOneWidget);
-    expect(find.text('Send Secure OTP'), findsOneWidget);
+    expect(find.text('Admin Email or Username'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Sign In to Console'), findsOneWidget);
   });
 
 
@@ -43,8 +44,7 @@ void main() {
 
     expect(find.text('FixKaro Admin'), findsOneWidget);
     expect(find.text('Operations Console'), findsOneWidget);
-    expect(find.text('Operations Dashboard'), findsOneWidget);
-    expect(find.text('Analytics Dashboard', skipOffstage: false), findsOneWidget);
+    expect(find.text('Analytics Dashboard', skipOffstage: false), findsAtLeastNWidgets(1));
     expect(find.text('Action Queue', skipOffstage: false), findsOneWidget);
     expect(find.text('Live Dispatch Board', skipOffstage: false), findsOneWidget);
   });

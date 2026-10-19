@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -28,9 +29,12 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
   UserAddress? _selectedAddress;
 
   bool _isForSelf = true;
+  bool _isNavigating = false;
   final TextEditingController _recipientNameController = TextEditingController();
   final TextEditingController _recipientPhoneController = TextEditingController();
+  final TextEditingController _customRelationshipController = TextEditingController();
   String _relationship = 'Parent';
+  String? _customRelationshipError;
 
   static const List<String> _relationshipOptions = [
     'Parent',
@@ -58,6 +62,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
   void dispose() {
     _recipientNameController.dispose();
     _recipientPhoneController.dispose();
+    _customRelationshipController.dispose();
     super.dispose();
   }
 
@@ -154,11 +159,14 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
     if (_isForSelf) {
       return const BookingRecipient(isForSelf: true, relationship: 'Myself');
     }
+    final effectiveRelationship = (_relationship == 'Other')
+        ? _customRelationshipController.text.trim()
+        : _relationship;
     return BookingRecipient(
       isForSelf: false,
       recipientName: _recipientNameController.text.trim(),
       recipientPhone: _recipientPhoneController.text.trim(),
-      relationship: _relationship,
+      relationship: effectiveRelationship,
     );
   }
 
@@ -233,9 +241,16 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 TextField(
                                   controller: _recipientPhoneController,
                                   keyboardType: TextInputType.phone,
+                                  maxLength: 10,
+                                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(10),
+                                  ],
                                   decoration: const InputDecoration(
                                     labelText: 'Recipient Mobile Number *',
-                                    hintText: '+91 98765 00000',
+                                    hintText: '98765 00000',
+                                    prefixText: '+91 ',
                                     prefixIcon: Icon(
                                       Icons.phone_outlined,
                                       color: FixKaroTheme.softFawn,
@@ -249,7 +264,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 DropdownButtonFormField<String>(
-                                  initialValue: _relationship,
+                                  value: _relationship,
                                   decoration: const InputDecoration(
                                     contentPadding: EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -264,10 +279,35 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   }).toList(),
                                   onChanged: (val) {
                                     if (val != null) {
-                                      setState(() => _relationship = val);
+                                      setState(() {
+                                        _relationship = val;
+                                        if (val != 'Other') {
+                                          _customRelationshipController.clear();
+                                          _customRelationshipError = null;
+                                        }
+                                      });
                                     }
                                   },
                                 ),
+                                if (_relationship == 'Other') ...[
+                                  const SizedBox(height: 10),
+                                  TextField(
+                                    controller: _customRelationshipController,
+                                    decoration: InputDecoration(
+                                      labelText: 'Specify Relationship *',
+                                      hintText: 'e.g. Brother, Sister, Colleague',
+                                      prefixIcon:
+                                          const Icon(Icons.edit_outlined),
+                                      errorText: _customRelationshipError,
+                                    ),
+                                    onChanged: (_) {
+                                      if (_customRelationshipError != null) {
+                                        setState(
+                                            () => _customRelationshipError = null);
+                                      }
+                                    },
+                                  ),
+                                ],
                               ],
                             ],
                           ),
@@ -551,13 +591,14 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                         child: ElevatedButton.icon(
                           onPressed: (_selectedAddress == null ||
                                   _isCheckingServiceability ||
-                                  _isServiceable == false)
+                                  _isServiceable == false ||
+                                  _isNavigating)
                               ? null
-                              : () {
+                              : () async {
                               if (!_isForSelf) {
                                 final name = _recipientNameController.text.trim();
-                                final rawPhone = _recipientPhoneController.text.trim();
-                                final digitsOnly = rawPhone.replaceAll(RegExp(r'\D'), '');
+                                // Phone field only admits digits via formatters
+                                final phone = _recipientPhoneController.text.trim();
 
                                 if (name.isEmpty) {
                                   ScaffoldMessenger.of(context).showSnackBar(
@@ -568,7 +609,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   return;
                                 }
 
-                                if (digitsOnly.length < 10) {
+                                if (phone.length != 10) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
                                       content: Text(
@@ -578,18 +619,48 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   );
                                   return;
                                 }
+
+                                if (_relationship == 'Other' &&
+                                    _customRelationshipController.text
+                                        .trim()
+                                        .isEmpty) {
+                                  setState(() {
+                                    _customRelationshipError =
+                                        'Please specify the relationship';
+                                  });
+                                  return;
+                                }
                               }
 
-                              final recipient = _buildRecipient();
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => SelectScheduleScreen(
-                                    service: widget.service,
-                                    address: _selectedAddress!,
-                                    recipient: recipient,
+                              if (_selectedAddress!.id.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Selected address has not been saved to the server yet. Please add or select an address while connected.',
+                                    ),
+                                    backgroundColor: Colors.orange,
                                   ),
-                                ),
-                              );
+                                );
+                                return;
+                              }
+
+                              setState(() => _isNavigating = true);
+                              try {
+                                final recipient = _buildRecipient();
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => SelectScheduleScreen(
+                                      service: widget.service,
+                                      address: _selectedAddress!,
+                                      recipient: recipient,
+                                    ),
+                                  ),
+                                );
+                              } finally {
+                                if (mounted) {
+                                  setState(() => _isNavigating = false);
+                                }
+                              }
                             },
                           icon: _isCheckingServiceability
                               ? const SizedBox(

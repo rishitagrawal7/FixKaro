@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -111,7 +110,7 @@ class _AdminSupportInboxViewState extends State<AdminSupportInboxView> {
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Mark Resolved'),
           ),
@@ -135,20 +134,23 @@ class _AdminSupportInboxViewState extends State<AdminSupportInboxView> {
         // Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Dedicated Admin Support & Dispute Console', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const Text('Dedicated Admin Support & Dispute Console', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    Text('Manage customer & technician tickets with internal notes and SLA tracking (${_tickets.length} cases).', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    Text('Manage customer & technician tickets with internal notes and SLA tracking (${_tickets.length} cases).', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
-              IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _loadTickets),
+              IconButton(icon: const Icon(Icons.refresh_rounded, color: Color(0xFF9CA3AF)), onPressed: _loadTickets),
             ],
           ),
         ),
@@ -156,7 +158,10 @@ class _AdminSupportInboxViewState extends State<AdminSupportInboxView> {
         // Filter Bar
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF0D0E12),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
@@ -212,20 +217,16 @@ class _AdminSupportInboxViewState extends State<AdminSupportInboxView> {
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
               : _errorMessage != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-                          const SizedBox(height: 12),
-                          Text(_errorMessage!),
-                          const SizedBox(height: 16),
-                          ElevatedButton(onPressed: _loadTickets, child: const Text('Retry')),
-                        ],
+                  ? FixKaroErrorState(message: _errorMessage!, onRetry: _loadTickets)
+                  : _tickets.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: FixKaroEmptyState(
+                        icon: Icons.support_agent_rounded,
+                        title: 'No Support Cases Found',
+                        description: 'All customer and technician tickets have been resolved. The inbox is clear.',
                       ),
                     )
-                  : _tickets.isEmpty
-                  ? const Center(child: FixKaroEmptyState(title: 'No Support Cases Found', description: 'All customer and technician tickets resolved.'))
                   : Row(
                       children: [
                         // Left Master List
@@ -366,7 +367,7 @@ class _AdminSupportInboxViewState extends State<AdminSupportInboxView> {
                                           ),
                                           const SizedBox(width: 10),
                                           ElevatedButton(
-                                            style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                                            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                                             onPressed: _handleAddNote,
                                             child: const Text('Add Note'),
                                           ),

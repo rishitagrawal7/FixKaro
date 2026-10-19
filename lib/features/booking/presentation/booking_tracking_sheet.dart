@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -307,21 +307,30 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
                     return DropdownMenuItem(value: e.key, child: Text(e.value));
                   }).toList(),
                   onChanged: (val) {
-                    if (val != null) setDialogState(() => selectedCategory = val);
+                    if (val != null) {
+                      setDialogState(() {
+                        selectedCategory = val;
+                        if (val != 'OTHER') descController.clear();
+                      });
+                    }
                   },
                   decoration: const InputDecoration(border: OutlineInputBorder()),
                 ),
-                const SizedBox(height: 12),
-                const Text('Description', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: descController,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    hintText: 'Please describe the problem in detail...',
-                    border: OutlineInputBorder(),
+                if (selectedCategory == 'OTHER') ...[
+                  const SizedBox(height: 12),
+                  const Text('Describe Your Issue', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: descController,
+                    minLines: 3,
+                    maxLines: 5,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      hintText: 'Please describe what went wrong...',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -330,9 +339,9 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
             ElevatedButton(
               onPressed: () async {
                 final desc = descController.text.trim();
-                if (desc.isEmpty) {
+                if (selectedCategory == 'OTHER' && desc.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Please enter a description for your complaint.')),
+                    const SnackBar(content: Text('Please describe your issue.')),
                   );
                   return;
                 }
@@ -341,7 +350,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
                   widget.bookingId,
                   category: selectedCategory,
                   subject: categories[selectedCategory] ?? 'Complaint',
-                  description: desc,
+                  description: desc.isNotEmpty ? desc : (categories[selectedCategory] ?? 'Complaint'),
                 );
                 if (!mounted) return;
                 if (res != null) {

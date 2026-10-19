@@ -6,8 +6,18 @@ import { getPaymentGateway } from '../services/razorpay.service.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { sendFcmNotificationToCustomer } from './customer-profile.controller.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
+import { deterministicUuid } from '../utils/crypto.js';
+import {
+  logPaymentFailure,
+  logPaymentSuccess,
+  logWebhookFailure,
+  logRefundFailure
+} from '../services/observability.service.js';
 
 let prismaClient: PrismaClient | null = null;
+
+// Concurrency mutex lock for in-flight refund requests to prevent TOCTOU race conditions
+export const activeRefundLocks = new Set<string>();
 
 export function setPaymentPrismaClient(client: PrismaClient) {
   prismaClient = client;
@@ -214,6 +224,11 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
   );
 
   if (!isValid) {
+    logPaymentFailure({
+      entityRef: razorpayOrderId,
+      correlationId: request.id,
+      errorCode: 'INVALID_SIGNATURE'
+    });
     return reply.status(400).send({
       success: false,
       error: {
@@ -234,8 +249,10 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
       }
     });
 
+    const ledgerId = deterministicUuid('payment_capture', paymentRecord.id);
     await tx.financialLedger.create({
       data: {
+        id: ledgerId,
         bookingId: paymentRecord.bookingId,
         accountType: LedgerAccountType.CUSTOMER_PAYMENT,
         entryType: LedgerEntryType.CREDIT,
@@ -243,6 +260,11 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
         description: `Verified Payment Captured via Razorpay (Order: ${razorpayOrderId}, Payment: ${razorpayPaymentId})`
       }
     });
+  });
+
+  logPaymentSuccess({
+    entityRef: paymentRecord.id,
+    correlationId: request.id
   });
 
   await transitionBookingStatus(prisma, paymentRecord.bookingId, BookingStatus.CONFIRMED, request.user!.userId, 'Razorpay Verified Payment');
@@ -386,109 +408,134 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
     });
   }
 
-  // Atomic reservation to prevent concurrent double-refunds (TOCTOU)
-  let pendingRefundRecord: any;
-  try {
-    pendingRefundRecord = await prisma.$transaction(async (tx) => {
-      const activeRefunds = await tx.paymentRefund.findMany({
-        where: {
-          paymentId: capturedPayment.id,
-          status: { in: ['PROCESSED', 'PENDING'] }
-        }
-      });
-
-      const totalReservedRefundedPaise = activeRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
-      const calculatedRefundPaise = amountPaise ? BigInt(amountPaise) : (capturedPayment.amountPaise - totalReservedRefundedPaise);
-
-      if (calculatedRefundPaise <= 0n || (totalReservedRefundedPaise + calculatedRefundPaise) > capturedPayment.amountPaise) {
-        throw new Error('INSUFFICIENT_REFUND_BALANCE');
-      }
-
-      return await tx.paymentRefund.create({
-        data: {
-          paymentId: capturedPayment.id,
-          bookingId: booking.id,
-          customerId: booking.customerId,
-          amountPaise: calculatedRefundPaise,
-          reason: reason || 'Customer Requested Refund',
-          status: 'PENDING'
-        }
-      });
-    });
-  } catch (err: any) {
-    if (err.message === 'INSUFFICIENT_REFUND_BALANCE') {
-      return reply.status(400).send({
-        success: false,
-        error: { code: 'INVALID_REFUND_AMOUNT', message: 'Refund amount exceeds captured amount available or a refund is already pending.', requestId: request.id }
-      });
-    }
-    throw err;
-  }
-
-  const refundPaise = pendingRefundRecord.amountPaise;
-
-  let gatewayRefundId: string;
-  try {
-    const gateway = getPaymentGateway();
-    const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason);
-    gatewayRefundId = gwRes.gatewayRefundId;
-  } catch (gwErr: any) {
-    // Mark pending refund as failed if gateway rejected
-    await prisma.paymentRefund.update({
-      where: { id: pendingRefundRecord.id },
-      data: { status: 'FAILED', failureReason: gwErr?.message || 'Gateway refund invocation failed' }
-    }).catch(() => {});
-    return reply.status(502).send({
+  // Mutex lock to prevent concurrent in-flight refund requests for the same payment
+  const refundLockKey = `refund:${capturedPayment.id}`;
+  if (activeRefundLocks.has(refundLockKey)) {
+    return reply.status(409).send({
       success: false,
-      error: { code: 'GATEWAY_ERROR', message: gwErr?.message || 'Payment gateway refund failed.', requestId: request.id }
+      error: {
+        code: 'CONCURRENT_REFUND_IN_PROGRESS',
+        message: 'A refund operation for this payment is already in progress.',
+        requestId: request.id
+      }
     });
   }
 
-  // Finalize refund in DB
-  const refundRecord = await prisma.$transaction(async (tx) => {
-    const allProcessedRefunds = await tx.paymentRefund.findMany({
-      where: { paymentId: capturedPayment.id, status: 'PROCESSED' }
-    });
-    const alreadyProcessedPaise = allProcessedRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
-    const isFullRefund = (alreadyProcessedPaise + refundPaise) >= capturedPayment.amountPaise;
-    const newPaymentStatus = isFullRefund ? PaymentStatus.REFUNDED : PaymentStatus.CAPTURED;
+  activeRefundLocks.add(refundLockKey);
+  try {
+    // Atomic reservation to prevent concurrent double-refunds (TOCTOU)
+    let pendingRefundRecord: any;
+    try {
+      pendingRefundRecord = await prisma.$transaction(async (tx) => {
+        const activeRefunds = await tx.paymentRefund.findMany({
+          where: {
+            paymentId: capturedPayment.id,
+            status: { in: ['PROCESSED', 'PENDING'] }
+          }
+        });
 
-    const finalized = await tx.paymentRefund.update({
-      where: { id: pendingRefundRecord.id },
-      data: {
-        status: 'PROCESSED',
-        gatewayRefundId
+        const totalReservedRefundedPaise = activeRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
+        const calculatedRefundPaise = amountPaise ? BigInt(amountPaise) : (capturedPayment.amountPaise - totalReservedRefundedPaise);
+
+        if (calculatedRefundPaise <= 0n || (totalReservedRefundedPaise + calculatedRefundPaise) > capturedPayment.amountPaise) {
+          throw new Error('INSUFFICIENT_REFUND_BALANCE');
+        }
+
+        return await tx.paymentRefund.create({
+          data: {
+            paymentId: capturedPayment.id,
+            bookingId: booking.id,
+            customerId: booking.customerId,
+            amountPaise: calculatedRefundPaise,
+            reason: reason || 'Customer Requested Refund',
+            status: 'PENDING'
+          }
+        });
+      });
+    } catch (err: any) {
+      if (err.message === 'INSUFFICIENT_REFUND_BALANCE') {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'INVALID_REFUND_AMOUNT', message: 'Refund amount exceeds captured amount available or a refund is already pending.', requestId: request.id }
+        });
       }
-    });
-
-    await tx.payment.update({
-      where: { id: capturedPayment.id },
-      data: { status: newPaymentStatus }
-    });
-
-    await tx.financialLedger.create({
-      data: {
-        bookingId: booking.id,
-        accountType: LedgerAccountType.CUSTOMER_PAYMENT,
-        entryType: LedgerEntryType.DEBIT,
-        amountPaise: refundPaise,
-        description: `Refund Processed via Razorpay (Refund ID: ${gatewayRefundId})`
-      }
-    });
-
-    return finalized;
-  });
-
-  return reply.status(200).send({
-    success: true,
-    message: 'Refund processed successfully.',
-    data: {
-      refundId: refundRecord.id,
-      amountPaise: Number(refundRecord.amountPaise),
-      gatewayRefundId,
-      status: 'PROCESSED'
+      throw err;
     }
-  });
+
+    const refundPaise = pendingRefundRecord.amountPaise;
+
+    let gatewayRefundId: string;
+    try {
+      const gateway = getPaymentGateway();
+      const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason);
+      gatewayRefundId = gwRes.gatewayRefundId;
+    } catch (gwErr: any) {
+      logRefundFailure({
+        entityRef: capturedPayment.id,
+        correlationId: request.id,
+        errorCode: 'GATEWAY_ERROR'
+      });
+      // Mark pending refund as failed if gateway rejected
+      await prisma.paymentRefund.update({
+        where: { id: pendingRefundRecord.id },
+        data: { status: 'FAILED', failureReason: gwErr?.message || 'Gateway refund invocation failed' }
+      }).catch(() => {});
+      return reply.status(502).send({
+        success: false,
+        error: { code: 'GATEWAY_ERROR', message: gwErr?.message || 'Payment gateway refund failed.', requestId: request.id }
+      });
+    }
+
+    // Finalize refund in DB
+    const refundRecord = await prisma.$transaction(async (tx) => {
+      const allProcessedRefunds = await tx.paymentRefund.findMany({
+        where: { paymentId: capturedPayment.id, status: 'PROCESSED' }
+      });
+      const alreadyProcessedPaise = allProcessedRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
+      const isFullRefund = (alreadyProcessedPaise + refundPaise) >= capturedPayment.amountPaise;
+      const newPaymentStatus = isFullRefund ? PaymentStatus.REFUNDED : PaymentStatus.CAPTURED;
+
+      const finalized = await tx.paymentRefund.update({
+        where: { id: pendingRefundRecord.id },
+        data: {
+          status: 'PROCESSED',
+          gatewayRefundId
+        }
+      });
+
+      await tx.payment.update({
+        where: { id: capturedPayment.id },
+        data: { status: newPaymentStatus }
+      });
+
+      const ledgerId = deterministicUuid('refund', gatewayRefundId);
+      await tx.financialLedger.create({
+        data: {
+          id: ledgerId,
+          bookingId: booking.id,
+          accountType: LedgerAccountType.CUSTOMER_PAYMENT,
+          entryType: LedgerEntryType.DEBIT,
+          amountPaise: refundPaise,
+          description: `Refund Processed via Razorpay (Refund ID: ${gatewayRefundId})`
+        }
+      });
+
+      return finalized;
+    });
+
+    return reply.status(200).send({
+      success: true,
+      message: 'Refund processed successfully.',
+      data: {
+        refundId: refundRecord.id,
+        amountPaise: Number(refundRecord.amountPaise),
+        gatewayRefundId,
+        status: 'PROCESSED'
+      }
+    });
+  } finally {
+    activeRefundLocks.delete(refundLockKey);
+  }
 }
 
 export async function getPaymentHistoryHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -550,11 +597,20 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
     });
   }
 
+  const payload = (request.body as any) || {};
+  const eventType = payload.event || 'unknown';
+  const eventId = (request.headers['x-razorpay-event-id'] as string) || payload.event_id || `${payload.payload?.payment?.entity?.id || 'unknown'}_${eventType}`;
+
   // 1. Verify HMAC SHA-256 Signature using Raw Request Body
   const gateway = getPaymentGateway();
   const isValidSignature = gateway.verifyWebhookSignature(rawBody, signature, env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_KEY_SECRET);
 
   if (!isValidSignature) {
+    logWebhookFailure({
+      entityRef: eventId,
+      correlationId: request.id,
+      errorCode: 'INVALID_SIGNATURE'
+    });
     request.log.warn({ requestId: request.id }, 'Invalid Razorpay webhook signature attempt rejected');
     return reply.status(400).send({
       success: false,
@@ -566,53 +622,51 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
     });
   }
 
-  const payload = request.body as any;
-  const eventType = payload.event || 'unknown';
-  const eventId = (request.headers['x-razorpay-event-id'] as string) || payload.event_id || `${payload.payload?.payment?.entity?.id}_${eventType}`;
-
   const prisma = getPrisma(request);
 
   // ── REPLAY PROTECTION & IDEMPOTENCY (TASK 2) ───────────────────────────
   // If this gateway event has already been recorded and processed, return 200 immediately
   // without repeating payment state transitions or financial ledger mutations.
-  try {
-    const existingEvent = await (prisma as any).webhookEventLog.findUnique({
-      where: {
-        gateway_eventId: {
-          gateway: 'RAZORPAY',
-          eventId
+  if ((prisma as any)?.webhookEventLog?.findUnique) {
+    try {
+      const existingEvent = await (prisma as any).webhookEventLog.findUnique({
+        where: {
+          gateway_eventId: {
+            gateway: 'RAZORPAY',
+            eventId
+          }
         }
-      }
-    });
-
-    if (existingEvent) {
-      request.log.info({ eventId, eventType }, 'Webhook already processed (idempotent replay detected). Skipping execution.');
-      return reply.status(200).send({
-        success: true,
-        message: 'Webhook already processed. Replay ignored.',
-        data: { eventId, status: existingEvent.status, replayed: true }
       });
-    }
 
-    // Atomic log insertion to prevent concurrent double-deliveries
-    await (prisma as any).webhookEventLog.create({
-      data: {
-        gateway: 'RAZORPAY',
-        eventId,
-        eventType,
-        payload: typeof payload === 'object' ? payload : {},
-        status: 'PROCESSING'
+      if (existingEvent) {
+        request.log.info({ eventId, eventType }, 'Webhook already processed (idempotent replay detected). Skipping execution.');
+        return reply.status(200).send({
+          success: true,
+          message: 'Webhook already processed. Replay ignored.',
+          data: { eventId, status: existingEvent.status, replayed: true }
+        });
       }
-    });
-  } catch (err: any) {
-    // Unique constraint violation P2002 means another concurrent thread grabbed this event
-    if (err.code === 'P2002' || err.message?.includes('unique constraint')) {
-      request.log.info({ eventId }, 'Concurrent webhook arrival caught by unique constraint. Handled idempotently.');
-      return reply.status(200).send({
-        success: true,
-        message: 'Concurrent webhook already accepted.',
-        data: { eventId, replayed: true }
+
+      // Atomic log insertion to prevent concurrent double-deliveries
+      await (prisma as any).webhookEventLog.create({
+        data: {
+          gateway: 'RAZORPAY',
+          eventId,
+          eventType,
+          payload: typeof payload === 'object' ? payload : {},
+          status: 'PROCESSING'
+        }
       });
+    } catch (err: any) {
+      // Unique constraint violation P2002 means another concurrent thread grabbed this event
+      if (err.code === 'P2002' || err.message?.includes('unique constraint')) {
+        request.log.info({ eventId }, 'Concurrent webhook arrival caught by unique constraint. Handled idempotently.');
+        return reply.status(200).send({
+          success: true,
+          message: 'Concurrent webhook already accepted.',
+          data: { eventId, replayed: true }
+        });
+      }
     }
   }
 
@@ -689,8 +743,10 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
         }
 
         if (updatedCount > 0) {
+          const ledgerId = deterministicUuid('payment_capture', paymentRecord.id);
           await tx.financialLedger.create({
             data: {
+              id: ledgerId,
               bookingId: paymentRecord.bookingId,
               accountType: LedgerAccountType.CUSTOMER_PAYMENT,
               entryType: LedgerEntryType.CREDIT,
@@ -726,6 +782,11 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
         data: { message: 'Event already processed' }
       });
     }
+    logWebhookFailure({
+      entityRef: eventId,
+      correlationId: request.id,
+      errorCode: 'WEBHOOK_TRANSACTION_FAILED'
+    });
     throw err;
   }
 

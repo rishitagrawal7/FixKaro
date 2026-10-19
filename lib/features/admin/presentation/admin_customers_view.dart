@@ -104,7 +104,10 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
         // Top Operational Metrics Bar
         Container(
           padding: const EdgeInsets.all(16),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: LayoutBuilder(
             builder: (ctx, constraints) {
               final isNarrow = constraints.maxWidth < 700;
@@ -112,7 +115,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  _buildMetricCard('Total Customers', '$totalCust', Icons.people_outline, FixKaroTheme.carbonBlack, isNarrow),
+                  _buildMetricCard('Total Customers', '$totalCust', Icons.people_outline, const Color(0xFFF4F4F5), isNarrow),
                   _buildMetricCard('Active Accounts', '$activeCust', Icons.check_circle_outline, FixKaroDesignSystem.successGreen, isNarrow),
                   _buildMetricCard('New (30d)', '$newCust', Icons.person_add_alt_rounded, FixKaroTheme.softFawn, isNarrow),
                   _buildMetricCard('Blocked / Suspended', '$blockedCust', Icons.block_rounded, FixKaroDesignSystem.errorRose, isNarrow),
@@ -127,7 +130,10 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
         // Search & Filter Header
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Column(
             children: [
               Row(
@@ -163,7 +169,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    const Text('Filter Status: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
+                    const Text('Filter Status: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFF9CA3AF))),
                     const SizedBox(width: 8),
                     _buildFilterChip('ALL', 'All Accounts'),
                     const SizedBox(width: 6),
@@ -193,7 +199,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                           const SizedBox(height: 12),
                           Text(
                             _errorMessage!,
-                            style: const TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
+                            style: const TextStyle(color: const Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
@@ -283,7 +289,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                                           ],
                                         ),
                                         const SizedBox(height: 4),
-                                        Text('Customer ID: $id', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                        Text('Customer ID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                         const SizedBox(height: 6),
                                         Wrap(
                                           spacing: 16,
@@ -292,7 +298,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                const Icon(Icons.phone_outlined, size: 14, color: FixKaroTheme.mutedText),
+                                                const Icon(Icons.phone_outlined, size: 14, color: const Color(0xFF9CA3AF)),
                                                 const SizedBox(width: 4),
                                                 Text(phone, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                                               ],
@@ -300,7 +306,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                const Icon(Icons.email_outlined, size: 14, color: FixKaroTheme.mutedText),
+                                                const Icon(Icons.email_outlined, size: 14, color: const Color(0xFF9CA3AF)),
                                                 const SizedBox(width: 4),
                                                 Text(email, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
                                               ],
@@ -311,7 +317,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                                                 const Icon(Icons.shopping_bag_outlined, size: 14, color: FixKaroTheme.softFawn),
                                                 const SizedBox(width: 4),
                                                 Text('$totalBookings Bookings • ₹${totalSpent.toStringAsFixed(0)} spent',
-                                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
                                               ],
                                             ),
                                           ],
@@ -322,8 +328,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                                   const SizedBox(width: 12),
                                   ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: FixKaroTheme.carbonBlack,
-                                      foregroundColor: Colors.white,
+                                      backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
                                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                     ),
@@ -364,9 +369,9 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
       width: isNarrow ? double.infinity : 190,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: FixKaroDesignSystem.cardSurface,
+        color: const Color(0xFF1F2937),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        border: Border.all(color: const Color(0xFF374151)),
       ),
       child: Row(
         children: [
@@ -384,7 +389,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
-                Text(title, overflow: TextOverflow.ellipsis, maxLines: 1, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                Text(title, overflow: TextOverflow.ellipsis, maxLines: 1, style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
               ],
             ),
           ),
@@ -520,7 +525,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
     return Container(
       height: MediaQuery.of(context).size.height * 0.9,
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: Color(0xFF111827),
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: _isLoading
@@ -551,9 +556,9 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
         Container(
           padding: const EdgeInsets.all(20),
           decoration: const BoxDecoration(
-            color: FixKaroDesignSystem.cardSurface,
+            color: Color(0xFF111827),
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border(bottom: BorderSide(color: FixKaroDesignSystem.cardBorder)),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
           ),
           child: Column(
             children: [
@@ -563,7 +568,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                     radius: 26,
                     backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
                     child: Text(name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'C',
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -581,8 +586,8 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text('Phone: $phone • Email: $email', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
-                        Text('Customer ID: ${widget.customerId}', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                        Text('Phone: $phone • Email: $email', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                        Text('Customer ID: ${widget.customerId}', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
                       ],
                     ),
                   ),
@@ -669,7 +674,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
           const Text('Saved Customer Addresses', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
           addresses.isEmpty
-              ? const Text('No saved addresses found for this customer.', style: TextStyle(color: FixKaroTheme.mutedText))
+              ? const Text('No saved addresses found for this customer.', style: TextStyle(color: const Color(0xFF9CA3AF)))
               : ListView.separated(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -696,7 +701,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                                     ],
                                   ],
                                 ),
-                                Text('${a['fullAddress'] ?? ''}, PIN: ${a['pincode'] ?? ''}', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                Text('${a['fullAddress'] ?? ''}, PIN: ${a['pincode'] ?? ''}', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                               ],
                             ),
                           ),
@@ -743,11 +748,11 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                     ),
                     const SizedBox(height: 4),
                     Text('Worker: ${b['workerName'] ?? 'Unassigned'} • Scheduled: ${b['scheduledAt'] ?? 'Flexible'}',
-                        style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                        style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
-              Text('₹${b['totalPrice'] ?? 0}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+              Text('₹${b['totalPrice'] ?? 0}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
             ],
           ),
         );
@@ -777,7 +782,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Payment ID: ${p['id']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                    Text('Razorpay Ref: ${p['razorpayPaymentId'] ?? 'N/A'}', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    Text('Razorpay Ref: ${p['razorpayPaymentId'] ?? 'N/A'}', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
@@ -811,7 +816,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
         return ListTile(
           leading: const Icon(Icons.history_rounded, color: FixKaroTheme.softFawn),
           title: Text(act['description']?.toString() ?? 'Activity', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-          subtitle: Text(act['timestamp']?.toString() ?? '', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+          subtitle: Text(act['timestamp']?.toString() ?? '', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
         );
       },
     );
@@ -866,7 +871,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
-          Text(title, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+          Text(title, style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
         ],
       ),
     );

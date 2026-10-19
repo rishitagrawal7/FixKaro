@@ -155,5 +155,8 @@ export function getPaymentGateway(): PaymentGateway {
   if (env.PAYMENT_GATEWAY_PROVIDER === 'razorpay') {
     return new RazorpayPaymentGateway();
   }
+  if (env.NODE_ENV === 'production') {
+    throw new Error('[PRODUCTION] DevPaymentGateway cannot be used in production. Configure PAYMENT_GATEWAY_PROVIDER=razorpay and valid merchant credentials.');
+  }
   return new DevPaymentGateway();
 }

@@ -1,5 +1,7 @@
-import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
+import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/design_system/admin_editorial_theme.dart';
+import '../../../core/widgets/admin_editorial_widgets.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -10,42 +12,246 @@ class AdminRefundPolicyView extends StatefulWidget {
   State<AdminRefundPolicyView> createState() => _AdminRefundPolicyViewState();
 }
 
-class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> {
+class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with SingleTickerProviderStateMixin {
   final AdminRepository _repository = AdminRepository.instance;
+  late TabController _tabController;
 
   bool _isLoading = true;
   String? _errorMessage;
+  List<Map<String, dynamic>> _adjustments = [];
   List<Map<String, dynamic>> _policies = [];
 
+  // Policy Simulator Controllers
   final _bookingIdCtrl = TextEditingController(text: 'bk_noshow_992');
-  String _selectedTrigger = 'WORKER_NO_SHOW';
+  final String _selectedTrigger = 'WORKER_NO_SHOW';
   Map<String, dynamic>? _evaluationResult;
 
   @override
   void initState() {
     super.initState();
-    _loadPolicies();
+    _tabController = TabController(length: 2, vsync: this);
+    _loadAll();
   }
 
-  Future<void> _loadPolicies() async {
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _bookingIdCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAll() async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final res = await _repository.fetchCompensationPolicies();
+      final results = await Future.wait([
+        _repository.fetchFinancialAdjustments(),
+        _repository.fetchCompensationPolicies(),
+      ]);
+
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _policies = res;
+        _adjustments = results[0];
+        _policies = results[1];
       });
     } catch (_) {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Failed to load refund & compensation policies.';
+          _errorMessage = 'Failed to load adjustments and refund policies.';
         });
+      }
+    }
+  }
+
+  Future<void> _openCreateAdjustmentDialog() async {
+    final bookingCtrl = TextEditingController();
+    final paymentCtrl = TextEditingController();
+    final workerCtrl = TextEditingController();
+    final amountCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+    String selectedType = 'PARTIAL_REFUND';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('Create Controlled Financial Adjustment', style: TextStyle(color: Colors.white, fontSize: 18)),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'All adjustments require authorized admin confirmation and write to the authoritative financial ledger.',
+                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Adjustment Type
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedType,
+                    dropdownColor: const Color(0xFF1E293B),
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      labelText: 'Adjustment Type',
+                      labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'FULL_REFUND', child: Text('Full Customer Refund')),
+                      DropdownMenuItem(value: 'PARTIAL_REFUND', child: Text('Partial Customer Refund')),
+                      DropdownMenuItem(value: 'CUSTOMER_CREDIT', child: Text('Customer Platform Credit')),
+                      DropdownMenuItem(value: 'WORKER_EARNING_ADJUSTMENT', child: Text('Worker Earning Adjustment')),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) setModalState(() => selectedType = val);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Booking ID
+                  TextField(
+                    controller: bookingCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      labelText: 'Booking ID *',
+                      labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+                      hintText: 'e.g. bk_clean_401',
+                      hintStyle: TextStyle(color: Colors.grey),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Amount in ₹
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: TextInputType.number,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      labelText: 'Adjustment Amount (₹) *',
+                      labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+                      hintText: 'e.g. 250',
+                      hintStyle: TextStyle(color: Colors.grey),
+                      prefixText: '₹ ',
+                      prefixStyle: TextStyle(color: Colors.white),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  if (selectedType == 'WORKER_EARNING_ADJUSTMENT') ...[
+                    TextField(
+                      controller: workerCtrl,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(
+                        labelText: 'Worker Profile ID (Optional)',
+                        labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  if (selectedType.contains('REFUND')) ...[
+                    TextField(
+                      controller: paymentCtrl,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(
+                        labelText: 'Payment Transaction ID (Optional)',
+                        labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Reason
+                  TextField(
+                    controller: reasonCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      labelText: 'Mandatory Audit Reason *',
+                      labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+                      hintText: 'Detailed explanation for financial adjustment',
+                      hintStyle: TextStyle(color: Colors.grey),
+                      border: OutlineInputBorder(),
+                    ),
+                    maxLines: 2,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2563EB),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                if (bookingCtrl.text.trim().isNotEmpty &&
+                    amountCtrl.text.trim().isNotEmpty &&
+                    reasonCtrl.text.trim().isNotEmpty) {
+                  Navigator.of(ctx).pop(true);
+                }
+              },
+              child: const Text('Authorize Adjustment'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
+      final amountPaise = (amt * 100).round();
+
+      if (amountPaise <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please enter a valid positive amount.')),
+        );
+        return;
+      }
+
+      final res = await _repository.createFinancialAdjustment(
+        bookingId: bookingCtrl.text.trim(),
+        paymentId: paymentCtrl.text.trim().isNotEmpty ? paymentCtrl.text.trim() : null,
+        workerId: workerCtrl.text.trim().isNotEmpty ? workerCtrl.text.trim() : null,
+        type: selectedType,
+        amountPaise: amountPaise,
+        reason: reasonCtrl.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      if (res != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Financial adjustment authorized and recorded in ledger.'),
+            backgroundColor: FixKaroDesignSystem.successGreen,
+          ),
+        );
+        _loadAll();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Adjustment rejected: Check limits or prevent duplicate submission.'),
+            backgroundColor: FixKaroDesignSystem.errorRose,
+          ),
+        );
       }
     }
   }
@@ -58,258 +264,175 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> {
       bookingTotalRupees: 1499,
     );
     if (mounted && res != null) {
-      setState(() {
-        _evaluationResult = res;
-      });
+      setState(() => _evaluationResult = res);
     }
-  }
-
-  Future<void> _executeCompensation() async {
-    if (_evaluationResult == null) return;
-    final success = await _repository.executeCompensation(
-      bookingId: _evaluationResult!['bookingId']?.toString() ?? '',
-      policyId: _evaluationResult!['policyId']?.toString() ?? '',
-      refundAmountRupees: _evaluationResult!['eligibleRefundAmountRupees'],
-      creditAmountRupees: _evaluationResult!['eligibleCreditAmountRupees'],
-      reason: 'Executed by Admin via Policy Engine Console.',
-    );
-
-    if (mounted && success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Compensation successfully executed & logged.')),
-      );
-      setState(() {
-        _evaluationResult = null;
-      });
-    }
-  }
-
-  Future<void> _openCreatePolicyModal() async {
-    final nameCtrl = TextEditingController();
-    final triggerCtrl = TextEditingController(text: 'WORKER_NO_SHOW');
-    final refundPctCtrl = TextEditingController(text: '100');
-    final maxAmtCtrl = TextEditingController(text: '3000');
-    bool reqApp = false;
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AlertDialog(
-          title: const Text('Create Refund/Compensation Policy'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Policy Name', border: OutlineInputBorder())),
-              const SizedBox(height: 10),
-              TextField(controller: triggerCtrl, decoration: const InputDecoration(labelText: 'Trigger Reason (e.g. WORKER_NO_SHOW)', border: OutlineInputBorder())),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(child: TextField(controller: refundPctCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Refund %', border: OutlineInputBorder()))),
-                  const SizedBox(width: 10),
-                  Expanded(child: TextField(controller: maxAmtCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Max Cap (₹)', border: OutlineInputBorder()))),
-                ],
-              ),
-              const SizedBox(height: 10),
-              CheckboxListTile(
-                title: const Text('Requires Admin Approval'),
-                value: reqApp,
-                onChanged: (val) => setModalState(() => reqApp = val ?? false),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
-              onPressed: () async {
-                if (nameCtrl.text.isEmpty || triggerCtrl.text.isEmpty) return;
-                final ok = await _repository.createCompensationPolicy(
-                  name: nameCtrl.text.trim(),
-                  triggerReason: triggerCtrl.text.trim(),
-                  compensationType: 'REFUND_AND_CREDIT',
-                  refundPercentage: int.tryParse(refundPctCtrl.text) ?? 100,
-                  maxAmountRupees: int.tryParse(maxAmtCtrl.text) ?? 3000,
-                  requiresApproval: reqApp,
-                );
-                if (ctx.mounted && ok) {
-                  Navigator.of(ctx).pop();
-                  _loadPolicies();
-                }
-              },
-              child: const Text('Create Policy'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return const Center(child: CircularProgressIndicator());
-
-    if (_errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-            const SizedBox(height: 12),
-            Text(_errorMessage!),
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: _loadPolicies, child: const Text('Retry')),
-          ],
-        ),
-      );
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(24),
+    return Column(
       children: [
-        // Header
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Refund & Compensation Policy Engine', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-                SizedBox(height: 4),
-                Text('Rules-driven compensation calculations, eligibility previews & authoritative financial execution', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
-              ],
-            ),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
-              icon: const Icon(Icons.policy_rounded, size: 18),
-              label: const Text('New Policy'),
-              onPressed: _openCreatePolicyModal,
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-
-        // Policy Evaluation Preview Section
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF334155)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Evaluate Compensation for Booking', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _bookingIdCtrl,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Booking ID', border: OutlineInputBorder()),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _selectedTrigger,
-                      decoration: const InputDecoration(labelText: 'Trigger Reason', border: OutlineInputBorder()),
-                      items: const [
-                        DropdownMenuItem(value: 'WORKER_NO_SHOW', child: Text('Worker No-Show')),
-                        DropdownMenuItem(value: 'QUALITY_DISPUTE_SUBSTANTIATED', child: Text('Substantiated Quality Dispute')),
-                      ],
-                      onChanged: (val) => setState(() => _selectedTrigger = val!),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
-                    onPressed: _evaluatePolicy,
-                    child: const Text('Evaluate Eligibility'),
-                  ),
-                ],
+        // Editorial Header
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 28, 32, 12),
+          child: AdminEditorialHeader(
+            eyebrow: 'FIXKARO / FINANCE & RISK',
+            title: 'Refund & Financial Adjustment Control',
+            subtitle: 'Authoritative financial adjustments, customer credits, refunds, and policy automation',
+            statusBadgeText: 'LEDGER SECURED',
+            action: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2563EB),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
-              if (_evaluationResult != null) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: const Color(0xFF0F172A), borderRadius: BorderRadius.circular(8)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Policy Used: ${_evaluationResult!['policyName']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 4),
-                      Text('Explanation: ${_evaluationResult!['explanation']}', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Eligible Refund: ₹${_evaluationResult!['eligibleRefundAmountRupees']}', style: const TextStyle(color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.bold, fontSize: 15)),
-                          Text('Eligible Credit: ₹${_evaluationResult!['eligibleCreditAmountRupees']}', style: const TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold, fontSize: 15)),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.successGreen, foregroundColor: Colors.black),
-                            onPressed: _executeCompensation,
-                            child: const Text('Execute Compensation'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              icon: const Icon(Icons.add_card_rounded, size: 16),
+              label: const Text('New Adjustment', style: TextStyle(fontWeight: FontWeight.bold)),
+              onPressed: _openCreateAdjustmentDialog,
+            ),
+          ),
+        ),
+
+        // Tabs
+        Container(
+          color: AdminEditorialTheme.surface,
+          child: TabBar(
+            controller: _tabController,
+            labelColor: AdminEditorialTheme.textPrimary,
+            unselectedLabelColor: AdminEditorialTheme.textMuted,
+            indicatorColor: AdminEditorialTheme.accentGold,
+            indicatorWeight: 3,
+            tabs: const [
+              Tab(text: 'Financial Adjustments Log'),
+              Tab(text: 'Compensation Policy Engine'),
             ],
           ),
         ),
-        const SizedBox(height: 24),
+        const Divider(height: 1, color: AdminEditorialTheme.subtleBorder),
 
-        const Text('Active Compensation Policies', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-
-        _policies.isEmpty
-            ? const FixKaroEmptyState(title: 'No Policies', description: 'No compensation policies defined.')
-            : ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _policies.length,
-                separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
-                itemBuilder: (ctx, idx) {
-                  final pol = _policies[idx];
-                  final name = pol['name']?.toString() ?? '';
-                  final trigger = pol['triggerReason']?.toString() ?? '';
-                  final pct = pol['refundPercentage'] ?? 0;
-                  final maxAmt = pol['maxAmountRupees'] ?? 0;
-                  final reqApp = pol['requiresApproval'] == true;
-
-                  return Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF111827),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF1F2937)),
-                    ),
-                    child: Row(
+        Expanded(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _errorMessage != null
+                  ? Center(child: Text(_errorMessage!, style: const TextStyle(color: Colors.white)))
+                  : TabBarView(
+                      controller: _tabController,
                       children: [
-                        const Icon(Icons.verified_user_rounded, color: FixKaroDesignSystem.successGreen, size: 24),
-                        const SizedBox(width: 14),
-                        Expanded(
+                        // Tab 1: Financial Adjustments Log
+                        _adjustments.isEmpty
+                            ? const Center(
+                                child: FixKaroEmptyState(
+                                  title: 'No Adjustments Recorded',
+                                  description: 'All payments and earnings balanced. Click "New Adjustment" to record a refund or credit.',
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.all(24),
+                                itemCount: _adjustments.length,
+                                separatorBuilder: (ctx, idx) => const SizedBox(height: 12),
+                                itemBuilder: (ctx, idx) {
+                                  final a = _adjustments[idx];
+                                  final id = a['id']?.toString() ?? '';
+                                  final bookingId = a['bookingId']?.toString() ?? '';
+                                  final type = a['type']?.toString() ?? 'ADJUSTMENT';
+                                  final rupees = a['amountRupees']?.toString() ?? '0';
+                                  final reason = a['reason']?.toString() ?? 'Admin Adjustment';
+                                  final adminId = a['authorizedAdminId']?.toString() ?? 'Admin';
+                                  final ledger = a['ledgerEntryId']?.toString() ?? '';
+                                  final created = a['createdAt']?.toString().split('T').first ?? '';
+
+                                  Color typeColor = const Color(0xFF38BDF8);
+                                  if (type.contains('REFUND')) typeColor = FixKaroDesignSystem.errorRose;
+                                  if (type.contains('CREDIT')) typeColor = FixKaroDesignSystem.successGreen;
+                                  if (type.contains('WORKER')) typeColor = Colors.amber;
+
+                                  return Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF111827),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: const Color(0xFF1F2937)),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.receipt_long_rounded, color: typeColor, size: 28),
+                                        const SizedBox(width: 16),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Text(
+                                                    '₹$rupees',
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight: FontWeight.bold,
+                                                      fontSize: 16,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  FixKaroStatusBadge(label: type, color: typeColor),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                'Reason: $reason',
+                                                style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 13, fontWeight: FontWeight.w600),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                'Adj: #$id • Booking: #$bookingId • Authorized: $adminId • Ledger: $ledger • Date: $created',
+                                                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+
+                        // Tab 2: Policy Simulation
+                        Padding(
+                          padding: const EdgeInsets.all(24),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                              const SizedBox(height: 2),
-                              Text('Trigger: $trigger • Refund: $pct% (Max ₹$maxAmt)', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                              Text('Policy Evaluation Sandbox (${_policies.length} Active Rules)', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _bookingIdCtrl,
+                                      style: const TextStyle(color: Colors.white),
+                                      decoration: const InputDecoration(labelText: 'Booking Reference', border: OutlineInputBorder()),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  ElevatedButton(
+                                    onPressed: _evaluatePolicy,
+                                    child: const Text('Evaluate Policy'),
+                                  ),
+                                ],
+                              ),
+                              if (_evaluationResult != null) ...[
+                                const SizedBox(height: 16),
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(color: const Color(0xFF1E293B), borderRadius: BorderRadius.circular(8)),
+                                  child: Text('Evaluated: ${_evaluationResult.toString()}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                                ),
+                              ],
                             ],
                           ),
                         ),
-                        if (reqApp)
-                          const FixKaroStatusBadge(label: 'REQUIRES APPROVAL', color: Colors.amber),
                       ],
                     ),
-                  );
-                },
-              ),
+        ),
       ],
     );
   }

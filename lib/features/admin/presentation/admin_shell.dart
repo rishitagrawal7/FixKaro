@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import '../../../core/config/startup_auth_config.dart';
+import '../../../core/design_system/admin_editorial_theme.dart';
 import 'admin_production_server_deployment_view.dart';
 import 'admin_postgres_redis_activation_view.dart';
 import 'admin_payment_activation_workflow_view.dart';
@@ -70,6 +73,7 @@ import 'admin_membership_benefits_optimization_view.dart';
 import 'admin_marketplace_capacity_simulation_view.dart';
 import 'admin_executive_kpi_command_view.dart';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/admin_repository.dart';
 
 import 'admin_announcements_view.dart';
@@ -279,10 +283,47 @@ class _AdminShellState extends State<AdminShell> {
   AdminNavSection _selectedSection = AdminNavSection.dashboard;
   bool _sidebarCollapsed = false;
   final TextEditingController _searchController = TextEditingController();
+  Timer? _routeCheckTimer;
+  String _lastFrag = '';
+
+  void _checkFragment() {
+    final rawFrag = Uri.base.fragment;
+    if (rawFrag == _lastFrag) return;
+    _lastFrag = rawFrag;
+    final frag = rawFrag.toLowerCase().replaceAll('-', '_').replaceAll('/', '');
+    if (frag.isNotEmpty) {
+      for (final s in AdminNavSection.values) {
+        final sName = s.name.toLowerCase();
+        if (sName == frag ||
+            sName == frag.replaceAll('_', '') ||
+            (frag.contains('cost') && s == AdminNavSection.operationalCostPlanning) ||
+            (frag.contains('pipeline') && s == AdminNavSection.dataPipeline) ||
+            (frag == 'kyc' && s == AdminNavSection.kyc) ||
+            (frag == 'bookings' && s == AdminNavSection.bookings) ||
+            (frag == 'payments' && s == AdminNavSection.payments) ||
+            (frag == 'customers' && s == AdminNavSection.customers) ||
+            (frag == 'inventory' && s == AdminNavSection.inventory) ||
+            (frag == 'attendance' && s == AdminNavSection.attendance) ||
+            (frag.contains('audit') && s == AdminNavSection.auditLogs)) {
+          if (_selectedSection != s && mounted) {
+            setState(() => _selectedSection = s);
+          }
+          break;
+        }
+      }
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _checkFragment();
+    if (kIsWeb) {
+      _routeCheckTimer = Timer.periodic(
+        const Duration(milliseconds: 200),
+        (_) => _checkFragment(),
+      );
+    }
     if (!ENABLE_STARTUP_AUTH_PROMPT || !(_repository.currentAdminNotifier.value?.hasAdminAccess ?? false)) {
       _repository.restoreSession();
     }
@@ -290,6 +331,7 @@ class _AdminShellState extends State<AdminShell> {
 
   @override
   void dispose() {
+    _routeCheckTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -317,9 +359,11 @@ class _AdminShellState extends State<AdminShell> {
         final isAutoCollapsed = screenWidth < 700;
         final isCollapsed = _sidebarCollapsed || isAutoCollapsed;
 
-        return Scaffold(
-          backgroundColor: const Color(0xFF08080A),
-          body: Row(
+        return Theme(
+          data: AdminEditorialTheme.darkTheme,
+          child: Scaffold(
+            backgroundColor: const Color(0xFF08080A),
+            body: Row(
             children: [
           // ─── LEFT SIDEBAR ──────────────────────────────────────────
           AnimatedContainer(
@@ -345,22 +389,9 @@ class _AdminShellState extends State<AdminShell> {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFD5B572).withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: const Color(
-                              0xFFD5B572,
-                            ).withValues(alpha: 0.25),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.handyman_rounded,
-                          color: Color(0xFFD5B572),
-                          size: 18,
-                        ),
+                      const FixKaroLogo.squircle(
+                        height: 38,
+                        width: 38,
                       ),
                       if (!isCollapsed) ...[
                         const SizedBox(width: 12),
@@ -822,8 +853,8 @@ class _AdminShellState extends State<AdminShell> {
                         ),
                         child: Center(
                           child: Text(
-                            (admin?.name.isNotEmpty == true
-                                    ? admin!.name[0]
+                            ((admin != null && admin.name.isNotEmpty)
+                                    ? admin.name[0]
                                     : 'A')
                                 .toUpperCase(),
                             style: const TextStyle(
@@ -1175,12 +1206,13 @@ class _AdminShellState extends State<AdminShell> {
               ],
             ),
           ),
-        ],
-      ),
-    );
-     },
-   );
-  }
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
 
   Widget _buildGroupHeader(String title, bool isCollapsed) {
     if (isCollapsed) return const SizedBox(height: 12);
@@ -1364,30 +1396,135 @@ class _AdminShellState extends State<AdminShell> {
 
   String _getSectionTitle(AdminNavSection section) {
     switch (section) {
-      case AdminNavSection.dashboard:
-        return 'Operations Dashboard';
-      case AdminNavSection.customerAcquisitionEngine:
-        return 'Customer Acquisition Engine';
-      case AdminNavSection.customerLifecycleAutomation:
-        return 'Customer Lifecycle Automation Platform';
-      case AdminNavSection.workerSupplyAcquisition:
-        return 'Worker Supply Acquisition & Expansion';
-      case AdminNavSection.pricingPromotionOptimization:
-        return 'Pricing & Promotion Optimization';
-      case AdminNavSection.customerWalletLedger:
-        return 'Customer Wallet & Stored Value Ledger';
-      case AdminNavSection.workerEarningsIncentive:
-        return 'Worker Earnings & Incentive Optimization';
-      case AdminNavSection.serviceQualityAssurance:
-        return 'Customer Service Quality Assurance';
-      case AdminNavSection.membershipBenefitsOptimization:
-        return 'Membership & Benefits Optimization';
-      case AdminNavSection.marketplaceCapacitySimulation:
-        return 'Marketplace Capacity & Launch Simulation';
-      case AdminNavSection.executiveKpiCommand:
-        return 'Executive Business Command & KPI Center';
-      default:
-        return section.name;
+      case AdminNavSection.dashboard: return 'Analytics Dashboard';
+      case AdminNavSection.queue: return 'Action Queue';
+      case AdminNavSection.health: return 'System Health Monitor';
+      case AdminNavSection.dispatchBoard: return 'Live Dispatch Board';
+      case AdminNavSection.operationsAutomation: return 'Operations Automation';
+      case AdminNavSection.approvalEngine: return 'Approval Engine';
+      case AdminNavSection.opsCommand: return 'Operations Command Center';
+      case AdminNavSection.supportInbox: return 'Support Inbox';
+      case AdminNavSection.customerCrm: return 'Customer CRM';
+      case AdminNavSection.loyaltyCenter: return 'Loyalty & Growth Center';
+      case AdminNavSection.announcements: return 'Announcements';
+      case AdminNavSection.reports: return 'Data Export Center';
+      case AdminNavSection.supplierVendor: return 'Suppliers & Vendors';
+      case AdminNavSection.qualityIntelligence: return 'Quality Intelligence';
+      case AdminNavSection.workers: return 'Workers & Partners';
+      case AdminNavSection.kyc: return 'KYC Approvals';
+      case AdminNavSection.bookings: return 'Live Bookings';
+      case AdminNavSection.dispatch: return 'Booking Dispatch';
+      case AdminNavSection.payments: return 'Payments & Ledger';
+      case AdminNavSection.payouts: return 'Worker Payouts';
+      case AdminNavSection.customers: return 'Customers Directory';
+      case AdminNavSection.disputes: return 'Disputes & Incidents';
+      case AdminNavSection.incidents: return 'Incidents';
+      case AdminNavSection.services: return 'Service Catalog';
+      case AdminNavSection.staff: return 'Staff & Roles';
+      case AdminNavSection.inventory: return 'Inventory';
+      case AdminNavSection.inventoryOps: return 'Inventory Stock';
+      case AdminNavSection.attendance: return 'Worker Shifts & Attendance';
+      case AdminNavSection.warranty: return 'Service Warranty';
+      case AdminNavSection.serviceAreas: return 'Service Areas & Pincodes';
+      case AdminNavSection.auditLogs: return 'Audit Logs';
+      case AdminNavSection.settings: return 'Platform Settings';
+      case AdminNavSection.securityRisk: return 'Security & Risk';
+      case AdminNavSection.businessIntelligence: return 'Business Intelligence';
+      case AdminNavSection.workforceCapacity: return 'Workforce Capacity';
+      case AdminNavSection.pricingEconomics: return 'Pricing & Unit Economics';
+      case AdminNavSection.dataGovernance: return 'Data Governance';
+      case AdminNavSection.featureFlags: return 'Feature Flags';
+      case AdminNavSection.slaEscalations: return 'SLA & Escalations';
+      case AdminNavSection.revenueLeakage: return 'Revenue Leakage Detector';
+      case AdminNavSection.taskWorkflow: return 'Admin Tasks & Workflows';
+      case AdminNavSection.integrationControl: return 'API Integrations';
+      case AdminNavSection.webhookEvent: return 'Webhooks & Events';
+      case AdminNavSection.communicationCampaign: return 'Communication Campaigns';
+      case AdminNavSection.refundPolicy: return 'Refund Policies & Adjustments';
+      case AdminNavSection.documentVault: return 'Document Vault';
+      case AdminNavSection.businessForecasting: return 'Forecasting & Planning';
+      case AdminNavSection.partnerAccounts: return 'B2B Partner Accounts';
+      case AdminNavSection.disasterRecovery: return 'Disaster Recovery';
+      case AdminNavSection.subscriptionManagement: return 'Subscription Management';
+      case AdminNavSection.workerRecruitment: return 'Worker Recruitment';
+      case AdminNavSection.workerTraining: return 'Worker Training Academy';
+      case AdminNavSection.procurementCost: return 'Procurement & Cost';
+      case AdminNavSection.multiCityBranch: return 'Multi-City & Branches';
+      case AdminNavSection.serviceRecovery: return 'Service Recovery';
+      case AdminNavSection.workerIncentives: return 'Worker Incentives';
+      case AdminNavSection.externalPartner: return 'External Partners';
+      case AdminNavSection.dataImport: return 'Data Import & Migration';
+      case AdminNavSection.changeManagement: return 'Change Management';
+      case AdminNavSection.operationalCostPlanning: return 'Cost & Resource Planning';
+      case AdminNavSection.knowledgeSop: return 'Knowledge Base & SOPs';
+      case AdminNavSection.aiCopilot: return 'AI Operations Copilot';
+      case AdminNavSection.dataPipeline: return 'Data Pipeline Control';
+      case AdminNavSection.incidentResponse: return 'Incident Management';
+      case AdminNavSection.contracts: return 'Contracts';
+      case AdminNavSection.developerPortal: return 'Developer Portal';
+      case AdminNavSection.localization: return 'Localization';
+      case AdminNavSection.referralsGrowth: return 'Referrals & Growth';
+      case AdminNavSection.amcSubscriptions: return 'AMC Subscriptions';
+      case AdminNavSection.marketplaceIntelligence: return 'Marketplace Intelligence';
+      case AdminNavSection.trustVerification: return 'Trust & Verification';
+      case AdminNavSection.taxReconciliation: return 'Tax Reconciliation';
+      case AdminNavSection.releaseGovernance: return 'Release Governance';
+      case AdminNavSection.serviceWaitlist: return 'Service Waitlist';
+      case AdminNavSection.intelligentDispatch: return 'Intelligent Dispatch';
+      case AdminNavSection.customerSafetySos: return 'Customer Safety & SOS';
+      case AdminNavSection.omnichannelCommunication: return 'Omnichannel Communication';
+      case AdminNavSection.financialSettlement: return 'Financial Settlement';
+      case AdminNavSection.enterpriseB2b: return 'Enterprise B2B';
+      case AdminNavSection.platformIntelligenceDecision: return 'Platform Intelligence';
+      case AdminNavSection.workerAssetEquipment: return 'Worker Assets & Equipment';
+      case AdminNavSection.environmentSecrets: return 'Environment & Secrets';
+      case AdminNavSection.databaseMigration: return 'Database Migrations';
+      case AdminNavSection.backupRestoreVerification: return 'Backup & Restore Verification';
+      case AdminNavSection.loadStressTesting: return 'Load & Stress Testing';
+      case AdminNavSection.securityAuditCompliance: return 'Security Audit & Compliance';
+      case AdminNavSection.domainSslGateway: return 'Domain, SSL & Gateway';
+      case AdminNavSection.releaseValidation: return 'Release Validation';
+      case AdminNavSection.incidentAlertAutomation: return 'Incident Alert Automation';
+      case AdminNavSection.productionLaunchControl: return 'Production Launch Control';
+      case AdminNavSection.legalRegulatoryLaunch: return 'Legal & Regulatory';
+      case AdminNavSection.mobileAppStoreRelease: return 'Mobile App Store Release';
+      case AdminNavSection.providerActivationCertification: return 'Provider Activation & Certification';
+      case AdminNavSection.onboardingOptimization: return 'Onboarding Optimization';
+      case AdminNavSection.unitEconomicsControl: return 'Unit Economics Control';
+      case AdminNavSection.launchCityCommand: return 'Launch City Command';
+      case AdminNavSection.customerChurnIntelligence: return 'Customer Churn Intelligence';
+      case AdminNavSection.workerRetentionPerformance: return 'Worker Retention & Performance';
+      case AdminNavSection.selfServiceAutomation: return 'Self-Service Automation';
+      case AdminNavSection.marketingAttributionGrowth: return 'Marketing Attribution & Growth';
+      case AdminNavSection.customerAcquisitionEngine: return 'Customer Acquisition Engine';
+      case AdminNavSection.customerLifecycleAutomation: return 'Customer Lifecycle Automation';
+      case AdminNavSection.workerSupplyAcquisition: return 'Worker Supply Acquisition';
+      case AdminNavSection.pricingPromotionOptimization: return 'Pricing & Promotion Optimization';
+      case AdminNavSection.customerWalletLedger: return 'Customer Wallet & Ledger';
+      case AdminNavSection.workerEarningsIncentive: return 'Worker Earnings & Incentives';
+      case AdminNavSection.serviceQualityAssurance: return 'Service Quality Assurance';
+      case AdminNavSection.membershipBenefitsOptimization: return 'Membership & Benefits';
+      case AdminNavSection.marketplaceCapacitySimulation: return 'Marketplace Capacity Simulation';
+      case AdminNavSection.executiveKpiCommand: return 'Executive KPI Command';
+      case AdminNavSection.dataMigrationSeeding: return 'Data Migration & Seeding';
+      case AdminNavSection.databasePerformanceCenter: return 'Database Performance Center';
+      case AdminNavSection.apiTrafficRateLimit: return 'API Traffic & Rate Limits';
+      case AdminNavSection.dataQualityIntegrity: return 'Data Quality & Integrity';
+      case AdminNavSection.cacheQueueManagement: return 'Cache & Queue Management';
+      case AdminNavSection.apiVersioningCompatibility: return 'API Versioning & Compatibility';
+      case AdminNavSection.searchPerformanceIndex: return 'Search Performance Index';
+      case AdminNavSection.fileSecurityScanning: return 'File Security Scanning';
+      case AdminNavSection.auditLogIntegrityCenter: return 'Audit Log Integrity Center';
+      case AdminNavSection.cloudCostOptimization: return 'Cloud Cost Optimization';
+      case AdminNavSection.productionServerDeployment: return 'Production Server Deployment';
+      case AdminNavSection.postgresRedisActivation: return 'PostgreSQL & Redis Activation';
+      case AdminNavSection.paymentActivationWorkflow: return 'Payment Gateway Activation';
+      case AdminNavSection.communicationActivationWorkflow: return 'Communication Activation';
+      case AdminNavSection.mapsActivationWorkflow: return 'Maps & Location Activation';
+      case AdminNavSection.domainDnsSslGolive: return 'Domain, DNS & SSL Go-Live';
+      case AdminNavSection.realDeviceSmokeTesting: return 'Real Device Smoke Testing';
+      case AdminNavSection.securityAssessmentPentest: return 'Security Assessment & Pentest';
+      case AdminNavSection.firstCityGoliveCommand: return 'First City Go-Live Command';
     }
   }
 

@@ -114,8 +114,7 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: FixKaroTheme.carbonBlack,
-              foregroundColor: Colors.white,
+              backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
             ),
             onPressed: () async {
               final name = nameController.text.trim();
@@ -151,7 +150,10 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
         // Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
@@ -162,13 +164,13 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
                     const SizedBox(height: 4),
                     Text(
                       'Real-time check-in logs (${_attendances.length} records) and active shift schedules (${_shifts.length} configured).',
-                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                      style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF)),
                     ),
                   ],
                 ),
               ),
               ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                 onPressed: _openAddShiftDialog,
                 icon: const Icon(Icons.alarm_add_rounded, size: 18),
                 label: const Text('Add Shift Definition'),
@@ -179,12 +181,15 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
 
         // Tabs
         Container(
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: TabBar(
             controller: _tabController,
-            labelColor: FixKaroTheme.carbonBlack,
-            unselectedLabelColor: FixKaroTheme.mutedText,
-            indicatorColor: FixKaroTheme.carbonBlack,
+            labelColor: const Color(0xFFD5B572),
+            unselectedLabelColor: const Color(0xFF9CA3AF),
+            indicatorColor: const Color(0xFFD5B572),
             tabs: const [
               Tab(icon: Icon(Icons.history_rounded, size: 18), text: 'Attendance Logs'),
               Tab(icon: Icon(Icons.schedule_rounded, size: 18), text: 'Shift Schedules'),
@@ -198,21 +203,9 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
               : _errorMessage != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-                          const SizedBox(height: 12),
-                          Text(_errorMessage!, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 16),
-                          ElevatedButton.icon(
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Retry'),
-                            onPressed: _loadData,
-                          ),
-                        ],
-                      ),
+                  ? FixKaroErrorState(
+                      message: _errorMessage!,
+                      onRetry: _loadData,
                     )
                   : TabBarView(
                       controller: _tabController,
@@ -260,7 +253,7 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
                                               children: [
                                                 Text('Worker ID: $workerId', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                                 const SizedBox(height: 4),
-                                                Text('Date: $date • Check-in: $checkIn • Check-out: $checkOut', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                                Text('Date: $date • Check-in: $checkIn • Check-out: $checkOut', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                               ],
                                             ),
                                           ),
@@ -302,7 +295,7 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
                                               color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
                                               borderRadius: BorderRadius.circular(8),
                                             ),
-                                            child: const Icon(Icons.schedule_rounded, color: FixKaroTheme.carbonBlack, size: 22),
+                                            child: const Icon(Icons.schedule_rounded, color: const Color(0xFFF4F4F5), size: 22),
                                           ),
                                           const SizedBox(width: 14),
                                           Expanded(
@@ -311,7 +304,7 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
                                               children: [
                                                 Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                                 const SizedBox(height: 4),
-                                                Text('Timing: $startTime to $endTime', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                                Text('Timing: $startTime to $endTime', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                               ],
                                             ),
                                           ),

@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
-import '../../../cart/data/cart_repository.dart';
 import '../../../home/data/home_repository.dart';
 import '../../../home/data/saved_services_repository.dart';
-import 'customer_web_cart_modal.dart';
 
 class CustomerWebSavedServicesModal extends StatelessWidget {
   final ValueChanged<PopularService>? onBookService;
@@ -162,23 +160,7 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                               ],
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.add_shopping_cart_outlined, size: 18, color: FixKaroTheme.carbonBlack),
-                            tooltip: 'Add to Cart',
-                            onPressed: () {
-                              CartRepository.instance.addToCart(service);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('${service.name} added to cart'),
-                                  duration: const Duration(seconds: 2),
-                                  action: SnackBarAction(
-                                    label: 'View Cart',
-                                    onPressed: () => CustomerWebCartModal.show(context, onProceedToBooking: onBookService),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+
                           IconButton(
                             icon: const Icon(Icons.favorite_rounded, size: 18, color: FixKaroDesignSystem.errorRose),
                             tooltip: 'Remove from Saved',

@@ -325,6 +325,26 @@ class WorkerEnRouteEvent extends FixKaroNotificationEvent {
   String? get bookingId => targetBookingId;
 }
 
+class WorkerArrivedEvent extends FixKaroNotificationEvent {
+  const WorkerArrivedEvent(this.targetBookingId, this.workerName);
+
+  final String targetBookingId;
+  final String workerName;
+
+  @override
+  String get type => 'worker_arrived';
+
+  @override
+  String get title => 'Specialist Has Arrived';
+
+  @override
+  String get body =>
+      '$workerName has arrived at your location for booking #$targetBookingId. Please share your start OTP.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
 class JobStartedEvent extends FixKaroNotificationEvent {
   const JobStartedEvent(this.targetBookingId, this.serviceName);
 

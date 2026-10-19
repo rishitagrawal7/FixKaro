@@ -29,7 +29,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
   }
 
   String _formatDate(String? dateStr) {
-    if (dateStr == null) return '�';
+    if (dateStr == null) return 'â€”';
     try {
       final d = DateTime.parse(dateStr).toLocal();
       return '${d.day}/${d.month}/${d.year}  ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -79,7 +79,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
       if (!mounted) return;
       setState(() {
         _isLoadingReceipt = false;
-        _receiptError = 'Failed to fetch receipt.';
+        _receiptError = 'Unable to load receipt. Please check your connection and try again.';
       });
     }
   }
@@ -147,7 +147,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
               rows: [
                 _DetailRow('Amount', _formatAmount(p['amountPaise'])),
                 _DetailRow('Currency', p['currency'] as String? ?? 'INR'),
-                _DetailRow('Status', status?.replaceAll('_', ' ') ?? '�'),
+                _DetailRow('Status', status?.replaceAll('_', ' ') ?? 'â€”'),
                 _DetailRow('Date', _formatDate(p['updatedAt'] as String?)),
                 if (p['gatewayOrderId'] != null)
                   _DetailRow('Gateway Order ID', p['gatewayOrderId'] as String),
@@ -165,7 +165,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
                 rows: [
                   ...widget.refunds.map((r) => _DetailRow(
                         _formatDate(r['createdAt'] as String?),
-                        '${_formatAmount(r['amountPaise'])} � ${r['status'] ?? ''}',
+                        '${_formatAmount(r['amountPaise'])} â€” ${r['status'] ?? ''}',
                       )),
                   _DetailRow('Total Refunded', _formatAmount(totalRefundedPaise)),
                 ],
@@ -206,7 +206,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
 
   List<_DetailRow> _receiptRows() {
     if (_isLoadingReceipt) {
-      return [const _DetailRow('Status', 'Loading receipt�')];
+      return [const _DetailRow('Status', 'Loading receiptâ€¦')];
     }
     if (_receipt == null) {
       if (!_canViewReceipt) {
@@ -215,7 +215,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
       return [const _DetailRow('Status', 'Not yet generated.')];
     }
     return [
-      _DetailRow('Receipt No.', _receipt!['receiptNumber'] as String? ?? '�'),
+      _DetailRow('Receipt No.', _receipt!['receiptNumber'] as String? ?? 'â€”'),
       _DetailRow('Amount', _formatAmount(_receipt!['amountPaise'])),
       _DetailRow('Currency', _receipt!['currency'] as String? ?? 'INR'),
       _DetailRow('Payment Date', _formatDate(_receipt!['paymentDate'] as String?)),

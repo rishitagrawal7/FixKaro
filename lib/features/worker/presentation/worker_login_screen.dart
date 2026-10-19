@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_validators.dart';
 import 'worker_otp_screen.dart';
@@ -83,23 +85,12 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 24),
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.engineering_rounded,
-                          size: 48,
-                          color: FixKaroTheme.softFawn,
-                        ),
-                      ),
+                    const Center(
+                      child: FixKaroLogo.primary(height: 90),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
                     Text(
-                      'FixKaro Partner',
+                      'Partner Portal',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                             fontWeight: FontWeight.bold,
@@ -153,15 +144,17 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                             color: FixKaroTheme.mutedText,
                           ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Dev OTP: 123456',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: FixKaroTheme.mutedText,
-                            fontStyle: FontStyle.italic,
-                          ),
-                    ),
+                    if (kDebugMode) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Dev OTP: 123456',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: FixKaroTheme.mutedText,
+                              fontStyle: FontStyle.italic,
+                            ),
+                      ),
+                    ],
                   ],
                 ),
               ),

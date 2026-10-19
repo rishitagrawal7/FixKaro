@@ -2,19 +2,18 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/auth_repository.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
+import '../../../../core/widgets/fixkaro_logo.dart';
 import '../../../../features/admin/data/admin_repository.dart';
 import '../../../../features/admin/presentation/admin_shell.dart';
 import '../../../../features/profile/data/notification_repository.dart';
 import '../../../../features/profile/data/profile_repository.dart';
 import '../../../../core/services/storage_service.dart';
-import '../../../cart/data/cart_repository.dart';
-import '../../../cart/domain/cart_item.dart';
 import '../../data/wallet_repository.dart';
-import '../views/customer_web_auth_modal.dart';
-import '../views/customer_web_cart_modal.dart';
 import '../views/customer_web_notifications_modal.dart';
 import '../views/customer_web_support_modal.dart';
 import '../views/customer_web_wallet_modal.dart';
+import '../views/customer_web_saved_services_modal.dart';
+import '../views/customer_web_offers_modal.dart';
 import '../../../home/data/location_state.dart';
 import '../views/customer_web_location_modal.dart';
 import 'customer_web_responsive_container.dart';
@@ -85,18 +84,7 @@ class CustomerWebNavbar extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: EdgeInsets.all(isMobile ? 4 : 6),
-                    decoration: BoxDecoration(
-                      color: FixKaroTheme.softFawn,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.home_repair_service_rounded,
-                      color: FixKaroTheme.carbonBlack,
-                      size: isMobile ? 16 : 18,
-                    ),
-                  ),
+                  const FixKaroLogo.symbol(height: 26, width: 26),
                   SizedBox(width: isMobile ? 6 : 8),
                   Text(
                     'FixKaro',
@@ -108,7 +96,7 @@ class CustomerWebNavbar extends StatelessWidget {
                     ),
                   ),
                   if (!isMobile) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
@@ -142,7 +130,6 @@ class CustomerWebNavbar extends StatelessWidget {
                       _buildNavLink(context, title: 'Home', index: 0),
                       _buildNavLink(context, title: 'Services', index: 1),
                       _buildNavLink(context, title: 'My Bookings', index: 2),
-                      _buildNavLink(context, title: 'Live Tracking', index: 3),
                       _buildNavLink(context, title: 'Chat', index: 4),
                     ],
                   ),
@@ -202,31 +189,10 @@ class CustomerWebNavbar extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                 ],
-                _buildCartButton(context),
-                const SizedBox(width: 4),
                 ValueListenableBuilder<bool>(
                   valueListenable: ProfileRepository.instance.isLoggedInNotifier,
                   builder: (context, isLoggedIn, _) {
-                    if (!isLoggedIn) {
-                      return ElevatedButton.icon(
-                        onPressed: () => CustomerWebAuthModal.show(context),
-                        icon: const Icon(Icons.person_outline, size: 14, color: FixKaroTheme.carbonBlack),
-                        label: Text(isMobile ? 'Login' : 'Customer Login'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: FixKaroTheme.softFawn,
-                          foregroundColor: FixKaroTheme.carbonBlack,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isMobile ? 8 : 18,
-                            vertical: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
-                          ),
-                          textStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: isMobile ? 12 : 13),
-                          elevation: 0,
-                        ),
-                      );
-                    }
+                    if (!isLoggedIn) return const SizedBox.shrink();
 
                     final profile = ProfileRepository.instance.currentProfile;
                     final displayName = profile.name.isNotEmpty
@@ -365,6 +331,10 @@ class CustomerWebNavbar extends StatelessWidget {
                             context: context,
                             builder: (_) => const CustomerWebWalletModal(),
                           );
+                        } else if (value == 'saved') {
+                          CustomerWebSavedServicesModal.show(context);
+                        } else if (value == 'offers') {
+                          CustomerWebOffersModal.show(context);
                         } else if (value == 'bookings') {
                           onItemSelected(2);
                         } else if (value == 'notifications') {
@@ -414,6 +384,26 @@ class CustomerWebNavbar extends StatelessWidget {
                                 ],
                               ),
                             ),
+                          const PopupMenuItem(
+                            value: 'saved',
+                            child: Row(
+                              children: [
+                                Icon(Icons.favorite_outline_rounded, color: FixKaroTheme.carbonBlack, size: 18),
+                                SizedBox(width: 10),
+                                Text('Saved Services', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'offers',
+                            child: Row(
+                              children: [
+                                Icon(Icons.local_offer_outlined, color: FixKaroTheme.carbonBlack, size: 18),
+                                SizedBox(width: 10),
+                                Text('Offers & Deals', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                              ],
+                            ),
+                          ),
                           const PopupMenuItem(
                             value: 'bookings',
                             child: Row(
@@ -490,57 +480,6 @@ class CustomerWebNavbar extends StatelessWidget {
 );
 }
 
-  Widget _buildCartButton(BuildContext context) {
-    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
-    return ValueListenableBuilder<List<CartItem>>(
-      valueListenable: CartRepository.instance.itemsNotifier,
-      builder: (ctx, items, _) {
-        final count = CartRepository.instance.totalItemCount;
-        return Stack(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.shopping_bag_outlined, color: FixKaroTheme.carbonBlack, size: 22),
-              tooltip: 'Cart ($count items)',
-              padding: isMobile ? EdgeInsets.zero : const EdgeInsets.all(8),
-              constraints: isMobile
-                  ? const BoxConstraints(minWidth: 36, minHeight: 36)
-                  : const BoxConstraints(minWidth: 48, minHeight: 48),
-              onPressed: () {
-                if (onOpenCart != null) {
-                  onOpenCart!();
-                } else {
-                  CustomerWebCartModal.show(context);
-                }
-              },
-              splashRadius: 20,
-            ),
-            if (count > 0)
-              Positioned(
-                right: 6,
-                top: 6,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: FixKaroTheme.softFawn,
-                    shape: BoxShape.circle,
-                  ),
-                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                  child: Text(
-                    count > 9 ? '9+' : '$count',
-                    style: const TextStyle(
-                      color: FixKaroTheme.carbonBlack,
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
 
   Widget _buildNavLink(
     BuildContext context, {

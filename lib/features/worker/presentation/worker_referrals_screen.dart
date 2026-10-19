@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -146,7 +146,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                                   ),
                                 ],
                               ),
-                              ElevatedButton.icon(
+                               ElevatedButton.icon(
                                 icon: const Icon(Icons.copy_rounded, size: 16),
                                 label: const Text('Copy'),
                                 onPressed: () {
@@ -162,12 +162,28 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                             ],
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        // Direct invite link action
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            final link = 'https://fixkaro.in/join-partner?ref=$_referralCode';
+                            Clipboard.setData(ClipboardData(text: link));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Invite link copied! Share on WhatsApp or SMS.'),
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.share_rounded, size: 16),
+                          label: const Text('Copy Invite Link to Share'),
+                        ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 16),
 
-                  // Referral Earnings Summary
+                  // Referral Earnings & Eligibility Summary
                   Row(
                     children: [
                       Expanded(
@@ -233,7 +249,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Referred Partners List
+                  // Referred Partners List with Qualification Progress
                   Text(
                     'Referred Partners (${referredList.length})',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
@@ -254,21 +270,112 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                     ...referredList.map((item) {
                       final name = item['name'] ?? 'Partner Technician';
                       final status = item['status'] ?? 'ACTIVE';
-                      final jobsCount = item['jobsCompleted'] ?? 0;
+                      final jobsCount = (item['jobsCompleted'] as num? ?? 0).toInt();
+                      final jobsRequired = (item['jobsRequired'] as num? ?? 5).toInt();
+                      final progress = (jobsCount / jobsRequired).clamp(0.0, 1.0);
+                      final isQualified = status == 'QUALIFIED' || jobsCount >= jobsRequired;
 
                       return Card(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        child: ListTile(
-                          leading: const CircleAvatar(
-                            backgroundColor: FixKaroTheme.softFawn,
-                            child: Icon(Icons.person_rounded, color: Colors.white, size: 20),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  CircleAvatar(
+                                    backgroundColor: isQualified ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15) : FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                                    child: Icon(Icons.person_rounded, color: isQualified ? FixKaroDesignSystem.successGreen : FixKaroTheme.softFawn, size: 20),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(name.toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                        Text('Status: $status', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: isQualified ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15) : FixKaroDesignSystem.warningAmber.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      isQualified ? 'QUALIFIED' : 'IN PROGRESS',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: isQualified ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.warningAmber,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text('Qualification: $jobsCount / $jobsRequired jobs', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                  Text(isQualified ? '₹500 Reward Unlocked' : '${jobsRequired - jobsCount} jobs left', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isQualified ? FixKaroDesignSystem.successGreen : FixKaroTheme.mutedText)),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: progress,
+                                  minHeight: 6,
+                                  backgroundColor: FixKaroDesignSystem.cardBorder,
+                                  color: isQualified ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.warningAmber,
+                                ),
+                              ),
+                            ],
                           ),
-                          title: Text(name.toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text('Status: $status • $jobsCount jobs completed'),
-                          trailing: const Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen, size: 20),
                         ),
                       );
                     }),
+
+                  const SizedBox(height: 20),
+
+                  // Reward History Breakdown
+                  Text(
+                    'Reward History',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.cardSurface,
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.account_balance_wallet_rounded, color: FixKaroDesignSystem.successGreen, size: 20),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Referral Milestone Credit', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                  Text('Credited directly to available balance', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                ],
+                              ),
+                            ),
+                            Text('+₹$earnedRupees', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: FixKaroDesignSystem.successGreen)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

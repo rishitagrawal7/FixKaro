@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixkaro_app/core/network/auth_repository.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
 import 'package:fixkaro_app/features/booking/presentation/select_address_screen.dart';
 import 'package:fixkaro_app/features/home/data/home_repository.dart';
+import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -83,11 +85,19 @@ void main() {
     });
 
     testWidgets('SelectAddressScreen displays customer addresses and allows selection', (tester) async {
+      ProfileRepository.instance.isLoggedInNotifier.value = true;
+      AuthRepository.instance.currentUserNotifier.value = const AuthUser(
+        id: 'cust-123',
+        phone: '+91 99999 88888',
+        role: 'CUSTOMER',
+      );
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
+        ProfileRepository.instance.isLoggedInNotifier.value = false;
+        AuthRepository.instance.currentUserNotifier.value = null;
       });
 
       await tester.pumpWidget(

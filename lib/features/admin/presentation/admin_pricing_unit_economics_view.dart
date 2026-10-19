@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -61,7 +60,7 @@ class _AdminPricingUnitEconomicsViewState extends State<AdminPricingUnitEconomic
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Simulate impact of price/commission changes without altering live production pricing.', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+              const Text('Simulate impact of price/commission changes without altering live production pricing.', style: TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
               const SizedBox(height: 12),
               TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Base Price (₹)', border: OutlineInputBorder())),
               const SizedBox(height: 10),

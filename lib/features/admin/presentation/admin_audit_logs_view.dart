@@ -1,6 +1,5 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -81,7 +80,10 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
         // Search Header
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
@@ -113,17 +115,9 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
               : _errorMessage != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-                          const SizedBox(height: 12),
-                          Text(_errorMessage!),
-                          const SizedBox(height: 16),
-                          ElevatedButton(onPressed: _loadLogs, child: const Text('Retry')),
-                        ],
-                      ),
+                  ? FixKaroErrorState(
+                      message: _errorMessage!,
+                      onRetry: _loadLogs,
                     )
                   : filtered.isEmpty
                       ? const Center(
@@ -153,10 +147,10 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
                                   Container(
                                     padding: const EdgeInsets.all(10),
                                     decoration: BoxDecoration(
-                                      color: FixKaroTheme.carbonBlack.withValues(alpha: 0.08),
+                                      color: const Color(0xFFF4F4F5).withValues(alpha: 0.08),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
-                                    child: const Icon(Icons.history_rounded, size: 22, color: FixKaroTheme.carbonBlack),
+                                    child: const Icon(Icons.history_rounded, size: 22, color: const Color(0xFFF4F4F5)),
                                   ),
                                   const SizedBox(width: 16),
                                   Expanded(
@@ -175,14 +169,14 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
                                             const SizedBox(width: 8),
                                             Text(
                                               timestamp.length >= 19 ? timestamp.substring(0, 19).replaceAll('T', ' ') : timestamp,
-                                              style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                                              style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12),
                                             ),
                                           ],
                                         ),
                                         const SizedBox(height: 4),
                                         Text('Actor ID: $actor', style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12)),
-                                        Text('Target: $entityType ($entityId)', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                                        Text('Audit Log ID: $id', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                                        Text('Target: $entityType ($entityId)', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                        Text('Audit Log ID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                                       ],
                                     ),
                                   ),

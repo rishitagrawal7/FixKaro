@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../customer/presentation/customer_invoice_view.dart';
 import '../domain/booking_model.dart';
 
 class BookingReceiptDialog extends StatelessWidget {
@@ -189,20 +190,38 @@ class BookingReceiptDialog extends StatelessWidget {
               const SizedBox(height: 20),
 
               // Actions
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Receipt downloaded / printed successfully.'),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: const Text('Download Receipt'),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => CustomerInvoiceView(booking: booking),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.description_outlined, size: 18),
+                      label: const Text('View Invoice'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Receipt downloaded / printed successfully.'),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: const Text('Download'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

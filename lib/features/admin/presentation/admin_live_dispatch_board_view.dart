@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -50,23 +49,34 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
     final workers = (_boardData?['workerWorkload'] as List? ?? []);
     if (workers.isEmpty) return;
 
-    String? selectedWorkerId = workers.first['workerId'].toString();
+    String? selectedWorkerId = workers.first['workerId']?.toString();
 
     final assigned = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
-          title: Text('Assign Worker to Booking #$bookingRef'),
+          backgroundColor: const Color(0xFF1E293B),
+          title: Text('Assign Technician to Booking #$bookingRef', style: const TextStyle(color: Colors.white)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
                 initialValue: selectedWorkerId,
-                decoration: const InputDecoration(labelText: 'Select Online Technician', border: OutlineInputBorder()),
+                dropdownColor: const Color(0xFF1E293B),
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  labelText: 'Select Online Technician',
+                  labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+                  border: OutlineInputBorder(),
+                ),
                 items: workers.map<DropdownMenuItem<String>>((w) {
+                  final name = w['name'] ?? w['fullName'] ?? 'Technician';
+                  final rating = w['ratingAvg'] ?? 5.0;
+                  final currentJobs = w['currentJobs'] ?? 0;
+                  final maxJobs = w['maxConcurrentJobs'] ?? 3;
                   return DropdownMenuItem<String>(
-                    value: w['workerId'].toString(),
-                    child: Text('${w['name']} (${w['ratingAvg']}★) — ${w['currentJobs']}/${w['maxConcurrentJobs']} jobs'),
+                    value: w['workerId']?.toString(),
+                    child: Text('$name ($rating★) — $currentJobs/$maxJobs jobs'),
                   );
                 }).toList(),
                 onChanged: (val) {
@@ -76,11 +86,14 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Assign Technician'),
+              child: const Text('Confirm Assignment'),
             ),
           ],
         ),
@@ -88,10 +101,28 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
     );
 
     if (assigned == true && selectedWorkerId != null && mounted) {
-      final ok = await _repository.assignWorker(bookingId, selectedWorkerId!);
-      if (mounted && ok) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Technician manually assigned to booking.'), backgroundColor: FixKaroDesignSystem.successGreen));
-        _loadBoard();
+      final ok = await _repository.dispatchAssignWorker(
+        bookingId: bookingId,
+        workerId: selectedWorkerId!,
+        reason: 'Manual Admin Dispatch',
+      );
+      if (mounted) {
+        if (ok) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Technician manually assigned to booking.'),
+              backgroundColor: FixKaroDesignSystem.successGreen,
+            ),
+          );
+          _loadBoard();
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Assignment failed: Scheduling conflict or unavailable worker.'),
+              backgroundColor: FixKaroDesignSystem.errorRose,
+            ),
+          );
+        }
       }
     }
   }
@@ -101,22 +132,14 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
     if (_isLoading) return const Center(child: CircularProgressIndicator());
 
     if (_errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-            const SizedBox(height: 12),
-            Text(_errorMessage!),
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: _loadBoard, child: const Text('Retry')),
-          ],
-        ),
+      return FixKaroErrorState(
+        message: _errorMessage!,
+        onRetry: _loadBoard,
       );
     }
 
     final b = _boardData ?? {};
-    final unassignedQueue = (b['unassignedQueue'] as List? ?? []);
+    final unassignedQueue = (b['unassignedQueue'] as List? ?? b['unassignedBookings'] as List? ?? []);
     final workerWorkload = (b['workerWorkload'] as List? ?? []);
 
     return Column(
@@ -124,20 +147,23 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
         // Top Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Live Dispatch Operations Console', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const Text('Live Dispatch Operations Console', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    Text('Real-time matching telemetry • ${unassignedQueue.length} Unassigned • ${workerWorkload.length} Active Technicians', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    Text('Real-time matching telemetry • ${unassignedQueue.length} Unassigned • ${workerWorkload.length} Active Technicians', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
-              IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _loadBoard),
+              IconButton(icon: const Icon(Icons.refresh_rounded, color: Color(0xFF9CA3AF)), onPressed: _loadBoard),
             ],
           ),
         ),
@@ -230,10 +256,12 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                                   final ref =
                                       item['bookingReference']?.toString() ??
                                       id;
-                                  final age = item['ageMinutes'] ?? 0;
-                                  final price =
-                                      ((item['totalPaise'] ?? 0) / 100)
-                                          .toStringAsFixed(2);
+                                  final service = item['serviceTitle'] ?? 'General Maintenance';
+                                  final area = item['city'] ?? item['pincode'] ?? 'Bangalore';
+                                  final scheduled = item['scheduledStartTime']?.toString().split('T').first ?? 'Today';
+                                  final price = item['totalRupees'] != null
+                                      ? item['totalRupees'].toString()
+                                      : ((item['totalPaise'] ?? 0) / 100).toStringAsFixed(0);
 
                                   return Container(
                                     padding: const EdgeInsets.all(14),
@@ -248,7 +276,7 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              'Booking Ref: $ref',
+                                              '#$ref • $service',
                                               style: const TextStyle(
                                                 color: Colors.white,
                                                 fontWeight: FontWeight.bold,
@@ -257,7 +285,7 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                                             ),
                                             const SizedBox(height: 4),
                                             Text(
-                                              'Amount: ₹$price • Age: $age mins ago',
+                                              'Area: $area • Slot: $scheduled • ₹$price',
                                               style: const TextStyle(
                                                 color: Color(0xFF9CA3AF),
                                                 fontSize: 12,
@@ -325,12 +353,15 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Active Technicians',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
+                          const Flexible(
+                            child: Text(
+                              'Active Technicians',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           FixKaroStatusBadge(

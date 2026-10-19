@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -65,16 +64,19 @@ class _AdminSecurityRiskViewState extends State<AdminSecurityRiskView> with Sing
         // Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Security, Risk Operations & Compliance Desk', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const Text('Security, Risk Operations & Compliance Desk', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    const Text('Monitor abnormal activity flags & upcoming document/certification expiries.', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    const Text('Monitor abnormal activity flags & upcoming document/certification expiries.', style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
@@ -85,18 +87,19 @@ class _AdminSecurityRiskViewState extends State<AdminSecurityRiskView> with Sing
 
         // Tab Bar
         Container(
-          color: Colors.white,
+          color: const Color(0xFF0D0E12),
           child: TabBar(
             controller: _tabController,
-            labelColor: FixKaroTheme.carbonBlack,
-            indicatorColor: FixKaroTheme.carbonBlack,
+            labelColor: const Color(0xFFD5B572),
+            unselectedLabelColor: const Color(0xFF9CA3AF),
+            indicatorColor: const Color(0xFFD5B572),
             tabs: [
               Tab(text: 'Suspicious Risk Queue (${_riskQueue.length})'),
               Tab(text: 'Document Expiry Queue (${_complianceQueue.length})'),
             ],
           ),
         ),
-        const Divider(height: 1),
+        const Divider(height: 1, color: Color(0xFF1F2937)),
 
         // Tab Views
         Expanded(
@@ -154,7 +157,7 @@ class _AdminSecurityRiskViewState extends State<AdminSecurityRiskView> with Sing
                                         children: [
                                           Text('$entityType ID: $entityId — $reason', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                           const SizedBox(height: 2),
-                                          Text('Status: ${item['status']} • Flagged at: ${item['flaggedAt']}', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                          Text('Status: ${item['status']} • Flagged at: ${item['flaggedAt']}', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
                                         ],
                                       ),
                                     ),
@@ -197,7 +200,7 @@ class _AdminSecurityRiskViewState extends State<AdminSecurityRiskView> with Sing
                                         children: [
                                           Text('$worker — $docType', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                           const SizedBox(height: 2),
-                                          Text('Expires in $days days (${d['expiresAt']})', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                          Text('Expires in $days days (${d['expiresAt']})', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
                                         ],
                                       ),
                                     ),

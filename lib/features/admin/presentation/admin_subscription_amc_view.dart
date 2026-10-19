@@ -72,14 +72,14 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
                 TextField(
                   controller: nameCtrl,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Plan Name (e.g. Appliance Care AMC)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                  decoration: const InputDecoration(labelText: 'Plan Name (e.g. Appliance Care AMC)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: priceCtrl,
                   keyboardType: TextInputType.number,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Plan Price (₹)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                  decoration: const InputDecoration(labelText: 'Plan Price (₹)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -89,7 +89,7 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
                         controller: visitsCtrl,
                         keyboardType: TextInputType.number,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Included Visits', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                        decoration: const InputDecoration(labelText: 'Included Visits', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -98,7 +98,7 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
                         controller: durationCtrl,
                         keyboardType: TextInputType.number,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Duration (Months)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                        decoration: const InputDecoration(labelText: 'Duration (Months)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                       ),
                     ),
                   ],
@@ -107,13 +107,13 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
                 TextField(
                   controller: servicesCtrl,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Eligible Services (Comma Separated)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                  decoration: const InputDecoration(labelText: 'Eligible Services (Comma Separated)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: descCtrl,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Plan Description / Summary', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                  decoration: const InputDecoration(labelText: 'Plan Description / Summary', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                 ),
               ],
             ),
@@ -121,7 +121,7 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+              child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -165,14 +165,14 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
               TextField(
                 controller: bookingIdCtrl,
                 style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(labelText: 'Redemption Booking ID', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                decoration: const InputDecoration(labelText: 'Redemption Booking ID', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
               ),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+              child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
@@ -208,7 +208,7 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Service Subscription & AMC Center', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                    Text('Annual Maintenance Contracts, visit redemptions & entitlement governance.', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                    Text('Annual Maintenance Contracts, visit redemptions & entitlement governance.', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                   ],
                 ),
                 Row(
@@ -259,8 +259,8 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
                               style: const TextStyle(color: Colors.white),
                               decoration: InputDecoration(
                                 hintText: 'Search customer name or AMC plan...',
-                                hintStyle: const TextStyle(color: FixKaroTheme.mutedText),
-                                prefixIcon: const Icon(Icons.search, color: FixKaroTheme.mutedText),
+                                hintStyle: const TextStyle(color: const Color(0xFF9CA3AF)),
+                                prefixIcon: const Icon(Icons.search, color: const Color(0xFF9CA3AF)),
                                 filled: true,
                                 fillColor: const Color(0xFF1E293B),
                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
@@ -313,7 +313,7 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(customer, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                                              Text('Plan: $planName', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                              Text('Plan: $planName', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                             ],
                                           ),
                                         ],
@@ -351,7 +351,7 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
                                   ),
                                   if (redemptions.isNotEmpty) ...[
                                     const SizedBox(height: 8),
-                                    const Text('Recent Redemptions:', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                                    const Text('Recent Redemptions:', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                                     Wrap(
                                       spacing: 8,
                                       children: redemptions.map((r) {
@@ -396,7 +396,7 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
                                   const SizedBox(height: 4),
                                   Text('Price: ₹$priceRs • Duration: $months months • Included Visits: $visits', style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 12)),
                                   const SizedBox(height: 4),
-                                  Text('Eligible Services: $services', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                  Text('Eligible Services: $services', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                 ],
                               ),
                             ),

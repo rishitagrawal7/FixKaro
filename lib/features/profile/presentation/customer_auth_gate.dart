@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -6,6 +7,15 @@ import '../../../core/network/auth_repository.dart';
 import '../data/profile_repository.dart';
 
 import 'customer_login_screen.dart';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DEV BYPASS — Only active in debug builds.
+// In release / production builds, this evaluates to false and real login is enforced.
+// ═══════════════════════════════════════════════════════════════════════════
+const bool _kDevBypassAuthFlag = true;
+bool get kDevBypassAuth => kDebugMode && _kDevBypassAuthFlag;
+
+
 
 /// Checks if the customer is authenticated.
 /// If not, launches the dedicated login screen and waits for successful authentication.
@@ -16,12 +26,16 @@ Future<bool> ensureCustomerAuthenticated(BuildContext context) async {
     return true;
   }
 
-  final result = await Navigator.of(context).push<bool>(
-    MaterialPageRoute(builder: (_) => const CustomerLoginScreen()),
+  final result = await Navigator.of(context, rootNavigator: true).push<bool>(
+    MaterialPageRoute(
+      settings: const RouteSettings(name: CustomerLoginScreen.routeName),
+      builder: (_) => const CustomerLoginScreen(),
+    ),
   );
 
   return result ?? false;
 }
+
 
 class CustomerAuthSheet extends StatefulWidget {
   const CustomerAuthSheet({super.key});

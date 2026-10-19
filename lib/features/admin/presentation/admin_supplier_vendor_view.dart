@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -83,7 +82,7 @@ class _AdminSupplierVendorViewState extends State<AdminSupplierVendorView> with 
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Add Supplier'),
           ),
@@ -119,21 +118,24 @@ class _AdminSupplierVendorViewState extends State<AdminSupplierVendorView> with 
         // Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Supplier & Vendor Management Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const Text('Supplier & Vendor Management Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    const Text('Manage industrial parts vendors, purchase orders, and inventory receiving.', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    const Text('Manage industrial parts vendors, purchase orders, and inventory receiving.', style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
               ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                 icon: const Icon(Icons.business_rounded, size: 18),
                 label: const Text('Add Supplier'),
                 onPressed: _openAddSupplierModal,
@@ -144,18 +146,19 @@ class _AdminSupplierVendorViewState extends State<AdminSupplierVendorView> with 
 
         // Tab Bar
         Container(
-          color: Colors.white,
+          color: const Color(0xFF0D0E12),
           child: TabBar(
             controller: _tabController,
-            labelColor: FixKaroTheme.carbonBlack,
-            indicatorColor: FixKaroTheme.carbonBlack,
+            labelColor: const Color(0xFFD5B572),
+            unselectedLabelColor: const Color(0xFF9CA3AF),
+            indicatorColor: const Color(0xFFD5B572),
             tabs: [
               Tab(text: 'Suppliers Directory (${_suppliers.length})'),
               Tab(text: 'Purchase Orders (${_purchaseOrders.length})'),
             ],
           ),
         ),
-        const Divider(height: 1),
+        const Divider(height: 1, color: Color(0xFF1F2937)),
 
         // Content Tab View
         Expanded(
@@ -206,7 +209,7 @@ class _AdminSupplierVendorViewState extends State<AdminSupplierVendorView> with 
                                             children: [
                                               Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                               const SizedBox(height: 2),
-                                              Text('Contact: $contact • Phone: $phone • Terms: $terms', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                              Text('Contact: $contact • Phone: $phone • Terms: $terms', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),
@@ -246,7 +249,7 @@ class _AdminSupplierVendorViewState extends State<AdminSupplierVendorView> with 
                                             children: [
                                               Text('PO Ref: $id — $supplier', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
-                                              Text('Total Amount: ₹$total • Expected: ${po['expectedDeliveryDate']}', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                              Text('Total Amount: ₹$total • Expected: ${po['expectedDeliveryDate']}', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),

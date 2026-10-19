@@ -112,7 +112,10 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
         // Header & Actions
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Column(
             children: [
               Row(
@@ -121,16 +124,15 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Staff & Permissions Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                        const Text('Staff & Permissions Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                         const SizedBox(height: 4),
-                        Text('Manage ${_staffList.length} administrative & operational staff accounts.', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                        Text('Manage ${_staffList.length} administrative & operational staff accounts.', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                       ],
                     ),
                   ),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: FixKaroTheme.carbonBlack,
-                      foregroundColor: Colors.white,
+                      backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     ),
                     onPressed: _openCreateStaffModal,
@@ -142,9 +144,9 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
               const SizedBox(height: 16),
               TabBar(
                 controller: _tabController,
-                labelColor: FixKaroTheme.carbonBlack,
-                unselectedLabelColor: FixKaroTheme.mutedText,
-                indicatorColor: FixKaroTheme.softFawn,
+                labelColor: const Color(0xFFD5B572),
+                unselectedLabelColor: const Color(0xFF9CA3AF),
+                indicatorColor: const Color(0xFFD5B572),
                 tabs: const [
                   Tab(text: 'Staff Directory'),
                   Tab(text: 'Granular Permission Matrix'),
@@ -153,7 +155,7 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
             ],
           ),
         ),
-        const Divider(height: 1),
+        const Divider(height: 1, color: Color(0xFF1F2937)),
 
         // Body Tabs
         Expanded(
@@ -175,7 +177,10 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
         // Filter Bar
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF0D0E12),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
@@ -281,21 +286,20 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
                                         ),
                                         const SizedBox(height: 4),
                                         Text('Dept: $dept • Phone: $phone • Email: ${email.isNotEmpty ? email : 'N/A'}',
-                                            style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                            style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                         const SizedBox(height: 6),
                                         Text(
                                           role == 'ADMIN'
                                               ? 'Full Administrative Privilege (12 / 12 System Permissions)'
                                               : 'Granted Permissions: ${perms.length} active (${perms.isEmpty ? 'None' : perms.take(3).join(', ')}${perms.length > 3 ? '...' : ''})',
-                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: FixKaroTheme.carbonBlack),
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: const Color(0xFFF4F4F5)),
                                         ),
                                       ],
                                     ),
                                   ),
                                   ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: FixKaroTheme.carbonBlack,
-                                      foregroundColor: Colors.white,
+                                      backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
                                     ),
                                     onPressed: () => _openStaffAccessSheet(id),
                                     icon: const Icon(Icons.security_rounded, size: 16),
@@ -322,7 +326,7 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
       children: [
         const Text('FixKaro Granular System Permission Catalog', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 6),
-        const Text('Every operational API endpoint enforces mandatory role or granular permission authorization.', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+        const Text('Every operational API endpoint enforces mandatory role or granular permission authorization.', style: TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
         const SizedBox(height: 16),
         FixKaroSectionCard(
           padding: const EdgeInsets.all(16),
@@ -342,7 +346,7 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
                         color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: Text(category.toUpperCase(), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                      child: Text(category.toUpperCase(), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -350,7 +354,7 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          Text('Code: $code', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                          Text('Code: $code', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
                         ],
                       ),
                     ),
@@ -481,7 +485,7 @@ class _CreateStaffDialogState extends State<CreateStaffDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         ElevatedButton(
-          style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
           onPressed: _isSubmitting ? null : _submit,
           child: _isSubmitting ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Provision Account'),
         ),
@@ -624,7 +628,7 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
     return Container(
       height: MediaQuery.of(context).size.height * 0.9,
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: Color(0xFF18191E),
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: _isLoading
@@ -648,9 +652,9 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: const BoxDecoration(
-            color: FixKaroDesignSystem.cardSurface,
+            color: Color(0xFF111827),
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border(bottom: BorderSide(color: FixKaroDesignSystem.cardBorder)),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
           ),
           child: Row(
             children: [
@@ -658,7 +662,7 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
                 radius: 26,
                 backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
                 child: Text(name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'S',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -677,7 +681,7 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
                         ),
                       ],
                     ),
-                    Text('Dept: $dept • Phone: $phone', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    Text('Dept: $dept • Phone: $phone', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
@@ -781,7 +785,7 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
                         return CheckboxListTile(
                           value: isChecked,
                           title: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          subtitle: Text('[$category] Code: $code', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                          subtitle: Text('[$category] Code: $code', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
                           activeColor: FixKaroTheme.carbonBlack,
                           onChanged: (val) {
                             setState(() {
@@ -800,8 +804,7 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
                 const SizedBox(height: 24),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: FixKaroTheme.carbonBlack,
-                    foregroundColor: Colors.white,
+                    backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
                     minimumSize: const Size(double.infinity, 48),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),

@@ -103,7 +103,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                           children: [
                             Text('Booking $ref', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 2),
-                            Text('UUID: $bookingId', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                            Text('UUID: $bookingId', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                           ],
                         ),
                         FixKaroStatusBadge(label: status, color: status == 'COMPLETED' ? FixKaroDesignSystem.successGreen : Colors.amber),
@@ -125,7 +125,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                         children: [
                           Text('Name: ${customer['fullName'] ?? 'Customer'}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                           const SizedBox(height: 4),
-                          Text('Phone: ${customer['phone'] ?? 'Protected'}', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                          Text('Phone: ${customer['phone'] ?? 'Protected'}', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                           if (address.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text('Address: ${address['streetAddress'] ?? ''}, ${address['city'] ?? ''} - ${address['pincode'] ?? ''}', style: const TextStyle(fontSize: 12)),
@@ -139,7 +139,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                     const Text('Booked Services', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 8),
                     if (items.isEmpty)
-                      const Text('Standard Service Package', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13))
+                      const Text('Standard Service Package', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13))
                     else
                       Column(
                         children: items.map((item) {
@@ -163,18 +163,35 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Total Booking Value:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        Text('₹$totalRupees', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: FixKaroTheme.carbonBlack)),
+                        Text('₹$totalRupees', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: const Color(0xFFF4F4F5))),
                       ],
                     ),
                     const SizedBox(height: 20),
 
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        child: const Text('Close'),
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        if (status != 'COMPLETED' && status != 'CANCELLED')
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FixKaroDesignSystem.errorRose,
+                              side: const BorderSide(color: FixKaroDesignSystem.errorRose),
+                            ),
+                            icon: const Icon(Icons.cancel_outlined, size: 16),
+                            label: const Text('Cancel / Refund Booking'),
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              _handleAdminCancelBooking(bookingId, ref);
+                            },
+                          )
+                        else
+                          const SizedBox.shrink(),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          child: const Text('Close'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -277,6 +294,100 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
     }
   }
 
+  Future<void> _handleAdminCancelBooking(String bookingId, String bookingRef) async {
+    final reasonController = TextEditingController();
+    bool issueRefund = true;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          title: Text('Cancel Booking $bookingRef'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Are you sure you want to cancel this booking as Admin? This action cannot be undone and will transition the booking to CANCELLED state.',
+                  style: TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: reasonController,
+                  decoration: const InputDecoration(
+                    labelText: 'Cancellation Reason *',
+                    hintText: 'e.g. Customer requested immediate cancellation / Out of area',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  maxLines: 2,
+                ),
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: issueRefund,
+                  title: const Text('Process refund for captured payment', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Attempts gateway refund if captured transaction exists', style: TextStyle(fontSize: 11)),
+                  onChanged: (val) => setModalState(() => issueRefund = val ?? true),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Back'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: FixKaroDesignSystem.errorRose,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                if (reasonController.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Reason is required to cancel booking.')),
+                  );
+                  return;
+                }
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Confirm Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final success = await _repository.cancelBookingAsAdmin(
+      bookingId,
+      reason: reasonController.text.trim(),
+      refund: issueRefund,
+    );
+    if (!mounted) return;
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Booking $bookingRef successfully cancelled.'),
+          backgroundColor: FixKaroDesignSystem.successGreen,
+        ),
+      );
+      _loadBookings();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to cancel booking. It may already be completed or cancelled.'),
+          backgroundColor: FixKaroDesignSystem.errorRose,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _searchQuery.trim().toLowerCase();
@@ -293,7 +404,10 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
         // Search & Filter Header
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
@@ -372,7 +486,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                           const SizedBox(height: 12),
                           Text(
                             _errorMessage!,
-                            style: const TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
+                            style: const TextStyle(color: Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
@@ -468,7 +582,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                                             ],
                                           ),
                                           const SizedBox(height: 6),
-                                          Text('Booking UUID: $id', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                          Text('Booking UUID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                           const SizedBox(height: 4),
                                           Wrap(
                                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -478,11 +592,11 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                                               Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
-                                                  const Icon(Icons.access_time_rounded, size: 14, color: FixKaroTheme.mutedText),
+                                                  const Icon(Icons.access_time_rounded, size: 14, color: const Color(0xFF9CA3AF)),
                                                   const SizedBox(width: 4),
                                                   Text(
                                                     b['scheduledStartTime']?.toString() ?? 'Standard Doorstep Slot',
-                                                    style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                                                    style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12),
                                                   ),
                                                 ],
                                               ),
@@ -495,24 +609,45 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                                   ),
                                   const SizedBox(width: 16),
                                   if (status == 'CONFIRMED')
-                                    ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: FixKaroTheme.carbonBlack,
-                                        foregroundColor: Colors.white,
-                                      ),
-                                      icon: const Icon(Icons.person_add_rounded, size: 16),
-                                      label: const Text('Assign Worker'),
-                                      onPressed: () => _handleManualAssign(id, ref),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
+                                          ),
+                                          icon: const Icon(Icons.person_add_rounded, size: 16),
+                                          label: const Text('Assign Worker'),
+                                          onPressed: () => _handleManualAssign(id, ref),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        IconButton(
+                                          icon: const Icon(Icons.cancel_outlined, color: FixKaroDesignSystem.errorRose, size: 20),
+                                          tooltip: 'Cancel Booking',
+                                          onPressed: () => _handleAdminCancelBooking(id, ref),
+                                        ),
+                                      ],
                                     )
                                   else if (status == 'ASSIGNED' || status == 'WORKER_EN_ROUTE')
-                                    OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: FixKaroDesignSystem.errorRose,
-                                        side: const BorderSide(color: FixKaroDesignSystem.errorRose),
-                                      ),
-                                      icon: const Icon(Icons.person_remove_rounded, size: 16),
-                                      label: const Text('Unassign'),
-                                      onPressed: () => _handleUnassign(id, ref),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: FixKaroDesignSystem.errorRose,
+                                            side: const BorderSide(color: FixKaroDesignSystem.errorRose),
+                                          ),
+                                          icon: const Icon(Icons.person_remove_rounded, size: 16),
+                                          label: const Text('Unassign'),
+                                          onPressed: () => _handleUnassign(id, ref),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        IconButton(
+                                          icon: const Icon(Icons.cancel_outlined, color: FixKaroDesignSystem.errorRose, size: 20),
+                                          tooltip: 'Cancel Booking',
+                                          onPressed: () => _handleAdminCancelBooking(id, ref),
+                                        ),
+                                      ],
                                     ),
                                 ],
                               ),

@@ -81,13 +81,13 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                   TextField(
                     controller: codeCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Language Code (e.g. en, hi, ta, mr)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Language Code (e.g. en, hi, ta, mr)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: nameCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Language Name (e.g. English, Hindi, Tamil)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Language Name (e.g. English, Hindi, Tamil)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -121,7 +121,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+                  child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
                 ),
                 ElevatedButton(
                   onPressed: () async {
@@ -176,25 +176,25 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                     controller: keyCtrl,
                     readOnly: existingKey != null,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Key (e.g. common.submit)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Key (e.g. common.submit)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: catCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Category (e.g. general, checkout, worker)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Category (e.g. general, checkout, worker)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: defTextCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Default Text (English)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Default Text (English)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: descCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Description / Context for Translators', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Description / Context for Translators', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                   const SizedBox(height: 16),
                   const Text('Translations:', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
@@ -207,7 +207,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                         style: const TextStyle(color: Colors.white),
                         decoration: InputDecoration(
                           labelText: 'Locale (${e.key.toUpperCase()})',
-                          labelStyle: const TextStyle(color: FixKaroTheme.mutedText),
+                          labelStyle: const TextStyle(color: const Color(0xFF9CA3AF)),
                           filled: true,
                           fillColor: const Color(0xFF0F172A),
                         ),
@@ -221,7 +221,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+              child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -274,7 +274,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Accessibility & Localization Center', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                    Text('Fallback locale ($fallbackLang), translation key registry, text scale governance & ARIA compliance', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                    Text('Fallback locale ($fallbackLang), translation key registry, text scale governance & ARIA compliance', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                   ],
                 ),
                 ElevatedButton.icon(
@@ -294,7 +294,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                     child: Column(
                       children: [
                         Text('$supportedCount', style: const TextStyle(color: Color(0xFF10B981), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Supported Languages', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                        const Text('Supported Languages', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -306,7 +306,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                     child: Column(
                       children: [
                         Text('$totalKeys', style: const TextStyle(color: Color(0xFF3B82F6), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Total Registry Keys', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                        const Text('Total Registry Keys', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -318,7 +318,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                     child: Column(
                       children: [
                         Text('$missingCount', style: TextStyle(color: missingCount > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Missing Translations', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                        const Text('Missing Translations', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -330,7 +330,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                     child: Column(
                       children: [
                         Text('$coveragePct%', style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Coverage Rate', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                        const Text('Coverage Rate', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -371,8 +371,8 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                               style: const TextStyle(color: Colors.white),
                               decoration: InputDecoration(
                                 hintText: 'Search translation keys or default text...',
-                                hintStyle: const TextStyle(color: FixKaroTheme.mutedText),
-                                prefixIcon: const Icon(Icons.search, color: FixKaroTheme.mutedText),
+                                hintStyle: const TextStyle(color: const Color(0xFF9CA3AF)),
+                                prefixIcon: const Icon(Icons.search, color: const Color(0xFF9CA3AF)),
                                 filled: true,
                                 fillColor: const Color(0xFF1E293B),
                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
@@ -416,12 +416,12 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                               decoration: BoxDecoration(color: const Color(0xFF1E293B), borderRadius: BorderRadius.circular(4)),
-                                              child: Text(cat, style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 10)),
+                                              child: Text(cat, style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 10)),
                                             ),
                                           ],
                                         ),
                                         const SizedBox(height: 4),
-                                        Text('Default (en): "$defText"', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                        Text('Default (en): "$defText"', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                         const SizedBox(height: 6),
                                         Wrap(
                                           spacing: 6,
@@ -511,7 +511,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                                             ],
                                           ],
                                         ),
-                                        Text('Code: $code • Direction: $dir', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                        Text('Code: $code • Direction: $dir', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                       ],
                                     ),
                                   ),
@@ -539,7 +539,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                               Icon(Icons.check_circle_outline_rounded, color: Color(0xFF10B981), size: 48),
                               SizedBox(height: 12),
                               Text('No Missing Translations Detected!', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                              Text('All registered keys have full translations across all active locales.', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                              Text('All registered keys have full translations across all active locales.', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                             ],
                           ),
                         )
@@ -588,7 +588,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                             children: [
                               const Text('Accessibility Governance Settings', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                               const SizedBox(height: 4),
-                              const Text('Configure platform-wide screen reader tags, contrast defaults, and dynamic font scale limits.', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                              const Text('Configure platform-wide screen reader tags, contrast defaults, and dynamic font scale limits.', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                               const SizedBox(height: 20),
                               Text('Max Allowed Font Scale Factor: ${(_accessibilityConfig?['maxFontScale'] ?? 2.0).toStringAsFixed(1)}x', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                               Slider(
@@ -607,7 +607,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                               const Divider(color: Color(0xFF334155)),
                               SwitchListTile(
                                 title: const Text('High-Contrast Theme Default', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                                subtitle: const Text('Enforce WCAG AAA contrast compliance by default for accessible themes', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                subtitle: const Text('Enforce WCAG AAA contrast compliance by default for accessible themes', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                 value: _accessibilityConfig?['highContrastDefault'] == true,
                                 onChanged: (val) async {
                                   setState(() => _accessibilityConfig?['highContrastDefault'] = val);
@@ -616,7 +616,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                               ),
                               SwitchListTile(
                                 title: const Text('Screen Reader & ARIA Tag Generation', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                                subtitle: const Text('Automatically append semantic accessibility identifiers for TalkBack / VoiceOver', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                subtitle: const Text('Automatically append semantic accessibility identifiers for TalkBack / VoiceOver', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                 value: _accessibilityConfig?['screenReaderAriaEnabled'] == true,
                                 onChanged: (val) async {
                                   setState(() => _accessibilityConfig?['screenReaderAriaEnabled'] = val);
@@ -625,7 +625,7 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                               ),
                               SwitchListTile(
                                 title: const Text('Voice Guidance Support', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                                subtitle: const Text('Enable interactive voice prompts for app action buttons & step navigation', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                subtitle: const Text('Enable interactive voice prompts for app action buttons & step navigation', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                 value: _accessibilityConfig?['voiceGuidanceSupported'] == true,
                                 onChanged: (val) async {
                                   setState(() => _accessibilityConfig?['voiceGuidanceSupported'] = val);

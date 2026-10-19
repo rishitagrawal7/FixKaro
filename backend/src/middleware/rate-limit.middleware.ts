@@ -29,45 +29,72 @@ export function createRateLimiter(config: RateLimitConfig = { maxRequests: 20, w
       return;
     }
 
-    const clientIp = request.ip || (request.headers['x-forwarded-for'] as string) || '127.0.0.1';
-    const routePath = request.routeOptions?.url || request.url;
-    const key = `${routePath}:${clientIp}`;
-    const now = Date.now();
+    // Fastify authoritatively evaluates request.ip based on trustProxy boundary
+    const clientIp = request.ip || '127.0.0.1';
+    const userPart = (request as any).user?.userId ? `user:${(request as any).user.userId}` : `ip:${clientIp}`;
+    const rawUrl = request.routeOptions?.url || request.url || '';
+    const routePath = rawUrl.split('?')[0];
 
-    let record = clientStore.get(key);
-    if (!record) {
-      record = { timestamps: [] };
-      clientStore.set(key, record);
+    // Target phone binding for unauthenticated auth endpoints (prevents spamming victim phone across multiple IPs)
+    const body = request.body as any;
+    const phone = typeof body?.phone === 'string' && body.phone.trim().length > 0 ? body.phone.trim() : null;
+
+    const now = Date.now();
+    const keysToCheck: string[] = [`${routePath}:${userPart}`];
+    if (phone && !(request as any).user?.userId) {
+      keysToCheck.push(`${routePath}:phone:${phone}`);
     }
 
-    // Filter timestamps within current window
-    record.timestamps = record.timestamps.filter(t => now - t < config.windowMs);
+    let isRateLimited = false;
+    let worstRemaining = config.maxRequests;
+    let worstResetTimeSeconds = Math.ceil(config.windowMs / 1000);
 
-    const remaining = Math.max(0, config.maxRequests - record.timestamps.length);
-    const resetTimeSeconds = Math.ceil(
-      (record.timestamps.length > 0
-        ? record.timestamps[0] + config.windowMs - now
-        : config.windowMs) / 1000
-    );
+    for (const key of keysToCheck) {
+      let record = clientStore.get(key);
+      if (!record) {
+        record = { timestamps: [] };
+        clientStore.set(key, record);
+      }
+      record.timestamps = record.timestamps.filter(t => now - t < config.windowMs);
+
+      const remaining = Math.max(0, config.maxRequests - record.timestamps.length);
+      if (remaining < worstRemaining) worstRemaining = remaining;
+
+      const resetSec = Math.ceil(
+        (record.timestamps.length > 0
+          ? record.timestamps[0] + config.windowMs - now
+          : config.windowMs) / 1000
+      );
+      if (resetSec > worstResetTimeSeconds) worstResetTimeSeconds = resetSec;
+
+      if (record.timestamps.length >= config.maxRequests) {
+        isRateLimited = true;
+      }
+    }
 
     reply.header('X-RateLimit-Limit', config.maxRequests);
-    reply.header('X-RateLimit-Remaining', Math.max(0, remaining - 1));
-    reply.header('X-RateLimit-Reset', resetTimeSeconds);
+    reply.header('X-RateLimit-Remaining', Math.max(0, worstRemaining - 1));
+    reply.header('X-RateLimit-Reset', worstResetTimeSeconds);
 
-    if (record.timestamps.length >= config.maxRequests) {
-      reply.header('Retry-After', resetTimeSeconds);
+    if (isRateLimited) {
+      reply.header('Retry-After', worstResetTimeSeconds);
       return reply.status(429).send({
         success: false,
         error: {
           code: 'RATE_LIMIT_EXCEEDED',
           message: 'Too many requests. Please try again after some time.',
           requestId: request.id,
-          retryAfter: resetTimeSeconds
+          retryAfter: worstResetTimeSeconds
         }
       });
     }
 
-    record.timestamps.push(now);
+    for (const key of keysToCheck) {
+      const record = clientStore.get(key);
+      if (record) {
+        record.timestamps.push(now);
+      }
+    }
   };
 }
 

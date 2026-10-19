@@ -57,6 +57,20 @@ export interface BookingWorkerLocationStatusResult {
   lastKnownLocation: {
     latitude: number;
     longitude: number;
+    accuracy?: number;
+    heading?: number;
+    speed?: number;
+    updatedAt?: string;
+    isStale?: boolean;
+  } | null;
+  workerLocation?: {
+    latitude: number;
+    longitude: number;
+    accuracy?: number;
+    heading?: number;
+    speed?: number;
+    updatedAt?: string;
+    isStale?: boolean;
   } | null;
   lastUpdatedAt: string;
   workerArrival: WorkerArrivalInfo;
@@ -352,7 +366,7 @@ export async function getBookingWorkerLocationAndEta(
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
         entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] },
+        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -444,6 +458,7 @@ export async function getBookingWorkerLocationAndEta(
       worker: null,
       eta: null,
       lastKnownLocation: null,
+      workerLocation: null,
       lastUpdatedAt: now,
       workerArrival,
       executionProgress,
@@ -464,6 +479,7 @@ export async function getBookingWorkerLocationAndEta(
       worker: null,
       eta: null,
       lastKnownLocation: null,
+      workerLocation: null,
       lastUpdatedAt: now,
       workerArrival,
       executionProgress,
@@ -493,11 +509,19 @@ export async function getBookingWorkerLocationAndEta(
 
   const eta = calculateWorkerEta(distanceKm);
 
-  const lastKnownLocation =
+  const profileUpdatedAt = workerProfile.updatedAt ? new Date(workerProfile.updatedAt).getTime() : 0;
+  const isStale = profileUpdatedAt > 0 && (nowMs - profileUpdatedAt) > 5 * 60 * 1000;
+
+  const locationData =
     workerProfile.currentLat != null && workerProfile.currentLng != null
       ? {
           latitude: workerProfile.currentLat,
           longitude: workerProfile.currentLng,
+          accuracy: (workerProfile as any).currentAccuracy ?? 10.0,
+          heading: (workerProfile as any).currentHeading ?? 0.0,
+          speed: (workerProfile as any).currentSpeed ?? 0.0,
+          updatedAt: workerProfile.updatedAt ? workerProfile.updatedAt.toISOString() : now,
+          isStale,
         }
       : null;
 
@@ -513,8 +537,9 @@ export async function getBookingWorkerLocationAndEta(
       isOnline: workerProfile.isOnline,
     },
     eta,
-    lastKnownLocation,
-    lastUpdatedAt: now,
+    lastKnownLocation: locationData,
+    workerLocation: locationData,
+    lastUpdatedAt: workerProfile.updatedAt ? workerProfile.updatedAt.toISOString() : now,
     workerArrival,
     executionProgress,
     customerConfirmedAt,

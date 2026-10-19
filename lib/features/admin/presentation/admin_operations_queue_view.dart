@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -61,28 +60,9 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
     }
 
     if (_errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-            const SizedBox(height: 12),
-            Text(
-              _errorMessage!,
-              style: const TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1F2937),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: _loadQueueData,
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
+      return FixKaroErrorState(
+        message: _errorMessage!,
+        onRetry: _loadQueueData,
       );
     }
 
@@ -176,7 +156,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
                           children: [
                             Text('Booking Reference: $ref', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                             const SizedBox(height: 2),
-                            Text('Amount: ₹${(totalPaise / 100).toStringAsFixed(0)} • Needs Manual Dispatch', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                            Text('Amount: ₹${(totalPaise / 100).toStringAsFixed(0)} • Needs Manual Dispatch', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                           ],
                         ),
                       ),
@@ -225,7 +205,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
                           children: [
                             Text('${docType.replaceAll('_', ' ')} Review', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                             const SizedBox(height: 2),
-                            Text('Partner ID: $workerId', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                            Text('Partner ID: $workerId', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                           ],
                         ),
                       ),
@@ -274,7 +254,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
                           children: [
                             Text('Payout Request: ₹${(amountPaise / 100).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                             const SizedBox(height: 2),
-                            Text('Partner ID: $workerId', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                            Text('Partner ID: $workerId', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                           ],
                         ),
                       ),

@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -64,8 +63,7 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: FixKaroTheme.carbonBlack,
-              foregroundColor: Colors.white,
+              backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Generate Export'),
@@ -76,12 +74,29 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
 
     if (confirmed != true || !mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$_selectedExportType export generated successfully.'),
-        backgroundColor: FixKaroDesignSystem.successGreen,
-      ),
+    final res = await _repository.triggerReportExport(
+      dataset: _selectedExportType,
+      format: _selectedFormat,
     );
+
+    if (!mounted) return;
+
+    if (res != null) {
+      final msg = res['message']?.toString() ?? '$_selectedExportType export queued.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: FixKaroDesignSystem.successGreen,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to trigger report export. Verify backend export service.'),
+          backgroundColor: FixKaroDesignSystem.errorRose,
+        ),
+      );
+    }
     _loadHistory();
   }
 
@@ -223,8 +238,7 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
                     ),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroTheme.carbonBlack,
-                        foregroundColor: Colors.white,
+                        backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,
                           vertical: 20,
@@ -263,62 +277,20 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
               : _errorMessage != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.error_outline_rounded,
-                        color: FixKaroDesignSystem.errorRose,
-                        size: 48,
+                  ? FixKaroErrorState(
+                      message: _errorMessage!,
+                      onRetry: _loadHistory,
+                    )
+                  : _exportHistory.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: FixKaroEmptyState(
+                        icon: Icons.description_outlined,
+                        title: 'No Data Exports Generated',
+                        description:
+                            'Select an operational dataset above and click "Export Now" to generate CSV reports.',
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _errorMessage!,
-                        style: const TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1F2937),
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: _loadHistory,
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                )
-              : _exportHistory.isEmpty
-              ? Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 20),
-                    padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF111827),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF1F2937)),
-                    ),
-                    child: const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.description_outlined, color: Color(0xFF71717A), size: 36),
-                        SizedBox(height: 12),
-                        Text(
-                          'No Data Exports Generated',
-                          style: TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w700, fontSize: 15),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Click "Export Now" above to generate a report file.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Color(0xFF71717A), fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
+                    )
               : ListView.separated(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
@@ -368,7 +340,7 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
                                   'Exported $rowCount records • Generated at: $timestamp',
                                   style: const TextStyle(
                                     fontSize: 12,
-                                    color: FixKaroTheme.mutedText,
+                                    color: const Color(0xFF9CA3AF),
                                   ),
                                 ),
                               ],

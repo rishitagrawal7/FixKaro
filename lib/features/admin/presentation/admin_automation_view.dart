@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -107,7 +106,7 @@ class _AdminAutomationViewState extends State<AdminAutomationView> with SingleTi
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Save Rule'),
             ),
@@ -144,21 +143,24 @@ class _AdminAutomationViewState extends State<AdminAutomationView> with SingleTi
         // Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Advanced Operations Automation Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const Text('Advanced Operations Automation Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    const Text('Automate repetitive operational decisions safely with cooldowns & audit trail.', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    const Text('Automate repetitive operational decisions safely with cooldowns & audit trail.', style: TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
               ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Create Rule'),
                 onPressed: _openCreateRuleModal,
@@ -169,42 +171,48 @@ class _AdminAutomationViewState extends State<AdminAutomationView> with SingleTi
 
         // Tab Bar
         Container(
-          color: Colors.white,
+          color: const Color(0xFF0D0E12),
           child: TabBar(
             controller: _tabController,
-            labelColor: FixKaroTheme.carbonBlack,
-            indicatorColor: FixKaroTheme.carbonBlack,
+            labelColor: const Color(0xFFD5B572),
+            unselectedLabelColor: const Color(0xFF9CA3AF),
+            indicatorColor: const Color(0xFFD5B572),
             tabs: [
               Tab(text: 'Automation Rules (${_rules.length})'),
               Tab(text: 'Execution History (${_logs.length})'),
             ],
           ),
         ),
-        const Divider(height: 1),
+        const Divider(height: 1, color: Color(0xFF1F2937)),
 
         // Content Tab View
         Expanded(
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
               : _errorMessage != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-                          const SizedBox(height: 12),
-                          Text(_errorMessage!),
-                          const SizedBox(height: 16),
-                          ElevatedButton(onPressed: _loadAutomationData, child: const Text('Retry')),
-                        ],
-                      ),
-                    )
+                  ? FixKaroErrorState(message: _errorMessage!, onRetry: _loadAutomationData)
                   : TabBarView(
                       controller: _tabController,
                       children: [
                         // Rules Tab
                         _rules.isEmpty
-                            ? const Center(child: FixKaroEmptyState(title: 'No Automation Rules', description: 'Click "Create Rule" to configure rule triggers.'))
+                            ? Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: FixKaroEmptyState(
+                                  icon: Icons.auto_mode_rounded,
+                                  title: 'No Automation Rules',
+                                  description: 'Click "Create Rule" above to configure automated operational decisions.',
+                                  action: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFFD5B572),
+                                      foregroundColor: const Color(0xFF08080A),
+                                    ),
+                                    icon: const Icon(Icons.add_rounded, size: 16),
+                                    label: const Text('Create Rule'),
+                                    onPressed: _openCreateRuleModal,
+                                  ),
+                                ),
+                              )
                             : ListView.separated(
                                 padding: const EdgeInsets.all(20),
                                 itemCount: _rules.length,
@@ -236,7 +244,7 @@ class _AdminAutomationViewState extends State<AdminAutomationView> with SingleTi
                                             children: [
                                               Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                               const SizedBox(height: 4),
-                                              Text('Trigger: $trigger • Action: $action', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                              Text('Trigger: $trigger • Action: $action', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),
@@ -254,7 +262,14 @@ class _AdminAutomationViewState extends State<AdminAutomationView> with SingleTi
 
                         // Execution History Tab
                         _logs.isEmpty
-                            ? const Center(child: FixKaroEmptyState(title: 'No Execution Logs', description: 'No automation rules triggered yet.'))
+                            ? const Padding(
+                                padding: EdgeInsets.all(20),
+                                child: FixKaroEmptyState(
+                                  icon: Icons.history_rounded,
+                                  title: 'No Execution Logs',
+                                  description: 'Audit logs of triggered automation rules will appear here.',
+                                ),
+                              )
                             : ListView.separated(
                                 padding: const EdgeInsets.all(20),
                                 itemCount: _logs.length,
@@ -273,7 +288,7 @@ class _AdminAutomationViewState extends State<AdminAutomationView> with SingleTi
                                             children: [
                                               Text('${l['ruleName']} — Event: ${l['triggerEvent']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                               const SizedBox(height: 2),
-                                              Text('Action: ${l['actionTaken']} • Executed: ${l['timestamp']}', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                              Text('Action: ${l['actionTaken']} • Executed: ${l['timestamp']}', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),

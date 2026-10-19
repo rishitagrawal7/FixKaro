@@ -36,6 +36,35 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
   const token = authHeader.substring(7).trim();
   const env = getEnv();
 
+  // Development/Test fallback for worker offline/mock session token
+  if (token === 'wrk_mock_session_token' && env.NODE_ENV !== 'production') {
+    const prisma = (request as any).server?.prisma || (request as any).prisma || getFallbackPrisma();
+    let workerProfile = await prisma.workerProfile.findFirst({
+      where: { verificationStatus: 'VERIFIED' }
+    });
+    if (!workerProfile) {
+      workerProfile = await prisma.workerProfile.findFirst();
+    }
+
+    if (workerProfile) {
+      request.user = {
+        userId: workerProfile.userId,
+        role: UserRole.WORKER
+      };
+      return;
+    }
+
+    let workerUser = await prisma.user.findFirst({ where: { role: UserRole.WORKER } });
+    if (!workerUser) {
+      workerUser = await prisma.user.findFirst();
+    }
+    request.user = {
+      userId: workerUser ? workerUser.id : '00000000-0000-0000-0000-000000000001',
+      role: UserRole.WORKER
+    };
+    return;
+  }
+
   try {
     const payload = verifyJwt(token, env.JWT_SECRET);
     const userId = payload.sub || (payload as any).userId;

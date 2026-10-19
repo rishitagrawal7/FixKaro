@@ -14,12 +14,14 @@ class CustomerWebTrackingView extends StatefulWidget {
   final BookingModel? initialBooking;
   final ValueChanged<BookingModel>? onOpenChat;
   final VoidCallback? onBackToBookings;
+  final ValueChanged<BookingModel>? onRateBooking;
 
   const CustomerWebTrackingView({
     super.key,
     this.initialBooking,
     this.onOpenChat,
     this.onBackToBookings,
+    this.onRateBooking,
   });
 
   @override
@@ -31,6 +33,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
   final WorkerTrackingRepository _trackingRepo = WorkerTrackingRepository.instance;
   BookingModel? _activeBooking;
   bool _isRefreshing = false;
+  bool _isConfirming = false;
   String? _refreshError;
 
   Timer? _trackingPollingTimer;
@@ -131,21 +134,42 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       return;
     }
     try {
-      final res = await _bookingRepository.fetchBookingTracking(booking.id);
-      if (res == null || !mounted) return;
-      final workerLoc = res['workerLocation'] as Map<String, dynamic>?;
+      final rawRes = await _bookingRepository.fetchBookingTracking(booking.id);
+      if (rawRes == null || !mounted) return;
+      final res = rawRes['data'] is Map<String, dynamic>
+          ? rawRes['data'] as Map<String, dynamic>
+          : rawRes;
+
+      final serverStatusStr = res['bookingStatus'] as String?;
+      if (serverStatusStr != null) {
+        final serverStatus = BookingStatus.values.firstWhere(
+          (s) => s.name.toLowerCase() == serverStatusStr.toLowerCase(),
+          orElse: () => BookingStatus.confirmed,
+        );
+        if (serverStatus == BookingStatus.serviceCompleted || serverStatus == BookingStatus.cancelled) {
+          _trackingPollingTimer?.cancel();
+          _trackingRepo.stopTrackingSession();
+          return;
+        }
+      }
+
+      final workerLoc = (res['workerLocation'] ?? res['lastKnownLocation']) as Map<String, dynamic>?;
       if (workerLoc != null &&
           workerLoc['latitude'] != null &&
           workerLoc['longitude'] != null) {
+        final isStale = workerLoc['isStale'] == true;
+        final updatedAtStr = workerLoc['updatedAt'] as String? ?? res['lastUpdatedAt'] as String?;
+        final timestamp = updatedAtStr != null ? DateTime.tryParse(updatedAtStr) ?? DateTime.now() : DateTime.now();
+
         _trackingRepo.updateRealLocation(TrackingLocation(
           latitude: (workerLoc['latitude'] as num).toDouble(),
           longitude: (workerLoc['longitude'] as num).toDouble(),
           accuracy: (workerLoc['accuracy'] as num?)?.toDouble() ?? 10.0,
           heading: (workerLoc['heading'] as num?)?.toDouble() ?? 0.0,
           speed: (workerLoc['speed'] as num?)?.toDouble() ?? 0.0,
-          timestamp: DateTime.now(),
-          isOnline: true,
-          status: TrackingStatusState.live,
+          timestamp: timestamp,
+          isOnline: !isStale,
+          status: isStale ? TrackingStatusState.stale : TrackingStatusState.live,
         ));
       } else {
         // Backend responded but no location data yet
@@ -747,6 +771,57 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
+                    if (statusEnum == BookingStatus.arrived) ...[
+                      ElevatedButton.icon(
+                        onPressed: _isConfirming ? null : () async {
+                          setState(() => _isConfirming = true);
+                          await BookingRepository.instance.confirmServiceStart(booking.id);
+                          if (!mounted) return;
+                          setState(() {
+                            _isConfirming = false;
+                            _activeBooking = _activeBooking?.copyWith(status: BookingStatus.serviceStarted.displayName);
+                          });
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Service started! Specialist is now executing the repair.')),
+                          );
+                        },
+                        icon: _isConfirming
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.play_arrow_rounded, size: 18),
+                        label: const Text('Confirm Entry & Start Service'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: FixKaroDesignSystem.successGreen,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        ),
+                      ),
+                    ],
+                    if (statusEnum == BookingStatus.serviceStarted) ...[
+                      ElevatedButton.icon(
+                        onPressed: _isConfirming ? null : () async {
+                          setState(() => _isConfirming = true);
+                          await BookingRepository.instance.confirmServiceCompletion(booking.id);
+                          if (!mounted) return;
+                          setState(() {
+                            _isConfirming = false;
+                            _activeBooking = _activeBooking?.copyWith(status: BookingStatus.serviceCompleted.displayName);
+                          });
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Service marked completed! Thank you.')),
+                          );
+                          widget.onRateBooking?.call(booking);
+                        },
+                        icon: _isConfirming
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.check_circle_rounded, size: 18),
+                        label: const Text('Confirm Completion & Rate'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: FixKaroTheme.carbonBlack,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        ),
+                      ),
+                    ],
                     OutlinedButton.icon(
                       onPressed: () => CustomerWebBookingDetailsModal.show(context, booking: booking),
                       icon: const Icon(Icons.receipt_long_rounded, size: 16),

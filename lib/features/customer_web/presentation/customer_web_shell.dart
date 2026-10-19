@@ -2,18 +2,19 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/auth_repository.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
+import '../../../../core/widgets/fixkaro_logo.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/home/data/home_repository.dart';
 import '../../../../features/profile/data/profile_repository.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/services/storage_service.dart';
-import '../../cart/data/cart_repository.dart';
-import '../../cart/domain/cart_item.dart';
 import 'views/customer_web_auth_modal.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import 'views/customer_web_booking_view.dart';
 import 'views/customer_web_cart_modal.dart';
+import 'views/customer_web_saved_services_modal.dart';
+import 'views/customer_web_offers_modal.dart';
 import 'views/customer_web_catalog_view.dart';
 import 'views/customer_web_chat_view.dart';
 import 'views/customer_web_home_view.dart';
@@ -482,21 +483,22 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
               padding: const EdgeInsets.all(24),
               child: Row(
                 children: [
+                  const FixKaroLogo.horizontal(height: 28),
+                  const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: FixKaroTheme.softFawn,
-                      borderRadius: BorderRadius.circular(10),
+                      color: FixKaroDesignSystem.heroSurface,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
                     ),
-                    child: const Icon(Icons.home_repair_service_rounded, color: FixKaroTheme.carbonBlack, size: 20),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'FixKaro Web',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: FixKaroTheme.carbonBlack,
+                    child: const Text(
+                      'WEB',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: FixKaroTheme.carbonBlack,
+                      ),
                     ),
                   ),
                 ],
@@ -506,35 +508,22 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
             _buildDrawerTile(Icons.home_filled, 'Home', 0),
             _buildDrawerTile(Icons.grid_view_rounded, 'Service Catalog', 1),
             _buildDrawerTile(Icons.receipt_long_rounded, 'My Bookings', 2),
-            _buildDrawerTile(Icons.near_me_rounded, 'Live Tracking', 3),
             _buildDrawerTile(Icons.chat_bubble_outline, 'Customer Chat', 4),
             _buildDrawerTile(Icons.person_outline, 'Profile & Settings', 5),
-            const Divider(color: FixKaroDesignSystem.cardBorder, height: 1),
-            ValueListenableBuilder<List<CartItem>>(
-              valueListenable: CartRepository.instance.itemsNotifier,
-              builder: (ctx, items, _) {
-                final count = CartRepository.instance.totalItemCount;
-                return ListTile(
-                  leading: const Icon(Icons.shopping_bag_outlined, color: FixKaroTheme.mutedText),
-                  title: const Text('My Cart', style: TextStyle(color: FixKaroTheme.carbonBlack)),
-                  trailing: count > 0
-                      ? Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: FixKaroTheme.softFawn,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '$count',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: FixKaroTheme.carbonBlack),
-                          ),
-                        )
-                      : null,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    CustomerWebCartModal.show(context, onProceedToBooking: _startBooking);
-                  },
-                );
+            ListTile(
+              leading: const Icon(Icons.favorite_border_rounded, color: FixKaroTheme.mutedText),
+              title: const Text('Saved Services', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+              onTap: () {
+                Navigator.of(context).pop();
+                CustomerWebSavedServicesModal.show(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.local_offer_outlined, color: FixKaroTheme.mutedText),
+              title: const Text('Offers & Coupons', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+              onTap: () {
+                Navigator.of(context).pop();
+                CustomerWebOffersModal.show(context);
               },
             ),
           ],

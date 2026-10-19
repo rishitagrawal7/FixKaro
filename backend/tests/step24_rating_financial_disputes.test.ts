@@ -85,12 +85,18 @@ class Step24MockPrisma {
   };
   workerSupportTicket = {
     findFirst: async ({ where }: any) => this.workerSupportTickets.find(t => {
-      if (where.bookingId && t.bookingId !== where.bookingId) return false;
+      if (where.bookingId) {
+        if (Array.isArray(where.bookingId.in) && !where.bookingId.in.includes(t.bookingId)) return false;
+        if (typeof where.bookingId === 'string' && t.bookingId !== where.bookingId) return false;
+      }
       if (where.status?.in && !where.status.in.includes(t.status)) return false;
       return true;
     }) || null,
     findMany: async ({ where }: any) => this.workerSupportTickets.filter(t => {
-      if (where.bookingId && t.bookingId !== where.bookingId) return false;
+      if (where.bookingId) {
+        if (Array.isArray(where.bookingId.in) && !where.bookingId.in.includes(t.bookingId)) return false;
+        if (typeof where.bookingId === 'string' && t.bookingId !== where.bookingId) return false;
+      }
       return true;
     }),
     create: async ({ data }: any) => {
@@ -214,7 +220,7 @@ beforeAll(async () => {
 
 afterAll(async () => { await app.close(); });
 
-describe("Phase 7 — Rating, Financial Sync & Customer Disputes", () => {
+describe("Phase 7 ï¿½ Rating, Financial Sync & Customer Disputes", () => {
   // -- 1. CUSTOMER POST-SERVICE RATING FLOW ----------------------------------
   it("customer rates completed booking with 5 stars and review text (201 Created)", async () => {
     const res = await app.inject({
@@ -278,7 +284,7 @@ describe("Phase 7 — Rating, Financial Sync & Customer Disputes", () => {
     expect(res.json().data.financialSync.synced).toBe(true);
     expect(res.json().data.financialSync.status).toBe("SETTLED_TO_LEDGER");
 
-    const ledger = mockPrisma.financialLedgers.find(l => l.bookingId === inProgBkId && l.accountType === "WORKER_PAYOUT");
+    const ledger = mockPrisma.financialLedgers.find(l => l.bookingId === inProgBkId && (l.accountType === "WORKER_EARNING" || l.accountType === "WORKER_PAYOUT"));
     expect(ledger).toBeDefined();
     expect(ledger.entryType).toBe("CREDIT");
     expect(Number(ledger.amountPaise)).toBe(40000); // 80% of 50000 paise

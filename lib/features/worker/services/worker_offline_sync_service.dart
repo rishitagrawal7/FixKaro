@@ -1,0 +1,304 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/services/storage_service.dart';
+import '../data/worker_repository.dart';
+import 'worker_connectivity_service.dart';
+
+enum WorkerSyncState {
+  synced,
+  pendingSync,
+  failed,
+}
+
+class WorkerQueuedAction {
+  final String id;
+  final String actionType; // 'UPDATE_JOB_STATUS', 'CREATE_EXPENSE', 'ATTACH_PROOF', 'UPDATE_CHECKLIST'
+  final String targetId; // e.g. bookingId
+  final Map<String, dynamic> payload;
+  final DateTime createdAt;
+  WorkerSyncState syncStatus;
+  int retryCount;
+  String? errorMessage;
+
+  WorkerQueuedAction({
+    required this.id,
+    required this.actionType,
+    required this.targetId,
+    required this.payload,
+    required this.createdAt,
+    this.syncStatus = WorkerSyncState.pendingSync,
+    this.retryCount = 0,
+    this.errorMessage,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'actionType': actionType,
+    'targetId': targetId,
+    'payload': payload,
+    'createdAt': createdAt.toIso8601String(),
+    'syncStatus': syncStatus.name,
+    'retryCount': retryCount,
+    'errorMessage': errorMessage,
+  };
+
+  factory WorkerQueuedAction.fromJson(Map<String, dynamic> json) => WorkerQueuedAction(
+    id: json['id'] as String,
+    actionType: json['actionType'] as String,
+    targetId: json['targetId'] as String,
+    payload: Map<String, dynamic>.from(json['payload'] as Map),
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    syncStatus: WorkerSyncState.values.firstWhere(
+      (s) => s.name == json['syncStatus'],
+      orElse: () => WorkerSyncState.pendingSync,
+    ),
+    retryCount: (json['retryCount'] as num?)?.toInt() ?? 0,
+    errorMessage: json['errorMessage'] as String?,
+  );
+}
+
+class WorkerOfflineSyncService {
+  WorkerOfflineSyncService._() {
+    _loadQueue();
+    // Auto-listen to connectivity changes
+    WorkerConnectivityService.instance.isOnlineNotifier.addListener(() {
+      if (WorkerConnectivityService.instance.isOnlineNotifier.value) {
+        processQueue();
+      }
+    });
+  }
+
+  static final WorkerOfflineSyncService instance = WorkerOfflineSyncService._();
+
+  static const String _storageKey = 'worker_offline_sync_queue_v1';
+  final FixKaroStorageService _storage = FixKaroStorageService.instance;
+
+  final ValueNotifier<List<WorkerQueuedAction>> queueNotifier =
+      ValueNotifier<List<WorkerQueuedAction>>([]);
+
+  bool _isSyncing = false;
+
+  int get pendingCount => queueNotifier.value
+      .where((a) => a.syncStatus == WorkerSyncState.pendingSync)
+      .length;
+
+  bool get hasPending => pendingCount > 0;
+
+  WorkerSyncState getSyncStateForTask(String taskId) {
+    final actions = queueNotifier.value.where((a) => a.targetId == taskId).toList();
+    if (actions.isEmpty) return WorkerSyncState.synced;
+    if (actions.any((a) => a.syncStatus == WorkerSyncState.failed)) {
+      return WorkerSyncState.failed;
+    }
+    if (actions.any((a) => a.syncStatus == WorkerSyncState.pendingSync)) {
+      return WorkerSyncState.pendingSync;
+    }
+    return WorkerSyncState.synced;
+  }
+
+  String? getFailureMessageForTask(String taskId) {
+    final failed = queueNotifier.value.firstWhere(
+      (a) => a.targetId == taskId && a.syncStatus == WorkerSyncState.failed,
+      orElse: () => WorkerQueuedAction(
+        id: '',
+        actionType: '',
+        targetId: '',
+        payload: {},
+        createdAt: DateTime.now(),
+      ),
+    );
+    return failed.errorMessage;
+  }
+
+  void _loadQueue() {
+    try {
+      final list = _storage.getJsonList(_storageKey);
+      if (list != null) {
+        queueNotifier.value = list
+            .map((item) => WorkerQueuedAction.fromJson(Map<String, dynamic>.from(item as Map)))
+            .toList();
+      }
+    } catch (e) {
+      debugPrint('[WorkerOfflineSync] Error loading queue: $e');
+    }
+  }
+
+  Future<void> _persistQueue() async {
+    try {
+      final jsonList = queueNotifier.value.map((a) => a.toJson()).toList();
+      await _storage.setJsonList(_storageKey, jsonList);
+    } catch (e) {
+      debugPrint('[WorkerOfflineSync] Error saving queue: $e');
+    }
+  }
+
+  Future<WorkerQueuedAction> enqueueAction({
+    required String actionType,
+    required String targetId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final current = List<WorkerQueuedAction>.from(queueNotifier.value);
+
+    // Guard: Deduplicate pending action if identical actionType and targetId is already queued
+    final existingIndex = current.indexWhere(
+      (a) => a.actionType == actionType && a.targetId == targetId && a.syncStatus == WorkerSyncState.pendingSync,
+    );
+
+    if (existingIndex >= 0) {
+      final existing = current[existingIndex];
+      final updated = WorkerQueuedAction(
+        id: existing.id,
+        actionType: actionType,
+        targetId: targetId,
+        payload: payload,
+        createdAt: DateTime.now(),
+        syncStatus: WorkerSyncState.pendingSync,
+        retryCount: existing.retryCount,
+      );
+      current[existingIndex] = updated;
+      queueNotifier.value = current;
+      await _persistQueue();
+
+      if (WorkerConnectivityService.instance.isOnlineNotifier.value) {
+        unawaited(processQueue());
+      }
+      return updated;
+    }
+
+    final action = WorkerQueuedAction(
+      id: 'sync_${DateTime.now().millisecondsSinceEpoch}_${targetId.hashCode.abs()}',
+      actionType: actionType,
+      targetId: targetId,
+      payload: payload,
+      createdAt: DateTime.now(),
+      syncStatus: WorkerSyncState.pendingSync,
+    );
+
+    current.add(action);
+    queueNotifier.value = current;
+    await _persistQueue();
+
+    // Trigger process attempt if online
+    if (WorkerConnectivityService.instance.isOnlineNotifier.value) {
+      unawaited(processQueue());
+    }
+
+    return action;
+  }
+
+  Future<void> processQueue() async {
+    if (_isSyncing) return;
+    if (!WorkerConnectivityService.instance.isOnlineNotifier.value) return;
+
+    final pending = queueNotifier.value
+        .where((a) => a.syncStatus == WorkerSyncState.pendingSync)
+        .toList();
+
+    if (pending.isEmpty) return;
+
+    _isSyncing = true;
+    debugPrint('[WorkerOfflineSync] Processing ${pending.length} pending offline actions...');
+
+    final currentQueue = List<WorkerQueuedAction>.from(queueNotifier.value);
+
+    for (final action in pending) {
+      try {
+        action.retryCount++;
+        final success = await _executeAction(action);
+        if (success) {
+          action.syncStatus = WorkerSyncState.synced;
+          action.errorMessage = null;
+        }
+      } on ApiException catch (e) {
+        if (e.statusCode == 0 || e.statusCode == 408) {
+          // Still offline or timed out; leave in pendingSync
+          debugPrint('[WorkerOfflineSync] Network error on action ${action.id}, will retry: ${e.message}');
+          break; // Stop loop if network is unreachable
+        } else {
+          // Server rejected with 4xx or 5xx; mark failed with reason
+          action.syncStatus = WorkerSyncState.failed;
+          action.errorMessage = e.message;
+          debugPrint('[WorkerOfflineSync] Fatal rejection for action ${action.id}: ${e.message}');
+        }
+      } catch (e) {
+        action.syncStatus = WorkerSyncState.failed;
+        action.errorMessage = e.toString();
+      }
+    }
+
+    // Retain only pending or failed items, clean up synced older items
+    queueNotifier.value = currentQueue.where((a) => a.syncStatus != WorkerSyncState.synced).toList();
+    await _persistQueue();
+    _isSyncing = false;
+  }
+
+  Future<bool> _executeAction(WorkerQueuedAction action) async {
+    final repo = WorkerRepository.instance;
+
+    switch (action.actionType) {
+      case 'UPDATE_JOB_STATUS':
+        final status = action.payload['status'] as String;
+        final startOtp = action.payload['startJobOtp'] as String?;
+        await repo.api.updateJobStatus(
+          action.targetId,
+          status,
+          startJobOtp: startOtp,
+        );
+        return true;
+
+      case 'CREATE_EXPENSE':
+        final amountPaise = action.payload['amountPaise'] as int;
+        final desc = action.payload['description'] as String;
+        final cat = action.payload['category'] as String?;
+        await repo.api.createJobExpense(
+          action.targetId,
+          amountPaise: amountPaise,
+          description: desc,
+          category: cat,
+        );
+        return true;
+
+      case 'ATTACH_PROOF':
+        final fileUrl = action.payload['fileUrl'] as String;
+        final proofType = action.payload['proofType'] as String?;
+        await repo.api.attachJobProof(
+          action.targetId,
+          fileUrl: fileUrl,
+          proofType: proofType,
+        );
+        return true;
+
+      case 'UPDATE_CHECKLIST':
+        final itemId = action.payload['itemId'] as String;
+        final completed = action.payload['completed'] as bool;
+        await repo.api.updateJobChecklistItem(
+          action.targetId,
+          itemId,
+          completed: completed,
+        );
+        return true;
+
+      default:
+        debugPrint('[WorkerOfflineSync] Unknown action type: ${action.actionType}');
+        return true;
+    }
+  }
+
+  void clearFailedAction(String actionId) {
+    queueNotifier.value = queueNotifier.value.where((a) => a.id != actionId).toList();
+    _persistQueue();
+  }
+
+  void retryFailedAction(String actionId) {
+    for (final a in queueNotifier.value) {
+      if (a.id == actionId) {
+        a.syncStatus = WorkerSyncState.pendingSync;
+        a.errorMessage = null;
+      }
+    }
+    queueNotifier.value = List.from(queueNotifier.value);
+    _persistQueue();
+    processQueue();
+  }
+}

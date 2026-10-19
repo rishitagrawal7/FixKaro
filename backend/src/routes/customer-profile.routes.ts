@@ -4,7 +4,17 @@ import {
   getProfileHandler,
   updateProfileHandler,
   registerCustomerFcmTokenHandler,
-  requestCustomerAccountDeletionHandler
+  requestCustomerAccountDeletionHandler,
+  getCustomerMaintenanceCalendarHandler,
+  toggleMaintenanceReminderHandler,
+  getCustomerServicePassportHandler,
+  getCustomerSavedBundlesHandler,
+  createCustomerSavedBundleHandler,
+  deleteCustomerSavedBundleHandler,
+  getCustomerPreferenceProfileHandler,
+  updateCustomerPreferenceProfileHandler,
+  verifyAssignedWorkerHandler,
+  reportSuspiciousWorkerHandler,
 } from '../controllers/customer-profile.controller.js';
 
 export async function customerProfileRoutes(fastify: FastifyInstance) {
@@ -13,4 +23,24 @@ export async function customerProfileRoutes(fastify: FastifyInstance) {
   fastify.post('/api/v1/customer/notifications/fcm-token', { preHandler: [requireAuth] }, registerCustomerFcmTokenHandler);
   fastify.delete('/api/v1/profile', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, requestCustomerAccountDeletionHandler);
   fastify.post('/api/v1/profile/account/delete', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, requestCustomerAccountDeletionHandler);
+
+  // 1. Service Maintenance Calendar
+  fastify.get('/api/v1/customer/maintenance-calendar', { preHandler: [requireAuth] }, getCustomerMaintenanceCalendarHandler);
+  fastify.post('/api/v1/customer/maintenance-calendar/:serviceId/reminder', { preHandler: [requireAuth] }, toggleMaintenanceReminderHandler);
+
+  // 2. Service Passport (Property Service Records)
+  fastify.get('/api/v1/customer/service-passport', { preHandler: [requireAuth] }, getCustomerServicePassportHandler);
+
+  // 3. Saved Service Bundles
+  fastify.get('/api/v1/customer/saved-bundles', { preHandler: [requireAuth] }, getCustomerSavedBundlesHandler);
+  fastify.post('/api/v1/customer/saved-bundles', { preHandler: [requireAuth] }, createCustomerSavedBundleHandler);
+  fastify.delete('/api/v1/customer/saved-bundles/:bundleId', { preHandler: [requireAuth] }, deleteCustomerSavedBundleHandler);
+
+  // 4. Customer Preference Profile
+  fastify.get('/api/v1/customer/preference-profile', { preHandler: [requireAuth] }, getCustomerPreferenceProfileHandler);
+  fastify.patch('/api/v1/customer/preference-profile', { preHandler: [requireAuth] }, updateCustomerPreferenceProfileHandler);
+
+  // 5. Trust & Service Verification Center
+  fastify.get('/api/v1/customer/verify-worker/:workerId', { preHandler: [requireAuth] }, verifyAssignedWorkerHandler);
+  fastify.post('/api/v1/customer/verify-worker/:workerId/report-suspicious', { preHandler: [requireAuth] }, reportSuspiciousWorkerHandler);
 }

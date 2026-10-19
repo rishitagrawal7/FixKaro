@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../home/data/home_repository.dart';
@@ -126,6 +127,8 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
   }
 
   Future<void> _handlePaymentAndBooking() async {
+    if (_isProcessing) return;
+
     final authed = await ensureCustomerAuthenticated(context);
     if (!authed || !mounted) return;
 
@@ -232,6 +235,11 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
             reason: paymentResult.message,
           ),
         );
+        if (mounted) {
+          setState(() {
+            _isProcessing = false;
+          });
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(paymentResult.message ?? 'Payment failed.'),
@@ -245,9 +253,10 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
       setState(() {
         _isProcessing = false;
       });
+      final msg = e is ApiException ? e.message : 'Failed to confirm booking. Please try again.';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to confirm booking: $e'),
+          content: Text(msg),
           backgroundColor: FixKaroDesignSystem.errorRose,
         ),
       );
@@ -460,16 +469,27 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
                         child: SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
-                            onPressed: _handlePaymentAndBooking,
-                            icon: const Icon(
-                              Icons.lock_outline_rounded,
-                              size: 18,
-                            ),
+                            onPressed: _isProcessing ? null : _handlePaymentAndBooking,
+                            icon: _isProcessing
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 18,
+                                  ),
                             label: Text(
-                              _selectedMethod ==
-                                      PaymentMethodType.payOnCompletion
-                                  ? 'Confirm & Book Now'
-                                  : 'Pay ₹${breakdown.totalAmount.toStringAsFixed(0)} & Book',
+                              _isProcessing
+                                  ? 'Processing Booking...'
+                                  : (_selectedMethod ==
+                                          PaymentMethodType.payOnCompletion
+                                      ? 'Confirm & Book Now'
+                                      : 'Pay ₹${breakdown.totalAmount.toStringAsFixed(0)} & Book'),
                             ),
                           ),
                         ),

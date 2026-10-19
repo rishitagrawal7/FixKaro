@@ -57,7 +57,8 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
     });
 
     try {
-      final disputes = await _repository.fetchDisputes();
+      final queue = await _repository.fetchDisputesQueue();
+      final disputes = queue.isNotEmpty ? queue : await _repository.fetchDisputes();
       final incidents = await _repository.fetchIncidents();
       if (!mounted) return;
       setState(() {
@@ -80,18 +81,22 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(newStatus == 'RESOLVED' ? 'Resolve Dispute Ticket' : 'Close Dispute Ticket'),
+        backgroundColor: const Color(0xFF1E293B),
+        title: Text('Update Dispute Status to $newStatus', style: const TextStyle(color: Colors.white)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Enter resolution notes / audit summary:'),
+            const Text('Enter resolution summary / staff action notes:', style: TextStyle(color: Color(0xFF94A3B8))),
             const SizedBox(height: 12),
             TextField(
               controller: notesController,
+              style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(
                 labelText: 'Resolution Summary',
-                hintText: 'e.g., Customer refunded ₹300, Worker warned on punctuality',
+                labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+                hintText: 'e.g., Customer compensated ₹300, Worker completed follow-up review',
+                hintStyle: TextStyle(color: Colors.grey),
                 border: OutlineInputBorder(),
               ),
               maxLines: 3,
@@ -99,14 +104,14 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel', style: TextStyle(color: Colors.grey))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: newStatus == 'RESOLVED' ? FixKaroDesignSystem.successGreen : FixKaroTheme.carbonBlack,
+              backgroundColor: newStatus == 'RESOLVED' ? FixKaroDesignSystem.successGreen : const Color(0xFF2563EB),
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(newStatus == 'RESOLVED' ? 'Confirm Resolution' : 'Close'),
+            child: Text(newStatus == 'RESOLVED' ? 'Confirm Resolution' : 'Update Status'),
           ),
         ],
       ),
@@ -114,10 +119,13 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
 
     if (confirmed != true || !mounted) return;
 
-    final success = await _repository.updateDisputeStatus(
-      disputeId,
+    final note = notesController.text.trim();
+    final success = await _repository.disputeAction(
+      disputeId: disputeId,
+      action: newStatus == 'RESOLVED' ? 'RESOLVE' : 'UPDATE_STATUS',
       status: newStatus,
-      resolutionNotes: notesController.text.trim().isNotEmpty ? notesController.text.trim() : null,
+      resolution: newStatus == 'RESOLVED' ? note : null,
+      internalNote: note.isNotEmpty ? note : null,
     );
 
     if (!mounted) return;
@@ -126,14 +134,57 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Dispute marked as $newStatus.'),
-          backgroundColor: newStatus == 'RESOLVED' ? FixKaroDesignSystem.successGreen : FixKaroTheme.carbonBlack,
+          backgroundColor: newStatus == 'RESOLVED' ? FixKaroDesignSystem.successGreen : const Color(0xFF2563EB),
         ),
       );
       _loadData();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to update dispute.')),
+      // Fallback to updateDisputeStatus
+      await _repository.updateDisputeStatus(disputeId, status: newStatus, resolutionNotes: note);
+      _loadData();
+    }
+  }
+
+  Future<void> _handleAddInternalNote(String disputeId) async {
+    final noteCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: const Text('Add Internal Staff Note', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: noteCtrl,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(
+            labelText: 'Internal Note (Hidden from Customer/Worker)',
+            labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+            border: OutlineInputBorder(),
+          ),
+          maxLines: 3,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Save Note'),
+          ),
+        ],
+      ),
+    );
+
+    if (ok == true && noteCtrl.text.trim().isNotEmpty && mounted) {
+      final success = await _repository.disputeAction(
+        disputeId: disputeId,
+        action: 'ADD_NOTE',
+        internalNote: noteCtrl.text.trim(),
       );
+      if (mounted && success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Internal staff note recorded.'), backgroundColor: FixKaroDesignSystem.successGreen),
+        );
+        _loadData();
+      }
     }
   }
 
@@ -317,7 +368,8 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                       items: const [
                         DropdownMenuItem(value: 'ALL', child: Text('All Statuses')),
                         DropdownMenuItem(value: 'OPEN', child: Text('OPEN')),
-                        DropdownMenuItem(value: 'IN_PROGRESS', child: Text('IN_PROGRESS')),
+                        DropdownMenuItem(value: 'UNDER_REVIEW', child: Text('UNDER_REVIEW')),
+                        DropdownMenuItem(value: 'ACTION_REQUIRED', child: Text('ACTION_REQUIRED')),
                         DropdownMenuItem(value: 'RESOLVED', child: Text('RESOLVED')),
                         DropdownMenuItem(value: 'CLOSED', child: Text('CLOSED')),
                       ],
@@ -361,18 +413,28 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                 itemBuilder: (context, index) {
                                   final d = filteredDisputes[index];
                                   final id = d['id']?.toString() ?? '';
-                                  final bookingId = d['bookingId']?.toString();
+                                  final bookingId = d['bookingId']?.toString() ?? d['bookingReference']?.toString();
                                   final subject = d['subject']?.toString() ?? d['category']?.toString() ?? 'Support Dispute';
                                   final status = d['status']?.toString() ?? 'OPEN';
+                                  final reporterMap = d['reporter'] as Map?;
+                                  final reporterName = reporterMap?['name']?.toString() ?? 'Reporter';
+                                  final reporterRole = reporterMap?['role']?.toString() ?? 'CUSTOMER';
+                                  final category = d['category']?.toString() ?? 'General';
+                                  final evidence = d['evidenceReference']?.toString();
+                                  final assignedStaff = d['assignedAdmin']?.toString() ?? 'Unassigned';
+                                  final resolution = d['resolution']?.toString();
+                                  final timeline = (d['timeline'] as List? ?? []);
 
                                   Color statusColor = FixKaroDesignSystem.errorRose;
                                   if (status == 'RESOLVED') statusColor = FixKaroDesignSystem.successGreen;
-                                  if (status == 'IN_PROGRESS') statusColor = FixKaroTheme.softFawn;
+                                  if (status == 'UNDER_REVIEW') statusColor = const Color(0xFFFBBF24);
+                                  if (status == 'ACTION_REQUIRED') statusColor = Colors.orange;
                                   if (status == 'CLOSED') statusColor = Colors.grey;
 
                                   return FixKaroSectionCard(
                                     padding: const EdgeInsets.all(16),
                                     child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Icon(Icons.support_agent_rounded, color: statusColor, size: 28),
                                         const SizedBox(width: 16),
@@ -394,30 +456,57 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                                 ],
                                               ),
                                               const SizedBox(height: 4),
-                                              Text('Ticket ID: $id', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                                              if (bookingId != null)
-                                                Text('Linked Booking: $bookingId', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                              Text(
+                                                'Reporter: $reporterName ($reporterRole) • Category: $category',
+                                                style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 13, fontWeight: FontWeight.w600),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                'Booking: #${bookingId ?? id} • Assigned: $assignedStaff • Timeline: ${timeline.length} events',
+                                                style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12),
+                                              ),
+                                              if (evidence != null && evidence.isNotEmpty) ...[
+                                                const SizedBox(height: 2),
+                                                Text('Evidence Ref: $evidence', style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 12)),
+                                              ],
+                                              if (resolution != null && resolution.isNotEmpty) ...[
+                                                const SizedBox(height: 4),
+                                                Text('Resolution: $resolution', style: const TextStyle(color: FixKaroDesignSystem.successGreen, fontSize: 12, fontWeight: FontWeight.bold)),
+                                              ],
                                             ],
                                           ),
                                         ),
                                         const SizedBox(width: 16),
-                                        if (status == 'OPEN' || status == 'IN_PROGRESS') ...[
-                                          ElevatedButton.icon(
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: FixKaroDesignSystem.successGreen,
-                                              foregroundColor: Colors.white,
+                                        Column(
+                                          crossAxisAlignment: CrossAxisAlignment.end,
+                                          children: [
+                                            Wrap(
+                                              spacing: 8,
+                                              children: [
+                                                OutlinedButton.icon(
+                                                  icon: const Icon(Icons.note_add_rounded, size: 14),
+                                                  label: const Text('Note'),
+                                                  onPressed: () => _handleAddInternalNote(id),
+                                                ),
+                                                if (status != 'RESOLVED' && status != 'CLOSED') ...[
+                                                  OutlinedButton(
+                                                    onPressed: () => _handleDisputeResolution(id, 'ACTION_REQUIRED'),
+                                                    child: const Text('Escalate'),
+                                                  ),
+                                                  ElevatedButton.icon(
+                                                    style: ElevatedButton.styleFrom(
+                                                      backgroundColor: FixKaroDesignSystem.successGreen,
+                                                      foregroundColor: Colors.white,
+                                                    ),
+                                                    icon: const Icon(Icons.check_rounded, size: 16),
+                                                    label: const Text('Resolve'),
+                                                    onPressed: () => _handleDisputeResolution(id, 'RESOLVED'),
+                                                  ),
+                                                ],
+                                              ],
                                             ),
-                                            icon: const Icon(Icons.check_rounded, size: 16),
-                                            label: const Text('Resolve'),
-                                            onPressed: () => _handleDisputeResolution(id, 'RESOLVED'),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          OutlinedButton.icon(
-                                            icon: const Icon(Icons.close_rounded, size: 16),
-                                            label: const Text('Close'),
-                                            onPressed: () => _handleDisputeResolution(id, 'CLOSED'),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ],
                                     ),
                                   );
@@ -470,7 +559,7 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                                 ],
                                               ),
                                               const SizedBox(height: 4),
-                                              Text('Incident ID: $incId • Entity: $entityId', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                              Text('Incident ID: $incId • Entity: $entityId', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                               if (desc != null && desc.isNotEmpty) ...[
                                                 const SizedBox(height: 4),
                                                 Text(desc, style: const TextStyle(fontSize: 13)),

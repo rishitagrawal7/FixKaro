@@ -235,11 +235,11 @@ class _AdminWorkerEarningsIncentiveViewState extends State<AdminWorkerEarningsIn
             // ── Active Date Range Display ────────────────────────────
             Row(
               children: [
-                const Icon(Icons.date_range_rounded, size: 14, color: FixKaroTheme.mutedText),
+                const Icon(Icons.date_range_rounded, size: 14, color: const Color(0xFF9CA3AF)),
                 const SizedBox(width: 4),
                 Text(
                   '${_formatDate(activeRange.start)} - ${_formatDate(activeRange.end)}',
-                  style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText, fontWeight: FontWeight.w500),
+                  style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF), fontWeight: FontWeight.w500),
                 ),
                 if (_selectedPeriod == 'Custom Date Range') ...[
                   const SizedBox(width: 8),
@@ -393,7 +393,7 @@ class _AdminWorkerEarningsIncentiveViewState extends State<AdminWorkerEarningsIn
                   children: [
                     Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 2),
-                    Text('$phone • $city', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13)),
+                    Text('$phone • $city', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13)),
                   ],
                 ),
               ),
@@ -413,7 +413,7 @@ class _AdminWorkerEarningsIncentiveViewState extends State<AdminWorkerEarningsIn
               child: _MetricCard(
                 title: 'Gross Service Value',
                 value: '₹${baseEstimate.toStringAsFixed(0)}',
-                color: FixKaroTheme.carbonBlack,
+                color: const Color(0xFFF4F4F5),
               ),
             ),
             const SizedBox(width: 8),
@@ -421,7 +421,7 @@ class _AdminWorkerEarningsIncentiveViewState extends State<AdminWorkerEarningsIn
               child: _MetricCard(
                 title: 'Platform Comm. (15%)',
                 value: '₹${commissionEstimate.toStringAsFixed(0)}',
-                color: FixKaroTheme.mutedText,
+                color: const Color(0xFF9CA3AF),
               ),
             ),
           ],
@@ -457,7 +457,7 @@ class _AdminWorkerEarningsIncentiveViewState extends State<AdminWorkerEarningsIn
               padding: const EdgeInsets.all(16.0),
               child: Text(
                 'No recorded dispatch events for $name during this period.',
-                style: const TextStyle(color: FixKaroTheme.mutedText),
+                style: const TextStyle(color: const Color(0xFF9CA3AF)),
               ),
             ),
           )
@@ -495,7 +495,7 @@ class _MetricCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+          Text(title, style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
           const SizedBox(height: 4),
           Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
         ],

@@ -35,8 +35,18 @@ import { devOtpRoutes } from './routes/dev.routes.js';
 
 export function buildApp(prisma?: PrismaClient): FastifyInstance {
   const env = getEnv();
+  // trustProxy: Fastify accepts string | boolean | string[].
+  // Numeric hop count (e.g. "2") is passed as a string; Fastify handles it.
+  const trustProxyConfig: string | boolean | string[] = env.TRUST_PROXY === 'true'
+    ? (env.NODE_ENV === 'production' ? false : true)
+    : env.TRUST_PROXY === 'false'
+    ? false
+    : env.TRUST_PROXY.includes(',')
+    ? env.TRUST_PROXY.split(',').map(s => s.trim())
+    : env.TRUST_PROXY; // string (IP, CIDR, or numeric hop-count string)
 
   const app = fastify({
+    trustProxy: trustProxyConfig,
     bodyLimit: 1048576, // 1MB payload ceiling
     logger: {
       level: env.LOG_LEVEL,
@@ -50,12 +60,20 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
         'body.token',
         'body.accessToken',
         'body.refreshToken',
+        // Phone numbers, access codes & gate codes
+        'body.phone',
+        'body.phoneNumber',
+        'body.accessCode',
+        'body.gateCode',
+        'body.pin',
         // Razorpay & payment secrets
         'body.razorpayKeySecret',
         'body.keySecret',
         'body.webhookSecret',
         'body.signature',
         'body.razorpaySignature',
+        'body.cardNumber',
+        'body.cvv',
         // Bank / payout destination fields
         'body.accountNumber',
         'body.ifscCode',
@@ -159,9 +177,9 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
   app.register(warrantyRoutes);
   app.register(serviceAreaRoutes);
 
-  // TEST-ONLY: Mount dev OTP retrieval route when SMS_PROVIDER=dev_test (never in production)
-  // This conditional is evaluated at buildApp() time — the route is never registered in production.
-  if (env.SMS_PROVIDER === 'dev_test' && env.NODE_ENV !== 'production') {
+  // TEST-ONLY: Mount dev routes (never in production)
+  // This conditional is evaluated at buildApp() time — the routes are never registered in production.
+  if (env.NODE_ENV !== 'production') {
     app.register(devOtpRoutes);
   }
 
@@ -181,8 +199,8 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     const sanitizeMessage = (msg: string): string => {
       if (!msg) return 'An error occurred.';
       return msg
-        .replace(/(password|secret|jwt|token|otp|api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|authorization)=[\w\-\.\:\+\/]+/gi, '$1=[REDACTED]')
-        .replace(/("(?:password|secret|jwt|token|otp|apiKey|api_key|authToken|accessToken|refreshToken|authorization)"):\s*"[^"]+"/gi, '$1: "[REDACTED]"');
+        .replace(/(password|secret|jwt|token|otp|api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|authorization|access[_-]?code|gate[_-]?code|phone|phone[_-]?number)=[\w\-\.\:\+\/]+/gi, '$1=[REDACTED]')
+        .replace(/("(?:password|secret|jwt|token|otp|apiKey|api_key|authToken|accessToken|refreshToken|authorization|accessCode|gateCode|phone|phoneNumber|panNumber|aadharNumber)"):\s*"[^"]+"/gi, '$1: "[REDACTED]"');
     };
 
     const rawMessage = (statusCode >= 500 || isPrismaError) && env.NODE_ENV === 'production'
@@ -193,6 +211,9 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
 
     // Log without exposing secrets — use structured log only for non-client errors
     if (statusCode >= 500 || isPrismaError) {
+      if (env.NODE_ENV !== 'production') {
+        console.error('[DEV ERROR LOG]', error);
+      }
       request.log.error({
         requestId: request.id,
         statusCode,

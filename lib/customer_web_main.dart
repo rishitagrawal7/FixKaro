@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'core/design_system/fixkaro_design_system.dart';
 import 'core/network/auth_repository.dart';
 import 'core/services/feature_flag_service.dart';
+import 'core/services/localization_service.dart';
 import 'core/services/storage_service.dart';
 import 'core/theme/fixkaro_theme.dart';
 import 'features/customer_web/presentation/customer_web_shell.dart';
@@ -41,24 +42,30 @@ class FixKaroCustomerWebApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'FixKaro - On-Demand Home Services & Repairs',
-      theme: FixKaroTheme.lightTheme.copyWith(
-        scaffoldBackgroundColor: FixKaroDesignSystem.ivoryMist,
-        colorScheme: FixKaroTheme.lightTheme.colorScheme.copyWith(
-          primary: FixKaroTheme.softFawn,
-          surface: FixKaroDesignSystem.cardSurface,
-          onSurface: FixKaroTheme.carbonBlack,
-        ),
-      ),
-      home: CustomerWebShell(initialPath: initialPath),
-      onGenerateRoute: (settings) {
-        return MaterialPageRoute(
-          settings: settings,
-          builder: (context) => CustomerWebShell(
-            initialPath: settings.name ?? initialPath,
+    return ValueListenableBuilder<String>(
+      valueListenable: FixKaroLocalization.instance.currentLanguageNotifier,
+      builder: (context, language, _) {
+        return MaterialApp(
+          key: ValueKey(language),
+          debugShowCheckedModeBanner: false,
+          title: FixKaroLocalization.tr('app_name'),
+          theme: FixKaroTheme.lightTheme.copyWith(
+            scaffoldBackgroundColor: FixKaroDesignSystem.ivoryMist,
+            colorScheme: FixKaroTheme.lightTheme.colorScheme.copyWith(
+              primary: FixKaroTheme.softFawn,
+              surface: FixKaroDesignSystem.cardSurface,
+              onSurface: FixKaroTheme.carbonBlack,
+            ),
           ),
+          home: CustomerWebShell(initialPath: initialPath),
+          onGenerateRoute: (settings) {
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (context) => CustomerWebShell(
+                initialPath: settings.name ?? initialPath,
+              ),
+            );
+          },
         );
       },
     );

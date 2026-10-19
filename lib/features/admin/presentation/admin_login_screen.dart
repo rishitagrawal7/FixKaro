@@ -1,6 +1,7 @@
 import '../../../core/design_system/admin_editorial_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/admin_repository.dart';
 import 'admin_shell.dart';
 
@@ -15,11 +16,11 @@ class AdminLoginScreen extends StatefulWidget {
 class _AdminLoginScreenState extends State<AdminLoginScreen>
     with SingleTickerProviderStateMixin {
   final AdminRepository _repository = AdminRepository.instance;
-  final TextEditingController _phoneController = TextEditingController();
-  final TextEditingController _otpController = TextEditingController();
+  final TextEditingController _identifierController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  bool _otpSent = false;
+  bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -41,20 +42,13 @@ class _AdminLoginScreenState extends State<AdminLoginScreen>
 
   @override
   void dispose() {
-    _phoneController.dispose();
-    _otpController.dispose();
+    _identifierController.dispose();
+    _passwordController.dispose();
     _fadeController.dispose();
     super.dispose();
   }
 
-  String _cleanPhone(String input) {
-    final digits = input.replaceAll(RegExp(r'\D'), '');
-    if (digits.length == 10) return '+91$digits';
-    if (digits.length == 12 && digits.startsWith('91')) return '+$digits';
-    return input.trim();
-  }
-
-  Future<void> _handleRequestOtp() async {
+  Future<void> _handlePasswordLogin() async {
     if (!_formKey.currentState!.validate() || _isLoading) return;
 
     setState(() {
@@ -62,54 +56,46 @@ class _AdminLoginScreenState extends State<AdminLoginScreen>
       _errorMessage = null;
     });
 
-    final phone = _cleanPhone(_phoneController.text);
-    final success = await _repository.requestOtp(phone);
+    final identifier = _identifierController.text.trim();
+    final password = _passwordController.text;
 
-    if (!mounted) return;
-
-    setState(() {
-      _isLoading = false;
-      if (success) {
-        _otpSent = true;
-      } else {
-        _errorMessage =
-            'Failed to dispatch OTP. Please check mobile number format and backend connection.';
-      }
-    });
-  }
-
-  Future<void> _handleVerifyOtp() async {
-    final otp = _otpController.text.trim();
-    if (otp.length != 6 || _isLoading) {
-      setState(() => _errorMessage = 'Please enter the valid 6-digit OTP code.');
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    final phone = _cleanPhone(_phoneController.text);
-    final success = await _repository.verifyOtp(phone: phone, otp: otp);
-
-    if (!mounted) return;
-
-    if (success && _repository.hasAdminPrivileges) {
-      setState(() => _isLoading = false);
-      if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const AdminShell()),
-        (route) => false,
+    try {
+      final success = await _repository.loginWithPassword(
+        identifier: identifier,
+        password: password,
       );
-      return;
-    }
 
-    setState(() {
-      _isLoading = false;
-      _errorMessage =
-          'Access denied. Valid administrative privileges and active session required.';
-    });
+      if (!mounted) return;
+
+      if (success && _repository.hasAdminPrivileges) {
+        setState(() => _isLoading = false);
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const AdminShell()),
+          (route) => false,
+        );
+        return;
+      }
+
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Access denied. Valid administrative privileges and active session required.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      final errStr = e.toString();
+      String userMessage = 'Authentication failed. Please verify your administrative credentials.';
+      if (errStr.contains('PASSWORD_NOT_CONFIGURED')) {
+        userMessage = 'Password has not been initialized for this account. Run: npm run admin:set-password';
+      } else if (errStr.contains('ACCOUNT_LOCKED')) {
+        userMessage = 'Account temporarily locked due to repeated failed attempts. Please retry later.';
+      } else if (errStr.contains('INVALID_CREDENTIALS')) {
+        userMessage = 'Invalid email/username or password.';
+      }
+      setState(() {
+        _isLoading = false;
+        _errorMessage = userMessage;
+      });
+    }
   }
 
   @override
@@ -147,18 +133,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen>
                             if (MediaQuery.of(context).size.width < 900) ...[
                               Row(
                                 children: [
-                                  Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      color: AdminEditorialTheme.accentGold,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: const Icon(
-                                      Icons.admin_panel_settings_rounded,
-                                      color: Colors.black,
-                                      size: 20,
-                                    ),
+                                  const FixKaroLogo.squircle(
+                                    height: 38,
+                                    width: 38,
                                   ),
                                   const SizedBox(width: 12),
                                   const Text(
@@ -193,11 +170,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen>
                             const SizedBox(height: 14),
 
                             // ── Editorial headline ────────────────────────
-                            Text(
-                              _otpSent
-                                  ? 'Enter your\nverification code.'
-                                  : 'Sign in to\nyour console.',
-                              style: const TextStyle(
+                            const Text(
+                              'Sign in to\nyour console.',
+                              style: TextStyle(
                                 color: AdminEditorialTheme.textPrimary,
                                 fontSize: 38,
                                 fontWeight: FontWeight.w800,
@@ -208,11 +183,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen>
                             const SizedBox(height: 12),
 
                             // ── Subline ───────────────────────────────────
-                            Text(
-                              _otpSent
-                                  ? 'A 6-digit OTP was sent to\n${_phoneController.text.trim()}'
-                                  : 'Authorized administrative & staff\naccess only.',
-                              style: const TextStyle(
+                            const Text(
+                              'Authorized administrative & staff\ncredentials required.',
+                              style: TextStyle(
                                 color: AdminEditorialTheme.textSecondary,
                                 fontSize: 14.5,
                                 height: 1.5,
@@ -226,96 +199,66 @@ class _AdminLoginScreenState extends State<AdminLoginScreen>
                               const SizedBox(height: 24),
                             ],
 
-                            // ── Phone input ───────────────────────────────
-                            if (!_otpSent) ...[
-                              _DarkLabel(label: 'Admin Mobile Number'),
-                              const SizedBox(height: 8),
-                              _DarkTextFormField(
-                                controller: _phoneController,
-                                hintText: '+91 98765 43210',
-                                keyboardType: TextInputType.phone,
-                                prefixIcon: Icons.phone_outlined,
-                                onSubmitted: (_) => _handleRequestOtp(),
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Enter registered admin mobile';
-                                  }
-                                  final digits =
-                                      val.replaceAll(RegExp(r'\D'), '');
-                                  if (digits.length < 10) {
-                                    return 'Enter a valid 10-digit mobile number';
-                                  }
-                                  return null;
+                            // ── Identifier input ──────────────────────────
+                            const _DarkLabel(label: 'Admin Email or Username'),
+                            const SizedBox(height: 8),
+                            _DarkTextFormField(
+                              controller: _identifierController,
+                              hintText: 'admin@fixkaro.in or phone',
+                              keyboardType: TextInputType.emailAddress,
+                              prefixIcon: Icons.admin_panel_settings_outlined,
+                              onSubmitted: (_) => _handlePasswordLogin(),
+                              validator: (val) {
+                                if (val == null || val.trim().isEmpty) {
+                                  return 'Enter registered administrative identifier';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 20),
+
+                            // ── Password input ────────────────────────────
+                            const _DarkLabel(label: 'Password'),
+                            const SizedBox(height: 8),
+                            _DarkTextFormField(
+                              controller: _passwordController,
+                              hintText: '••••••••',
+                              obscureText: _obscurePassword,
+                              prefixIcon: Icons.lock_outline_rounded,
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 18,
+                                  color: AdminEditorialTheme.textMuted,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _obscurePassword = !_obscurePassword;
+                                  });
                                 },
                               ),
-                              const SizedBox(height: 28),
+                              onSubmitted: (_) => _handlePasswordLogin(),
+                              validator: (val) {
+                                if (val == null || val.isEmpty) {
+                                  return 'Enter administrative password';
+                                }
+                                if (val.length < 8) {
+                                  return 'Password must be at least 8 characters';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 28),
 
-                              _PrimaryButton(
-                                label: 'Send Secure OTP',
-                                isLoading: _isLoading,
-                                onPressed: _handleRequestOtp,
-                              ),
-                            ]
+                            // ── Sign In CTA ───────────────────────────────
+                            _PrimaryButton(
+                              label: 'Sign In to Console',
+                              isLoading: _isLoading,
+                              onPressed: _handlePasswordLogin,
+                            ),
 
-                            // ── OTP input + actions ───────────────────────
-                            else ...[
-                              _DarkLabel(label: '6-Digit OTP Code'),
-                              const SizedBox(height: 8),
-                              _DarkTextFormField(
-                                controller: _otpController,
-                                hintText: '· · · · · ·',
-                                keyboardType: TextInputType.number,
-                                maxLength: 6,
-                                textAlign: TextAlign.center,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                letterSpacing: 10,
-                                fontSize: 26,
-                                prefixIcon: Icons.lock_outline_rounded,
-                                onSubmitted: (_) => _handleVerifyOtp(),
-                                validator: (val) =>
-                                    val == null || val.trim().length != 6
-                                        ? 'Enter 6-digit OTP'
-                                        : null,
-                              ),
-                              const SizedBox(height: 28),
-
-                              _PrimaryButton(
-                                label: 'Verify & Access Console',
-                                isLoading: _isLoading,
-                                onPressed: _handleVerifyOtp,
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Resend + Change number row
-                              Row(
-                                children: [
-                                  _GhostButton(
-                                    label: 'Resend OTP',
-                                    onPressed:
-                                        _isLoading ? null : _handleRequestOtp,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    width: 1,
-                                    height: 14,
-                                    color: AdminEditorialTheme.subtleBorder,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  _GhostButton(
-                                    label: 'Change Number',
-                                    onPressed: _isLoading
-                                        ? null
-                                        : () => setState(() {
-                                              _otpSent = false;
-                                              _otpController.clear();
-                                              _errorMessage = null;
-                                            }),
-                                  ),
-                                ],
-                              ),
-                            ],
 
                             const SizedBox(height: 48),
 
@@ -363,18 +306,9 @@ class _LeftBrandPanel extends StatelessWidget {
           // Brand mark
           Row(
             children: [
-              Container(
-                width: 44,
+              const FixKaroLogo.squircle(
                 height: 44,
-                decoration: BoxDecoration(
-                  color: AdminEditorialTheme.accentGold,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: Colors.black,
-                  size: 24,
-                ),
+                width: 44,
               ),
               const SizedBox(width: 14),
               const Column(
@@ -505,12 +439,9 @@ class _DarkTextFormField extends StatelessWidget {
     required this.controller,
     required this.hintText,
     this.keyboardType = TextInputType.text,
+    this.obscureText = false,
     this.prefixIcon,
-    this.maxLength,
-    this.textAlign = TextAlign.start,
-    this.inputFormatters,
-    this.letterSpacing,
-    this.fontSize,
+    this.suffixIcon,
     this.onSubmitted,
     this.validator,
   });
@@ -518,12 +449,9 @@ class _DarkTextFormField extends StatelessWidget {
   final TextEditingController controller;
   final String hintText;
   final TextInputType keyboardType;
+  final bool obscureText;
   final IconData? prefixIcon;
-  final int? maxLength;
-  final TextAlign textAlign;
-  final List<TextInputFormatter>? inputFormatters;
-  final double? letterSpacing;
-  final double? fontSize;
+  final Widget? suffixIcon;
   final ValueChanged<String>? onSubmitted;
   final FormFieldValidator<String>? validator;
 
@@ -532,28 +460,24 @@ class _DarkTextFormField extends StatelessWidget {
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
-      maxLength: maxLength,
-      textAlign: textAlign,
-      inputFormatters: inputFormatters,
+      obscureText: obscureText,
       onFieldSubmitted: onSubmitted,
       validator: validator,
-      style: TextStyle(
+      style: const TextStyle(
         color: AdminEditorialTheme.textPrimary,
-        fontSize: fontSize ?? 15,
+        fontSize: 15,
         fontWeight: FontWeight.w500,
-        letterSpacing: letterSpacing,
       ),
       decoration: InputDecoration(
         counterText: '',
         hintText: hintText,
         hintStyle: TextStyle(
           color: AdminEditorialTheme.textMuted.withValues(alpha: 0.5),
-          letterSpacing: letterSpacing,
-          fontSize: fontSize,
         ),
         prefixIcon: prefixIcon != null
             ? Icon(prefixIcon, size: 18, color: AdminEditorialTheme.textMuted)
             : null,
+        suffixIcon: suffixIcon,
         filled: true,
         fillColor: AdminEditorialTheme.surfaceElevated,
         contentPadding: const EdgeInsets.symmetric(
@@ -648,34 +572,7 @@ class _PrimaryButton extends StatelessWidget {
   }
 }
 
-// ─── Ghost secondary button ───────────────────────────────────────────────────
 
-class _GhostButton extends StatelessWidget {
-  const _GhostButton({required this.label, this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextButton(
-      style: TextButton.styleFrom(
-        foregroundColor: AdminEditorialTheme.textSecondary,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      onPressed: onPressed,
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
-  }
-}
 
 // ─── Error banner ─────────────────────────────────────────────────────────────
 

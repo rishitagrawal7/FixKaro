@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../booking/data/booking_repository.dart';
+import '../../booking/domain/booking_model.dart';
+import '../../booking/presentation/report_issue_sheet.dart';
 
 class CustomerSupportScreen extends StatelessWidget {
   const CustomerSupportScreen({super.key});
@@ -216,13 +219,101 @@ class CustomerSupportScreen extends StatelessWidget {
                   child: ElevatedButton(
                     onPressed: () {
                       Navigator.of(context).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Support request recorded. Our representative will contact you shortly.'),
+                      _handleRaiseTicket(context, title);
+                    },
+                    child: const Text('Raise Support Ticket'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _handleRaiseTicket(BuildContext context, String categoryTitle) {
+    final bookings = BookingRepository.instance.bookingsNotifier.value;
+
+    if (bookings.isEmpty) {
+      showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('Booking-Linked Support'),
+          content: Text(
+            'Official support tickets are linked to service bookings for tracking and technician accountability.\n\n'
+            'Since you do not have any active bookings, please call our toll-free support line at 1800-123-FIXKARO or email support@fixkaro.in for assistance regarding "$categoryTitle".',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Understood'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Select Booking for Issue',
+                  style: Theme.of(ctx).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Select the booking related to "$categoryTitle" to raise an official dispute ticket.',
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: bookings.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, idx) {
+                      final booking = bookings[idx];
+                      return FixKaroSectionCard(
+                        padding: const EdgeInsets.all(12),
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: FixKaroDesignSystem.heroSurface,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.build_circle_outlined,
+                              color: FixKaroTheme.softFawn,
+                            ),
+                          ),
+                          title: Text(booking.service.name),
+                          subtitle: Text(
+                            'ID: ${booking.id} • ${booking.formattedDate}\nStatus: ${booking.statusEnum.displayName}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            ReportIssueSheet.show(context, booking);
+                          },
                         ),
                       );
                     },
-                    child: const Text('Raise Support Ticket'),
                   ),
                 ),
               ],

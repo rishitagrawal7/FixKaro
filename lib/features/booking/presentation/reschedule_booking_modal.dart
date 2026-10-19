@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/booking_repository.dart';
@@ -112,28 +113,42 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
       return;
     }
 
-    final success = await _repository.rescheduleBooking(
-      widget.booking.id,
-      newScheduledDate: _selectedDate,
-      newScheduledSlot: _selectedSlot,
-      reason: _reasonController.text.trim(),
-    );
-
-    if (!mounted) return;
-    setState(() => _isSubmitting = false);
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Appointment rescheduled to $_selectedDate ($_selectedSlot).'),
-          backgroundColor: FixKaroDesignSystem.successGreen,
-        ),
+    try {
+      final success = await _repository.rescheduleBooking(
+        widget.booking.id,
+        newScheduledDate: _selectedDate,
+        newScheduledSlot: _selectedSlot,
+        reason: _reasonController.text.trim(),
       );
-      widget.onRescheduled();
-      Navigator.of(context).pop();
-    } else {
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Appointment rescheduled to $_selectedDate ($_selectedSlot).'),
+            backgroundColor: FixKaroDesignSystem.successGreen,
+          ),
+        );
+        widget.onRescheduled();
+        Navigator.of(context).pop();
+      } else {
+        setState(() {
+          _errorMessage = 'Failed to reschedule appointment. Please try selecting a different slot.';
+        });
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
-        _errorMessage = 'Failed to reschedule appointment. Please try selecting a different slot.';
+        _isSubmitting = false;
+        _errorMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = 'Failed to reschedule appointment: $e';
       });
     }
   }

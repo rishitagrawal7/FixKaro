@@ -250,16 +250,40 @@ class CustomerWebNotificationsModal extends StatelessWidget {
 
   IconData _getNotificationIcon(String type) {
     switch (type.toLowerCase()) {
-      case 'booking':
       case 'booking_created':
+      case 'booking_schedule_selected':
         return Icons.receipt_long_rounded;
-      case 'assigned':
-      case 'technician':
-        return Icons.person_rounded;
-      case 'payment':
+      case 'worker_accepted':
+      case 'worker_assigned':
+        return Icons.person_pin_circle_rounded;
+      case 'worker_en_route':
+        return Icons.directions_car_rounded;
+      case 'job_started':
+        return Icons.build_rounded;
+      case 'job_completed':
+        return Icons.check_circle_rounded;
+      case 'booking_cancelled':
+      case 'booking_cancelled_worker':
+        return Icons.cancel_rounded;
+      case 'booking_status_changed':
+        return Icons.update_rounded;
+      case 'payment_success':
+        return Icons.payments_rounded;
+      case 'payment_failed':
         return Icons.payment_rounded;
-      case 'rating':
-        return Icons.star_rounded;
+      case 'refund_initiated':
+      case 'refund_completed':
+        return Icons.currency_rupee_rounded;
+      case 'professional_offline':
+      case 'tracking_status_changed':
+        return Icons.location_on_rounded;
+      case 'address_saved':
+      case 'address_update_successful':
+        return Icons.home_rounded;
+      case 'new_job_assigned':
+        return Icons.assignment_ind_rounded;
+      case 'settlement_updated':
+        return Icons.account_balance_wallet_rounded;
       default:
         return Icons.notifications_rounded;
     }

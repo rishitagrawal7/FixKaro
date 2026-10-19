@@ -61,7 +61,7 @@ describe('INDEX 53 — Operational Cost & Resource Planning Center', () => {
     expect(res.json().data.length).toBeGreaterThan(0);
   });
 
-  it('POST /api/v1/admin/cost-planning/budgets allocates new branch operating budget', async () => {
+  it('POST /api/v1/admin/cost-planning/budgets allocates new branch operating budget with persistence', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/admin/cost-planning/budgets',
@@ -75,6 +75,31 @@ describe('INDEX 53 — Operational Cost & Resource Planning Center', () => {
     });
     expect(res.statusCode).toBe(201);
     expect(res.json().data.allocatedRupees).toBe(250000);
+
+    // Verify persistence in subsequent GET
+    const getRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/cost-planning/budgets',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(getRes.statusCode).toBe(200);
+    const found = getRes.json().data.find((b: any) => b.branchId === 'branch_delhi_south');
+    expect(found).toBeDefined();
+    expect(found.allocatedRupees).toBe(250000);
+  });
+
+  it('POST /api/v1/admin/cost-planning/budgets rejects invalid negative budget', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/cost-planning/budgets',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        branchId: 'branch_invalid',
+        allocatedRupees: -5000,
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().success).toBe(false);
   });
 
   it('POST /api/v1/admin/cost-planning/simulate runs cost simulation scenario', async () => {

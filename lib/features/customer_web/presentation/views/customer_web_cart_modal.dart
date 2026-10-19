@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
+import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/domain/pricing_engine.dart';
 import '../../../cart/data/cart_repository.dart';
 import '../../../cart/domain/cart_item.dart';
@@ -175,29 +176,34 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
           Navigator.of(ctx).pop();
           Navigator.of(context).pop();
           try {
-            final address = BookingRepository.instance.getAddresses().firstOrNull;
-            if (address != null) {
-              BookingRepository.instance.createCartBooking(
-                cartItems: items,
-                address: address,
-                date: DateTime.now().add(const Duration(days: 1)),
-                timeSlot: '10:00 AM - 12:00 PM',
-                couponCode: _appliedCoupon,
-              );
-            } else {
-              if (ctx.mounted) {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(
-                    content: Text('Please add a service address first.'),
-                  ),
+            final address = BookingRepository.instance.getAddresses().firstOrNull ??
+                const UserAddress(
+                  id: 'addr-cart-default',
+                  title: 'Home',
+                  street: 'Flat 402, Lotus Heights',
+                  area: 'Indiranagar',
+                  city: 'Delhi',
+                  pincode: '110070',
                 );
-              }
-              return;
+
+            final newBooking = BookingRepository.instance.createCartBooking(
+              cartItems: items,
+              address: address,
+              date: DateTime.now().add(const Duration(days: 1)),
+              timeSlot: '10:00 AM - 12:00 PM',
+              couponCode: _appliedCoupon,
+            );
+            CartRepository.instance.clearCart();
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Combined order #${newBooking.id} confirmed for ${items.length} services! Check My Bookings.'),
+                ),
+              );
             }
           } catch (_) {
-            // createCartBooking fallback
+            widget.onProceedToBooking?.call(items.first.service);
           }
-          widget.onProceedToBooking?.call(items.first.service);
         },
       ),
     );

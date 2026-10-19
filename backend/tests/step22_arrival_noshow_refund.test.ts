@@ -60,6 +60,20 @@ class Step22MockPrisma {
       const customer = this.customerProfiles.find((c) => c.id === b.customerId) || null;
       return { ...b, address, customer, bookingItems: b.bookingItems || [] };
     },
+    findFirst: async ({ where }: any) => {
+      const b = this.bookings.find((book) => {
+        if (where.id && book.id === where.id) return true;
+        if (where.bookingReference && book.bookingReference === where.bookingReference) return true;
+        if (where.OR) {
+          return where.OR.some((cond: any) => (cond.id && book.id === cond.id) || (cond.bookingReference && book.bookingReference === cond.bookingReference));
+        }
+        return false;
+      });
+      if (!b) return null;
+      const address = this.addresses.find((a) => a.id === b.addressId) || null;
+      const customer = this.customerProfiles.find((c) => c.id === b.customerId) || null;
+      return { ...b, address, customer, bookingItems: b.bookingItems || [] };
+    },
     update: async ({ where, data }: any) => {
       const b = this.bookings.find((book) => book.id === where.id);
       if (b) Object.assign(b, data);
@@ -242,7 +256,7 @@ afterAll(async () => {
   await app.close();
 });
 
-describe("Phase 7 — Worker Arrival, No-Show Flows & Cancellation Refund Integration", () => {
+describe("Phase 7 ï¿½ Worker Arrival, No-Show Flows & Cancellation Refund Integration", () => {
   // -- 1. WORKER ARRIVAL ------------------------------------------------------
   it("assigned worker marks arrival successfully with 15-min waiting timer", async () => {
     const res = await app.inject({

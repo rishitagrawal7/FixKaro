@@ -33,7 +33,8 @@ export async function checkOperationalGate(
   operation: 'BOOKINGS' | 'PAYMENTS' | 'COUPONS' | 'CHAT'
 ): Promise<{ allowed: boolean; reason?: string; code?: string }> {
   // 1. Check Maintenance Mode
-  const inMaintenance = await isFeatureEnabled(prisma, 'maintenance_mode');
+  const envMaintenance = process.env.MAINTENANCE_MODE === 'true';
+  const inMaintenance = envMaintenance || await isFeatureEnabled(prisma, 'maintenance_mode');
   if (inMaintenance) {
     let msg = 'Platform is currently undergoing maintenance. Please try again shortly.';
     try {
@@ -52,9 +53,14 @@ export async function checkOperationalGate(
 
   // 2. Operation-specific feature flags and emergency killswitches
   if (operation === 'BOOKINGS') {
+    // Check environment-level kill switch first (instant halt without DB query)
+    const envKillSwitch = process.env.KILL_SWITCH_ACTIVE === 'true' ||
+      process.env.BOOKING_KILL_SWITCH === 'true' ||
+      process.env.EMERGENCY_DISABLE_BOOKINGS === 'true';
+
     const newBookingsEnabled = await isFeatureEnabled(prisma, 'new_bookings_enabled');
     const emergencyBookingDisabled = await isFeatureEnabled(prisma, 'emergency_disable_bookings');
-    if (!newBookingsEnabled || emergencyBookingDisabled) {
+    if (envKillSwitch || !newBookingsEnabled || emergencyBookingDisabled) {
       return {
         allowed: false,
         code: 'BOOKINGS_SUSPENDED',

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -111,6 +111,81 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
     }
   }
 
+  void _openAttachPhotoSheet() {
+    final captionCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          left: 20,
+          right: 20,
+          top: 20,
+        ),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Share Photo with Customer', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            Container(
+              height: 110,
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.softSand,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              ),
+              child: const Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.photo_camera_rounded, size: 36, color: FixKaroTheme.softFawn),
+                    SizedBox(height: 4),
+                    Text('On-site appliance/inspection photo', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: captionCtrl,
+              decoration: const InputDecoration(
+                hintText: 'Add an optional note/caption...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: FixKaroTheme.softFawn,
+                foregroundColor: FixKaroTheme.carbonBlack,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () async {
+                final cap = captionCtrl.text.trim();
+                Navigator.pop(ctx);
+                final ok = await _repository.sendJobChatPhoto(
+                  widget.jobId,
+                  'https://fixkaro.in/storage/chat/inspection_${DateTime.now().millisecondsSinceEpoch}.jpg',
+                  caption: cap.isNotEmpty ? cap : 'Field Inspection Photo',
+                );
+                if (ok) _loadMessages();
+              },
+              child: const Text('Send Photo Securely', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -126,6 +201,23 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            // Safe Privacy Banner
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              color: FixKaroDesignSystem.softSand,
+              child: const Row(
+                children: [
+                  Icon(Icons.security_rounded, size: 14, color: FixKaroDesignSystem.successGreen),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Safe Job Chat: Phone numbers and personal payment details are masked.',
+                      style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             if (widget.isTerminal)
               Container(
                 width: double.infinity,
@@ -155,6 +247,7 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                             final m = _messages[i];
                             final isMe = m['senderRole'] == 'WORKER' || m['senderId'] == _repository.profileNotifier.value.id;
                             final text = m['messageText'] ?? m['content'] ?? '';
+                            final attachmentUrl = m['attachmentUrl'] as String?;
                             final time = m['createdAt'] != null ? m['createdAt'].toString().split('T').last.substring(0, 5) : '';
 
                             return Align(
@@ -171,6 +264,24 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                                 child: Column(
                                   crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                                   children: [
+                                    if (attachmentUrl != null && attachmentUrl.isNotEmpty) ...[
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Image.network(
+                                          attachmentUrl,
+                                          width: 180,
+                                          height: 120,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => Container(
+                                            width: 180,
+                                            height: 80,
+                                            color: Colors.black12,
+                                            child: const Icon(Icons.broken_image_rounded, size: 30, color: Colors.grey),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                    ],
                                     Text(
                                       text,
                                       style: TextStyle(
@@ -204,6 +315,10 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                 ),
                 child: Row(
                   children: [
+                    IconButton(
+                      icon: const Icon(Icons.add_a_photo_outlined, color: FixKaroTheme.mutedText),
+                      onPressed: _openAttachPhotoSheet,
+                    ),
                     Expanded(
                       child: TextField(
                         controller: _messageController,

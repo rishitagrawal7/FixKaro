@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixkaro_app/core/network/auth_repository.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
 import 'package:fixkaro_app/features/booking/domain/payment_model.dart';
@@ -7,6 +8,8 @@ import 'package:fixkaro_app/features/cart/data/cart_repository.dart';
 import 'package:fixkaro_app/features/cart/presentation/checkout_screen.dart';
 import 'package:fixkaro_app/features/cart/presentation/review_order_screen.dart';
 import 'package:fixkaro_app/features/home/data/home_repository.dart';
+import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
+import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +36,20 @@ void main() {
   );
 
   setUp(() {
+    AuthRepository.instance.currentUserNotifier.value = const AuthUser(
+      id: 'usr-101',
+      phone: '+91 98765 43210',
+      role: 'CUSTOMER',
+    );
+    ProfileRepository.instance.login(
+      profile: UserProfile(
+        id: 'usr-101',
+        name: 'Test Customer',
+        email: 'customer@fixkaro.com',
+        phone: '+91 98765 43210',
+        memberSince: DateTime(2025, 1, 15),
+      ),
+    );
     CartRepository.instance.clearCart();
     BookingRepository.instance.addressesNotifier.value = [sampleAddress];
     BookingRepository.instance.bookingsNotifier.value = [];
@@ -102,14 +119,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verify payment methods are displayed
+      // Verify selected payment method is displayed as summary
       expect(find.text(PaymentMethodType.upi.displayName),
-          findsAtLeastNWidgets(1));
-      expect(find.text(PaymentMethodType.payOnCompletion.displayName),
-          findsAtLeastNWidgets(1));
-      expect(find.text(PaymentMethodType.creditDebitCard.displayName),
-          findsAtLeastNWidgets(1));
-      expect(find.text(PaymentMethodType.netBanking.displayName),
           findsAtLeastNWidgets(1));
 
       // Tap Confirm & Book

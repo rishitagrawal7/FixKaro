@@ -107,13 +107,17 @@ export async function getAdminServiceAreasHandler(request: FastifyRequest, reply
 
   return reply.status(200).send({
     success: true,
-    data: areas.map((a: any) => ({ ...a, cityName: a.city?.name }))
+    data: areas.map((a: any) => ({
+      ...a,
+      isActive: a.isEnabled !== false && a.isServiceable !== false,
+      cityName: a.city?.name || a.cityName
+    }))
   });
 }
 
 export async function createAdminServiceAreaHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = getPrisma() as any;
-  const { cityId, pincode, areaName, supportedCategoryIds } = (request.body as any) || {};
+  const { cityId, pincode, areaName, supportedCategoryIds, isEnabled, isActive } = (request.body as any) || {};
 
   if (!pincode || !areaName) {
     return reply.status(400).send({
@@ -130,30 +134,50 @@ export async function createAdminServiceAreaHandler(request: FastifyRequest, rep
     });
   }
 
+  const activeVal = isEnabled !== undefined ? isEnabled : (isActive !== undefined ? isActive : true);
+
   const area = await prisma.serviceArea.create({
     data: {
       cityId: cityId || null,
       pincode,
       areaName,
       supportedCategoryIds: Array.isArray(supportedCategoryIds) ? supportedCategoryIds.join(',') : (supportedCategoryIds || null),
-      isEnabled: true,
+      isEnabled: activeVal !== false,
+      isServiceable: activeVal !== false,
     }
   });
 
-  return reply.status(201).send({ success: true, data: area });
+  return reply.status(201).send({
+    success: true,
+    data: {
+      ...area,
+      isActive: area.isEnabled !== false && area.isServiceable !== false
+    }
+  });
 }
 
 export async function updateAdminServiceAreaHandler(request: FastifyRequest, reply: FastifyReply) {
   const { id } = request.params as { id: string };
   const prisma = getPrisma() as any;
-  const { isEnabled, supportedCategoryIds } = (request.body as any) || {};
+  const { isEnabled, isActive, supportedCategoryIds, areaName } = (request.body as any) || {};
 
   const data: any = {};
-  if (isEnabled !== undefined) data.isEnabled = isEnabled !== false;
+  const activeVal = isEnabled !== undefined ? isEnabled : isActive;
+  if (activeVal !== undefined) {
+    data.isEnabled = activeVal !== false;
+    data.isServiceable = activeVal !== false;
+  }
+  if (areaName !== undefined) data.areaName = areaName;
   if (supportedCategoryIds !== undefined) {
     data.supportedCategoryIds = Array.isArray(supportedCategoryIds) ? supportedCategoryIds.join(',') : supportedCategoryIds;
   }
 
   const area = await prisma.serviceArea.update({ where: { id }, data });
-  return reply.status(200).send({ success: true, data: area });
+  return reply.status(200).send({
+    success: true,
+    data: {
+      ...area,
+      isActive: area.isEnabled !== false && area.isServiceable !== false
+    }
+  });
 }

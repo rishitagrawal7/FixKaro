@@ -86,20 +86,27 @@ class PricingEngine {
 
   static const double defaultServiceFee = 49.0;
   static const double defaultCommissionRate = 0.15; // 15% Platform Commission
-  static const double gstRate = 0.05; // 5% GST
+  static const double gstRate = 0.05; // 5% GST (legacy / base)
+  static const double standardGstRate = 0.18; // 18% Statutory GST for professional services
+
+  static int toPaise(double rupees) => (rupees * 100).round();
+  static double fromPaise(int paise) => paise / 100.0;
+  static int roundToRupee(double amount) => amount.round();
 
   static PriceBreakdown calculate({
     required double basePrice,
     double serviceFee = defaultServiceFee,
     double discountAmount = 0.0,
     String? couponCode,
+    double? taxRate,
   }) {
     final effectiveBase = basePrice < 0 ? 0.0 : basePrice;
     final effectiveFee = serviceFee < 0 ? 0.0 : serviceFee;
     final subtotal = effectiveBase + effectiveFee;
     final effectiveDiscount = discountAmount > subtotal ? subtotal : discountAmount;
     final taxableAmount = subtotal - effectiveDiscount;
-    final tax = double.parse((taxableAmount * gstRate).toStringAsFixed(2));
+    final currentTaxRate = taxRate ?? gstRate;
+    final tax = double.parse((taxableAmount * currentTaxRate).toStringAsFixed(2));
     final total = double.parse((taxableAmount + tax).toStringAsFixed(2));
 
     return PriceBreakdown(
@@ -110,6 +117,70 @@ class PricingEngine {
       totalAmount: total,
       appliedCouponCode: couponCode,
     );
+  }
+
+  /// Calculates authoritative statutory pricing in paise (18% GST by default),
+  /// matching backend calculation:
+  /// itemSubtotalPaise = unitPricePaise * quantity
+  /// taxPaise = (itemSubtotalPaise * 1800) / 10000
+  /// totalPaise = itemSubtotalPaise - discountPaise + taxPaise
+  /// Example: ?199 base -> 19900 paise, 18% GST = 3582 paise (?35.82), total = 23482 paise (?234.82) -> rounded ?235.
+  static Map<String, dynamic> calculateAuthoritative({
+    required double basePrice,
+    int quantity = 1,
+    double discountRupees = 0.0,
+    double serviceFeeRupees = 0.0,
+    int taxRateBasisPoints = 1800, // 18%
+  }) {
+    final safeQty = quantity < 1 ? 1 : quantity;
+    final unitPricePaise = toPaise(basePrice);
+    final serviceSubtotalPaise = unitPricePaise * safeQty;
+    final feePaise = toPaise(serviceFeeRupees);
+    final subtotalPaise = serviceSubtotalPaise + feePaise;
+
+    final discountPaise = toPaise(discountRupees).clamp(0, subtotalPaise);
+    final taxablePaise = subtotalPaise - discountPaise;
+    final taxPaise = ((taxablePaise * taxRateBasisPoints) ~/ 10000);
+    final totalPaise = taxablePaise + taxPaise;
+
+    final totalRupees = fromPaise(totalPaise);
+    final roundedRupees = totalRupees.round();
+
+    return {
+      'unitPricePaise': unitPricePaise,
+      'unitPriceRupees': fromPaise(unitPricePaise),
+      'quantity': safeQty,
+      'subtotalPaise': subtotalPaise,
+      'subtotalRupees': fromPaise(subtotalPaise),
+      'discountPaise': discountPaise,
+      'discountRupees': fromPaise(discountPaise),
+      'taxBasisPoints': taxRateBasisPoints,
+      'taxPaise': taxPaise,
+      'taxRupees': fromPaise(taxPaise),
+      'totalPaise': totalPaise,
+      'totalRupees': totalRupees,
+      'roundedRupees': roundedRupees,
+    };
+  }
+
+  /// Computes safe final payable amount ensuring wallet and coins deduction
+  /// never exceed total and never produce a negative payable amount.
+  static Map<String, double> calculateNetPayable({
+    required double totalAmount,
+    required double walletBalance,
+    required bool useWallet,
+    required int loyaltyCoinsToRedeem,
+  }) {
+    final effectiveWallet = useWallet ? walletBalance.clamp(0.0, totalAmount) : 0.0;
+    final afterWallet = (totalAmount - effectiveWallet).clamp(0.0, double.infinity);
+    final effectiveCoins = loyaltyCoinsToRedeem.toDouble().clamp(0.0, afterWallet);
+    final finalPayable = (afterWallet - effectiveCoins).clamp(0.0, double.infinity);
+
+    return {
+      'effectiveWallet': effectiveWallet,
+      'effectiveCoins': effectiveCoins,
+      'finalPayable': finalPayable,
+    };
   }
 
   /// Calculates complete end-to-end financial integrity:

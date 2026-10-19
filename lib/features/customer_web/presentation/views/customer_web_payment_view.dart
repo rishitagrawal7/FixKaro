@@ -5,6 +5,7 @@ import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/data/payment_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/domain/payment_model.dart';
+import '../../../customer/presentation/customer_invoice_view.dart';
 import 'customer_web_upi_qr_dialog.dart';
 import '../widgets/customer_web_responsive_container.dart';
 
@@ -27,15 +28,27 @@ class CustomerWebPaymentView extends StatefulWidget {
 class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   final PaymentRepository _paymentRepository = PaymentRepository.instance;
 
-  bool _isProcessing = false;
+  // idle | processing | verifying | success | failure
+  String _phase = 'idle';
   late bool _isPaid;
   String? _transactionId;
   String? _errorMessage;
+
+  bool get _isProcessing => _phase == 'processing' || _phase == 'verifying';
+
+  String get _phaseLabel {
+    switch (_phase) {
+      case 'processing': return 'Connecting to payment gateway...';
+      case 'verifying': return 'Verifying with server...';
+      default: return 'Pay Now';
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _isPaid = widget.booking.paymentStatus == 'Paid Online';
+    if (_isPaid) _phase = 'success';
   }
 
   @override
@@ -45,7 +58,10 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
         oldWidget.booking.paymentStatus != widget.booking.paymentStatus) {
       setState(() {
         _isPaid = widget.booking.paymentStatus == 'Paid Online';
-        if (!_isPaid) {
+        if (_isPaid) {
+          _phase = 'success';
+        } else if (_phase == 'success') {
+          _phase = 'idle';
           _transactionId = null;
           _errorMessage = null;
         }
@@ -53,11 +69,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
     }
   }
 
-  void _handlePay() async {
+  Future<void> _handlePay() async {
     if (_isProcessing) return;
 
     setState(() {
-      _isProcessing = true;
+      _phase = 'processing';
       _errorMessage = null;
     });
 
@@ -74,6 +90,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
 
       if (!mounted) return;
 
+      // Brief verifying phase so user sees the server-side check step
+      setState(() => _phase = 'verifying');
+      await Future.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
+
       if (result.isSuccess) {
         BookingRepository.instance.updatePaymentStatus(
           widget.booking.id,
@@ -81,14 +102,14 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
           paymentMethod: 'UPI',
         );
         setState(() {
-          _isProcessing = false;
+          _phase = 'success';
           _isPaid = true;
           _transactionId = result.transaction.transactionId;
         });
         widget.onPaymentSuccess?.call();
       } else {
         setState(() {
-          _isProcessing = false;
+          _phase = 'failure';
           _errorMessage = result.message ??
               'Payment verification was declined. Please check your account and retry.';
         });
@@ -96,7 +117,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _isProcessing = false;
+        _phase = 'failure';
         _errorMessage = 'Payment gateway encountered a network timeout. Please retry safely.';
       });
     }
@@ -294,7 +315,18 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
+                    if (_phase == 'failure')
+                      SizedBox(
+                        width: double.infinity,
+                        child: TextButton.icon(
+                          onPressed: () => setState(() { _phase = 'idle'; _errorMessage = null; }),
+                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          label: const Text('Retry Payment'),
+                          style: TextButton.styleFrom(foregroundColor: FixKaroDesignSystem.errorRose),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
                   ],
 
                   // Pay / Done Button
@@ -312,7 +344,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                               )
                             : const Icon(Icons.lock_outline_rounded, size: 18),
                         label: Text(_isProcessing
-                            ? 'Verifying with Gateway...'
+                            ? _phaseLabel
                             : 'Pay ₹${(widget.booking.totalPrice > 0 ? widget.booking.totalPrice : (widget.booking.basePrice + widget.booking.serviceFee + widget.booking.tax)).toStringAsFixed(2)}'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: FixKaroDesignSystem.successGreen,
@@ -361,6 +393,27 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                           elevation: 0,
                         ),
                         child: const Text('Back to My Bookings', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => CustomerInvoiceView(booking: widget.booking),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                        label: const Text('Download / View Tax Invoice'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: FixKaroTheme.carbonBlack,
+                          side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
                       ),
                     ),
                   ],

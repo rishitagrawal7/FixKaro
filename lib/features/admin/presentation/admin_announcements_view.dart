@@ -140,7 +140,7 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
               onPressed: () async {
                 final t = titleController.text.trim();
                 final m = messageController.text.trim();
@@ -197,24 +197,27 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
         // Top Action Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Notification & Announcement Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const Text('Notification & Announcement Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
                     Text(
                       'Manage customer and technician broadcast notifications (${_announcements.length} announcements).',
-                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
                     ),
                   ],
                 ),
               ),
               ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                 onPressed: _openCreateAnnouncementModal,
                 icon: const Icon(Icons.campaign_rounded, size: 18),
                 label: const Text('Create Announcement'),
@@ -226,7 +229,10 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
         // Filter Bar
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF0D0E12),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
@@ -290,23 +296,23 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
               : _errorMessage != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-                          const SizedBox(height: 12),
-                          Text(_errorMessage!, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 16),
-                          ElevatedButton(onPressed: _loadAnnouncements, child: const Text('Retry')),
-                        ],
-                      ),
-                    )
+                  ? FixKaroErrorState(message: _errorMessage!, onRetry: _loadAnnouncements)
                   : filtered.isEmpty
-                      ? const Center(
+                      ? Padding(
+                          padding: const EdgeInsets.all(20),
                           child: FixKaroEmptyState(
+                            icon: Icons.campaign_rounded,
                             title: 'No Broadcast Announcements Found',
-                            description: 'Click "Create Announcement" to send a broadcast notification.',
+                            description: 'Click "Create Announcement" above to send or draft broadcast notifications.',
+                            action: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFD5B572),
+                                foregroundColor: const Color(0xFF08080A),
+                              ),
+                              icon: const Icon(Icons.campaign_rounded, size: 16),
+                              label: const Text('Create Announcement'),
+                              onPressed: _openCreateAnnouncementModal,
+                            ),
                           ),
                         )
                       : ListView.separated(
@@ -350,7 +356,7 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
                                             Expanded(
                                               child: Text(
                                                 title,
-                                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
                                               ),
                                             ),
                                             const SizedBox(width: 8),
@@ -360,7 +366,7 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
                                           ],
                                         ),
                                         const SizedBox(height: 6),
-                                        Text(msg, style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack)),
+                                        Text(msg, style: const TextStyle(fontSize: 13, color: const Color(0xFFF4F4F5))),
                                         const SizedBox(height: 8),
                                         Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -370,7 +376,7 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
                                           ),
                                           child: Text(
                                             'Delivery Metrics: $deliveredCount/$targetCount Delivered • $readCount Read • Priority: $priority',
-                                            style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText, fontWeight: FontWeight.w600),
+                                            style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
                                           ),
                                         ),
                                       ],
@@ -379,7 +385,7 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
                                   if (status != 'ARCHIVED') ...[
                                     const SizedBox(width: 12),
                                     IconButton(
-                                      icon: const Icon(Icons.archive_rounded, color: FixKaroTheme.mutedText, size: 20),
+                                      icon: const Icon(Icons.archive_rounded, color: const Color(0xFF9CA3AF), size: 20),
                                       tooltip: 'Archive Announcement',
                                       onPressed: () => _handleArchive(id, title),
                                     ),

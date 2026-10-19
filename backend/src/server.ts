@@ -2,6 +2,43 @@ import { PrismaClient } from '@prisma/client';
 import { buildApp } from './app.js';
 import { getEnv } from './config/env.js';
 
+// Graceful Shutdown Handler Factory
+export function createGracefulShutdown(
+  app: { log: any; close: () => Promise<void> },
+  prisma: { $disconnect: () => Promise<void> },
+  exitFn: (code: number) => void = process.exit,
+  timeoutMs = 10000
+) {
+  let isShuttingDown = false;
+  return async (signal: string) => {
+    if (isShuttingDown) {
+      app.log.warn(`Repeated signal ${signal} received during shutdown. Forcing immediate exit.`);
+      exitFn(1);
+      return;
+    }
+    isShuttingDown = true;
+    app.log.info(`Received ${signal}. Initiating graceful shutdown...`);
+
+    const forceExitTimer = setTimeout(() => {
+      app.log.fatal(`Graceful shutdown timed out after ${timeoutMs}ms. Forcing exit.`);
+      exitFn(1);
+    }, timeoutMs);
+    forceExitTimer.unref();
+
+    try {
+      await app.close();
+      await prisma.$disconnect();
+      clearTimeout(forceExitTimer);
+      app.log.info('Server and Database connections closed cleanly.');
+      exitFn(0);
+    } catch (err) {
+      clearTimeout(forceExitTimer);
+      app.log.error(err, 'Error during graceful shutdown');
+      exitFn(1);
+    }
+  };
+}
+
 async function start() {
   const env = getEnv();
   const prisma = new PrismaClient();
@@ -21,30 +58,14 @@ async function start() {
   }
 
   // Graceful Shutdown Registration (Task 4)
-  let isShuttingDown = false;
-  const shutdown = async (signal: string) => {
-    if (isShuttingDown) {
-      app.log.warn(`Shutdown already in progress. Ignoring duplicate signal: ${signal}`);
-      return;
-    }
-    isShuttingDown = true;
-    app.log.info(`Received ${signal}. Initiating graceful shutdown...`);
-    try {
-      await app.close();
-      await prisma.$disconnect();
-      app.log.info('Server and Database connections closed cleanly.');
-      process.exit(0);
-    } catch (err) {
-      app.log.error(err, 'Error during graceful shutdown');
-      process.exit(1);
-    }
-  };
+  const shutdown = createGracefulShutdown(app, prisma);
 
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 
   process.on('unhandledRejection', (reason) => {
-    app.log.error({ reason }, 'Unhandled Promise Rejection caught at process level');
+    app.log.fatal({ reason }, 'Unhandled Promise Rejection caught at process level. Initiating emergency shutdown.');
+    shutdown('UNHANDLED_REJECTION');
   });
 
   process.on('uncaughtException', (err) => {
@@ -62,5 +83,7 @@ async function start() {
   }
 }
 
-// Execute start if run directly
-start();
+// Execute start if run directly (and not in test environment)
+if (process.env.NODE_ENV !== 'test') {
+  start();
+}

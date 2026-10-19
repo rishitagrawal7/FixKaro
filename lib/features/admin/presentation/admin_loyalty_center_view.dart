@@ -1,6 +1,6 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
 class AdminLoyaltyCenterView extends StatefulWidget {
@@ -117,8 +117,7 @@ class _AdminLoyaltyCenterViewState extends State<AdminLoyaltyCenterView> {
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroTheme.carbonBlack,
-                foregroundColor: Colors.white,
+                backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
               ),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Apply Points Adjustment'),
@@ -157,32 +156,9 @@ class _AdminLoyaltyCenterViewState extends State<AdminLoyaltyCenterView> {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
 
     if (_errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: FixKaroDesignSystem.errorRose,
-              size: 48,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _errorMessage!,
-              style: const TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1F2937),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: _loadLoyaltyData,
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
+      return FixKaroErrorState(
+        message: _errorMessage!,
+        onRetry: _loadLoyaltyData,
       );
     }
 
@@ -293,29 +269,10 @@ class _AdminLoyaltyCenterViewState extends State<AdminLoyaltyCenterView> {
 
         // Ledger List
         _ledger.isEmpty
-            ? Container(
-                padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF111827),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF1F2937)),
-                ),
-                child: const Column(
-                  children: [
-                    Icon(Icons.receipt_long_rounded, color: Color(0xFF71717A), size: 36),
-                    SizedBox(height: 12),
-                    Text(
-                      'Ledger Empty',
-                      style: TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w700, fontSize: 15),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'No loyalty points transactions recorded.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFF71717A), fontSize: 12),
-                    ),
-                  ],
-                ),
+            ? const FixKaroEmptyState(
+                icon: Icons.receipt_long_rounded,
+                title: 'Ledger Empty',
+                description: 'No loyalty points transactions recorded.',
               )
             : ListView.separated(
                 shrinkWrap: true,

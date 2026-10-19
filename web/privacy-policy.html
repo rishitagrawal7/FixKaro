@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — FixKaro</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1A1A1A;
+      background-color: #FAF8F5;
+      margin: 0;
+      padding: 24px;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: #FFFFFF;
+      padding: 40px;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+    }
+    h1 { color: #0D7A5F; font-size: 28px; margin-bottom: 8px; }
+    h2 { color: #222222; font-size: 20px; margin-top: 32px; border-bottom: 2px solid #F0ECE4; padding-bottom: 8px; }
+    p, li { font-size: 15px; color: #4A4A4A; }
+    ul { padding-left: 20px; }
+    .meta { font-size: 13px; color: #888888; margin-bottom: 24px; }
+    .badge { display: inline-block; background: #E8F5E9; color: #0D7A5F; padding: 4px 10px; border-radius: 4px; font-weight: 600; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <span class="badge">Official Policy</span>
+    <h1>Privacy Policy — FixKaro</h1>
+    <div class="meta">Effective Date: October 2026 | Last Updated: October 16, 2026</div>
+
+    <p>FixKaro ("we", "us", or "our") operates the FixKaro Customer mobile application, Worker partner application, and web platforms (collectively, the "Platform"). This Privacy Policy describes how we collect, use, share, and protect your personal information when you use our on-demand home service marketplace.</p>
+
+    <h2>1. Information We Collect</h2>
+    <ul>
+      <li><strong>Personal Details:</strong> Name, 10-digit Indian mobile number, email address, and service delivery addresses.</li>
+      <li><strong>Location Data:</strong>
+        <ul>
+          <li><em>Customers:</em> Service address location coordinates to identify nearby available technicians and estimate transit times.</li>
+          <li><em>Workers:</em> Real-time foreground and background GPS location strictly during active assigned bookings (`WORKER_EN_ROUTE` to `COMPLETED`) to provide customers with live tracking and calculate accurate arrival estimates. Location tracking terminates immediately upon job completion.</li>
+        </ul>
+      </li>
+      <li><strong>Transaction & Payment Information:</strong> Payment transaction references, order IDs, and payment methods (processed securely via Razorpay PCI-DSS compliant sandbox/gateways). FixKaro never stores raw credit/debit card numbers or CVV.</li>
+      <li><strong>Service Proof & Images:</strong> Before/after job photos submitted by technicians and customer review photos uploaded to document service quality.</li>
+      <li><strong>Device Information:</strong> FCM notification tokens, device model, and OS version for delivery of critical booking updates and security session enforcement.</li>
+    </ul>
+
+    <h2>2. How We Use Your Information</h2>
+    <ul>
+      <li>To process, schedule, and dispatch technicians for home service bookings.</li>
+      <li>To provide live arrival tracking and emergency SOS dispatch safety.</li>
+      <li>To prevent fraudulent bookings, account takeovers, and payment discrepancies.</li>
+      <li>To process technician payout disbursements to verified bank accounts or UPI IDs.</li>
+      <li>To comply with applicable Indian statutory regulations.</li>
+    </ul>
+
+    <h2>3. Data Sharing & Third-Party Processors</h2>
+    <p>We do not sell your personal data. We share information only with:</p>
+    <ul>
+      <li><strong>Assigned Service Professionals:</strong> Service address, customer first name, and contact details strictly for booking execution.</li>
+      <li><strong>Payment Gateways (Razorpay):</strong> Transaction tokens and amounts for payment processing.</li>
+      <li><strong>Cloud Infrastructure:</strong> Managed cloud databases (PostgreSQL) hosted securely with encrypted storage and automated backups.</li>
+      <li><strong>Regulatory & Legal Authorities:</strong> Only when compelled under valid legal process or court order.</li>
+    </ul>
+
+    <h2>4. Data Retention & Security</h2>
+    <p>All network communications between the apps, website, and backend are encrypted using TLS/HTTPS. Authentication sessions utilize cryptographically signed JWT tokens with short expiry (15 minutes) and automatic token rotation. Booking history is retained for financial auditing and warranty resolution.</p>
+
+    <h2>5. User Rights & Account Deletion</h2>
+    <p>Users have the right to access, rectify, or request deletion of their account and associated personal data at any time:</p>
+    <ul>
+      <li>In-app deletion request via <em>Profile &rarr; Account Settings &rarr; Delete Account</em>.</li>
+      <li>Web portal request via FixKaro Support inbox.</li>
+      <li>Upon request, account records are queued and anonymized/deleted within 30 days, retaining only legally required financial transaction ledger entries.</li>
+    </ul>
+
+    <h2>6. Contact Us</h2>
+    <p>For questions regarding this policy or data privacy inquiries, contact FixKaro Data Protection at <code>privacy@fixkaro.in</code>.</p>
+  </div>
+</body>
+</html>

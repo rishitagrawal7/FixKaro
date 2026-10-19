@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -34,7 +35,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _isForSelf = true;
   final TextEditingController _recipientNameController = TextEditingController();
   final TextEditingController _recipientPhoneController = TextEditingController();
+  final TextEditingController _customRelationshipController = TextEditingController();
   String _relationship = 'Friend';
+  String? _recipientPhoneError;
+  String? _customRelationshipError;
+
+  static const List<String> _relationshipOptions = [
+    'Parent',
+    'Spouse',
+    'Child',
+    'Friend',
+    'Relative',
+    'Tenant',
+    'Other',
+  ];
 
   // Instructions state
   bool _callBeforeArriving = false;
@@ -132,6 +146,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   void dispose() {
     _recipientNameController.dispose();
     _recipientPhoneController.dispose();
+    _customRelationshipController.dispose();
     _gateInstructionsController.dispose();
     _houseNotesController.dispose();
     _couponCodeController.dispose();
@@ -315,13 +330,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                       TextButton.icon(
                                         onPressed: () async {
                                           final newAddr =
-                                              await showModalBottomSheet<UserAddress>(
-                                            context: context,
-                                            isScrollControlled: true,
-                                            builder: (_) =>
-                                                const AddressFormSheet(),
-                                          );
-                                           if (newAddr != null) {
+                                              await AddressFormSheet.show(context);
+                                          if (newAddr != null && mounted) {
                                             setState(() {
                                               _selectedAddress = newAddr;
                                             });
@@ -366,13 +376,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                               ElevatedButton.icon(
                                                 onPressed: () async {
                                                   final newAddr =
-                                                      await showModalBottomSheet<UserAddress>(
-                                                    context: context,
-                                                    isScrollControlled: true,
-                                                    builder: (_) =>
-                                                        const AddressFormSheet(),
-                                                  );
-                                                  if (newAddr != null) {
+                                                      await AddressFormSheet.show(context);
+                                                  if (newAddr != null && mounted) {
                                                     setState(() {
                                                       _selectedAddress = newAddr;
                                                     });
@@ -387,50 +392,234 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         );
                                       }
 
-                                      return DropdownButtonFormField<String>(
-                                        isExpanded: true,
-                                        initialValue: _selectedAddress?.id ??
-                                            addresses.first.id,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Choose Address',
-                                        ),
-                                        items: addresses.map((addr) {
-                                          return DropdownMenuItem<String>(
-                                            value: addr.id,
-                                            child: Text(
-                                              '${addr.title} - ${addr.area}, ${addr.city}',
-                                              overflow: TextOverflow.ellipsis,
+                                      // Address cards — full-detail with Edit action
+                                      return Column(
+                                        children: addresses.map((addr) {
+                                          final isSelected =
+                                              _selectedAddress?.id == addr.id;
+                                          return Padding(
+                                            padding: const EdgeInsets.only(bottom: 10),
+                                            child: InkWell(
+                                              onTap: () {
+                                                setState(() => _selectedAddress = addr);
+                                                _checkServiceability(addr);
+                                              },
+                                              borderRadius: BorderRadius.circular(10),
+                                              child: Container(
+                                                padding: const EdgeInsets.all(12),
+                                                decoration: BoxDecoration(
+                                                  color: isSelected
+                                                      ? FixKaroDesignSystem.heroSurface
+                                                          .withValues(alpha: 0.45)
+                                                      : FixKaroDesignSystem.cardSurface,
+                                                  borderRadius: BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: isSelected
+                                                        ? FixKaroTheme.softFawn
+                                                        : FixKaroDesignSystem.cardBorder,
+                                                    width: isSelected ? 2 : 1,
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(top: 2),
+                                                      child: Icon(
+                                                        isSelected
+                                                            ? Icons.radio_button_checked_rounded
+                                                            : Icons.radio_button_off_rounded,
+                                                        color: isSelected
+                                                            ? FixKaroTheme.softFawn
+                                                            : FixKaroTheme.mutedText,
+                                                        size: 20,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 10),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment.start,
+                                                        children: [
+                                                          Row(
+                                                            children: [
+                                                              Flexible(
+                                                                child: Text(
+                                                                  addr.title,
+                                                                  style: Theme.of(context)
+                                                                      .textTheme
+                                                                      .titleMedium
+                                                                      ?.copyWith(
+                                                                        fontWeight:
+                                                                            FontWeight.bold,
+                                                                      ),
+                                                                ),
+                                                              ),
+                                                              if (addr.isDefault) ...[ 
+                                                                const SizedBox(width: 6),
+                                                                Container(
+                                                                  padding:
+                                                                      const EdgeInsets.symmetric(
+                                                                    horizontal: 6,
+                                                                    vertical: 2,
+                                                                  ),
+                                                                  decoration: BoxDecoration(
+                                                                    color: FixKaroTheme
+                                                                        .softFawn
+                                                                        .withValues(
+                                                                            alpha: 0.2),
+                                                                    borderRadius:
+                                                                        BorderRadius.circular(
+                                                                            4),
+                                                                  ),
+                                                                  child: Text(
+                                                                    'Default',
+                                                                    style: Theme.of(context)
+                                                                        .textTheme
+                                                                        .labelSmall
+                                                                        ?.copyWith(
+                                                                          color: FixKaroTheme
+                                                                              .softFawn,
+                                                                          fontWeight:
+                                                                              FontWeight.w600,
+                                                                        ),
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ],
+                                                          ),
+                                                          const SizedBox(height: 4),
+                                                          // Full address details
+                                                          if (addr.houseFlatNumber != null &&
+                                                              addr.houseFlatNumber!
+                                                                  .isNotEmpty)
+                                                            Text(
+                                                              addr.houseFlatNumber!,
+                                                              style: Theme.of(context)
+                                                                  .textTheme
+                                                                  .bodyMedium,
+                                                            ),
+                                                          if (addr.buildingSociety != null &&
+                                                              addr.buildingSociety!
+                                                                  .isNotEmpty)
+                                                            Text(
+                                                              addr.buildingSociety!,
+                                                              style: Theme.of(context)
+                                                                  .textTheme
+                                                                  .bodyMedium,
+                                                            ),
+                                                          if (addr.street.isNotEmpty)
+                                                            Text(
+                                                              addr.street,
+                                                              style: Theme.of(context)
+                                                                  .textTheme
+                                                                  .bodyMedium,
+                                                            ),
+                                                          if (addr.area.isNotEmpty)
+                                                            Text(
+                                                              addr.area,
+                                                              style: Theme.of(context)
+                                                                  .textTheme
+                                                                  .bodySmall,
+                                                            ),
+                                                          Text(
+                                                            [
+                                                              addr.city,
+                                                              if (addr.state != null &&
+                                                                  addr.state!.isNotEmpty)
+                                                                addr.state!,
+                                                              '- ${addr.pincode}',
+                                                            ].join(', '),
+                                                            style: Theme.of(context)
+                                                                .textTheme
+                                                                .bodySmall
+                                                                ?.copyWith(
+                                                                  color:
+                                                                      FixKaroTheme.mutedText,
+                                                                ),
+                                                          ),
+                                                          if (addr.landmark != null &&
+                                                              addr.landmark!.isNotEmpty)
+                                                            Text(
+                                                              'Landmark: ${addr.landmark}',
+                                                              style: Theme.of(context)
+                                                                  .textTheme
+                                                                  .bodySmall
+                                                                  ?.copyWith(
+                                                                    color: FixKaroTheme
+                                                                        .mutedText,
+                                                                  ),
+                                                            ),
+                                                          const SizedBox(height: 6),
+                                                          // Edit button
+                                                          Align(
+                                                            alignment:
+                                                                Alignment.centerRight,
+                                                            child: TextButton.icon(
+                                                              onPressed: () async {
+                                                                final updated =
+                                                                    await AddressFormSheet
+                                                                        .show(
+                                                                  context,
+                                                                  addressToEdit: addr,
+                                                                );
+                                                                if (updated != null &&
+                                                                    mounted) {
+                                                                  setState(() {
+                                                                    if (_selectedAddress
+                                                                            ?.id ==
+                                                                        addr.id) {
+                                                                      _selectedAddress =
+                                                                          updated;
+                                                                    }
+                                                                  });
+                                                                  if (_selectedAddress
+                                                                          ?.id ==
+                                                                      updated.id) {
+                                                                    _checkServiceability(
+                                                                        updated);
+                                                                  }
+                                                                }
+                                                              },
+                                                              style:
+                                                                  TextButton.styleFrom(
+                                                                minimumSize:
+                                                                    const Size(0, 28),
+                                                                padding:
+                                                                    const EdgeInsets
+                                                                        .symmetric(
+                                                                  horizontal: 8,
+                                                                  vertical: 4,
+                                                                ),
+                                                                tapTargetSize:
+                                                                    MaterialTapTargetSize
+                                                                        .shrinkWrap,
+                                                              ),
+                                                              icon: const Icon(
+                                                                  Icons.edit_outlined,
+                                                                  size: 14),
+                                                              label: const Text('Edit',
+                                                                  style: TextStyle(
+                                                                      fontSize: 12)),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
                                             ),
                                           );
                                         }).toList(),
-                                        onChanged: (id) {
-                                          if (id != null) {
-                                            final addr = addresses
-                                                .firstWhere((a) => a.id == id);
-                                            setState(() {
-                                              _selectedAddress = addr;
-                                            });
-                                            _checkServiceability(addr);
-                                          }
-                                        },
                                       );
                                     },
                                   ),
-                                  if (_selectedAddress != null) ...[
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: FixKaroDesignSystem.softSand,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        _selectedAddress!.fullAddress,
-                                        style: Theme.of(context).textTheme.bodyMedium,
-                                      ),
-                                    ),
+                                  // Serviceability status banner
+                                  if (_selectedAddress != null) ...[ 
                                     const SizedBox(height: 8),
-                                    // Serviceability status banner
                                     if (_isCheckingServiceability)
                                       const Row(
                                         children: [
@@ -552,48 +741,81 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                       });
                                     },
                                   ),
-                                  if (!_isForSelf) ...[
+                                   if (!_isForSelf) ...[
                                     const SizedBox(height: 12),
                                     TextField(
                                       controller: _recipientNameController,
                                       decoration: const InputDecoration(
-                                        labelText: 'Recipient Name',
+                                        labelText: 'Recipient Name *',
                                         hintText: 'e.g. Priya Sharma',
+                                        prefixIcon: Icon(Icons.person_outline),
                                       ),
                                     ),
                                     const SizedBox(height: 10),
                                     TextField(
                                       controller: _recipientPhoneController,
-                                      keyboardType: TextInputType.phone,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Recipient Phone Number',
-                                        hintText: '+91 98765 00000',
+                                      keyboardType: TextInputType.number,
+                                      maxLength: 10,
+                                      buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.digitsOnly,
+                                        LengthLimitingTextInputFormatter(10),
+                                      ],
+                                      onChanged: (_) {
+                                        if (_recipientPhoneError != null) {
+                                          setState(() => _recipientPhoneError = null);
+                                        }
+                                      },
+                                      decoration: InputDecoration(
+                                        labelText: 'Recipient Mobile Number *',
+                                        hintText: '98765 00000',
+                                        prefixText: '+91 ',
+                                        prefixIcon: const Icon(Icons.phone_outlined),
+                                        errorText: _recipientPhoneError,
                                       ),
                                     ),
                                     const SizedBox(height: 10),
                                     DropdownButtonFormField<String>(
-                                      initialValue: _relationship,
+                                      value: _relationship,
                                       decoration: const InputDecoration(
                                         labelText: 'Relationship',
+                                        prefixIcon: Icon(Icons.people_outline),
                                       ),
-                                      items: const [
-                                        DropdownMenuItem(
-                                            value: 'Parent', child: Text('Parent')),
-                                        DropdownMenuItem(
-                                            value: 'Friend', child: Text('Friend')),
-                                        DropdownMenuItem(
-                                            value: 'Spouse', child: Text('Spouse')),
-                                        DropdownMenuItem(
-                                            value: 'Tenant', child: Text('Tenant')),
-                                        DropdownMenuItem(
-                                            value: 'Other', child: Text('Other')),
-                                      ],
+                                      items: _relationshipOptions.map((rel) {
+                                        return DropdownMenuItem<String>(
+                                          value: rel,
+                                          child: Text(rel),
+                                        );
+                                      }).toList(),
                                       onChanged: (val) {
                                         if (val != null) {
-                                          setState(() => _relationship = val);
+                                          setState(() {
+                                            _relationship = val;
+                                            if (val != 'Other') {
+                                              _customRelationshipController.clear();
+                                              _customRelationshipError = null;
+                                            }
+                                          });
                                         }
                                       },
                                     ),
+                                    if (_relationship == 'Other') ...[
+                                      const SizedBox(height: 10),
+                                      TextField(
+                                        controller: _customRelationshipController,
+                                        decoration: InputDecoration(
+                                          labelText: 'Specify Relationship *',
+                                          hintText: 'e.g. Brother, Sister, Colleague',
+                                          prefixIcon: const Icon(Icons.edit_outlined),
+                                          errorText: _customRelationshipError,
+                                        ),
+                                        onChanged: (_) {
+                                          if (_customRelationshipError != null) {
+                                            setState(() => _customRelationshipError = null);
+                                          }
+                                        },
+                                      ),
+                                    ],
                                   ],
                                 ],
                               ),
@@ -1081,12 +1303,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
                             if (!_isForSelf) {
                               final name = _recipientNameController.text.trim();
+                              // Phone digits are already enforced by formatters;
+                              // only digits 0–9 admitted, max 10 chars.
                               final phone = _recipientPhoneController.text.trim();
-                              final digits = phone.replaceAll(RegExp(r'\D'), '');
-                              String normalized = digits;
-                              if (digits.startsWith('91') && digits.length == 12) {
-                                normalized = digits.substring(2);
-                              }
 
                               if (name.isEmpty) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -1097,15 +1316,27 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 return;
                               }
 
-                              if (normalized.length != 10) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Recipient phone number must be exactly 10 Indian mobile digits.'),
-                                  ),
-                                );
+                              if (phone.length != 10) {
+                                setState(() {
+                                  _recipientPhoneError =
+                                      'Enter exactly 10 digits (Indian mobile)';
+                                });
+                                return;
+                              }
+
+                              if (_relationship == 'Other' &&
+                                  _customRelationshipController.text.trim().isEmpty) {
+                                setState(() {
+                                  _customRelationshipError =
+                                      'Please specify the relationship';
+                                });
                                 return;
                               }
                             }
+
+                            final effectiveRelationship = (_relationship == 'Other')
+                                ? _customRelationshipController.text.trim()
+                                : _relationship;
 
                             final recipient = _isForSelf
                                 ? const BookingRecipient(isForSelf: true)
@@ -1115,7 +1346,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         _recipientNameController.text.trim(),
                                     recipientPhone:
                                         _recipientPhoneController.text.trim(),
-                                    relationship: _relationship,
+                                    relationship: effectiveRelationship,
                                   );
 
                             final instructions = SpecialInstructions(

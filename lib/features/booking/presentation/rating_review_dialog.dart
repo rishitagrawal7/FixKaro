@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/network/auth_repository.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/booking_repository.dart';
@@ -217,9 +218,11 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
       final errStr = e.toString();
       final errorMsg = (errStr.contains('DUPLICATE_REVIEW') || errStr.contains('already been submitted'))
           ? 'Review has already been submitted for this booking.'
-          : (errStr.contains('SocketException') || errStr.contains('Network') || errStr.contains('Connection refused'))
+          : (errStr.contains('SocketException') || errStr.contains('Network') || errStr.contains('Connection refused') || errStr.contains('Failed to fetch'))
               ? 'Network error. Please check your connection and retry.'
-              : 'Failed to submit review: ${errStr.replaceAll('Exception:', '').trim()}';
+              : e is ApiException
+                  ? e.message
+                  : 'Unable to submit review right now. Please try again.';
       setState(() {
         _isSubmitting = false;
         _uploadError = errorMsg;

@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/home/data/home_repository.dart';
-import '../../../cart/data/cart_repository.dart';
 import '../../../home/data/saved_services_repository.dart';
-import 'customer_web_cart_modal.dart';
 import '../../../../features/booking/domain/pricing_engine.dart';
 import '../widgets/customer_web_responsive_container.dart';
 
@@ -52,6 +50,9 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
     'Carpenter',
     'Cleaning & Pest',
     'AC Service',
+    'Painting',
+    'Beauty & Salon',
+    'Home Tutor',
   ];
 
   @override
@@ -74,7 +75,8 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
           (_selectedCategory == 'Saved Services'
               ? SavedServicesRepository.instance.isSaved(s.id)
               : (s.categoryId.toLowerCase().contains(_selectedCategory.toLowerCase().split(' ')[0]) ||
-                 s.name.toLowerCase().contains(_selectedCategory.toLowerCase().split(' ')[0])));
+                 s.name.toLowerCase().contains(_selectedCategory.toLowerCase().split(' ')[0]) ||
+                 _selectedCategory.toLowerCase().contains(s.categoryId.toLowerCase())));
 
       final matchesQuery = _searchQuery.isEmpty ||
           s.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
@@ -238,30 +240,6 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      CartRepository.instance.addToCart(service);
-                      Navigator.of(context).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('${service.name} added to cart'),
-                          duration: const Duration(seconds: 2),
-                          action: SnackBarAction(
-                            label: 'View Cart',
-                            onPressed: () => CustomerWebCartModal.show(context, onProceedToBooking: widget.onBookService),
-                          ),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
-                    label: const Text('Add to Cart'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: FixKaroTheme.carbonBlack,
-                      side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
                   ElevatedButton.icon(
                     onPressed: () {
                       Navigator.of(context).pop();
@@ -647,41 +625,16 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.add_shopping_cart_outlined, size: 18, color: FixKaroTheme.carbonBlack),
-                                    tooltip: 'Add to Cart',
-                                    padding: const EdgeInsets.all(6),
-                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                    onPressed: () {
-                                      CartRepository.instance.addToCart(service);
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('${service.name} added to cart'),
-                                          duration: const Duration(seconds: 2),
-                                          action: SnackBarAction(
-                                            label: 'View Cart',
-                                            onPressed: () => CustomerWebCartModal.show(context, onProceedToBooking: widget.onBookService),
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  const SizedBox(width: 4),
-                                  ElevatedButton(
-                                    onPressed: () => widget.onBookService?.call(service),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: FixKaroTheme.softFawn,
-                                      foregroundColor: FixKaroTheme.carbonBlack,
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      elevation: 0,
-                                    ),
-                                    child: const Text('Book', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                                  ),
-                                ],
+                              ElevatedButton(
+                                onPressed: () => widget.onBookService?.call(service),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: FixKaroTheme.softFawn,
+                                  foregroundColor: FixKaroTheme.carbonBlack,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  elevation: 0,
+                                ),
+                                child: const Text('Book', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                               ),
                             ],
                           ),

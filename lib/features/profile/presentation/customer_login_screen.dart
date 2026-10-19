@@ -1,9 +1,14 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/network/auth_repository.dart';
 import '../data/profile_repository.dart';
+import '../domain/user_profile_model.dart';
+import '../../../core/widgets/fixkaro_logo.dart';
 
 /// Dedicated full-screen authentication screen for Customer OTP login.
 class CustomerLoginScreen extends StatefulWidget {
@@ -77,8 +82,8 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
   }
 
   Future<void> _handleRequestOtp() async {
-    final phone = _phoneController.text.trim();
-    if (phone.isEmpty || phone.length < 10) {
+    final phone = _phoneController.text.trim().replaceAll(RegExp(r'\D'), '');
+    if (phone.length != 10) {
       setState(() => _errorMessage = 'Please enter a valid 10-digit mobile number.');
       return;
     }
@@ -109,7 +114,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = 'Failed to send OTP: $e';
+        _errorMessage = e is ApiException ? e.message : 'Failed to send OTP. Please try again.';
       });
     }
   }
@@ -137,7 +142,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = 'Invalid OTP: $e';
+        _errorMessage = e is ApiException ? e.message : 'Invalid OTP. Please check the code and try again.';
       });
     }
   }
@@ -148,7 +153,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
       backgroundColor: FixKaroDesignSystem.cardSurface,
       appBar: AppBar(
         title: Text(
-          _otpSent ? 'Enter Verification Code' : 'Login to Continue',
+          _otpSent ? 'Enter Verification Code' : 'Customer Login',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
         ),
         leading: IconButton(
@@ -164,7 +169,12 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 12),
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.only(top: 8, bottom: 20),
+                  child: FixKaroLogo.primary(height: 84),
+                ),
+              ),
               Text(
                 _otpSent
                     ? 'We have sent a 6-digit OTP to ${_phoneController.text.trim()}'
@@ -174,6 +184,12 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
               const SizedBox(height: 24),
               TextField(
                 controller: _phoneController,
+                maxLength: 10,
+                buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(10),
+                ],
                 decoration: InputDecoration(
                   labelText: 'Mobile Number',
                   hintText: '98765 43210',
@@ -225,13 +241,76 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                           width: 20,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
-                      : Text(_otpSent ? 'Verify & Continue' : 'Send OTP'),
+                      : Text(_otpSent ? 'Verify & Log In' : 'Verify & Log In'),
                 ),
               ),
+              // ─── DEV-ONLY: Instant login bypass for local inspection ───────
+              // This block is stripped from release builds (kDebugMode = false).
+              // Remove this entire block before shipping to production.
+              if (kDebugMode) ...[
+                const SizedBox(height: 24),
+                const Divider(),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.orange),
+                  ),
+                  child: const Text(
+                    '⚠ DEV MODE — remove before release',
+                    style: TextStyle(
+                      color: Colors.orange,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.orange,
+                      side: const BorderSide(color: Colors.orange),
+                    ),
+                    onPressed: _handleDevLogin,
+                    icon: const Icon(Icons.developer_mode_rounded, size: 16),
+                    label: const Text('Dev Login (Debug Only)'),
+                  ),
+                ),
+              ],
+              // ─────────────────────────────────────────────────────────────
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// DEV-ONLY: Instantly authenticates a fake local customer identity.
+  /// Guarded by [kDebugMode] — this code path is dead in release builds.
+  /// To remove: delete this method and the `if (kDebugMode)` block above.
+  void _handleDevLogin() {
+    assert(() {
+      ProfileRepository.instance.login(
+        profile: UserProfile(
+          id: 'dev-customer-local',
+          name: '[DEV] Test Customer',
+          email: 'dev@fixkaro.local',
+          phone: '+910000000000',
+          memberSince: DateTime(2025, 1, 1),
+        ),
+      );
+      // Mark auth token as present so isAuthenticated checks pass.
+      AuthRepository.instance.currentUserNotifier.value = const AuthUser(
+        id: 'dev-customer-local',
+        phone: '+910000000000',
+        role: 'CUSTOMER',
+      );
+      return true;
+    }());
+    if (context.mounted) Navigator.of(context).pop(true);
   }
 }

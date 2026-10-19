@@ -188,7 +188,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Save Changes'),
             ),
@@ -223,6 +223,13 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
         const SnackBar(content: Text('Service updated successfully.'), backgroundColor: FixKaroDesignSystem.successGreen),
       );
       _loadCatalog();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to update service. Please check fields and retry.'),
+          backgroundColor: FixKaroDesignSystem.errorRose,
+        ),
+      );
     }
   }
 
@@ -448,7 +455,10 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
         // Search & Action Header
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
@@ -486,8 +496,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
               ],
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: FixKaroTheme.carbonBlack,
-                  foregroundColor: Colors.white,
+                  backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
                 ),
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('New Service'),
@@ -603,12 +612,12 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                                           spacing: 12,
                                           runSpacing: 4,
                                           children: [
-                                            Text('ID: $id', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                            Text('ID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                             if (subcat.isNotEmpty)
-                                              Text('Subcategory: $subcat', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                                            Text('Duration: ${duration}m', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                                            Text('Commission: $commission%', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                                            Text('Eligibility: $eligibility', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                              Text('Subcategory: $subcat', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                            Text('Duration: ${duration}m', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                            Text('Commission: $commission%', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                            Text('Eligibility: $eligibility', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                           ],
                                         ),
                                       ],

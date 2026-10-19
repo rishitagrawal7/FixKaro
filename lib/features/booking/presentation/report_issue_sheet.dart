@@ -40,6 +40,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
   bool _isLoading = true;
   bool _isSubmitting = false;
   String? _errorMessage;
+  String? _descriptionError;
   List<Map<String, dynamic>> _existingDisputes = [];
 
   static const Map<String, String> _categories = {
@@ -90,19 +91,36 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
   }
 
   Future<void> _submitDispute() async {
-    if (!_formKey.currentState!.validate() || _isSubmitting) return;
+    if (_isSubmitting) return;
+
+    if (_selectedCategory == 'OTHER') {
+      final customDesc = _descriptionController.text.trim();
+      if (customDesc.isEmpty) {
+        setState(() {
+          _descriptionError = 'Please describe your issue.';
+        });
+        return;
+      }
+    }
 
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
+      _descriptionError = null;
     });
 
     try {
+      final categoryLabel = _categories[_selectedCategory] ?? 'Complaint';
+      final customDesc = _descriptionController.text.trim();
+      final descriptionToSend = customDesc.isNotEmpty
+          ? customDesc
+          : 'Customer reported issue regarding $categoryLabel.';
+
       final res = await BookingRepository.instance.createCustomerDispute(
         bookingId: widget.booking.id,
         category: _selectedCategory,
-        subject: _subjectController.text.trim(),
-        description: _descriptionController.text.trim(),
+        subject: categoryLabel,
+        description: descriptionToSend,
       );
 
       if (mounted) {
@@ -111,16 +129,16 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
         });
 
         if (res != null) {
+          Navigator.of(context).pop();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                'Complaint registered. Our support team will investigate promptly.',
+                'Your issue has been reported successfully.',
               ),
               backgroundColor: FixKaroDesignSystem.successGreen,
               duration: Duration(seconds: 4),
             ),
           );
-          _loadDisputes();
         }
       }
     } on ApiException catch (e) {
@@ -436,6 +454,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
           Text('Issue Category', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
+            key: const Key('issue_category_dropdown'),
             initialValue: _selectedCategory,
             decoration: const InputDecoration(
               contentPadding:
@@ -449,44 +468,40 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
             }).toList(),
             onChanged: (val) {
               if (val != null) {
-                setState(() => _selectedCategory = val);
+                setState(() {
+                  _selectedCategory = val;
+                  if (val != 'OTHER') {
+                    _descriptionController.clear();
+                  }
+                  _descriptionError = null;
+                  _errorMessage = null;
+                });
               }
             },
           ),
-          const SizedBox(height: 14),
-          Text('Subject', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 6),
-          TextFormField(
-            controller: _subjectController,
-            decoration: const InputDecoration(
-              hintText: 'Brief summary of the issue',
-              contentPadding:
-                  EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          if (_selectedCategory == 'OTHER') ...[
+            const SizedBox(height: 14),
+            Text('Describe Your Issue', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 6),
+            TextField(
+              key: const Key('other_complaint_description_field'),
+              controller: _descriptionController,
+              minLines: 3,
+              maxLines: 5,
+              maxLength: 500,
+              decoration: InputDecoration(
+                hintText: 'Please describe what went wrong...',
+                errorText: _descriptionError,
+                contentPadding: const EdgeInsets.all(14),
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (_) {
+                if (_descriptionError != null) {
+                  setState(() => _descriptionError = null);
+                }
+              },
             ),
-            validator: (v) {
-              if (v == null || v.trim().length < 3) {
-                return 'Subject must be at least 3 characters.';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 14),
-          Text('Description', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 6),
-          TextFormField(
-            controller: _descriptionController,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              hintText: 'Please describe in detail what went wrong...',
-              contentPadding: EdgeInsets.all(14),
-            ),
-            validator: (v) {
-              if (v == null || v.trim().length < 5) {
-                return 'Description must be at least 5 characters.';
-              }
-              return null;
-            },
-          ),
+          ],
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,

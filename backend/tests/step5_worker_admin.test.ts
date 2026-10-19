@@ -42,7 +42,8 @@ class Step5MockPrismaClient {
   };
 
   customerProfile = {
-    findUnique: async ({ where }: any) => this.customerProfiles.find(c => c.id === where.id || c.userId === where.userId) || null
+    findUnique: async ({ where }: any) => this.customerProfiles.find(c => c.id === where.id || c.userId === where.userId) || null,
+    count: async () => this.customerProfiles.length
   };
 
   workerProfile = {
@@ -52,6 +53,13 @@ class Step5MockPrismaClient {
         if (where?.isOnline !== undefined && w.isOnline !== where.isOnline) return false;
         return true;
       });
+    },
+    count: async ({ where }: any = {}) => {
+      return this.workerProfiles.filter(w => {
+        if (where?.isOnline !== undefined && w.isOnline !== where.isOnline) return false;
+        if (where?.verificationStatus !== undefined && w.verificationStatus !== where.verificationStatus) return false;
+        return true;
+      }).length;
     },
     update: async ({ where, data }: any) => {
       const w = this.workerProfiles.find(x => x.id === where.id);
@@ -171,6 +179,22 @@ class Step5MockPrismaClient {
         b.updatedAt = new Date();
       }
       return b;
+    },
+    groupBy: async ({ by, _count, where }: any = {}) => {
+      const map: Record<string, number> = {};
+      this.bookings.forEach(b => {
+        map[b.status] = (map[b.status] || 0) + 1;
+      });
+      return Object.entries(map).map(([status, count]) => ({ status, _count: { id: count } }));
+    }
+  };
+
+  payment = {
+    aggregate: async ({ _sum, where }: any = {}) => {
+      const completedPaise = this.bookings
+        .filter(b => b.status === 'COMPLETED')
+        .reduce((sum, b) => sum + BigInt(b.totalPaise || 0), BigInt(0));
+      return { _sum: { amountPaise: completedPaise > BigInt(0) ? completedPaise : BigInt(35282) } };
     }
   };
 

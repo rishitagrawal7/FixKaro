@@ -1,3 +1,4 @@
+import 'admin_login_screen.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/design_system/admin_editorial_theme.dart';
 import '../../../core/widgets/admin_editorial_widgets.dart';
@@ -48,11 +49,22 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
         });
       } else {
         if (!mounted) return;
+        final lastErr = _repository.lastDashboardError;
+        String msg;
+        if (lastErr == 'UNAUTHORIZED') {
+          msg = 'Session expired or administrative authentication required.';
+        } else if (lastErr == 'NETWORK_ERROR') {
+          msg = 'Unable to reach backend operations service. Please check your network connection.';
+        } else if (lastErr != null && lastErr.startsWith('SERVER_ERROR:')) {
+          msg = lastErr.replaceFirst('SERVER_ERROR: ', '');
+        } else {
+          msg = 'Failed to load live operations dashboard.';
+        }
         setState(() {
           _isLoading = false;
           // Only show blocking error when there's no prior data to display.
           if (_dashboardData == null) {
-            _errorMessage = 'Failed to load live operations dashboard.';
+            _errorMessage = msg;
           }
         });
         if (_dashboardData != null && mounted) {
@@ -91,28 +103,47 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     }
 
     if (_errorMessage != null) {
+      final isUnauthorized = _repository.lastDashboardError == 'UNAUTHORIZED';
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.error_outline_rounded,
-                color: FixKaroDesignSystem.errorRose,
+              Icon(
+                isUnauthorized ? Icons.lock_outline_rounded : Icons.error_outline_rounded,
+                color: isUnauthorized ? const Color(0xFFD5B572) : FixKaroDesignSystem.errorRose,
                 size: 48,
               ),
               const SizedBox(height: 12),
               Text(
                 _errorMessage!,
                 style: const TextStyle(fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Retry'),
-                onPressed: _loadDashboard,
-              ),
+              if (isUnauthorized)
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFD5B572),
+                    foregroundColor: const Color(0xFF08080A),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  ),
+                  icon: const Icon(Icons.login_rounded),
+                  label: const Text('Log In to Admin Console', style: TextStyle(fontWeight: FontWeight.bold)),
+                  onPressed: () {
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => const AdminLoginScreen()),
+                      (route) => false,
+                    );
+                  },
+                )
+              else
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry'),
+                  onPressed: _loadDashboard,
+                ),
             ],
           ),
         ),

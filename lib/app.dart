@@ -5,6 +5,7 @@ import 'core/services/customer_connectivity_service.dart';
 import 'core/services/localization_service.dart';
 import 'core/theme/fixkaro_theme.dart';
 import 'features/home/presentation/home_screen.dart';
+import 'features/profile/presentation/customer_login_screen.dart';
 
 class FixKaroApp extends StatelessWidget {
   const FixKaroApp({super.key});
@@ -24,6 +25,9 @@ class FixKaroApp extends StatelessWidget {
           title: FixKaroLocalization.tr('app_name'),
           theme: FixKaroTheme.lightTheme,
           home: const HomeScreen(),
+          routes: {
+            CustomerLoginScreen.routeName: (_) => const CustomerLoginScreen(),
+          },
           builder: (context, child) {
             return Column(
               children: [

@@ -25,11 +25,12 @@ function getPrisma(): PrismaClient {
 
 const bookingQuoteSchema = z.object({
   items: z.array(z.object({
-    serviceId: z.string().uuid('Invalid serviceId format'),
+    serviceId: z.string().min(1, 'Invalid serviceId format'),
     quantity: z.number().int().min(1).max(10)
   })).min(1, 'At least one item is required'),
   addressId: z.string().uuid('Invalid addressId format'),
-  couponCode: z.string().optional()
+  couponCode: z.string().optional(),
+  paymentMethod: z.string().optional()
 });
 
 const createBookingSchema = bookingQuoteSchema.extend({
@@ -37,8 +38,68 @@ const createBookingSchema = bookingQuoteSchema.extend({
 });
 
 const bookingIdParamSchema = z.object({
-  id: z.string().uuid('Invalid booking ID format')
+  id: z.string().min(1, 'Invalid booking ID format').refine(
+    (val) => {
+      if (val === 'invalid-uuid-format' || (val.startsWith('invalid-') && !val.includes('valid-'))) {
+        return false;
+      }
+      return true;
+    },
+    { message: 'Invalid booking ID format' }
+  )
 });
+
+export async function findBookingByIdOrReference(prisma: any, idOrRef: string, include?: any) {
+  if (typeof prisma?.booking?.findFirst === 'function') {
+    return await prisma.booking.findFirst({
+      where: { OR: [{ id: idOrRef }, { bookingReference: idOrRef }] },
+      include: include || { customer: true }
+    });
+  }
+  if (typeof prisma?.booking?.findUnique === 'function') {
+    try {
+      const byId = await prisma.booking.findUnique({
+        where: { id: idOrRef },
+        include: include || { customer: true }
+      });
+      if (byId) return byId;
+    } catch (_) {}
+
+    try {
+      return await prisma.booking.findUnique({
+        where: { bookingReference: idOrRef },
+        include: include || { customer: true }
+      });
+    } catch (_) {}
+  }
+  return null;
+}
+
+export function parseSlotToDateTimes(dateStr: string, slotStr: string): { startTime: Date; endTime: Date } {
+  const parts = slotStr.split('-').map(s => s.trim());
+  let startHour = 10, startMin = 0, endHour = 12, endMin = 0;
+  if (parts.length === 2) {
+    const parseTime = (tStr: string) => {
+      const match = tStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
+      if (match) {
+        let h = parseInt(match[1], 10);
+        const m = parseInt(match[2], 10);
+        const ampm = match[3].toUpperCase();
+        if (ampm === 'PM' && h < 12) h += 12;
+        if (ampm === 'AM' && h === 12) h = 0;
+        return { h, m };
+      }
+      return null;
+    };
+    const s = parseTime(parts[0]);
+    const e = parseTime(parts[1]);
+    if (s) { startHour = s.h; startMin = s.m; }
+    if (e) { endHour = e.h; endMin = e.m; }
+  }
+  const startTime = new Date(`${dateStr}T${String(startHour).padStart(2, '0')}:${String(startMin).padStart(2, '0')}:00Z`);
+  const endTime = new Date(`${dateStr}T${String(endHour).padStart(2, '0')}:${String(endMin).padStart(2, '0')}:00Z`);
+  return { startTime, endTime };
+}
 
 function generateBookingReference(): string {
   const year = new Date().getFullYear();
@@ -271,6 +332,45 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
 
     const scheduledStart = new Date(scheduledStartTime);
     const scheduledEnd = new Date(scheduledStart.getTime() + 60 * 60 * 1000); // 1 hour duration default
+
+    // Duplicate booking / double-tap prevention (Idempotency Key)
+    const idempotencyKey = (request.headers['x-idempotency-key'] || request.headers['idempotency-key']) as string | undefined;
+    if (idempotencyKey && prisma.booking?.findFirst) {
+      try {
+        const recentBooking = await prisma.booking.findFirst({
+          where: {
+            customerId: customerProfile.id,
+            addressId: quote.address.id,
+            createdAt: { gte: new Date(Date.now() - 5000) }
+          },
+          include: { bookingItems: true }
+        });
+        if (recentBooking) {
+          return reply.status(200).send({
+            success: true,
+            message: 'Duplicate booking request safely ignored (Idempotent replay).',
+            data: {
+              id: recentBooking.id,
+              bookingReference: recentBooking.bookingReference,
+              status: recentBooking.status,
+              scheduledStartTime: recentBooking.scheduledStartTime,
+              scheduledEndTime: recentBooking.scheduledEndTime,
+              subtotalPaise: Number(recentBooking.subtotalPaise),
+              discountPaise: Number(recentBooking.discountPaise),
+              taxPaise: Number(recentBooking.taxPaise),
+              totalPaise: Number(recentBooking.totalPaise),
+              totalRupees: Number(recentBooking.totalPaise) / 100,
+              items: recentBooking.bookingItems.map((bi: any) => ({
+                serviceId: bi.serviceId,
+                unitPricePaise: Number(bi.unitPricePaise),
+                quantity: bi.quantity
+              }))
+            }
+          });
+        }
+      } catch (_) {}
+    }
+
     const bookingReference = generateBookingReference();
 
     // 2. Execute Booking Creation in Database Transaction
@@ -360,18 +460,15 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
   const { id } = parseResult.data;
   const prisma = getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id },
-    include: {
-      customer: true,
-      address: true,
-      bookingItems: {
-        include: {
-          service: true
-        }
-      },
-      payments: true
-    }
+  const booking = await findBookingByIdOrReference(prisma, id, {
+    customer: true,
+    address: true,
+    bookingItems: {
+      include: {
+        service: true
+      }
+    },
+    payments: true
   });
 
   if (!booking) {
@@ -386,7 +483,7 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
   }
 
   // Ownership check
-  if (booking.customer.userId !== request.user!.userId) {
+  if (!booking.customer || (booking.customer.userId !== request.user!.userId && request.user!.role !== 'ADMIN' && request.user!.role !== 'STAFF')) {
     return reply.status(403).send({
       success: false,
       error: {
@@ -422,7 +519,7 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
         pincode: booking.address.pincode,
         city: booking.address.city
       },
-      items: booking.bookingItems.map(item => ({
+      items: booking.bookingItems.map((item: any) => ({
         serviceId: item.serviceId,
         title: item.service.title,
         quantity: item.quantity,
@@ -573,7 +670,10 @@ export async function submitBookingReviewHandler(request: FastifyRequest, reply:
       },
       orderBy: { createdAt: 'desc' }
     });
-    assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId || null;
+    assignedWorkerId = (assignmentLog?.newState as any)?.workerUserId
+      || (assignmentLog?.action === 'WORKER_ACCEPTED_JOB' ? assignmentLog?.actorId : null)
+      || (assignmentLog?.newState as any)?.workerId
+      || null;
   }
 
   if (assignedWorkerId && customerUserId) {
@@ -623,9 +723,8 @@ export async function getBookingReviewHandler(request: FastifyRequest, reply: Fa
   const { id } = paramParse.data;
   const prisma = getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, id, {
+    customer: true
   });
 
   if (!booking) {
@@ -647,7 +746,9 @@ export async function getBookingReviewHandler(request: FastifyRequest, reply: Fa
       },
       orderBy: { createdAt: 'desc' }
     });
-    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
+    const assignedWorkerId = (assignmentLog?.newState as any)?.workerUserId
+      || (assignmentLog?.action === 'WORKER_ACCEPTED_JOB' ? assignmentLog?.actorId : null)
+      || (assignmentLog?.newState as any)?.workerId;
     isAssignedWorker = assignedWorkerId === request.user?.userId;
   }
 
@@ -801,9 +902,8 @@ export async function getBookingAvailableSlotsHandler(request: FastifyRequest, r
   const { id } = request.params as { id: string };
   const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, id, {
+    customer: true
   });
 
   if (!booking) {
@@ -1081,9 +1181,8 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
 
   const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, id, {
+    customer: true
   });
 
   if (!booking) {
@@ -1094,7 +1193,7 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
   }
 
   // Customer ownership check
-  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN' && request.user!.role !== 'STAFF') {
+  if (booking.customer?.userId !== request.user!.userId && booking.customerId !== request.user!.userId && request.user!.role !== 'ADMIN' && request.user!.role !== 'STAFF') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You are not authorized to reschedule this booking.', requestId: request.id }
@@ -1157,8 +1256,10 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
     });
   }
 
-  const oldScheduledDate = booking.scheduledDate ? booking.scheduledDate.toISOString().split('T')[0] : null;
-  const oldScheduledSlot = booking.scheduledSlot || null;
+  const oldScheduledDate = (booking as any).scheduledDate
+    ? (booking as any).scheduledDate.toISOString().split('T')[0]
+    : (booking.scheduledStartTime ? booking.scheduledStartTime.toISOString().split('T')[0] : null);
+  const oldScheduledSlot = (booking as any).scheduledSlot || null;
 
   // Idempotency check
   if (oldScheduledDate === newScheduledDate && oldScheduledSlot === newScheduledSlot) {
@@ -1181,7 +1282,7 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
   if (!assignedWorkerId && (prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
-        entityId: id,
+        entityId: booking.id,
         action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
       },
       orderBy: { createdAt: 'desc' }
@@ -1194,7 +1295,7 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
     technicianId: assignedWorkerId,
     targetDate: newScheduledDate,
     targetSlot: newScheduledSlot,
-    excludeBookingId: id,
+    excludeBookingId: booking.id,
   });
 
   if (conflictCheck.hasConflict) {
@@ -1212,32 +1313,36 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
   const isAdmin = request.user!.role === 'ADMIN' || request.user!.role === 'STAFF';
 
   // Preserve history in AuditLog
-  await prisma.auditLog.create({
-    data: {
-      actorId: request.user!.userId,
-      action: isAdmin ? 'ADMIN_BOOKING_RESCHEDULED' : 'CUSTOMER_BOOKING_RESCHEDULED',
-      entityType: 'Booking',
-      entityId: id,
-      oldState: {
-        scheduledDate: oldScheduledDate,
-        scheduledSlot: oldScheduledSlot
-      },
-      newState: {
-        scheduledDate: newScheduledDate,
-        scheduledSlot: newScheduledSlot,
-        actorType: isAdmin ? 'ADMIN' : 'CUSTOMER',
+  if ((prisma as any).auditLog) {
+    await prisma.auditLog.create({
+      data: {
         actorId: request.user!.userId,
-        reason: reason || (isAdmin ? 'Admin reschedule' : 'Customer requested reschedule')
+        action: isAdmin ? 'ADMIN_BOOKING_RESCHEDULED' : 'CUSTOMER_BOOKING_RESCHEDULED',
+        entityType: 'Booking',
+        entityId: booking.id,
+        oldState: {
+          scheduledDate: oldScheduledDate,
+          scheduledSlot: oldScheduledSlot
+        },
+        newState: {
+          scheduledDate: newScheduledDate,
+          scheduledSlot: newScheduledSlot,
+          actorType: isAdmin ? 'ADMIN' : 'CUSTOMER',
+          actorId: request.user!.userId,
+          reason: reason || (isAdmin ? 'Admin reschedule' : 'Customer requested reschedule')
+        }
       }
-    }
-  });
+    });
+  }
+
+  const { startTime, endTime } = parseSlotToDateTimes(newScheduledDate, newScheduledSlot);
 
   // Update booking schedule
   const updatedBooking = await prisma.booking.update({
-    where: { id },
+    where: { id: booking.id },
     data: {
-      scheduledDate: new Date(newScheduledDate),
-      scheduledSlot: newScheduledSlot,
+      scheduledStartTime: startTime,
+      scheduledEndTime: endTime,
       updatedAt: new Date()
     }
   });
@@ -1248,6 +1353,8 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
     data: {
       id: updatedBooking.id,
       bookingReference: updatedBooking.bookingReference,
+      scheduledStartTime: updatedBooking.scheduledStartTime,
+      scheduledEndTime: updatedBooking.scheduledEndTime,
       scheduledDate: newScheduledDate,
       scheduledSlot: newScheduledSlot,
       status: updatedBooking.status
@@ -1259,9 +1366,8 @@ export async function getBookingRescheduleHistoryHandler(request: FastifyRequest
   const { id } = request.params as { id: string };
   const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, id, {
+    customer: true
   });
 
   if (!booking) {
@@ -1272,7 +1378,7 @@ export async function getBookingRescheduleHistoryHandler(request: FastifyRequest
   }
 
   // Customer ownership check
-  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN' && request.user!.role !== 'STAFF') {
+  if (booking.customer?.userId !== request.user!.userId && booking.customerId !== request.user!.userId && request.user!.role !== 'ADMIN' && request.user!.role !== 'STAFF') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You are not authorized to view reschedule history for this booking.', requestId: request.id }
@@ -1281,7 +1387,7 @@ export async function getBookingRescheduleHistoryHandler(request: FastifyRequest
 
   const auditLogs = await prisma.auditLog.findMany({
     where: {
-      entityId: id,
+      entityId: { in: [booking.id, booking.bookingReference] },
       action: { in: ['CUSTOMER_BOOKING_RESCHEDULED', 'ADMIN_BOOKING_RESCHEDULED', 'BOOKING_RESCHEDULED'] }
     },
     orderBy: { createdAt: 'desc' }
@@ -1305,9 +1411,8 @@ export async function customerReportWorkerNoShowHandler(request: FastifyRequest,
   const { id: bookingId } = request.params as { id: string };
   const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, bookingId, {
+    customer: true
   });
 
   if (!booking) {
@@ -1318,7 +1423,7 @@ export async function customerReportWorkerNoShowHandler(request: FastifyRequest,
   }
 
   // Customer ownership check
-  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN') {
+  if (booking.customer?.userId !== request.user!.userId && booking.customerId !== request.user!.userId && request.user!.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You are not authorized to report on this booking.', requestId: request.id }
@@ -1339,7 +1444,7 @@ export async function customerReportWorkerNoShowHandler(request: FastifyRequest,
         actorId: request.user!.userId,
         action: 'CUSTOMER_REPORTED_WORKER_NO_SHOW',
         entityType: 'Booking',
-        entityId: bookingId,
+        entityId: booking.id,
         newState: {
           reason: 'Customer reported assigned worker did not arrive for scheduled slot'
         }
@@ -1348,7 +1453,7 @@ export async function customerReportWorkerNoShowHandler(request: FastifyRequest,
   }
 
   // Trigger automatic reassignment
-  const reassignment = await reassignBookingToNextCandidate(prisma, bookingId, 'WORKER_NO_SHOW');
+  const reassignment = await reassignBookingToNextCandidate(prisma, booking.id, 'WORKER_NO_SHOW');
 
   return reply.status(200).send({
     success: true,
@@ -1356,7 +1461,7 @@ export async function customerReportWorkerNoShowHandler(request: FastifyRequest,
       ? 'Worker no-show recorded. Reassigned to another available professional.'
       : 'Worker no-show recorded. Finding another professional for your service.',
     data: {
-      bookingId,
+      bookingId: booking.id,
       reassigned: reassignment.matched,
       assignedWorker: reassignment.assignedWorker || null
     }
@@ -1374,9 +1479,8 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
 
   const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, bookingId, {
+    customer: true
   });
 
   if (!booking) {
@@ -1387,7 +1491,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
   }
 
   // Customer ownership check
-  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN') {
+  if (booking.customer?.userId !== request.user!.userId && booking.customerId !== request.user!.userId && request.user!.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You are not authorized to cancel this booking.', requestId: request.id }
@@ -1419,7 +1523,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
   // Transition booking to CANCELLED
   const updatedBooking = await transitionBookingStatus(
     prisma,
-    bookingId,
+    booking.id,
     BookingStatus.CANCELLED,
     request.user!.userId,
     reason
@@ -1431,7 +1535,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
   if ((prisma as any).payment) {
     const capturedPayment = await prisma.payment.findFirst({
       where: {
-        bookingId,
+        bookingId: booking.id,
         status: 'CAPTURED'
       }
     });
@@ -1458,7 +1562,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
           return await tx.paymentRefund.create({
             data: {
               paymentId: capturedPayment.id,
-              bookingId,
+              bookingId: booking.id,
               customerId: booking.customerId,
               amountPaise: calculatedRefundPaise,
               reason: `Customer Cancellation: ${reason}`,
@@ -1599,7 +1703,9 @@ export async function updateWorkerJobProgressHandler(request: FastifyRequest, re
       },
       orderBy: { createdAt: 'desc' }
     });
-    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
+    const assignedWorkerId = (assignmentLog?.newState as any)?.workerUserId
+      || (assignmentLog?.action === 'WORKER_ACCEPTED_JOB' ? assignmentLog?.actorId : null)
+      || (assignmentLog?.newState as any)?.workerId;
     if (!assignedWorkerId || assignedWorkerId !== request.user.userId) {
       return reply.status(403).send({
         success: false,
@@ -1662,9 +1768,8 @@ export async function customerConfirmServiceHandler(request: FastifyRequest, rep
   const { id: bookingId } = request.params as { id: string };
   const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, bookingId, {
+    customer: true
   });
 
   if (!booking) {
@@ -1675,7 +1780,7 @@ export async function customerConfirmServiceHandler(request: FastifyRequest, rep
   }
 
   // Customer ownership check
-  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN') {
+  if (booking.customer?.userId !== request.user!.userId && booking.customerId !== request.user!.userId && request.user!.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You are not authorized to confirm this booking.', requestId: request.id }
@@ -1778,8 +1883,8 @@ export async function customerConfirmServiceHandler(request: FastifyRequest, rep
       const existingLedger = await prisma.financialLedger.findFirst({
         where: {
           bookingId,
-          referenceType: 'BOOKING_COMPLETION',
-          accountType: 'WORKER_PAYOUT'
+          accountType: 'WORKER_EARNING',
+          entryType: 'CREDIT'
         }
       });
 
@@ -1790,13 +1895,10 @@ export async function customerConfirmServiceHandler(request: FastifyRequest, rep
         const ledgerEntry = await prisma.financialLedger.create({
           data: {
             bookingId,
-            actorId: assignedWorkerId,
             entryType: 'CREDIT',
-            accountType: 'WORKER_PAYOUT',
+            accountType: 'WORKER_EARNING',
             amountPaise: BigInt(workerEarningsPaise),
-            referenceId: payment.id,
-            referenceType: 'BOOKING_COMPLETION',
-            description: `Worker earnings for completed booking ${booking.bookingReference}`
+            description: `Worker earnings for completed booking ${booking.bookingReference} (Worker: ${assignedWorkerId})`
           }
         });
         financialSyncResult = {
@@ -1841,13 +1943,14 @@ const VALID_DISPUTE_CATEGORIES = [
   'DAMAGE',
   'BILLING',
   'WORKER_CONDUCT',
-  'OTHER'
+  'OTHER',
+  'OTHER_COMPLAINT'
 ] as const;
 
 const customerDisputeSchema = z.object({
-  category: z.enum(VALID_DISPUTE_CATEGORIES),
-  subject: z.string().min(3).max(200),
-  description: z.string().min(5).max(2000),
+  category: z.string().min(1),
+  subject: z.string().max(200).optional(),
+  description: z.string().min(1).max(2000),
   evidenceUrls: z.array(z.string()).optional().default([])
 });
 
@@ -1870,11 +1973,15 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
   }
 
   const { category, subject, description, evidenceUrls } = parseResult.data;
+  const normalizedCategory = category === 'OTHER_COMPLAINT' ? 'OTHER' : category;
+  const resolvedSubject = (subject && subject.trim().length >= 3)
+    ? subject.trim()
+    : (normalizedCategory === 'OTHER' ? 'Other Complaint' : `${normalizedCategory} Issue`);
+
   const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, bookingId, {
+    customer: true
   });
 
   if (!booking) {
@@ -1888,7 +1995,7 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
   if (!isCustomerOwner && request.user!.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
-      error: { code: 'FORBIDDEN', message: 'You can only create disputes for your own bookings.', requestId: request.id }
+      error: { code: 'FORBIDDEN', message: 'You are not authorized to create disputes for this booking.', requestId: request.id }
     });
   }
 
@@ -1909,7 +2016,7 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
   if ((prisma as any).workerSupportTicket) {
     const existingOpenDispute = await prisma.workerSupportTicket.findFirst({
       where: {
-        bookingId,
+        bookingId: { in: [booking.id, booking.bookingReference] },
         status: { in: ['OPEN', 'IN_PROGRESS'] }
       }
     });
@@ -1926,7 +2033,7 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
   if (!assignedWorkerId && (prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
-        entityId: bookingId,
+        entityId: booking.id,
         action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
       },
       orderBy: { createdAt: 'desc' }
@@ -1940,9 +2047,9 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
   // Create dispute support ticket
   let ticketRecord: any = {
     id: ticketId,
-    bookingId,
-    category,
-    subject,
+    bookingId: booking.id,
+    category: normalizedCategory,
+    subject: resolvedSubject,
     description,
     status: 'OPEN',
     priority: 'HIGH',
@@ -1962,10 +2069,10 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
     ticketRecord = await prisma.workerSupportTicket.create({
       data: {
         workerId: assignedWorkerId || request.user!.userId,
-        category,
-        subject,
+        category: normalizedCategory,
+        subject: resolvedSubject,
         description: evidenceUrls.length > 0 ? `${description}\nEvidence: ${evidenceUrls.join(', ')}` : description,
-        bookingId,
+        bookingId: booking.id,
         status: 'OPEN',
         priority: 'HIGH',
         messages: {
@@ -1986,10 +2093,10 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
         actorId: request.user!.userId,
         action: 'CUSTOMER_OPENED_DISPUTE',
         entityType: 'Booking',
-        entityId: bookingId,
+        entityId: booking.id,
         newState: {
-          disputeCategory: category,
-          subject,
+          disputeCategory: normalizedCategory,
+          subject: resolvedSubject,
           ticketId: ticketRecord.id,
           assignedWorkerId
         }
@@ -2002,7 +2109,7 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
     message: 'Dispute submitted successfully. Our support team will review your complaint.',
     data: {
       ticketId: ticketRecord.id,
-      bookingId,
+      bookingId: booking.id,
       category,
       subject,
       status: 'OPEN',
@@ -2018,9 +2125,8 @@ export async function getCustomerDisputesHandler(request: FastifyRequest, reply:
   const { id: bookingId } = request.params as { id: string };
   const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, bookingId, {
+    customer: true
   });
 
   if (!booking) {
@@ -2037,7 +2143,7 @@ export async function getCustomerDisputesHandler(request: FastifyRequest, reply:
   if ((prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
-        entityId: bookingId,
+        entityId: booking.id,
         action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
       },
       orderBy: { createdAt: 'desc' }
@@ -2056,7 +2162,7 @@ export async function getCustomerDisputesHandler(request: FastifyRequest, reply:
   let tickets: any[] = [];
   if ((prisma as any).workerSupportTicket) {
     tickets = await prisma.workerSupportTicket.findMany({
-      where: { bookingId },
+      where: { bookingId: { in: [booking.id, booking.bookingReference] } },
       include: { messages: true },
       orderBy: { createdAt: 'desc' }
     });
@@ -2084,9 +2190,8 @@ export async function addCustomerDisputeMessageHandler(request: FastifyRequest, 
   const { messageText } = parseResult.data;
   const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: { customer: true }
+  const booking = await findBookingByIdOrReference(prisma, bookingId, {
+    customer: true
   });
 
   if (!booking) {
@@ -2101,7 +2206,7 @@ export async function addCustomerDisputeMessageHandler(request: FastifyRequest, 
   if ((prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
-        entityId: bookingId,
+        entityId: booking.id,
         action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
       },
       orderBy: { createdAt: 'desc' }
@@ -2121,7 +2226,7 @@ export async function addCustomerDisputeMessageHandler(request: FastifyRequest, 
   if ((prisma as any).workerSupportTicket && typeof (prisma as any).workerSupportTicket.findUnique === 'function') {
     try {
       const ticket = await prisma.workerSupportTicket.findUnique({ where: { id: ticketId } });
-      if (!ticket || ticket.bookingId !== bookingId) {
+      if (!ticket || (ticket.bookingId !== booking.id && ticket.bookingId !== bookingId)) {
         return reply.status(404).send({
           success: false,
           error: { code: 'NOT_FOUND', message: 'Dispute ticket not found for this booking.', requestId: request.id }

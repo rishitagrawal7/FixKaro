@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/home/data/home_repository.dart';
+import '../../../customer/presentation/customer_invoice_view.dart';
 import '../../../../features/profile/data/notification_repository.dart';
 import '../../data/wallet_repository.dart';
 
@@ -587,28 +589,44 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                     return;
                                   }
 
-                                  final ok = await BookingRepository.instance.rescheduleBooking(
-                                    _booking.id,
-                                    newScheduledDate: dateStr,
-                                    newScheduledSlot: selectedSlot,
-                                  );
-
-                                  if (!mounted) return;
-                                  if (ok) {
-                                    navigator.pop();
-                                    setState(() {
-                                      _booking = _booking.copyWith(date: selectedDate, timeSlot: selectedSlot);
-                                    });
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text('Booking rescheduled to ${selectedDate.day}/${selectedDate.month} ($selectedSlot)'),
-                                        backgroundColor: FixKaroDesignSystem.successGreen,
-                                      ),
+                                  try {
+                                    final ok = await BookingRepository.instance.rescheduleBooking(
+                                      _booking.id,
+                                      newScheduledDate: dateStr,
+                                      newScheduledSlot: selectedSlot,
                                     );
-                                  } else {
+
+                                    if (!mounted) return;
+                                    if (ok) {
+                                      navigator.pop();
+                                      setState(() {
+                                        _booking = _booking.copyWith(date: selectedDate, timeSlot: selectedSlot);
+                                      });
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text('Booking rescheduled to ${selectedDate.day}/${selectedDate.month} ($selectedSlot)'),
+                                          backgroundColor: FixKaroDesignSystem.successGreen,
+                                        ),
+                                      );
+                                    } else {
+                                      setDlgState(() {
+                                        isRescheduling = false;
+                                        rescheduleError = 'Unable to confirm reschedule. Slot may no longer be available.';
+                                        isSlotAvailable = false;
+                                      });
+                                    }
+                                  } on ApiException catch (e) {
+                                    if (!mounted) return;
                                     setDlgState(() {
                                       isRescheduling = false;
-                                      rescheduleError = 'Unable to confirm reschedule. Slot may no longer be available.';
+                                      rescheduleError = e.message;
+                                      isSlotAvailable = false;
+                                    });
+                                  } catch (e) {
+                                    if (!mounted) return;
+                                    setDlgState(() {
+                                      isRescheduling = false;
+                                      rescheduleError = 'Failed to reschedule: $e';
                                       isSlotAvailable = false;
                                     });
                                   }
@@ -950,9 +968,12 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                               children: [
                                 const Icon(Icons.star_rounded, color: FixKaroDesignSystem.warningAmber, size: 14),
                                 const SizedBox(width: 4),
-                                Text(
-                                  '${_booking.assignedProfessional?.rating.toStringAsFixed(1) ?? '4.9'} • Background Checked & Verified',
-                                  style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                                Expanded(
+                                  child: Text(
+                                    '${_booking.assignedProfessional?.rating.toStringAsFixed(1) ?? '4.9'} • Background Checked & Verified',
+                                    style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               ],
                             ),
@@ -1035,6 +1056,27 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => CustomerInvoiceView(booking: _booking),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                          label: const Text('View Formal GST Tax Invoice'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: FixKaroTheme.carbonBlack,
+                            side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
                       ),
                     ],
                   ),

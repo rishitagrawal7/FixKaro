@@ -5,11 +5,13 @@ import 'firebase_options.dart';
 import 'features/worker/presentation/worker_main_navigation.dart';
 import 'core/theme/fixkaro_theme.dart';
 
+import 'core/services/storage_service.dart';
 import 'features/worker/services/worker_connectivity_service.dart';
 import 'features/worker/services/worker_fcm_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await FixKaroStorageService.instance.init();
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     await WorkerFcmService.instance.initialize();

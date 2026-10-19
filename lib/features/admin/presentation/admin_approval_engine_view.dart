@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -80,7 +79,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Submit Request'),
           ),
@@ -150,21 +149,24 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
         // Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Admin Approval & Business Rule Engine', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const Text('Admin Approval & Business Rule Engine', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    const Text('Multi-level approval workflows, self-approval prevention & authorization history', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    const Text('Multi-level approval workflows, self-approval prevention & authorization history', style: TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
               ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                 icon: const Icon(Icons.verified_user_rounded, size: 18),
                 label: const Text('New Request'),
                 onPressed: _openCreateRequestModal,
@@ -175,42 +177,48 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
 
         // Tab Bar
         Container(
-          color: Colors.white,
+          color: const Color(0xFF0D0E12),
           child: TabBar(
             controller: _tabController,
-            labelColor: FixKaroTheme.carbonBlack,
-            indicatorColor: FixKaroTheme.carbonBlack,
+            labelColor: const Color(0xFFD5B572),
+            unselectedLabelColor: const Color(0xFF9CA3AF),
+            indicatorColor: const Color(0xFFD5B572),
             tabs: [
               Tab(text: 'Pending Authorization Inbox (${pending.length})'),
               Tab(text: 'Resolved History (${resolved.length})'),
             ],
           ),
         ),
-        const Divider(height: 1),
+        const Divider(height: 1, color: Color(0xFF1F2937)),
 
         // Tab View
         Expanded(
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
               : _errorMessage != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-                          const SizedBox(height: 12),
-                          Text(_errorMessage!),
-                          const SizedBox(height: 16),
-                          ElevatedButton(onPressed: _loadApprovals, child: const Text('Retry')),
-                        ],
-                      ),
-                    )
+                  ? FixKaroErrorState(message: _errorMessage!, onRetry: _loadApprovals)
                   : TabBarView(
                       controller: _tabController,
                       children: [
                         // Tab 1: Pending
                         pending.isEmpty
-                            ? const Center(child: FixKaroEmptyState(title: 'Approval Inbox Empty', description: 'Zero pending authorization requests requiring decision.'))
+                            ? Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: FixKaroEmptyState(
+                                  icon: Icons.verified_user_outlined,
+                                  title: 'Approval Inbox Empty',
+                                  description: 'Zero pending authorization requests requiring decision.',
+                                  action: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFFD5B572),
+                                      foregroundColor: const Color(0xFF08080A),
+                                    ),
+                                    icon: const Icon(Icons.add_moderator_rounded, size: 16),
+                                    label: const Text('New Request'),
+                                    onPressed: _openCreateRequestModal,
+                                  ),
+                                ),
+                              )
                             : ListView.separated(
                                 padding: const EdgeInsets.all(20),
                                 itemCount: pending.length,
@@ -234,7 +242,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                             children: [
                                               Text('Action: $action • Amount: ₹$amt', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
-                                              Text('Reason: $reason', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                              Text('Reason: $reason', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),
@@ -259,7 +267,14 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
 
                         // Tab 2: Resolved
                         resolved.isEmpty
-                            ? const Center(child: FixKaroEmptyState(title: 'History Empty', description: 'No resolved approval requests recorded yet.'))
+                            ? const Padding(
+                                padding: EdgeInsets.all(20),
+                                child: FixKaroEmptyState(
+                                  icon: Icons.history_rounded,
+                                  title: 'History Empty',
+                                  description: 'No resolved approval requests recorded yet.',
+                                ),
+                              )
                             : ListView.separated(
                                 padding: const EdgeInsets.all(20),
                                 itemCount: resolved.length,
@@ -284,7 +299,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                             children: [
                                               Text('$action • ₹$amt', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
-                                              Text('Reason: ${req['reason']}', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                              Text('Reason: ${req['reason']}', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),

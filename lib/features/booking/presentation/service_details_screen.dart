@@ -36,6 +36,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   String _selectedOption = 'Standard Service';
   int _quantity = 1;
   bool _isAddingToCart = false;
+  bool _isNavigating = false;
 
   late PopularService _currentService;
 
@@ -615,17 +616,40 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                 SizedBox(
                                   width: double.infinity,
                                   child: ElevatedButton.icon(
-                                    onPressed: () async {
-                                      final authed = await ensureCustomerAuthenticated(context);
-                                      if (!authed || !context.mounted) return;
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => SelectAddressScreen(
-                                            service: _currentService,
-                                          ),
-                                        ),
-                                      );
-                                    },
+                                    onPressed: _isNavigating
+                                        ? null
+                                        : () async {
+                                            setState(() => _isNavigating = true);
+                                            try {
+                                              final authed = await ensureCustomerAuthenticated(context);
+                                              if (!authed || !context.mounted) return;
+
+                                              final unitPrice = _computeUnitPrice();
+                                              final configuredPrice = _quantity > 1
+                                                  ? '₹${(unitPrice * _quantity).toStringAsFixed(0)}'
+                                                  : '₹${unitPrice.toStringAsFixed(0)}';
+                                              final configuredName = _selectedOption != 'Standard Service'
+                                                  ? '${_currentService.name} ($_selectedOption)'
+                                                  : _currentService.name;
+                                              final serviceToBook = _currentService.copyWith(
+                                                price: configuredPrice,
+                                                name: configuredName,
+                                              );
+
+                                              if (!context.mounted) return;
+                                              await Navigator.of(context).push(
+                                                MaterialPageRoute(
+                                                  builder: (_) => SelectAddressScreen(
+                                                    service: serviceToBook,
+                                                  ),
+                                                ),
+                                              );
+                                            } finally {
+                                              if (mounted) {
+                                                setState(() => _isNavigating = false);
+                                              }
+                                            }
+                                          },
                                     icon: const Icon(
                                       Icons.flash_on_rounded,
                                       size: 18,

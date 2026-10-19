@@ -26,11 +26,14 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
   String? _errorMessage;
   List<Map<String, dynamic>> _payments = [];
   List<Map<String, dynamic>> _payouts = [];
+  Map<String, dynamic>? _reconciliationData;
+  DateTime _selectedDate = DateTime.now();
+  bool _reconciliationLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     if (widget.initialPayments != null || widget.initialPayouts != null) {
       _payments = widget.initialPayments ?? [];
       _payouts = widget.initialPayouts ?? [];
@@ -53,13 +56,16 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
     });
 
     try {
+      final dateStr = '${_selectedDate.year.toString().padLeft(4, '0')}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
       final payments = await _repository.fetchPayments();
       final payouts = await _repository.fetchPayouts();
+      final recon = await _repository.fetchDailyReconciliation(date: dateStr);
       if (!mounted) return;
       setState(() {
         _isLoading = false;
         _payments = payments;
         _payouts = payouts;
+        _reconciliationData = recon;
       });
     } catch (_) {
       if (mounted) {
@@ -69,6 +75,17 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
         });
       }
     }
+  }
+
+  Future<void> _loadReconciliation(DateTime date) async {
+    setState(() => _reconciliationLoading = true);
+    final dateStr = '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    final recon = await _repository.fetchDailyReconciliation(date: dateStr);
+    if (!mounted) return;
+    setState(() {
+      _reconciliationLoading = false;
+      _reconciliationData = recon;
+    });
   }
 
   Future<void> _handleRefund(String paymentId, int amountPaise) async {
@@ -177,14 +194,19 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
       children: [
         // Tabs Header
         Container(
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: TabBar(
             controller: _tabController,
-            labelColor: FixKaroTheme.carbonBlack,
-            indicatorColor: FixKaroTheme.softFawn,
+            labelColor: const Color(0xFFD5B572),
+            unselectedLabelColor: const Color(0xFF9CA3AF),
+            indicatorColor: const Color(0xFFD5B572),
             tabs: const [
               Tab(text: 'Customer Payments Ledger'),
               Tab(text: 'Worker Payout Approvals'),
+              Tab(text: 'Daily Reconciliation'),
             ],
           ),
         ),
@@ -203,7 +225,7 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
                           const SizedBox(height: 12),
                           Text(
                             _errorMessage!,
-                            style: const TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
+                            style: const TextStyle(color: Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
@@ -281,12 +303,12 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
                                                   const SizedBox(width: 8),
                                                   FixKaroStatusBadge(label: status, color: statusColor),
                                                   const SizedBox(width: 8),
-                                                  Text('Method: $method', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                                  Text('Method: $method', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                                 ],
                                               ),
                                               const SizedBox(height: 4),
-                                              Text('Payment ID: $pid', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                                              Text('Booking ID: $bookingId', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                              Text('Payment ID: $pid', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                              Text('Booking ID: $bookingId', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                             ],
                                           ),
                                         ),
@@ -367,8 +389,8 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
                                                 ],
                                               ),
                                               const SizedBox(height: 4),
-                                              Text('Payout ID: $poid', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                                              Text('Beneficiary: $workerId', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                              Text('Payout ID: $poid', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                              Text('Beneficiary: $workerId', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                             ],
                                           ),
                                         ),
@@ -396,10 +418,209 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
                                   );
                                 },
                               ),
+                        _buildDailyReconciliationTab(),
                       ],
                     ),
         ),
       ],
+    );
+  }
+
+  Widget _buildDailyReconciliationTab() {
+    final dateStr = '${_selectedDate.year.toString().padLeft(4, '0')}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
+    final recon = _reconciliationData;
+    final isBalanced = recon?['reconciliationStatus'] == 'BALANCED';
+    final bookings = recon?['bookings'] as Map<String, dynamic>? ?? {};
+    final payments = recon?['payments'] as Map<String, dynamic>? ?? {};
+    final discrepancies = recon?['discrepancies'] as List<dynamic>? ?? [];
+
+    return RefreshIndicator(
+      onRefresh: () => _loadReconciliation(_selectedDate),
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Settlement & Daily Reconciliation', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 2),
+                  Text('Cross-verifies Postgres bookings against payment refunds and ledger', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13)),
+                ],
+              ),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                    label: Text(dateStr),
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _selectedDate,
+                        firstDate: DateTime(2025, 1, 1),
+                        lastDate: DateTime.now().add(const Duration(days: 1)),
+                      );
+                      if (picked != null && picked != _selectedDate) {
+                        setState(() => _selectedDate = picked);
+                        _loadReconciliation(picked);
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: 'Refresh Reconciliation',
+                    onPressed: () => _loadReconciliation(_selectedDate),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (_reconciliationLoading)
+            const SizedBox(height: 150, child: Center(child: CircularProgressIndicator()))
+          else if (recon == null)
+            const Center(child: Padding(padding: EdgeInsets.all(32), child: Text('No reconciliation data available for this date.')))
+          else ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: (isBalanced ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: (isBalanced ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose).withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isBalanced ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
+                    color: isBalanced ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isBalanced ? 'RECONCILIATION BALANCED' : 'DISCREPANCIES DETECTED',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: isBalanced ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
+                          ),
+                        ),
+                        Text(
+                          isBalanced
+                              ? 'All booking values match captured gateway payments and ledger with zero discrepancies.'
+                              : '${discrepancies.length} discrepancy item(s) require operations intervention.',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: FixKaroSectionCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Gross Captured', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                        const SizedBox(height: 4),
+                        Text('₹${payments['grossCapturedInr'] ?? '0.00'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+                        const SizedBox(height: 4),
+                        Text('${payments['totalCount'] ?? 0} transactions', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FixKaroSectionCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Total Refunded', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                        const SizedBox(height: 4),
+                        Text('₹${payments['totalRefundedInr'] ?? '0.00'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: FixKaroDesignSystem.errorRose)),
+                        const SizedBox(height: 4),
+                        const Text('Processed refunds', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FixKaroSectionCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Net Settled', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                        const SizedBox(height: 4),
+                        Text('₹${((payments['netSettledPaise'] as num? ?? 0) / 100).toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: FixKaroDesignSystem.successGreen)),
+                        const SizedBox(height: 4),
+                        Text('${bookings['totalCount'] ?? 0} total bookings', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            FixKaroSectionCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Discrepancies & Audit Exceptions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  const SizedBox(height: 8),
+                  if (discrepancies.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('Zero open reconciliation discrepancies for this date.', style: TextStyle(color: FixKaroDesignSystem.successGreen, fontSize: 13)),
+                    )
+                  else
+                    ...discrepancies.map((d) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(Icons.error_outline, color: FixKaroDesignSystem.errorRose, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(d['reason']?.toString() ?? 'Discrepancy detected', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                                      Text('Payment ID: ${d['paymentId']} • Booking ID: ${d['bookingId']}', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

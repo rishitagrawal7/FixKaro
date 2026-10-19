@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../home/data/location_service.dart';
 import '../../home/data/pin_code_service.dart';
 import '../../profile/data/notification_repository.dart';
+import '../../profile/data/profile_repository.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
 import 'map_location_picker_screen.dart';
@@ -104,9 +106,19 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
     _stateController = TextEditingController(text: addr?.state ?? 'Delhi');
     _pincodeController = TextEditingController(text: addr?.pincode ?? '');
     _landmarkController = TextEditingController(text: addr?.landmark ?? '');
-    _contactController = TextEditingController(
-      text: addr?.contactNumber ?? '+91 98765 43210',
-    );
+    final defaultPhone = (addr?.contactNumber != null && addr!.contactNumber!.isNotEmpty)
+        ? addr.contactNumber!
+        : ProfileRepository.instance.currentProfile.phone;
+    String initialDigits = defaultPhone.replaceAll(RegExp(r'\D'), '');
+    if (initialDigits.startsWith('91') && initialDigits.length > 10) {
+      initialDigits = initialDigits.substring(2);
+    } else if (initialDigits.startsWith('0') && initialDigits.length > 10) {
+      initialDigits = initialDigits.substring(1);
+    }
+    if (initialDigits.length > 10) {
+      initialDigits = initialDigits.substring(initialDigits.length - 10);
+    }
+    _contactController = TextEditingController(text: initialDigits);
     _isDefault = addr?.isDefault ?? false;
 
     // Trigger initial lookup if editing an existing address with 6-digit PIN
@@ -290,8 +302,9 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
         : _selectedLabel;
 
     final newAddress = UserAddress(
-      id: widget.addressToEdit?.id ??
-          'addr-${DateTime.now().millisecondsSinceEpoch}',
+      // For new addresses, use empty string — backend assigns the real ID.
+      // For edits, keep the existing backend-assigned ID.
+      id: widget.addressToEdit?.id ?? '',
       title: title.isEmpty ? 'Home' : title,
       houseFlatNumber: _houseController.text.trim().isEmpty
           ? null
@@ -303,16 +316,14 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
       area: _areaController.text.trim(),
       locality: _selectedLocality ?? _areaController.text.trim(),
       city: _cityController.text.trim(),
-      state: _stateController.text.trim().isEmpty
-          ? 'Delhi'
-          : _stateController.text.trim(),
+      state: _stateController.text.trim(),
       pincode: _pincodeController.text.trim(),
       landmark: _landmarkController.text.trim().isEmpty
           ? null
           : _landmarkController.text.trim(),
-      contactNumber: _contactController.text.trim().isEmpty
-          ? '+91 98765 43210'
-          : _contactController.text.trim(),
+      contactNumber: _contactController.text.trim().isNotEmpty
+          ? _contactController.text.trim()
+          : ProfileRepository.instance.currentProfile.phone,
       latitude: _latitude,
       longitude: _longitude,
       isDefault: _isDefault,
@@ -345,6 +356,12 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to save address. Please check your connection and retry.'),
+            backgroundColor: FixKaroDesignSystem.errorRose,
+          ),
+        );
       }
       NotificationRepository.instance.emitEvent(
         AddressUpdateFailedEvent(newAddress.title, reason: e.toString()),
@@ -669,12 +686,18 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                 TextFormField(
                   controller: _contactController,
                   keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(hintText: '+91 98765 43210'),
+                  maxLength: 10,
+                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  decoration: const InputDecoration(hintText: 'e.g. 9876543210'),
                   validator: (val) {
                     if (val == null || val.trim().isEmpty) {
                       return 'Contact number required';
                     }
-                    if (val.trim().replaceAll(RegExp(r'\D'), '').length < 10) {
+                    if (val.trim().replaceAll(RegExp(r'\D'), '').length != 10) {
                       return 'Enter a valid 10-digit mobile number';
                     }
                     return null;

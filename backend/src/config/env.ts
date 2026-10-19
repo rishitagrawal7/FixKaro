@@ -32,7 +32,14 @@ const envSchema = z.object({
   SMS_API_KEY: z.string().optional(),
 
   // Referral Configuration (server-authoritative, never sent from client)
-  REFERRAL_REWARD_PAISE: z.coerce.number().int().min(0).default(5000) // default ₹50
+  REFERRAL_REWARD_PAISE: z.coerce.number().int().min(0).default(5000), // default ₹50
+
+  // Reverse Proxy Trust Boundary:
+  // - 'false': direct internet access (ignores X-Forwarded-For completely to prevent header spoofing)
+  // - 'true': trusts upstream proxy (only safe when edge proxy authoritatively strips/overwrites X-Forwarded-For)
+  // - '1', '2': exact hop count behind reverse proxy (e.g. NGINX, AWS ALB, Cloudflare)
+  // - '10.0.0.0/8,172.16.0.0/12': trusted proxy CIDR allowlist
+  TRUST_PROXY: z.string().default(process.env.NODE_ENV === 'test' ? 'true' : 'false')
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -53,7 +60,13 @@ export function getEnv(): Env {
     // back to development defaults.  Throw at startup so the process never
     // serves traffic with insecure configuration.
     if (_env.NODE_ENV === 'production') {
-      const DEV_JWT       = 'super_secret_development_key_change_me_32_chars';
+      const KNOWN_DEV_JWTS = [
+        'super_secret_development_key_change_me_32_chars',
+        'super_secret_change_me_in_production_min_32_chars',
+        'fixkaro-super-secret-jwt-key-2026',
+        'secret',
+        'changeme',
+      ];
       const DEV_RZP_ID    = 'rzp_test_dev_key_id';
       const DEV_RZP_SEC   = 'rzp_test_dev_key_secret_32_chars';
       const DEV_RZP_HOOK  = 'rzp_webhook_secret_dev_32_chars';
@@ -61,8 +74,15 @@ export function getEnv(): Env {
       if (_env.CORS_ORIGIN === '*') {
         throw new Error('[PRODUCTION] CORS_ORIGIN must not be wildcard (*) in production. Set it to your allowed origin(s).');
       }
-      if (_env.JWT_SECRET === DEV_JWT) {
-        throw new Error('[PRODUCTION] JWT_SECRET is still set to the development default. Set a strong secret.');
+      if (
+        KNOWN_DEV_JWTS.includes(_env.JWT_SECRET) ||
+        _env.JWT_SECRET.toLowerCase().includes('change_me') ||
+        _env.JWT_SECRET.length < 32
+      ) {
+        throw new Error('[PRODUCTION] JWT_SECRET is still set to the development default or lacks sufficient length (min 32 chars). Set a strong production secret.');
+      }
+      if (_env.TRUST_PROXY === 'true') {
+        throw new Error('[PRODUCTION] TRUST_PROXY=true is unsafe in production because it blindly trusts all upstream headers. Specify trusted proxy CIDRs/IPs (e.g. "10.0.0.0/8,172.16.0.0/12") or hop count (e.g. "1"), or "false".');
       }
       if (_env.RAZORPAY_KEY_ID === DEV_RZP_ID) {
         throw new Error('[PRODUCTION] RAZORPAY_KEY_ID is still set to the development default.');
@@ -83,6 +103,10 @@ export function getEnv(): Env {
       if (_env.DATABASE_URL === DEV_DB || _env.DATABASE_URL.includes('localhost:5432/fixkaro_db')) {
         throw new Error('[PRODUCTION] DATABASE_URL is set to local default. Configure production PostgreSQL connection string.');
       }
+      const dbUrlLower = _env.DATABASE_URL.toLowerCase();
+      if (!dbUrlLower.includes('sslmode=') && !dbUrlLower.includes('ssl=true')) {
+        throw new Error('[PRODUCTION] DATABASE_URL must configure TLS/SSL (e.g. ?sslmode=require or ?sslmode=verify-full). Plaintext connections are prohibited in production.');
+      }
       if (_env.SMS_PROVIDER === 'production') {
         if (!_env.SMS_GATEWAY_URL) {
           throw new Error('[PRODUCTION] SMS_GATEWAY_URL is required when SMS_PROVIDER=production.');
@@ -94,6 +118,10 @@ export function getEnv(): Env {
     }
   }
   return _env;
+}
+
+export function resetEnvForTesting(): void {
+  _env = null;
 }
 
 export function setEnvForTesting(overrides: Partial<Env>): void {

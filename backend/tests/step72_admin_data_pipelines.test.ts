@@ -62,6 +62,35 @@ describe('INDEX 56 — Data Warehouse & BI Data Pipeline Control', () => {
     expect(mockPrisma.auditLogs.some(l => l.action === 'DATA_PIPELINE_TRIGGERED')).toBe(true);
   });
 
+  it('POST /api/v1/admin/data-pipelines/:id/run returns 404 for unknown pipeline', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/data-pipelines/pipe_unknown_999/run',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().success).toBe(false);
+  });
+
+  it('PATCH /api/v1/admin/data-pipelines/:id/toggle toggles status with persistence', async () => {
+    const toggleRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/admin/data-pipelines/pipe_002/toggle',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(toggleRes.statusCode).toBe(200);
+    expect(toggleRes.json().data.status).toBe('PAUSED');
+
+    // Confirm state reflected in list
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/data-pipelines',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    const pipe = listRes.json().data.find((p: any) => p.id === 'pipe_002');
+    expect(pipe.status).toBe('PAUSED');
+  });
+
   it('GET /api/v1/admin/data-pipelines/reconciliation returns DB vs DW count checks', async () => {
     const res = await app.inject({
       method: 'GET',

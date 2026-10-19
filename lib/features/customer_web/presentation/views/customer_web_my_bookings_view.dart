@@ -42,6 +42,12 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    // Auto-sync from backend on open so the list is always fresh
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (ProfileRepository.instance.isLoggedInNotifier.value) {
+        _handleSync();
+      }
+    });
   }
 
   @override

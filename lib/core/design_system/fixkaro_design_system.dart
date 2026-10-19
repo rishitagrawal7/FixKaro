@@ -17,6 +17,8 @@ class FixKaroDesignSystem {
   static const Color successGreen = Color(0xFF4D7A4E);
   static const Color warningAmber = Color(0xFFB57A2E);
   static const Color errorRose = Color(0xFF9B4F4F);
+  static const Color brandNavy = Color(0xFF0A1B2D);
+  static const Color brandOrange = Color(0xFFDE5415);
 
   static const double spacingXs = 8;
   static const double spacingSm = 12;

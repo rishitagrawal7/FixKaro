@@ -1,10 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
-import '../../../core/network/auth_repository.dart';
 import '../../../core/theme/fixkaro_theme.dart';
+import '../data/profile_repository.dart';
 import '../data/referral_repository.dart';
 
 class ReferralScreen extends StatefulWidget {
@@ -68,8 +69,9 @@ class _ReferralScreenState extends State<ReferralScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = AuthRepository.instance.currentUserNotifier.value;
-    if (user == null) {
+    // Use isLoggedInNotifier so dev bypass works correctly.
+    final isLoggedIn = ProfileRepository.instance.isLoggedInNotifier.value;
+    if (!isLoggedIn) {
       return Scaffold(
         appBar: AppBar(title: const Text('Refer & Earn')),
         body: const Center(child: Text('Please log in to access your referral code.')),
@@ -85,19 +87,58 @@ class _ReferralScreenState extends State<ReferralScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
+            final err = snapshot.error.toString();
+            final isNetworkErr = err.contains('NO_INTERNET') ||
+                err.contains('NETWORK_ERROR') ||
+                err.contains('Failed to fetch') ||
+                err.contains('Connection refused');
+            final isAuthErr = err.contains('401') || err.contains('UNAUTHORIZED');
+
             return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.cloud_off_rounded, size: 48),
-                  const SizedBox(height: 12),
-                  const Text('Failed to load referral info.'),
-                  const SizedBox(height: 12),
-                  FilledButton.tonal(
-                    onPressed: () => setState(() => _referralFuture = _repo.fetchMyReferral()),
-                    child: const Text('Retry'),
-                  ),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isNetworkErr ? Icons.wifi_off_rounded : Icons.card_giftcard_rounded,
+                      size: 56,
+                      color: Colors.grey[400],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      isNetworkErr
+                          ? 'Referral info unavailable offline'
+                          : isAuthErr
+                              ? 'Sign in to view your referral code'
+                              : 'Referral info temporarily unavailable',
+                      style: Theme.of(context).textTheme.titleMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      isNetworkErr
+                          ? 'Your referral code will appear here once the server is reachable.'
+                          : 'Please try again in a moment.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    if (kDebugMode) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'DEV: Start the backend server to load referral data.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.orange),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton.tonal(
+                      onPressed: () =>
+                          setState(() => _referralFuture = _repo.fetchMyReferral()),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
               ),
             );
           }

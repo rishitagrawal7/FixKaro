@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -43,6 +44,19 @@ class _ActiveBookingTrackingScreenState
         .firstOrNull;
     final proId = booking?.assignedProfessional?.id ?? '';
     _trackingRepo.startTrackingSession(widget.bookingId, proId);
+    if (booking == null) {
+      _bookingRepo.syncBookingsFromBackend().then((_) {
+        if (mounted) {
+          final updatedBooking = _getBooking();
+          if (updatedBooking?.assignedProfessional?.id != null) {
+            _trackingRepo.startTrackingSession(
+              widget.bookingId,
+              updatedBooking!.assignedProfessional!.id,
+            );
+          }
+        }
+      });
+    }
     _pollTracking();
     _pollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (mounted) _pollTracking();
@@ -58,24 +72,13 @@ class _ActiveBookingTrackingScreenState
 
   Future<void> _pollTracking() async {
     try {
-      final res = await _bookingRepo.fetchBookingTracking(widget.bookingId);
-      if (res != null && mounted) {
-        final workerLoc = res['workerLocation'] as Map<String, dynamic>?;
-        if (workerLoc != null && workerLoc['latitude'] != null && workerLoc['longitude'] != null) {
-          _trackingRepo.updateRealLocation(
-            TrackingLocation(
-              latitude: (workerLoc['latitude'] as num).toDouble(),
-              longitude: (workerLoc['longitude'] as num).toDouble(),
-              accuracy: (workerLoc['accuracy'] as num?)?.toDouble() ?? 10.0,
-              heading: (workerLoc['heading'] as num?)?.toDouble() ?? 0.0,
-              speed: (workerLoc['speed'] as num?)?.toDouble() ?? 0.0,
-              timestamp: DateTime.now(),
-              isOnline: true,
-              status: TrackingStatusState.live,
-            ),
-          );
-        }
-        // Update booking status in notifier if changed on server
+      final rawRes = await _bookingRepo.fetchBookingTracking(widget.bookingId);
+      if (rawRes != null && mounted) {
+        final res = rawRes['data'] is Map<String, dynamic>
+            ? rawRes['data'] as Map<String, dynamic>
+            : rawRes;
+
+        // Auto-stop tracking if job reached completed or cancelled state
         final serverStatusStr = res['bookingStatus'] as String?;
         if (serverStatusStr != null) {
           final serverStatus = BookingStatus.values.firstWhere(
@@ -83,11 +86,37 @@ class _ActiveBookingTrackingScreenState
                    s.displayName.toLowerCase() == serverStatusStr.toLowerCase(),
             orElse: () => BookingStatus.confirmed,
           );
+
+          if (serverStatus == BookingStatus.serviceCompleted || serverStatus == BookingStatus.cancelled) {
+            _pollingTimer?.cancel();
+            _trackingRepo.stopTrackingSession();
+          }
+
           final changed = _bookingRepo.updateBookingStatus(widget.bookingId, serverStatus);
           if (changed && serverStatus != _lastNotifiedStatus) {
             _lastNotifiedStatus = serverStatus;
             _emitStatusNotification(serverStatus, res);
           }
+        }
+
+        final workerLoc = (res['workerLocation'] ?? res['lastKnownLocation']) as Map<String, dynamic>?;
+        if (workerLoc != null && workerLoc['latitude'] != null && workerLoc['longitude'] != null) {
+          final isStale = workerLoc['isStale'] == true;
+          final updatedAtStr = workerLoc['updatedAt'] as String? ?? res['lastUpdatedAt'] as String?;
+          final timestamp = updatedAtStr != null ? DateTime.tryParse(updatedAtStr) ?? DateTime.now() : DateTime.now();
+
+          _trackingRepo.updateRealLocation(
+            TrackingLocation(
+              latitude: (workerLoc['latitude'] as num).toDouble(),
+              longitude: (workerLoc['longitude'] as num).toDouble(),
+              accuracy: (workerLoc['accuracy'] as num?)?.toDouble() ?? 10.0,
+              heading: (workerLoc['heading'] as num?)?.toDouble() ?? 0.0,
+              speed: (workerLoc['speed'] as num?)?.toDouble() ?? 0.0,
+              timestamp: timestamp,
+              isOnline: !isStale,
+              status: isStale ? TrackingStatusState.stale : TrackingStatusState.live,
+            ),
+          );
         }
       }
     } catch (_) {}
@@ -107,6 +136,9 @@ class _ActiveBookingTrackingScreenState
       case BookingStatus.onTheWay:
         nr.emitEvent(WorkerEnRouteEvent(widget.bookingId, workerName));
         break;
+      case BookingStatus.arrived:
+        nr.emitEvent(WorkerArrivedEvent(widget.bookingId, workerName));
+        break;
       case BookingStatus.serviceStarted:
         nr.emitEvent(JobStartedEvent(widget.bookingId, serviceName));
         break;
@@ -125,11 +157,7 @@ class _ActiveBookingTrackingScreenState
 
   BookingModel? _getBooking() {
     final list = _bookingRepo.bookingsNotifier.value;
-    try {
-      return list.firstWhere((b) => b.id == widget.bookingId);
-    } catch (_) {
-      return list.isNotEmpty ? list.first : null;
-    }
+    return list.where((b) => b.id == widget.bookingId).firstOrNull;
   }
 
   void _advanceState(BookingModel booking, BookingStatus targetStatus) {
@@ -193,8 +221,7 @@ class _ActiveBookingTrackingScreenState
             statusEnum == BookingStatus.arrived ||
             statusEnum == BookingStatus.serviceStarted;
 
-        final hasAssignedPro = pro != null &&
-            (isTrackingEligible || statusEnum == BookingStatus.serviceCompleted);
+        final hasAssignedPro = pro != null && !isExceptional;
 
         return Scaffold(
           appBar: AppBar(
@@ -447,16 +474,31 @@ class _ActiveBookingTrackingScreenState
                                 children: [
                                   Expanded(
                                     child: OutlinedButton.icon(
-                                      onPressed: () {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              'Calling ${pro.name} at ${pro.phone}...',
-                                            ),
-                                          ),
-                                        );
+                                      onPressed: () async {
+                                        final digits = pro.phone
+                                            .replaceAll(RegExp(r'\D'), '');
+                                        final uri =
+                                            Uri(scheme: 'tel', path: digits);
+                                        if (await canLaunchUrl(uri)) {
+                                          await launchUrl(uri);
+                                        } else {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Call ${pro.name} at ${pro.phone}',
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        }
                                       },
-                                      icon: const Icon(Icons.phone_rounded, size: 18),
+                                      icon: const Icon(
+                                        Icons.phone_rounded,
+                                        size: 18,
+                                      ),
                                       label: const Text('Call Specialist'),
                                     ),
                                   ),
@@ -915,7 +957,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Live Service Route Map',
+                  'Live Service Route Map (Boundary)',
                   style: Theme.of(context).textTheme.titleLarge,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -930,7 +972,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  hasWorkerLoc ? 'REAL GPS ACTIVE' : widget.trackingStatus.displayName.toUpperCase(),
+                  hasWorkerLoc ? 'MAP - REAL GPS ACTIVE' : 'MAP - ${widget.trackingStatus.displayName.toUpperCase()}',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,

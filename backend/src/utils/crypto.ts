@@ -4,6 +4,17 @@ export function hashValue(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+export function deterministicUuid(namespace: string, id: string): string {
+  const hash = crypto.createHash('sha256').update(`${namespace}:${id}`).digest('hex');
+  const p1 = hash.substring(0, 8);
+  const p2 = hash.substring(8, 12);
+  const p3 = '5' + hash.substring(13, 16);
+  const variantByte = (parseInt(hash.substring(16, 18), 16) & 0x3f) | 0x80;
+  const p4 = variantByte.toString(16).padStart(2, '0') + hash.substring(18, 20);
+  const p5 = hash.substring(20, 32);
+  return `${p1}-${p2}-${p3}-${p4}-${p5}`;
+}
+
 export function generateOtp(): string {
   // 6-digit secure random integer
   return crypto.randomInt(100000, 999999).toString();
@@ -83,4 +94,22 @@ export function verifyJwt(token: string, secret: string): JwtPayload {
   }
 
   return payload;
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedKey = crypto.scryptSync(password, salt, 64);
+  return `${salt}:${derivedKey.toString('hex')}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  try {
+    const [salt, key] = storedHash.split(':');
+    if (!salt || !key) return false;
+    const keyBuffer = Buffer.from(key, 'hex');
+    const derivedKey = crypto.scryptSync(password, salt, 64);
+    return crypto.timingSafeEqual(keyBuffer, derivedKey);
+  } catch {
+    return false;
+  }
 }

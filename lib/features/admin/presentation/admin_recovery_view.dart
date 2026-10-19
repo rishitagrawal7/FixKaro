@@ -50,8 +50,8 @@ class _AdminRecoveryViewState extends State<AdminRecoveryView>
       ]);
       if (mounted) {
         setState(() {
-          _cases = results[0] as List<Map<String, dynamic>>;
-          _playbooks = results[1] as List<Map<String, dynamic>>;
+          _cases = (results[0] as List?)?.cast<Map<String, dynamic>>() ?? [];
+          _playbooks = (results[1] as List?)?.cast<Map<String, dynamic>>() ?? [];
           _analytics = results[2] as Map<String, dynamic>?;
           _isLoading = false;
         });

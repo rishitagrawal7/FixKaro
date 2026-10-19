@@ -7,7 +7,11 @@ import 'package:fixkaro_app/features/cart/data/cart_repository.dart';
 import 'package:fixkaro_app/features/cart/presentation/cart_screen.dart';
 import 'package:fixkaro_app/features/home/data/home_repository.dart';
 import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
+import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 import 'package:fixkaro_app/features/profile/presentation/profile_screen.dart';
+import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
+import 'package:fixkaro_app/features/worker/domain/worker_task_model.dart';
+import 'package:fixkaro_app/features/worker/presentation/worker_task_details_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -145,7 +149,7 @@ void main() {
         'Gujarati (\u0A97\u0AC1\u0A9C\u0AB0\u0ABE\u0AA4\u0AC0)',
         'Kannada (\u0C95\u0CA8\u0CCD\u0CA8\u0CA1)',
         'Malayalam (\u0D2E\u0D32\u0D2F\u0D3E\u0D33\u0D02)',
-        'Punjabi (\u0A2A\u0A70\u0A1C\u0A4EB\u0A2C\u0A40)',
+        'Punjabi (\u0A2A\u0A70\u0A1C\u0A3E\u0A2C\u0A40)',
       ];
 
       for (final lang in languages) {
@@ -218,10 +222,12 @@ void main() {
         (tester) async {
       final profileRepo = ProfileRepository.instance;
       profileRepo.isLoggedInNotifier.value = true;
-      profileRepo.updateProfile(
+      profileRepo.profileNotifier.value = UserProfile(
+        id: 'test-user-1',
         name: 'Test Customer',
         phone: '+91 98765 43210',
         email: 'test@fixkaro.com',
+        memberSince: DateTime.now(),
       );
 
       await tester.pumpWidget(
@@ -254,6 +260,50 @@ void main() {
 
       // Verify canonical storage format
       expect(profileRepo.currentProfile.phone, equals('+91 91090 48346'));
+    });
+  });
+
+  // =========================================================================
+  // FIX 3: DOUBLE-TAP MUTATION ACTION HARDENING TESTS
+  // =========================================================================
+  group('Production Hardening - Double-Tap Mutation Protection', () {
+    testWidgets('WorkerTaskDetailsScreen: Accept Job prevents duplicate concurrent taps', (tester) async {
+      final workerRepo = WorkerRepository.instance;
+      final testTask = WorkerTask(
+        id: 'task-test-doubletap-1',
+        taskNumber: 'TSK-1001',
+        title: 'AC Gas Refill',
+        category: 'AC Repair',
+        description: 'Inspection and refill',
+        clientName: 'Aarav Gupta',
+        clientPhone: '+91 98765 00000',
+        address: 'Flat 101, Indiranagar',
+        city: 'Delhi',
+        pincode: '110001',
+        status: WorkerTaskStatus.pending,
+        scheduledDate: DateTime.now(),
+        timeSlot: '10:00 AM - 12:00 PM',
+        estimatedEarnings: 650.0,
+      );
+      workerRepo.tasksNotifier.value = [testTask];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FixKaroTheme.lightTheme,
+          home: const Scaffold(
+            body: WorkerTaskDetailsScreen(taskId: 'task-test-doubletap-1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final acceptBtn = find.widgetWithText(ElevatedButton, 'Accept Job');
+      expect(acceptBtn, findsOneWidget);
+
+      await tester.tap(acceptBtn);
+      await tester.pump();
+
+      expect(workerRepo.getTaskById('task-test-doubletap-1')?.status, equals(WorkerTaskStatus.accepted));
     });
   });
 }

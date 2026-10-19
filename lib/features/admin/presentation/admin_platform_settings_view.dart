@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../data/admin_repository.dart';
 
 class AdminPlatformSettingsView extends StatefulWidget {
@@ -77,7 +76,7 @@ class _AdminPlatformSettingsViewState extends State<AdminPlatformSettingsView> {
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Save Settings'),
             ),
@@ -126,7 +125,7 @@ class _AdminPlatformSettingsViewState extends State<AdminPlatformSettingsView> {
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Apply Financial Rules'),
           ),

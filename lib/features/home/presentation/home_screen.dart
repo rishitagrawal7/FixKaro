@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/fixkaro_logo.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/presentation/bookings_list_view.dart';
 import '../../booking/presentation/service_details_screen.dart';
@@ -138,7 +139,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('FixKaro'),
+            title: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FixKaroLogo.symbol(height: 26, width: 26),
+                SizedBox(width: 8),
+                Text('FixKaro'),
+              ],
+            ),
             actions: [
               ValueListenableBuilder<Set<String>>(
                 valueListenable:
@@ -287,24 +295,32 @@ class _HomeScreenState extends State<HomeScreen> {
                                         controller: _searchController,
                                         focusNode: _searchFocusNode,
                                         onChanged: (value) {
+                                          // Update filter query immediately so
+                                          // the GridView re-renders without
+                                          // waiting for the debounce timer.
+                                          setState(() {
+                                            _searchQuery = value.trim();
+                                            // Only show suggestions overlay for
+                                            // recent searches (empty query).
+                                            // When a query is active the
+                                            // filtered GridView is the result.
+                                            _showSearchSuggestions = value.trim().isEmpty && _searchFocusNode.hasFocus;
+                                          });
+                                          // Debounce the heavier backend/
+                                          // suggestion fetch only.
                                           _searchDebounceTimer?.cancel();
                                           _searchDebounceTimer = Timer(
                                             const Duration(milliseconds: 150),
                                             () {
-                                              if (mounted) {
-                                                setState(
-                                                  () => _searchQuery = value.trim(),
-                                                );
-                                              }
+                                              // Backend suggestion fetch
+                                              // would go here if needed.
                                             },
                                           );
-                                          setState(() {
-                                            _showSearchSuggestions = value.trim().isNotEmpty || _searchFocusNode.hasFocus;
-                                          });
                                         },
                                         onTap: () {
                                           setState(() {
-                                            _showSearchSuggestions = true;
+                                            // Show overlay only for recent searches (empty query).
+                                            _showSearchSuggestions = _searchController.text.trim().isEmpty;
                                           });
                                         },
                                         onSubmitted: (value) {
@@ -611,45 +627,37 @@ class _HomeScreenState extends State<HomeScreen> {
                                         ).textTheme.titleLarge,
                                         ),
                                       const SizedBox(height: 12),
-                                      Wrap(
-                                        spacing: 10,
-                                        runSpacing: 10,
+                                      GridView.count(
+                                        crossAxisCount: 2,
+                                        crossAxisSpacing: 10,
+                                        mainAxisSpacing: 10,
+                                        childAspectRatio: 1.05,
+                                        shrinkWrap: true,
+                                        physics: const NeverScrollableScrollPhysics(),
                                         children: [
                                           _ValuePoint(
                                             icon: Icons.verified_user_rounded,
-                                            title: FixKaroLocalization.tr(
-                                              'verified',
-                                            ),
-                                            text: FixKaroLocalization.tr(
-                                              'verified_desc',
-                                            ),
-                                          ),
-                                          _ValuePoint(
-                                            icon: Icons.lock_outline_rounded,
-                                            title: FixKaroLocalization.tr(
-                                              'secure',
-                                            ),
-                                            text: FixKaroLocalization.tr(
-                                              'secure_desc',
-                                            ),
+                                            tag: 'Verified',
+                                            title: FixKaroLocalization.tr('verified'),
+                                            text: FixKaroLocalization.tr('verified_desc'),
                                           ),
                                           _ValuePoint(
                                             icon: Icons.currency_rupee_rounded,
-                                            title: FixKaroLocalization.tr(
-                                              'transparent',
-                                            ),
-                                            text: FixKaroLocalization.tr(
-                                              'transparent_desc',
-                                            ),
+                                            tag: 'Upfront',
+                                            title: FixKaroLocalization.tr('transparent'),
+                                            text: FixKaroLocalization.tr('transparent_desc'),
+                                          ),
+                                          _ValuePoint(
+                                            icon: Icons.shield_rounded,
+                                            tag: '30-Day',
+                                            title: FixKaroLocalization.tr('secure'),
+                                            text: FixKaroLocalization.tr('secure_desc'),
                                           ),
                                           _ValuePoint(
                                             icon: Icons.support_agent_rounded,
-                                            title: FixKaroLocalization.tr(
-                                              'support_24_7',
-                                            ),
-                                            text: FixKaroLocalization.tr(
-                                              'support_desc',
-                                            ),
+                                            tag: '24×7',
+                                            title: FixKaroLocalization.tr('support_24_7'),
+                                            text: FixKaroLocalization.tr('support_desc'),
                                           ),
                                         ],
                                       ),
@@ -1677,29 +1685,90 @@ class _ValuePoint extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.text,
+    this.tag,
   });
 
   final IconData icon;
   final String title;
   final String text;
+  final String? tag;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 150,
-      padding: const EdgeInsets.all(FixKaroDesignSystem.spacingSm),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: FixKaroDesignSystem.softSand,
+        color: FixKaroDesignSystem.cardSurface,
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+        border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Icon(icon, color: FixKaroTheme.softFawn, size: 24),
-          const SizedBox(height: FixKaroDesignSystem.spacingXs),
-          Text(title, style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 4),
-          Text(text, style: Theme.of(context).textTheme.bodyMedium),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: FixKaroTheme.softFawn.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: FixKaroTheme.carbonBlack, size: 18),
+              ),
+              if (tag != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: FixKaroTheme.softFawn.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    tag!,
+                    style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      color: FixKaroTheme.carbonBlack,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  color: FixKaroTheme.carbonBlack,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  color: FixKaroTheme.mutedText,
+                  height: 1.3,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

@@ -1,6 +1,5 @@
-import '../../../core/design_system/fixkaro_design_system.dart';
+﻿import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -133,8 +132,7 @@ class _AdminQualityIntelligenceViewState
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroTheme.carbonBlack,
-                foregroundColor: Colors.white,
+                backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
               ),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Log Incident'),
@@ -217,8 +215,7 @@ class _AdminQualityIntelligenceViewState
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroTheme.carbonBlack,
-                foregroundColor: Colors.white,
+                backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A),
               ),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Update'),
@@ -263,7 +260,7 @@ class _AdminQualityIntelligenceViewState
             const SizedBox(height: 12),
             Text(
               _errorMessage!,
-              style: const TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
+              style: const TextStyle(color: Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),

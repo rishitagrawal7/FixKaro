@@ -37,6 +37,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
 
   bool _isFlexibleTiming = false;
   bool _callBeforeArriving = false;
+  bool _isNavigating = false;
   final TextEditingController _gateController = TextEditingController();
   final TextEditingController _houseNotesController = TextEditingController();
 
@@ -279,6 +280,8 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                                 onTap: () {
                                   setState(() {
                                     _selectedDate = date;
+                                    _isCustomSlot = false;
+                                    _customSlotDateTime = null;
                                     final newValidSlots = _getValidSlotsForDate(date);
                                     if (newValidSlots.isNotEmpty &&
                                         (_selectedSlot == null ||
@@ -372,6 +375,8 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                                   onChanged: (val) {
                                     setState(() {
                                       _isFlexibleTiming = val;
+                                      _isCustomSlot = false;
+                                      _customSlotDateTime = null;
                                       if (val) {
                                         _selectedSlot = 'Flexible (Anytime that day)';
                                       } else if (validSlots.isNotEmpty) {
@@ -593,9 +598,9 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: _selectedSlot == null
+                      onPressed: (_selectedSlot == null || _isNavigating)
                           ? null
-                          : () {
+                          : () async {
                               final instructions = SpecialInstructions(
                                 callBeforeArriving: _callBeforeArriving,
                                 gateInstructions: _gateController.text.trim().isEmpty
@@ -622,18 +627,25 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                                 ),
                               );
 
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => BookingSummaryScreen(
-                                    service: widget.service,
-                                    address: widget.address,
-                                    date: bookingDate,
-                                    timeSlot: _selectedSlot!,
-                                    recipient: widget.recipient,
-                                    instructions: instructions,
+                              setState(() => _isNavigating = true);
+                              try {
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => BookingSummaryScreen(
+                                      service: widget.service,
+                                      address: widget.address,
+                                      date: bookingDate,
+                                      timeSlot: _selectedSlot!,
+                                      recipient: widget.recipient,
+                                      instructions: instructions,
+                                    ),
                                   ),
-                                ),
-                              );
+                                );
+                              } finally {
+                                if (mounted) {
+                                  setState(() => _isNavigating = false);
+                                }
+                              }
                             },
                       icon: const Icon(Icons.arrow_forward_rounded, size: 18),
                       label: const Text('Proceed to Summary'),

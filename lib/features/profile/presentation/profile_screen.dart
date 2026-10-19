@@ -11,18 +11,22 @@ import '../../admin/presentation/admin_shell.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
 import '../../booking/presentation/address_form_sheet.dart';
+import 'package:fixkaro_app/features/booking/presentation/payment_history_screen.dart';
+import 'package:fixkaro_app/features/booking/presentation/saved_payment_methods_screen.dart';
+import '../data/notification_repository.dart';
 import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
 import 'customer_auth_gate.dart';
 import 'customer_support_screen.dart';
+import 'fixkaro_club_screen.dart';
 import 'notifications_screen.dart';
 import 'referral_screen.dart';
 import 'rewards_wallet_screen.dart';
+import '../../booking/presentation/select_address_screen.dart';
 import '../../booking/presentation/service_details_screen.dart';
 import '../../home/data/home_repository.dart';
 import '../../home/data/saved_services_repository.dart';
 import '../../customer_web/presentation/views/customer_web_membership_modal.dart';
-import '../../customer_web/presentation/views/customer_web_loyalty_modal.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -115,37 +119,41 @@ class ProfileScreen extends StatelessWidget {
       padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
       child: Row(
         children: [
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 36,
-                backgroundColor: FixKaroDesignSystem.heroSurface,
-                child: Text(
-                  profile.initials,
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    color: FixKaroTheme.carbonBlack,
+          InkWell(
+            onTap: () => _showEditProfileSheet(context, profile, repository),
+            borderRadius: BorderRadius.circular(36),
+            child: Stack(
+              children: [
+                CircleAvatar(
+                  radius: 36,
+                  backgroundColor: FixKaroDesignSystem.heroSurface,
+                  child: Text(
+                    profile.initials,
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      color: FixKaroTheme.carbonBlack,
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: FixKaroTheme.softFawn,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.edit_rounded,
-                    size: 14,
-                    color: FixKaroTheme.carbonBlack,
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: FixKaroTheme.softFawn,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.edit_rounded,
+                      size: 14,
+                      color: FixKaroTheme.carbonBlack,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(width: FixKaroDesignSystem.spacingMd),
           Expanded(
@@ -344,11 +352,19 @@ class ProfileScreen extends StatelessWidget {
             }
           },
         ),
-        _ProfileTile(
-          icon: Icons.favorite_border_rounded,
-          title: 'Saved Services',
-          subtitle: 'Quick access to bookmarked services',
-          onTap: () => _showSavedServicesModal(context),
+        ValueListenableBuilder<Set<String>>(
+          valueListenable: SavedServicesRepository.instance.savedServiceIdsNotifier,
+          builder: (context, savedIds, _) {
+            final count = savedIds.length;
+            return _ProfileTile(
+              icon: count > 0 ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              title: 'Saved Services',
+              subtitle: count == 0
+                  ? 'No saved services'
+                  : '$count saved ${count == 1 ? 'service' : 'services'}',
+              onTap: () => _showSavedServicesModal(context),
+            );
+          },
         ),
         _ProfileTile(
           icon: Icons.account_balance_wallet_outlined,
@@ -357,6 +373,32 @@ class ProfileScreen extends StatelessWidget {
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const RewardsWalletScreen()),
+            );
+          },
+        ),
+        _ProfileTile(
+          icon: Icons.history_rounded,
+          title: 'Payment History',
+          subtitle: 'Past payments, refunds & transactions',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PaymentHistoryScreen()),
+            );
+          },
+        ),
+        _ProfileTile(
+          icon: Icons.credit_card_rounded,
+          title: 'Saved Payment Methods',
+          subtitle: 'Manage UPI, cards & saved instruments',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => SavedPaymentMethodsScreen(
+                  // Pass tab-switch callback so "Book a Service" switches
+                  // HomeScreen to tab 0 (service discovery), not just pops.
+                  onNavigateToTab: onNavigateToTab,
+                ),
+              ),
             );
           },
         ),
@@ -370,7 +412,11 @@ class ProfileScreen extends StatelessWidget {
           icon: Icons.military_tech_outlined,
           title: 'FixKaro Club & Loyalty',
           subtitle: 'Tier perks, cashback & reward points',
-          onTap: () => CustomerWebLoyaltyModal.show(context),
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const FixKaroClubScreen()),
+            );
+          },
         ),
         _ProfileTile(
           icon: Icons.card_giftcard_rounded,
@@ -394,15 +440,23 @@ class ProfileScreen extends StatelessWidget {
     return _ProfileGroup(
       title: 'Preferences',
       children: [
-        _ProfileTile(
-          icon: Icons.notifications_none_rounded,
-          title: 'Notifications',
-          subtitle: profile.notificationsEnabled
-              ? 'Push notifications enabled'
-              : 'Push notifications disabled',
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+        ValueListenableBuilder<List<FixKaroNotification>>(
+          valueListenable: NotificationRepository.instance.notificationsNotifier,
+          builder: (context, notifs, _) {
+            final unreadCount = notifs.where((n) => !n.isRead).length;
+            return _ProfileTile(
+              icon: Icons.notifications_none_rounded,
+              title: unreadCount > 0
+                  ? 'Notifications ($unreadCount new)'
+                  : 'Notifications',
+              subtitle: profile.notificationsEnabled
+                  ? 'Push notifications enabled'
+                  : 'Push notifications disabled',
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                );
+              },
             );
           },
         ),
@@ -523,6 +577,7 @@ class ProfileScreen extends StatelessWidget {
     final emailController = TextEditingController(text: profile.email);
     final initialDigits = extractLocalIndianPhoneDigits(profile.phone);
     final phoneController = TextEditingController(text: initialDigits);
+    bool isSaving = false;
 
     showModalBottomSheet(
       context: context,
@@ -531,108 +586,152 @@ class ProfileScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: FixKaroDesignSystem.spacingLg,
-            right: FixKaroDesignSystem.spacingLg,
-            top: FixKaroDesignSystem.spacingLg,
-            bottom: MediaQuery.of(context).viewInsets.bottom +
-                FixKaroDesignSystem.spacingXl,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Edit Profile', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'Update your personal information below.',
-                style: Theme.of(context).textTheme.bodyMedium,
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: FixKaroDesignSystem.spacingLg,
+                right: FixKaroDesignSystem.spacingLg,
+                top: FixKaroDesignSystem.spacingLg,
+                bottom: MediaQuery.of(context).viewInsets.bottom +
+                    FixKaroDesignSystem.spacingXl,
               ),
-              const SizedBox(height: FixKaroDesignSystem.spacingMd),
-              FixKaroInputField(
-                label: 'Full Name',
-                hintText: 'Enter your full name',
-                prefixIcon: Icons.person_outline,
-                controller: nameController,
-              ),
-              const SizedBox(height: FixKaroDesignSystem.spacingSm),
-              FixKaroInputField(
-                label: 'Email Address',
-                hintText: 'Enter your email',
-                prefixIcon: Icons.email_outlined,
-                controller: emailController,
-              ),
-              const SizedBox(height: FixKaroDesignSystem.spacingSm),
-              FixKaroInputField(
-                label: 'Mobile Number',
-                hintText: '98765 43210',
-                prefixIcon: Icons.phone_outlined,
-                prefixText: '+91 ',
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                inputFormatters: const [
-                  IndianPhoneInputFormatter(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Edit Profile', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Update your personal information below.',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
+                  FixKaroInputField(
+                    label: 'Full Name',
+                    hintText: 'Enter your full name',
+                    prefixIcon: Icons.person_outline,
+                    controller: nameController,
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingSm),
+                  FixKaroInputField(
+                    label: 'Email Address',
+                    hintText: 'Enter your email',
+                    prefixIcon: Icons.email_outlined,
+                    controller: emailController,
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingSm),
+                  FixKaroInputField(
+                    label: 'Mobile Number',
+                    hintText: '98765 43210',
+                    prefixIcon: Icons.phone_outlined,
+                    prefixText: '+91 ',
+                    controller: phoneController,
+                    keyboardType: TextInputType.phone,
+                    maxLength: 10,
+                    inputFormatters: const [
+                      IndianPhoneInputFormatter(),
+                    ],
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              final newName = nameController.text.trim();
+                              final newEmail = emailController.text.trim();
+                              final rawPhoneDigits =
+                                  phoneController.text.replaceAll(RegExp(r'\D'), '');
+
+                              if (newName.isEmpty || newName.length < 2) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('Name must be at least 2 characters.')),
+                                );
+                                return;
+                              }
+
+                              if (newEmail.isNotEmpty) {
+                                final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                                if (!emailRegex.hasMatch(newEmail)) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text('Please enter a valid email address.')),
+                                  );
+                                  return;
+                                }
+                              }
+
+                              if (rawPhoneDigits.length != 10) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Please enter a valid 10-digit Indian mobile number.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              final formattedPhone =
+                                  '+91 ${rawPhoneDigits.substring(0, 5)} ${rawPhoneDigits.substring(5)}';
+
+                              setSheetState(() => isSaving = true);
+
+                              try {
+                                final success = await repository.updateProfile(
+                                  name: newName,
+                                  email: newEmail.isNotEmpty ? newEmail : null,
+                                  phone: formattedPhone,
+                                );
+                                if (context.mounted) {
+                                  // Local state is already updated optimistically by updateProfile.
+                                  // Always close the sheet; show warning only if backend sync failed.
+                                  Navigator.of(context).pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    success
+                                        ? const SnackBar(
+                                            content: Text('Profile updated successfully.'))
+                                        : const SnackBar(
+                                            content: Text(
+                                                'Profile saved locally. Could not sync to server — will retry on next login.'),
+                                            duration: Duration(seconds: 4),
+                                          ),
+                                  );
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Profile saved locally. Could not connect to server to sync changes.'),
+                                      duration: Duration(seconds: 4),
+                                    ),
+                                  );
+                                }
+                              } finally {
+                                if (sheetContext.mounted) {
+                                  setSheetState(() => isSaving = false);
+                                }
+                              }
+                            },
+                      child: isSaving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Save Changes'),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: FixKaroDesignSystem.spacingLg),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    final newName = nameController.text.trim();
-                    final newEmail = emailController.text.trim();
-                    final rawPhoneDigits =
-                        phoneController.text.replaceAll(RegExp(r'\D'), '');
-
-                    if (newName.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('Name cannot be empty.')),
-                      );
-                      return;
-                    }
-
-                    if (rawPhoneDigits.length != 10) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Please enter a valid 10-digit Indian mobile number.',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
-                    final formattedPhone =
-                        '+91 ${rawPhoneDigits.substring(0, 5)} ${rawPhoneDigits.substring(5)}';
-
-                    try {
-                      await repository.updateProfile(
-                        name: newName,
-                        email: newEmail.isNotEmpty ? newEmail : null,
-                        phone: formattedPhone,
-                      );
-                      if (context.mounted) {
-                        Navigator.of(context).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text('Profile updated successfully.')),
-                        );
-                      }
-                    } catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Update failed: $e')),
-                        );
-                      }
-                    }
-                  },
-                  child: const Text('Save Changes'),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -713,10 +812,19 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     if (savedServices.isEmpty)
-                      const FixKaroEmptyState(
+                      FixKaroEmptyState(
                         title: 'No saved services',
                         description:
                             'Bookmark services on Home or Service details to easily find them later.',
+                        action: ElevatedButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            if (onNavigateToTab != null) {
+                              onNavigateToTab!(0);
+                            }
+                          },
+                          child: const Text('Browse Services'),
+                        ),
                       )
                     else
                       Flexible(
@@ -727,33 +835,121 @@ class ProfileScreen extends StatelessWidget {
                               const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             final service = savedServices[index];
-                            return ListTile(
-                              leading: const Icon(
-                                Icons.build_circle_outlined,
-                                color: FixKaroTheme.softFawn,
-                              ),
-                              title: Text(service.name),
-                              subtitle: Text(service.price),
-                              trailing: IconButton(
-                                icon: const Icon(
-                                  Icons.favorite_rounded,
-                                  color: FixKaroDesignSystem.errorRose,
-                                ),
-                                onPressed: () {
-                                  SavedServicesRepository.instance.toggleSave(
-                                    service,
-                                  );
-                                },
-                              ),
-                              onTap: () {
-                                Navigator.of(context).pop();
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        ServiceDetailsScreen(service: service),
+                            return FixKaroSectionCard(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: FixKaroDesignSystem.heroSurface,
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        child: const Icon(
+                                          Icons.build_circle_outlined,
+                                          color: FixKaroTheme.softFawn,
+                                          size: 24,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              service.name,
+                                              style: Theme.of(context).textTheme.titleMedium,
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.star_rounded,
+                                                  size: 16,
+                                                  color: FixKaroDesignSystem.warningAmber,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  '${service.rating}',
+                                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                const Text('•', style: TextStyle(color: Colors.grey)),
+                                                const SizedBox(width: 8),
+                                                Icon(
+                                                  Icons.schedule_rounded,
+                                                  size: 14,
+                                                  color: Colors.grey[600],
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  service.duration,
+                                                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              service.price,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                color: FixKaroTheme.carbonBlack,
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.favorite_rounded,
+                                          color: FixKaroDesignSystem.errorRose,
+                                        ),
+                                        tooltip: 'Remove from Saved',
+                                        onPressed: () {
+                                          SavedServicesRepository.instance.toggleSave(service);
+                                        },
+                                      ),
+                                    ],
                                   ),
-                                );
-                              },
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: () {
+                                            Navigator.of(context).pop();
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) => ServiceDetailsScreen(service: service),
+                                              ),
+                                            );
+                                          },
+                                          child: const Text('View Details'),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: ElevatedButton(
+                                          onPressed: () {
+                                            Navigator.of(context).pop();
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) => SelectAddressScreen(service: service),
+                                              ),
+                                            );
+                                          },
+                                          child: const Text('Book Now'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             );
                           },
                         ),
@@ -881,7 +1077,7 @@ class ProfileScreen extends StatelessWidget {
                                       ],
                                     ),
                                   ),
-                                  IconButton(
+                                   IconButton(
                                     icon: const Icon(Icons.edit_outlined, size: 18),
                                     tooltip: 'Edit Address',
                                     onPressed: () async {
@@ -894,13 +1090,72 @@ class ProfileScreen extends StatelessWidget {
                                       }
                                     },
                                   ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline_rounded, size: 18, color: FixKaroDesignSystem.errorRose),
-                                    tooltip: 'Delete Address',
-                                    onPressed: () {
-                                      BookingRepository.instance.deleteAddress(addr.id);
-                                      setModalState(() {});
+                                  PopupMenuButton<String>(
+                                    icon: const Icon(Icons.more_vert_rounded, size: 18),
+                                    tooltip: 'More options',
+                                    onSelected: (action) async {
+                                      if (action == 'default' && !addr.isDefault) {
+                                        await BookingRepository.instance
+                                            .setDefaultAddressOnBackend(addr.id);
+                                        setModalState(() {});
+                                      } else if (action == 'delete') {
+                                        final confirm = await showDialog<bool>(
+                                          context: context,
+                                          builder: (_) => AlertDialog(
+                                            title: const Text('Delete Address'),
+                                            content: Text(
+                                                'Remove "${addr.title}"? This cannot be undone.'),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(context, false),
+                                                child: const Text('Cancel'),
+                                              ),
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(context, true),
+                                                child: const Text('Delete',
+                                                    style: TextStyle(
+                                                        color: Colors.red)),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                        if (confirm == true) {
+                                          await BookingRepository.instance
+                                              .deleteAddressOnBackend(addr.id);
+                                          setModalState(() {});
+                                        }
+                                      }
                                     },
+                                    itemBuilder: (_) => [
+                                      if (!addr.isDefault)
+                                        const PopupMenuItem(
+                                          value: 'default',
+                                          child: Row(
+                                            children: [
+                                              Icon(Icons.check_circle_outline,
+                                                  size: 18,
+                                                  color: Colors.green),
+                                              SizedBox(width: 8),
+                                              Text('Set as Default'),
+                                            ],
+                                          ),
+                                        ),
+                                      const PopupMenuItem(
+                                        value: 'delete',
+                                        child: Row(
+                                          children: [
+                                            Icon(Icons.delete_outline_rounded,
+                                                size: 18, color: Colors.red),
+                                            SizedBox(width: 8),
+                                            Text('Delete',
+                                                style:
+                                                    TextStyle(color: Colors.red)),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),

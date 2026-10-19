@@ -49,7 +49,7 @@ void main() {
       expect(find.text('Home'), findsWidgets);
       expect(find.text('Services'), findsWidgets);
       expect(find.text('My Bookings'), findsWidgets);
-      expect(find.text('Live Tracking'), findsWidgets);
+      expect(find.text('Chat'), findsWidgets);
       expect(find.text('Expert Home Repairs.\nDelivered On-Demand.'), findsOneWidget);
     }
     tester.view.resetPhysicalSize();
@@ -106,8 +106,8 @@ void main() {
     await tester.tap(find.text('My Bookings').first);
     await tester.pumpAndSettle();
 
-    // Modal login prompt must appear (both in navbar button and modal title)
-    expect(find.text('Customer Login'), findsWidgets);
+    // Modal login prompt must appear (modal title only — navbar login button removed per UI cleanup)
+    expect(find.text('Customer Login'), findsOneWidget);
     expect(find.text('Send OTP'), findsOneWidget);
 
     tester.view.resetPhysicalSize();
@@ -200,6 +200,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2. Service Address'), findsOneWidget);
+
+    // Enter address details (fields are blank by default — no hardcoded demo data)
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('Flat 402')),
+      '12A Green Avenue',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      '110001',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      'Delhi',
+    );
+    await tester.pumpAndSettle();
 
     // Step 2 -> Step 3
     await tester.tap(find.text('Next: Choose Date & Time'));
@@ -336,6 +351,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2. Service Address'), findsOneWidget);
 
+    // Enter address details (fields are blank by default)
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('Flat 402')),
+      '5B City Center',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      '110001',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      'Delhi',
+    );
+    await tester.pumpAndSettle();
+
     // 6. Navigate to Step 3: Schedule Date & Time
     await tester.tap(find.text('Next: Choose Date & Time'));
     await tester.pumpAndSettle();
@@ -418,11 +448,11 @@ void main() {
 
     expect(find.text('Explore Service Categories'), findsOneWidget);
 
-    // 6. Login again via Auth modal
-    await tester.tap(find.text('Customer Login').first);
+    // 6. Login again via Auth modal (triggered by tapping My Bookings while logged out)
+    await tester.tap(find.text('My Bookings').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Customer Login'), findsWidgets);
+    expect(find.text('Customer Login'), findsOneWidget);
     expect(find.text('Send OTP'), findsOneWidget);
 
     // Simulate successful login
@@ -517,7 +547,20 @@ void main() {
     await tester.tap(find.text('Next: Choose Address'));
     await tester.pumpAndSettle();
 
-    // Step 1: Address -> Next
+    // Step 1: Address — enter required fields then advance
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('Flat 402')),
+      '3C Sunrise Towers',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      '110001',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      'Delhi',
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Next: Choose Date & Time'));
     await tester.pumpAndSettle();
 
@@ -936,7 +979,20 @@ void main() {
     await tester.tap(find.text('Next: Choose Address'));
     await tester.pumpAndSettle();
 
-    // Step 2: Address -> Step 3
+    // Step 2: Address — enter required fields then advance
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('Flat 402')),
+      'Block C, Rainbow Apartments',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      '110001',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      'Delhi',
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Next: Choose Date & Time'));
     await tester.pumpAndSettle();
 

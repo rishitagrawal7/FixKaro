@@ -16,7 +16,8 @@ class _AdminDataPipelineViewState extends State<AdminDataPipelineView>
   bool _isLoading = true;
   String? _error;
   List<Map<String, dynamic>> _pipelines = [];
-  List<Map<String, dynamic>> _reconciliation = [];
+  // fetchDataPipelineReconciliation returns Map? (with 'entities' list inside), not a bare List
+  Map<String, dynamic>? _reconciliationData;
   List<Map<String, dynamic>> _alerts = [];
 
   String? _categoryFilter;
@@ -62,9 +63,19 @@ class _AdminDataPipelineViewState extends State<AdminDataPipelineView>
       ]);
       if (mounted) {
         setState(() {
-          _pipelines = results[0] as List<Map<String, dynamic>>;
-          _reconciliation = results[1] as List<Map<String, dynamic>>;
-          _alerts = results[2] as List<Map<String, dynamic>>;
+          _pipelines = (results[0] as List? ?? [])
+              .map((e) => e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{})
+              .toList();
+          if (results[1] is Map) {
+            _reconciliationData = Map<String, dynamic>.from(results[1] as Map);
+          } else if (results[1] is List) {
+            _reconciliationData = {'entities': (results[1] as List).map((e) => e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{}).toList()};
+          } else {
+            _reconciliationData = null;
+          }
+          _alerts = (results[2] as List? ?? [])
+              .map((e) => e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{})
+              .toList();
           _isLoading = false;
         });
       }
@@ -200,7 +211,7 @@ class _AdminDataPipelineViewState extends State<AdminDataPipelineView>
               )
             else
               ..._pipelines.map((p) {
-                final id = p['id'] as String;
+                final id = p['id']?.toString() ?? '';
                 final status = p['status'] as String? ?? 'ACTIVE';
                 final health = p['health'] as String? ?? 'HEALTHY';
                 return Card(
@@ -324,7 +335,10 @@ class _AdminDataPipelineViewState extends State<AdminDataPipelineView>
   }
 
   Widget _buildReconciliationTab() {
-    if (_reconciliation.isEmpty) {
+    // fetchDataPipelineReconciliation returns a Map; entities list is under 'entities' key
+    final entities = (_reconciliationData?['entities'] as List?)
+        ?.cast<Map<String, dynamic>>() ?? [];
+    if (entities.isEmpty) {
       return const Center(child: Text('No reconciliation data available.'));
     }
     return SingleChildScrollView(
@@ -348,7 +362,7 @@ class _AdminDataPipelineViewState extends State<AdminDataPipelineView>
                 DataColumn(label: Text('Discrepancy'), numeric: true),
                 DataColumn(label: Text('Status')),
               ],
-              rows: _reconciliation.map((r) {
+              rows: entities.map((r) {
                 final status = r['status'] as String?;
                 final isMatched = status == 'MATCHED';
                 return DataRow(

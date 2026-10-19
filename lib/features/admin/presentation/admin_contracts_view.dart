@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -98,7 +97,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                 SizedBox(height: 4),
                 Text(
                   'Immutable versioned legal contracts, party entities, renewal reminders, and approval workflows.',
-                  style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+                  style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13),
                 ),
               ],
             ),
@@ -149,8 +148,8 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                   style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: InputDecoration(
                     hintText: 'Search by contract title, number, party name, or owner...',
-                    hintStyle: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
-                    prefixIcon: const Icon(Icons.search_rounded, color: FixKaroTheme.mutedText, size: 20),
+                    hintStyle: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13),
+                    prefixIcon: const Icon(Icons.search_rounded, color: const Color(0xFF9CA3AF), size: 20),
                     isDense: true,
                     filled: true,
                     fillColor: const Color(0xFF1E293B),
@@ -247,11 +246,11 @@ class _AdminContractsViewState extends State<AdminContractsView> {
             padding: const EdgeInsets.all(48),
             child: Column(
               children: [
-                const Icon(Icons.folder_off_rounded, color: FixKaroTheme.mutedText, size: 48),
+                const Icon(Icons.folder_off_rounded, color: const Color(0xFF9CA3AF), size: 48),
                 const SizedBox(height: 16),
                 const Text('No Contract Records Found', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                const Text('Try adjusting your search criteria or create a new contract.', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13)),
+                const Text('Try adjusting your search criteria or create a new contract.', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13)),
               ],
             ),
           )
@@ -289,7 +288,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
             children: [
               Text(value, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
               const SizedBox(height: 2),
-              Text(title, style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+              Text(title, style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
             ],
           ),
         ],
@@ -357,7 +356,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                     const SizedBox(height: 4),
                     Text(
                       'Ref: $number • Party: $entityName • Type: $type',
-                      style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+                      style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13),
                     ),
                   ],
                 ),
@@ -401,7 +400,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
               Expanded(
                 child: Row(
                   children: [
-                    const Icon(Icons.date_range_rounded, color: FixKaroTheme.mutedText, size: 16),
+                    const Icon(Icons.date_range_rounded, color: const Color(0xFF9CA3AF), size: 16),
                     const SizedBox(width: 6),
                     Text(
                       'Term: $startDate to $endDate',
@@ -496,7 +495,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                   TextField(
                     controller: titleCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Contract Title *', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Contract Title *', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -506,7 +505,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                           initialValue: contractType,
                           dropdownColor: const Color(0xFF1E293B),
                           style: const TextStyle(color: Colors.white),
-                          decoration: const InputDecoration(labelText: 'Contract Type *', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                          decoration: const InputDecoration(labelText: 'Contract Type *', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                           items: const [
                             DropdownMenuItem(value: 'VENDOR', child: Text('Vendor Agreement')),
                             DropdownMenuItem(value: 'PARTNER', child: Text('Partner Agreement')),
@@ -525,7 +524,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                           initialValue: linkedType,
                           dropdownColor: const Color(0xFF1E293B),
                           style: const TextStyle(color: Colors.white),
-                          decoration: const InputDecoration(labelText: 'Linked System *', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                          decoration: const InputDecoration(labelText: 'Linked System *', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                           items: const [
                             DropdownMenuItem(value: 'NONE', child: Text('None / Standalone')),
                             DropdownMenuItem(value: 'VENDOR', child: Text('Linked Vendor System')),
@@ -541,7 +540,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                   TextField(
                     controller: entityNameCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Party / Entity Name *', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Party / Entity Name *', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -550,7 +549,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                         child: TextField(
                           controller: partyRegCtrl,
                           style: const TextStyle(color: Colors.white),
-                          decoration: const InputDecoration(labelText: 'Registration No / GSTIN', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                          decoration: const InputDecoration(labelText: 'Registration No / GSTIN', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -558,7 +557,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                         child: TextField(
                           controller: partyEmailCtrl,
                           style: const TextStyle(color: Colors.white),
-                          decoration: const InputDecoration(labelText: 'Contact Email', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                          decoration: const InputDecoration(labelText: 'Contact Email', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                         ),
                       ),
                     ],
@@ -570,7 +569,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                         child: TextField(
                           controller: partyPhoneCtrl,
                           style: const TextStyle(color: Colors.white),
-                          decoration: const InputDecoration(labelText: 'Contact Phone', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                          decoration: const InputDecoration(labelText: 'Contact Phone', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                         ),
                       ),
                       if (linkedType != 'NONE') ...[
@@ -579,7 +578,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                           child: TextField(
                             controller: linkedIdCtrl,
                             style: const TextStyle(color: Colors.white),
-                            decoration: const InputDecoration(labelText: 'Linked Entity Record ID', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                            decoration: const InputDecoration(labelText: 'Linked Entity Record ID', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                           ),
                         ),
                       ],
@@ -625,13 +624,13 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                     controller: termsCtrl,
                     maxLines: 3,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Terms Summary (v1)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Terms Summary (v1)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: docRefCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Document Reference URL / Vault Key', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                    decoration: const InputDecoration(labelText: 'Document Reference URL / Vault Key', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                   ),
                 ],
               ),
@@ -697,26 +696,26 @@ class _AdminContractsViewState extends State<AdminContractsView> {
             children: [
               const Text(
                 'Note: Contracts are immutable by version. Previous versions will remain preserved in version history.',
-                style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12),
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: reasonCtrl,
                 style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(labelText: 'Reason for Revision *', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                decoration: const InputDecoration(labelText: 'Reason for Revision *', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: termsCtrl,
                 maxLines: 3,
                 style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(labelText: 'Revised Terms Summary *', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                decoration: const InputDecoration(labelText: 'Revised Terms Summary *', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: docRefCtrl,
                 style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(labelText: 'Updated Document Reference URL', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                decoration: const InputDecoration(labelText: 'Updated Document Reference URL', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
               ),
             ],
           ),
@@ -789,7 +788,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                         const SizedBox(height: 2),
                         Text(
                           'Ref: ${detail['contractNumber'] ?? 'FK-CNT'} • Owner: ${detail['owner'] ?? 'admin'}',
-                          style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+                          style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13),
                         ),
                       ],
                     ),
@@ -834,7 +833,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                                 style: const TextStyle(color: Colors.white, fontSize: 13),
                                 decoration: const InputDecoration(
                                   hintText: 'Enter approval or rejection notes...',
-                                  hintStyle: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                                  hintStyle: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12),
                                   isDense: true,
                                 ),
                               ),
@@ -909,7 +908,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                                   child: Text('v$verNum', style: const TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold, fontSize: 12)),
                                 ),
                                 title: Text('Terms: $terms', style: const TextStyle(color: Colors.white, fontSize: 13)),
-                                subtitle: Text('Created by: $createdBy • Date: $createdAt${doc != null ? ' • Doc: $doc' : ''}', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                                subtitle: Text('Created by: $createdBy • Date: $createdAt${doc != null ? ' • Doc: $doc' : ''}', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                               ),
                             );
                           },
@@ -920,7 +919,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                         const Text('Audit & Reminders Log', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                         const SizedBox(height: 8),
                         if (auditLogs.isEmpty)
-                          const Text('No audit logs recorded.', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12))
+                          const Text('No audit logs recorded.', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12))
                         else
                           ListView.builder(
                             shrinkWrap: true,
@@ -932,7 +931,7 @@ class _AdminContractsViewState extends State<AdminContractsView> {
                                 padding: const EdgeInsets.symmetric(vertical: 4),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.history_rounded, color: FixKaroTheme.mutedText, size: 14),
+                                    const Icon(Icons.history_rounded, color: const Color(0xFF9CA3AF), size: 14),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(

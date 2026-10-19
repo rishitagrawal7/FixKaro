@@ -27,8 +27,15 @@ class FixKaroStorageService {
   }
 
   String? getString(String key) {
-    if (_prefs != null && _prefs!.containsKey(key)) {
-      return _prefs!.getString(key);
+    try {
+      if (_prefs != null && _prefs!.containsKey(key)) {
+        final dynamic val = _prefs!.get(key);
+        if (val is String) return val;
+        if (val is Map) return jsonEncode(val);
+        return val?.toString();
+      }
+    } catch (e) {
+      debugPrint('FixKaroStorageService: getString error for key $key: $e');
     }
     return _memoryCache[key];
   }
@@ -39,10 +46,23 @@ class FixKaroStorageService {
   }
 
   Map<String, dynamic>? getJson(String key) {
+    try {
+      if (_prefs != null && _prefs!.containsKey(key)) {
+        final dynamic raw = _prefs!.get(key);
+        if (raw is Map) return Map<String, dynamic>.from(raw);
+        if (raw is String && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map) return Map<String, dynamic>.from(decoded);
+        }
+      }
+    } catch (e) {
+      debugPrint('FixKaroStorageService: Error getting JSON for key $key: $e');
+    }
     final str = getString(key);
     if (str != null && str.isNotEmpty) {
       try {
-        return jsonDecode(str) as Map<String, dynamic>;
+        final decoded = jsonDecode(str);
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
       } catch (e) {
         debugPrint('FixKaroStorageService: Error decoding JSON for key $key: $e');
       }

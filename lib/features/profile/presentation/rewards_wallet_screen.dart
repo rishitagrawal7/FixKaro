@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
-import '../../../core/network/auth_repository.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../booking/data/booking_repository.dart';
+import '../data/profile_repository.dart';
 import '../data/referral_repository.dart';
 
 class RewardsWalletScreen extends StatefulWidget {
@@ -37,26 +37,31 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
       _errorMessage = null;
     });
 
-    try {
-      final referralFuture = _referralRepo.fetchMyReferral();
-      final paymentHistoryFuture = _bookingRepo.fetchPaymentHistory();
+    // Load each API independently so one failure doesn't block the other.
+    ReferralData? referralData;
+    List<Map<String, dynamic>> paymentHistory = [];
 
-      final results = await Future.wait([referralFuture, paymentHistoryFuture]);
-      if (mounted) {
-        setState(() {
-          _referralData = results[0] as ReferralData;
-          _paymentHistory = results[1] as List<Map<String, dynamic>>;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage =
-              'Unable to load wallet and rewards data. Please check your connection.';
-        });
-      }
+    try {
+      referralData = await _referralRepo.fetchMyReferral();
+    } catch (_) {
+      // Referral fetch failure is non-fatal (backend may be down / no session).
+      // Leave referralData = null → all ?? fallbacks show zero/empty state.
+    }
+
+    try {
+      paymentHistory = await _bookingRepo.fetchPaymentHistory();
+    } catch (_) {
+      // Payment history failure is non-fatal; show empty list.
+    }
+
+    if (mounted) {
+      setState(() {
+        _referralData = referralData;
+        _paymentHistory = paymentHistory;
+        _isLoading = false;
+        // Never show a full-screen error — sections individually show empty state.
+        _errorMessage = null;
+      });
     }
   }
 
@@ -85,8 +90,9 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = AuthRepository.instance.currentUserNotifier.value;
-    if (user == null) {
+    // Use isLoggedInNotifier so dev bypass (which sets isLoggedIn=true) works correctly.
+    final isLoggedIn = ProfileRepository.instance.isLoggedInNotifier.value;
+    if (!isLoggedIn) {
       return Scaffold(
         appBar: AppBar(title: const Text('Rewards & Wallet')),
         body: const Center(

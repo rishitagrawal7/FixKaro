@@ -178,26 +178,35 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.build_circle_outlined, size: 16, color: FixKaroTheme.carbonBlack),
-                        SizedBox(width: 4),
-                        Text('+10 / Booking', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-                      ],
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.build_circle_outlined, size: 16, color: FixKaroTheme.carbonBlack),
+                          SizedBox(width: 4),
+                          Flexible(child: Text('+10 / Booking', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack))),
+                        ],
+                      ),
                     ),
-                    Row(
-                      children: [
-                        Icon(Icons.rate_review_outlined, size: 16, color: FixKaroDesignSystem.warningAmber),
-                        SizedBox(width: 4),
-                        Text('+50 / Review', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-                      ],
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.rate_review_outlined, size: 16, color: FixKaroDesignSystem.warningAmber),
+                          SizedBox(width: 4),
+                          Flexible(child: Text('+50 / Review', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack))),
+                        ],
+                      ),
                     ),
-                    Row(
-                      children: [
-                        Icon(Icons.group_add_outlined, size: 16, color: FixKaroDesignSystem.successGreen),
-                        SizedBox(width: 4),
-                        Text('+100 / Friend', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-                      ],
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.group_add_outlined, size: 16, color: FixKaroDesignSystem.successGreen),
+                          SizedBox(width: 4),
+                          Flexible(child: Text('+100 / Friend', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack))),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -206,7 +215,8 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
               const Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Points Activity Ledger', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                  Flexible(child: Text('Points Activity Ledger', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack))),
+                  SizedBox(width: 8),
                   Text('Valid for 12 mos', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
                 ],
               ),

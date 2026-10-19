@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -62,13 +61,13 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
                     TextField(
                       controller: componentCtrl,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Application / Component Name', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                      decoration: const InputDecoration(labelText: 'Application / Component Name', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: versionCtrl,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Version Tag (e.g. v2.15.0)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                      decoration: const InputDecoration(labelText: 'Version Tag (e.g. v2.15.0)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -91,14 +90,14 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
                     TextField(
                       controller: changeRefCtrl,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Change Reference (CR / Issue #)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                      decoration: const InputDecoration(labelText: 'Change Reference (CR / Issue #)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: notesCtrl,
                       maxLines: 3,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Release Notes & Change Scope', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                      decoration: const InputDecoration(labelText: 'Release Notes & Change Scope', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                     ),
                   ],
                 ),
@@ -106,7 +105,7 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+                  child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
                 ),
                 ElevatedButton(
                   onPressed: () async {
@@ -142,7 +141,7 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+              child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
@@ -175,14 +174,14 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
               TextField(
                 controller: rollbackTagCtrl,
                 style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(labelText: 'Rollback Target Tag / Build Ref', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                decoration: const InputDecoration(labelText: 'Rollback Target Tag / Build Ref', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
               ),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+              child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
@@ -217,7 +216,7 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Release & Deployment Governance Center', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                    Text('Strict lifecycle controls: DRAFT ➔ APPROVAL_REQUIRED ➔ APPROVED ➔ DEPLOYED / ROLLED_BACK', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                    Text('Strict lifecycle controls: DRAFT ➔ APPROVAL_REQUIRED ➔ APPROVED ➔ DEPLOYED / ROLLED_BACK', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                   ],
                 ),
                 Row(
@@ -301,7 +300,7 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text('$name — $version', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                                    Text('Env: $env • Change Ref: $changeRef', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                    Text('Env: $env • Change Ref: $changeRef', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                   ],
                                 ),
                               ],

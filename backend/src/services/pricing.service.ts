@@ -83,9 +83,40 @@ export async function calculateAuthoritativeQuote(
       throw new Error(`Invalid item quantity ${item.quantity}. Quantity must be between 1 and 10`);
     }
 
-    const service = await prisma.service.findUnique({
-      where: { id: item.serviceId }
-    });
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.serviceId);
+    let service: any = null;
+    if (isUuid) {
+      service = await prisma.service.findUnique({
+        where: { id: item.serviceId }
+      });
+    }
+
+    if (!service && typeof (prisma.service as any)?.findFirst === 'function') {
+      const cleanSlug = item.serviceId.toLowerCase().replace(/[-_]/g, ' ').trim();
+      const firstToken = cleanSlug.split(/\s+/)[0] || '';
+
+      service = await (prisma.service as any).findFirst({
+        where: {
+          isActive: true,
+          OR: [
+            { title: { contains: cleanSlug, mode: 'insensitive' } },
+            { title: { contains: firstToken, mode: 'insensitive' } },
+            { description: { contains: cleanSlug, mode: 'insensitive' } },
+            { category: { slug: { contains: item.serviceId, mode: 'insensitive' } } },
+            { category: { name: { contains: firstToken, mode: 'insensitive' } } }
+          ]
+        }
+      });
+      if (!service) {
+        service = await (prisma.service as any).findFirst({ where: { isActive: true } });
+      }
+    } else if (!service && typeof prisma.service?.findMany === 'function') {
+      const all = await prisma.service.findMany({ where: { isActive: true } });
+      service = all.find((s: any) =>
+        s.id === item.serviceId ||
+        (s.title && s.title.toLowerCase().includes(item.serviceId.toLowerCase()))
+      ) || all[0] || null;
+    }
 
     if (!service || !service.isActive) {
       throw new Error(`Service ${item.serviceId} does not exist or is currently inactive`);

@@ -16,14 +16,18 @@ import '../views/customer_web_saved_services_modal.dart';
 import '../views/customer_web_support_modal.dart';
 import '../views/customer_web_wallet_modal.dart';
 import '../../../../features/home/data/saved_services_repository.dart';
+import '../../../../features/home/data/home_repository.dart';
+import '../../../../core/services/localization_service.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../../../../core/services/storage_service.dart';
+import 'customer_web_address_modal.dart';
 import 'customer_web_referral_modal.dart';
 
 class CustomerWebProfileView extends StatefulWidget {
   final VoidCallback? onLoggedOut;
+  final ValueChanged<PopularService>? onBookService;
 
-  const CustomerWebProfileView({super.key, this.onLoggedOut});
+  const CustomerWebProfileView({super.key, this.onLoggedOut, this.onBookService});
 
   @override
   State<CustomerWebProfileView> createState() => _CustomerWebProfileViewState();
@@ -138,195 +142,18 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
   final ProfileRepository _profileRepository = ProfileRepository.instance;
   final BookingRepository _bookingRepository = BookingRepository.instance;
 
-  void _showAddAddressDialog() {
-    final titleController = TextEditingController(text: 'Home');
-    final streetController = TextEditingController();
-    final areaController = TextEditingController();
-    final pincodeController = TextEditingController(text: '110070');
-
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Add Saved Address',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: titleController,
-                style: const TextStyle(color: FixKaroTheme.carbonBlack),
-                decoration: _dialogInputDecoration('Label (e.g. Home, Office)'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: streetController,
-                style: const TextStyle(color: FixKaroTheme.carbonBlack),
-                decoration: _dialogInputDecoration('House/Flat & Street'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: areaController,
-                style: const TextStyle(color: FixKaroTheme.carbonBlack),
-                decoration: _dialogInputDecoration('Area / Locality'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: pincodeController,
-                keyboardType: TextInputType.number,
-                style: const TextStyle(color: FixKaroTheme.carbonBlack),
-                decoration: _dialogInputDecoration('PIN Code'),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () {
-                      if (streetController.text.trim().isNotEmpty) {
-                        _bookingRepository.addAddress(
-                          UserAddress(
-                            id: 'addr-${DateTime.now().millisecondsSinceEpoch}',
-                            title: titleController.text.trim(),
-                            street: streetController.text.trim(),
-                            area: areaController.text.trim().isNotEmpty
-                                ? areaController.text.trim()
-                                : 'Delhi',
-                            city: 'Delhi',
-                            pincode: pincodeController.text.trim().isNotEmpty
-                                ? pincodeController.text.trim()
-                                : '110070',
-                          ),
-                        );
-                        setState(() {});
-                        Navigator.of(ctx).pop();
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: FixKaroTheme.softFawn,
-                      foregroundColor: FixKaroTheme.carbonBlack,
-                      elevation: 0,
-                    ),
-                    child: const Text('Save Address'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  void _showAddAddressDialog() async {
+    final saved = await CustomerWebAddressModal.show(context);
+    if (saved != null && mounted) {
+      setState(() {});
+    }
   }
 
-  void _showEditAddressDialog(UserAddress addr) {
-    final titleController = TextEditingController(text: addr.title);
-    final streetController = TextEditingController(text: addr.street);
-    final areaController = TextEditingController(text: addr.area);
-    final pincodeController = TextEditingController(text: addr.pincode);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Edit Saved Address',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: titleController,
-                style: const TextStyle(color: FixKaroTheme.carbonBlack),
-                decoration: _dialogInputDecoration('Label (e.g. Home, Office)'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: streetController,
-                style: const TextStyle(color: FixKaroTheme.carbonBlack),
-                decoration: _dialogInputDecoration('House/Flat & Street'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: areaController,
-                style: const TextStyle(color: FixKaroTheme.carbonBlack),
-                decoration: _dialogInputDecoration('Area / Locality'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: pincodeController,
-                keyboardType: TextInputType.number,
-                style: const TextStyle(color: FixKaroTheme.carbonBlack),
-                decoration: _dialogInputDecoration('PIN Code'),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () {
-                      if (streetController.text.trim().isNotEmpty) {
-                        _bookingRepository.deleteAddress(addr.id);
-                        _bookingRepository.addAddress(
-                          UserAddress(
-                            id: addr.id,
-                            title: titleController.text.trim(),
-                            street: streetController.text.trim(),
-                            area: areaController.text.trim().isNotEmpty
-                                ? areaController.text.trim()
-                                : addr.area,
-                            city: addr.city,
-                            pincode: pincodeController.text.trim().isNotEmpty
-                                ? pincodeController.text.trim()
-                                : addr.pincode,
-                          ),
-                        );
-                        setState(() {});
-                        Navigator.of(ctx).pop();
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: FixKaroTheme.softFawn,
-                      foregroundColor: FixKaroTheme.carbonBlack,
-                      elevation: 0,
-                    ),
-                    child: const Text('Update Address'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  void _showEditAddressDialog(UserAddress addr) async {
+    final updated = await CustomerWebAddressModal.show(context, addressToEdit: addr);
+    if (updated != null && mounted) {
+      setState(() {});
+    }
   }
 
   void _showEditProfileDialog(dynamic profile) {
@@ -516,6 +343,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                                   preferredLanguage: language,
                                   preferredLocation: city,
                                 );
+                                FixKaroLocalization.instance.setLanguage(language);
                                 if (!ctx.mounted) return;
                                 Navigator.of(ctx).pop();
                                 if (mounted) setState(() {});

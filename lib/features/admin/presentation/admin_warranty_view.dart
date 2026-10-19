@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -184,18 +183,21 @@ class _AdminWarrantyViewState extends State<AdminWarrantyView> {
         // Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Service Warranty & Rework Desk', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    Text('Service Warranty & Rework Desk', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     SizedBox(height: 4),
                     Text(
                       'Manage 30-day post-service warranty rework claims, inspect issues, and assign specialists.',
-                      style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                      style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
                     ),
                   ],
                 ),
@@ -212,7 +214,10 @@ class _AdminWarrantyViewState extends State<AdminWarrantyView> {
         // Filter Bar
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF0D0E12),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               ChoiceChip(
@@ -318,9 +323,9 @@ class _AdminWarrantyViewState extends State<AdminWarrantyView> {
                                             ],
                                           ),
                                           const SizedBox(height: 4),
-                                          Text('Booking Reference: $bookingId', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                          Text('Booking Reference: $bookingId', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                           const SizedBox(height: 4),
-                                          Text('Issue: $category — $desc', style: const TextStyle(fontSize: 12, color: FixKaroTheme.carbonBlack)),
+                                          Text('Issue: $category — $desc', style: const TextStyle(fontSize: 12, color: const Color(0xFFF4F4F5))),
                                         ],
                                       ),
                                     ),
@@ -335,7 +340,7 @@ class _AdminWarrantyViewState extends State<AdminWarrantyView> {
                                       ),
                                       const SizedBox(width: 8),
                                       ElevatedButton(
-                                        style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                                         onPressed: () => _handleApproveClaim(id),
                                         child: const Text('Approve Rework'),
                                       ),

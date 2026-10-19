@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -73,13 +72,13 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                       TextField(
                         controller: nameCtrl,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Client / App Name', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                        decoration: const InputDecoration(labelText: 'Client / App Name', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: ownerCtrl,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Owner Email / Organization', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                        decoration: const InputDecoration(labelText: 'Owner Email / Organization', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -104,13 +103,13 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                         controller: rateLimitCtrl,
                         keyboardType: TextInputType.number,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Rate Limit (Requests / min)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                        decoration: const InputDecoration(labelText: 'Rate Limit (Requests / min)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: webhookCtrl,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Webhook Endpoint URL (Optional)', labelStyle: TextStyle(color: FixKaroTheme.mutedText)),
+                        decoration: const InputDecoration(labelText: 'Webhook Endpoint URL (Optional)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
                       ),
                       const SizedBox(height: 16),
                       const Text('API Scopes:', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
@@ -140,7 +139,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+                  child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
                 ),
                 ElevatedButton(
                   onPressed: () async {
@@ -201,7 +200,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text('Prefix Identifier: $prefix', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+              Text('Prefix Identifier: $prefix', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
             ],
           ),
           actions: [
@@ -227,7 +226,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+              child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
@@ -258,7 +257,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+              child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
@@ -296,7 +295,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Developer & API Partner Portal', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                          Text('Hashed secret storage (SHA-256), scope governance, rate limiting & webhooks', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                          Text('Hashed secret storage (SHA-256), scope governance, rate limiting & webhooks', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                         ],
                       ),
                       ElevatedButton.icon(
@@ -320,8 +319,8 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                           style: const TextStyle(color: Colors.white),
                           decoration: InputDecoration(
                             hintText: 'Search client, owner or prefix...',
-                            hintStyle: const TextStyle(color: FixKaroTheme.mutedText),
-                            prefixIcon: const Icon(Icons.search, color: FixKaroTheme.mutedText),
+                            hintStyle: const TextStyle(color: const Color(0xFF9CA3AF)),
+                            prefixIcon: const Icon(Icons.search, color: const Color(0xFF9CA3AF)),
                             filled: true,
                             fillColor: const Color(0xFF1E293B),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
@@ -361,7 +360,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                     child: _isLoading
                         ? const Center(child: CircularProgressIndicator())
                         : _applications.isEmpty
-                            ? const Center(child: Text('No API applications registered', style: TextStyle(color: FixKaroTheme.mutedText)))
+                            ? const Center(child: Text('No API applications registered', style: TextStyle(color: const Color(0xFF9CA3AF))))
                             : ListView.separated(
                                 itemCount: _applications.length,
                                 separatorBuilder: (c, i) => const SizedBox(height: 12),
@@ -410,7 +409,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                                                   ],
                                                 ),
                                                 const SizedBox(height: 4),
-                                                Text('Owner: $owner • Prefix: $prefix', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                                Text('Owner: $owner • Prefix: $prefix', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                               ],
                                             ),
                                           ),
@@ -443,7 +442,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
               color: const Color(0xFF0B132B),
               padding: const EdgeInsets.all(24),
               child: _selectedApp == null
-                  ? const Center(child: Text('Select an API application to inspect governance & metrics', style: TextStyle(color: FixKaroTheme.mutedText)))
+                  ? const Center(child: Text('Select an API application to inspect governance & metrics', style: TextStyle(color: const Color(0xFF9CA3AF))))
                   : SingleChildScrollView(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -455,7 +454,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(_selectedApp!['clientName']?.toString() ?? 'App Detail', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-                                  Text('ID: ${_selectedApp!['id']} • Environment: ${_selectedApp!['environment']}', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                  Text('ID: ${_selectedApp!['id']} • Environment: ${_selectedApp!['environment']}', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                 ],
                               ),
                               Row(
@@ -514,7 +513,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                                         child: Column(
                                           children: [
                                             Text('${_selectedApp!['requestsTotal'] ?? 0}', style: const TextStyle(color: Color(0xFF3B82F6), fontSize: 20, fontWeight: FontWeight.bold)),
-                                            const Text('Total Requests', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                                            const Text('Total Requests', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                                           ],
                                         ),
                                       ),
@@ -527,7 +526,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                                         child: Column(
                                           children: [
                                             Text('${_selectedApp!['errorRatePercentage'] ?? 0.0}%', style: const TextStyle(color: Color(0xFFEF4444), fontSize: 20, fontWeight: FontWeight.bold)),
-                                            const Text('Error Rate', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                                            const Text('Error Rate', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                                           ],
                                         ),
                                       ),
@@ -540,7 +539,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                                         child: Column(
                                           children: [
                                             Text('${_selectedApp!['latencyAvgMs'] ?? 0} ms', style: const TextStyle(color: Color(0xFF10B981), fontSize: 20, fontWeight: FontWeight.bold)),
-                                            const Text('Avg Latency', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
+                                            const Text('Avg Latency', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
                                           ],
                                         ),
                                       ),
@@ -592,7 +591,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                                   ],
                                 ),
                                 const SizedBox(height: 8),
-                                Text('Endpoint URL: ${_selectedApp!['webhookUrl'] ?? "Not Subscribed"}', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                Text('Endpoint URL: ${_selectedApp!['webhookUrl'] ?? "Not Subscribed"}', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                 const SizedBox(height: 4),
                                 Text('Status: ${_selectedApp!['webhookStatus'] ?? "UNVERIFIED"}', style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.bold)),
                               ],

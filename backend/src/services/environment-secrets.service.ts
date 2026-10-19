@@ -29,17 +29,40 @@ export async function fetchEnvironmentSecretsHealth(prisma?: PrismaClient): Prom
   const env = getEnv();
   const environment = (env.NODE_ENV.toUpperCase() as any) || 'DEVELOPMENT';
   
+  const knownUnsafeDefaults: Record<string, string[]> = {
+    JWT_SECRET: [
+      'super_secret_development_key_change_me_32_chars',
+      'super_secret_change_me_in_production_min_32_chars',
+      'fixkaro-super-secret-jwt-key-2026',
+    ],
+    DATABASE_URL: [
+      'postgresql://postgres:postgres@localhost:5432/fixkaro_db?schema=public',
+      'postgresql://postgres:postgres@localhost:5432/fixkaro',
+    ],
+    RAZORPAY_KEY_SECRET: [
+      'rzp_test_dev_key_secret_32_chars',
+      'rzp_test_secret_key_mock_123',
+    ],
+    RAZORPAY_WEBHOOK_SECRET: [
+      'rzp_webhook_secret_dev_32_chars',
+    ],
+    REDIS_URL: [
+      'redis://localhost:6379',
+    ],
+  };
+
   const secretsToCheck = [
-    { key: 'JWT_SECRET', val: env.JWT_SECRET, defaultVal: 'fixkaro-super-secret-jwt-key-2026' },
-    { key: 'DATABASE_URL', val: env.DATABASE_URL, defaultVal: 'postgresql://postgres:postgres@localhost:5432/fixkaro' },
-    { key: 'RAZORPAY_KEY_SECRET', val: process.env.RAZORPAY_KEY_SECRET || 'rzp_test_secret_key_mock_123', defaultVal: 'rzp_test_secret_key_mock_123' },
-    { key: 'AWS_SECRET_ACCESS_KEY', val: process.env.AWS_SECRET_ACCESS_KEY || 'aws_secret_mock_789', defaultVal: 'aws_secret_mock_789' },
-    { key: 'REDIS_URL', val: env.REDIS_URL || 'redis://localhost:6379', defaultVal: 'redis://localhost:6379' },
+    { key: 'JWT_SECRET', val: env.JWT_SECRET },
+    { key: 'DATABASE_URL', val: env.DATABASE_URL },
+    { key: 'RAZORPAY_KEY_SECRET', val: env.RAZORPAY_KEY_SECRET },
+    { key: 'RAZORPAY_WEBHOOK_SECRET', val: env.RAZORPAY_WEBHOOK_SECRET },
+    { key: 'REDIS_URL', val: env.REDIS_URL || '' },
   ];
 
   const items: SecretValidationItem[] = secretsToCheck.map((s) => {
-    const isConfigured = !!s.val;
-    const isUnsafeDefault = s.val === s.defaultVal;
+    const isConfigured = !!s.val && s.val.trim().length > 0;
+    const defaults = knownUnsafeDefaults[s.key] || [];
+    const isUnsafeDefault = isConfigured && (defaults.includes(s.val) || s.val.toLowerCase().includes('change_me'));
     const entropyScore = isConfigured ? Math.min(100, s.val.length * 4) : 0;
     return {
       key: s.key,

@@ -16,6 +16,7 @@
 const SENSITIVE_KEYS = new Set([
   'password', 'passwordHash', 'otp', 'token', 'accessToken', 'refreshToken',
   'authorization', 'cookie', 'jwt',
+  'phone', 'phoneNumber', 'accessCode', 'gateCode', 'pin',
   'razorpayKeySecret', 'razorpayWebhookSecret', 'keySecret', 'webhookSecret', 'signature',
   'accountNumber', 'ifscCode', 'bankAccountNumber', 'bankIfsc', 'rawBankData',
   'documentNumber', 'kycNumber', 'panNumber', 'aadharNumber',

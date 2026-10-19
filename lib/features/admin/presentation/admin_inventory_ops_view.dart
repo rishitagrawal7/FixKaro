@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -95,7 +94,7 @@ class _AdminInventoryOpsViewState extends State<AdminInventoryOpsView> {
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Save Adjustment'),
             ),
@@ -126,7 +125,10 @@ class _AdminInventoryOpsViewState extends State<AdminInventoryOpsView> {
         // Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
@@ -135,7 +137,7 @@ class _AdminInventoryOpsViewState extends State<AdminInventoryOpsView> {
                   children: [
                     const Text('Spare Parts Inventory & Stock Ledger', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text('Manage spare parts stock, stock adjustments, and usage reporting (${_parts.length} catalog items).', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    Text('Manage spare parts stock, stock adjustments, and usage reporting (${_parts.length} catalog items).', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
@@ -197,14 +199,14 @@ class _AdminInventoryOpsViewState extends State<AdminInventoryOpsView> {
                                   children: [
                                     Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                     const SizedBox(height: 2),
-                                    Text('SKU: $sku • Unit Cost: ₹$price', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                    Text('SKU: $sku • Unit Cost: ₹$price', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                   ],
                                 ),
                               ),
                               FixKaroStatusBadge(label: '$qty IN STOCK', color: stockColor),
                               const SizedBox(width: 14),
                               ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                                 icon: const Icon(Icons.tune_rounded, size: 16),
                                 label: const Text('Adjust Stock'),
                                 onPressed: () => _openStockAdjustmentModal(p),

@@ -1,6 +1,5 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -73,7 +72,7 @@ class _AdminCustomerCrmViewState extends State<AdminCustomerCrmView> {
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Save CRM Note'),
             ),
@@ -99,18 +98,7 @@ class _AdminCustomerCrmViewState extends State<AdminCustomerCrmView> {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
 
     if (_errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 48),
-            const SizedBox(height: 12),
-            Text(_errorMessage!),
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: _loadCrmData, child: const Text('Retry')),
-          ],
-        ),
-      );
+      return FixKaroErrorState(message: _errorMessage!, onRetry: _loadCrmData);
     }
 
     final counts = (_crmOverview?['segmentCounts'] as Map<String, dynamic>?) ?? {};
@@ -154,7 +142,11 @@ class _AdminCustomerCrmViewState extends State<AdminCustomerCrmView> {
         const SizedBox(height: 12),
 
         _customers.isEmpty
-            ? const FixKaroEmptyState(title: 'Directory Empty', description: 'No customer profiles found.')
+            ? const FixKaroEmptyState(
+                icon: Icons.people_outline_rounded,
+                title: 'Customer Directory Empty',
+                description: 'No registered customer profiles found in database.',
+              )
             : ListView.separated(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),

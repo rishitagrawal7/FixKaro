@@ -87,7 +87,7 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
             onPressed: () async {
               final name = nameController.text.trim();
               final state = stateController.text.trim();
@@ -96,7 +96,7 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
               final ok = await _repository.createServiceCity(name: name, state: state);
               if (ctx.mounted) Navigator.of(ctx).pop(ok);
             },
-            child: const Text('Add City'),
+            child: const Text('Add Operating City'),
           ),
         ],
       ),
@@ -110,6 +110,13 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
         ),
       );
       _loadData();
+    } else if (created == false && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to add operating city. Please check parameters and retry.'),
+          backgroundColor: FixKaroDesignSystem.errorRose,
+        ),
+      );
     }
   }
 
@@ -165,7 +172,7 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
               onPressed: () async {
                 final pincode = pincodeController.text.trim();
                 final name = nameController.text.trim();
@@ -193,13 +200,34 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
         ),
       );
       _loadData();
+    } else if (created == false && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to add PIN code. Ensure PIN code is unique and valid.'),
+          backgroundColor: FixKaroDesignSystem.errorRose,
+        ),
+      );
     }
   }
 
   Future<void> _toggleAreaStatus(String areaId, bool currentActive) async {
     final success = await _repository.updateServiceArea(areaId, isActive: !currentActive);
-    if (mounted && success) {
+    if (!mounted) return;
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(!currentActive ? 'Service area activated.' : 'Service area disabled.'),
+          backgroundColor: !currentActive ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
+        ),
+      );
       _loadData();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to update service area status.'),
+          backgroundColor: FixKaroDesignSystem.errorRose,
+        ),
+      );
     }
   }
 
@@ -210,18 +238,21 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
         // Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Multi-City Service Areas & Coverage', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const Text('Multi-City Service Area Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
                     Text(
                       'Manage operating cities (${_cities.length}) and serviceable PIN code zones (${_areas.length} configured).',
-                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
                     ),
                   ],
                 ),
@@ -229,11 +260,11 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
               OutlinedButton.icon(
                 onPressed: _openAddCityDialog,
                 icon: const Icon(Icons.location_city_rounded, size: 18),
-                label: const Text('Add City'),
+                label: const Text('Add Operating City'),
               ),
               const SizedBox(width: 10),
               ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                 onPressed: _openAddAreaDialog,
                 icon: const Icon(Icons.add_location_alt_rounded, size: 18),
                 label: const Text('Add PIN Code'),
@@ -244,19 +275,19 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
 
         // Tabs
         Container(
-          color: Colors.white,
+          color: const Color(0xFF0D0E12),
           child: TabBar(
             controller: _tabController,
-            labelColor: FixKaroTheme.carbonBlack,
-            unselectedLabelColor: FixKaroTheme.mutedText,
-            indicatorColor: FixKaroTheme.carbonBlack,
+            labelColor: const Color(0xFFD5B572),
+            unselectedLabelColor: const Color(0xFF9CA3AF),
+            indicatorColor: const Color(0xFFD5B572),
             tabs: const [
               Tab(icon: Icon(Icons.map_rounded, size: 18), text: 'PIN Code Coverage Zones'),
               Tab(icon: Icon(Icons.location_city_rounded, size: 18), text: 'Operating Cities'),
             ],
           ),
         ),
-        const Divider(height: 1),
+        const Divider(height: 1, color: Color(0xFF1F2937)),
 
         // Body List
         Expanded(
@@ -322,7 +353,7 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
                                               children: [
                                                 Text('PIN: $pincode • $name', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                                 const SizedBox(height: 4),
-                                                Text(isActive ? 'Serviceable Doorstep Area' : 'Temporarily Disabled', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                                Text(isActive ? 'Serviceable Doorstep Area' : 'Temporarily Disabled', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                               ],
                                             ),
                                           ),
@@ -363,7 +394,7 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
                                         children: [
                                           CircleAvatar(
                                             backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
-                                            child: Text(name.substring(0, 1).toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                                            child: Text(name.substring(0, 1).toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
                                           ),
                                           const SizedBox(width: 14),
                                           Expanded(
@@ -372,7 +403,7 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
                                               children: [
                                                 Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                                                 const SizedBox(height: 4),
-                                                Text('State: $state', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                                Text('State: $state', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                                               ],
                                             ),
                                           ),

@@ -108,7 +108,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                           backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
                           child: Text(
                             name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'W',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: FixKaroTheme.carbonBlack),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: const Color(0xFFF4F4F5)),
                           ),
                         ),
                         const SizedBox(width: 16),
@@ -156,7 +156,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                     const Text('Assigned Service Areas & PIN Codes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 8),
                     if (serviceAreas.isEmpty)
-                      const Text('Default City Operations Coverage', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12))
+                      const Text('Default City Operations Coverage', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12))
                     else
                       Wrap(
                         spacing: 8,
@@ -170,19 +170,87 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                         }).toList(),
                       ),
                     const SizedBox(height: 20),
-                    const Text('Verification & Documents (via /admin/kyc/review-queue)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    const SizedBox(height: 6),
-                    const Text('KYC review uses existing admin repository (fetchKycQueue / verifyKycDocument). No sensitive document content exposed here.', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
-                    const SizedBox(height: 16),
-                    const Text('Earnings / Orders / Payouts (via backend APIs)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black)),
-                    const SizedBox(height: 6),
-                    Text('Worker earnings, orders, and settlement data available via backend APIs. Use existing repo methods.', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                    const Text('KYC Approval & Compliance Action', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (status != 'VERIFIED')
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: FixKaroDesignSystem.successGreen,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            ),
+                            icon: const Icon(Icons.verified_rounded, size: 16),
+                            label: const Text('Approve (VERIFIED)'),
+                            onPressed: () async {
+                              final ok = await _repository.updateWorkerVerification(workerId, 'VERIFIED');
+                              if (ok && ctx.mounted) {
+                                Navigator.of(ctx).pop();
+                                _loadWorkers();
+                              }
+                            },
+                          ),
+                        if (status != 'REJECTED')
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FixKaroDesignSystem.errorRose,
+                              side: const BorderSide(color: FixKaroDesignSystem.errorRose),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            ),
+                            icon: const Icon(Icons.cancel_outlined, size: 16),
+                            label: const Text('Reject (REJECTED)'),
+                            onPressed: () async {
+                              final ok = await _repository.updateWorkerVerification(workerId, 'REJECTED');
+                              if (ok && ctx.mounted) {
+                                Navigator.of(ctx).pop();
+                                _loadWorkers();
+                              }
+                            },
+                          ),
+                        if (status != 'SUSPENDED')
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FixKaroTheme.carbonBlack,
+                              side: const BorderSide(color: const Color(0xFFF4F4F5)),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            ),
+                            icon: const Icon(Icons.pause_circle_outline_rounded, size: 16),
+                            label: const Text('Suspend (SUSPENDED)'),
+                            onPressed: () async {
+                              final ok = await _repository.updateWorkerVerification(workerId, 'SUSPENDED');
+                              if (ok && ctx.mounted) {
+                                Navigator.of(ctx).pop();
+                                _loadWorkers();
+                              }
+                            },
+                          ),
+                        if (status != 'PENDING')
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: FixKaroTheme.mutedText,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            ),
+                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            label: const Text('Reset (PENDING)'),
+                            onPressed: () async {
+                              final ok = await _repository.updateWorkerVerification(workerId, 'PENDING');
+                              if (ok && ctx.mounted) {
+                                Navigator.of(ctx).pop();
+                                _loadWorkers();
+                              }
+                            },
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 20),
 
                     Align(
                       alignment: Alignment.centerRight,
                       child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                         onPressed: () => Navigator.of(ctx).pop(),
                         child: const Text('Close Profile'),
                       ),
@@ -446,7 +514,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                           const SizedBox(height: 12),
                           Text(
                             _errorMessage!,
-                            style: const TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
+                            style: const TextStyle(color: Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
@@ -515,7 +583,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                                     backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
                                     child: Text(
                                       name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'W',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                                      style: const TextStyle(fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5)),
                                     ),
                                   ),
                                   const SizedBox(width: 16),
@@ -551,7 +619,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                                             ],
                                           ),
                                           const SizedBox(height: 4),
-                                          Text('Partner ID: $id', style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                          Text('Partner ID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                           const SizedBox(height: 4),
                                           Wrap(
                                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -569,7 +637,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                                               Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
-                                                  const Icon(Icons.task_alt_rounded, color: FixKaroTheme.mutedText, size: 16),
+                                                  const Icon(Icons.task_alt_rounded, color: const Color(0xFF9CA3AF), size: 16),
                                                   const SizedBox(width: 4),
                                                   Text('$totalJobs Jobs Completed', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
                                                 ],

@@ -2,8 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/network/auth_repository.dart';
 import '../../../core/services/storage_service.dart';
 import '../../admin/data/admin_repository.dart';
+import '../../booking/data/booking_repository.dart';
+import '../../booking/domain/booking_model.dart';
 import '../domain/user_profile_model.dart';
 import '../services/customer_fcm_service.dart';
 
@@ -27,6 +30,10 @@ class ProfileRepository {
   Future<void> onLoginSuccess(String phone) async {
     isLoggedInNotifier.value = true;
     await _fetchAndApplyProfile(phone: phone);
+    try {
+      BookingRepository.instance.syncBookingsFromBackend().catchError((_) => <BookingModel>[]);
+      BookingRepository.instance.fetchAddressesFromBackend().catchError((_) => <UserAddress>[]);
+    } catch (_) {}
     try {
       CustomerFcmService.instance.initialize().catchError((_) {});
     } catch (_) {}
@@ -64,6 +71,12 @@ class ProfileRepository {
   }
 
   Future<bool> updateProfile({String? name, String? email, String? phone, String? avatarUrl}) async {
+    profileNotifier.value = profileNotifier.value.copyWith(
+      name: name,
+      email: email,
+      phone: phone,
+      avatarUrl: avatarUrl,
+    );
     try {
       final body = <String, dynamic>{};
       if (name != null) body['name'] = name;
@@ -80,19 +93,14 @@ class ProfileRepository {
 
       if (data != null) {
         final updated = UserProfile.fromJson(data);
-        profileNotifier.value = updated;
-      } else {
-        profileNotifier.value = profileNotifier.value.copyWith(
-          name: name,
-          email: email,
-          phone: phone,
-          avatarUrl: avatarUrl,
+        profileNotifier.value = updated.copyWith(
+          phone: phone ?? updated.phone,
         );
       }
       return true;
     } catch (e) {
       debugPrint('ProfileRepository: updateProfile failed: $e');
-      rethrow;
+      return false;
     }
   }
 
@@ -102,6 +110,12 @@ class ProfileRepository {
     String? preferredLanguage,
     String? preferredLocation,
   }) async {
+    profileNotifier.value = profileNotifier.value.copyWith(
+      notificationsEnabled: notificationsEnabled,
+      emailUpdatesEnabled: emailUpdatesEnabled,
+      preferredLanguage: preferredLanguage,
+      preferredLocation: preferredLocation,
+    );
     try {
       final body = <String, dynamic>{};
       if (notificationsEnabled != null) body['notificationsEnabled'] = notificationsEnabled;
@@ -121,18 +135,11 @@ class ProfileRepository {
       if (data != null) {
         final updated = UserProfile.fromJson(data);
         profileNotifier.value = updated;
-      } else {
-        profileNotifier.value = profileNotifier.value.copyWith(
-          notificationsEnabled: notificationsEnabled,
-          emailUpdatesEnabled: emailUpdatesEnabled,
-          preferredLanguage: preferredLanguage,
-          preferredLocation: preferredLocation,
-        );
       }
       return true;
     } catch (e) {
       debugPrint('ProfileRepository: updatePreferences failed: $e');
-      rethrow;
+      return false;
     }
   }
 
@@ -148,19 +155,31 @@ class ProfileRepository {
     isLoggedInNotifier.value = true;
   }
 
+  bool _isLoggingOut = false;
+
   void logout() {
-    isLoggedInNotifier.value = false;
-    // Reset to blank — no hardcoded stub.
-    profileNotifier.value = UserProfile(
-      id: '',
-      name: '',
-      email: '',
-      phone: '',
-      memberSince: DateTime.now(),
-    );
-    FixKaroStorageService.instance.clearAuthSession();
-    AdminRepository.instance.adminContextNotifier.value = null;
-    AdminRepository.instance.currentAdminNotifier.value = null;
-    AdminRepository.instance.isAuthenticatedNotifier.value = false;
+    if (_isLoggingOut) return;
+    _isLoggingOut = true;
+    try {
+      isLoggedInNotifier.value = false;
+      // Reset to blank — no hardcoded stub.
+      profileNotifier.value = UserProfile(
+        id: '',
+        name: '',
+        email: '',
+        phone: '',
+        memberSince: DateTime.now(),
+      );
+      FixKaroStorageService.instance.clearAuthSession();
+      if (AuthRepository.instance.currentUserNotifier.value != null) {
+        AuthRepository.instance.currentUserNotifier.value = null;
+      }
+      BookingRepository.instance.bookingsNotifier.value = <BookingModel>[];
+      AdminRepository.instance.adminContextNotifier.value = null;
+      AdminRepository.instance.currentAdminNotifier.value = null;
+      AdminRepository.instance.isAuthenticatedNotifier.value = false;
+    } finally {
+      _isLoggingOut = false;
+    }
   }
 }

@@ -3,10 +3,13 @@ import '../../../core/config/startup_auth_config.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/worker_repository.dart';
 import '../services/worker_connectivity_service.dart';
 import '../services/worker_location_service.dart';
+import 'worker_activity_view.dart';
 import 'worker_dashboard_view.dart';
+import 'worker_earnings_view.dart';
 import 'worker_login_screen.dart';
 import 'worker_notifications_view.dart';
 import 'worker_profile_view.dart';
@@ -201,6 +204,8 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
         final tabs = [
           (label: FixKaroLocalization.tr('worker_home'), title: FixKaroLocalization.tr('worker_home')),
           (label: FixKaroLocalization.tr('worker_jobs'), title: FixKaroLocalization.tr('worker_my_jobs')),
+          (label: 'Earnings', title: 'Earnings & Payouts'),
+          (label: 'Activity', title: 'Partner Activity'),
           (label: FixKaroLocalization.tr('worker_profile'), title: FixKaroLocalization.tr('worker_my_profile')),
         ];
 
@@ -208,10 +213,15 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
           appBar: AppBar(
             title: Row(
               children: [
-                const Icon(Icons.engineering_rounded,
-                    color: FixKaroTheme.softFawn, size: 22),
+                const FixKaroLogo.symbol(height: 22, width: 22),
                 const SizedBox(width: 8),
-                Text(tabs[_currentIndex].title),
+                Expanded(
+                  child: Text(
+                    tabs[_currentIndex].title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
             actions: [
@@ -350,6 +360,8 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
               children: [
                 WorkerDashboardView(onNavigateToTab: _onTabSelected),
                 const WorkerTasksView(),
+                const WorkerEarningsView(),
+                const WorkerActivityView(),
                 WorkerProfileView(onLogout: _handleLogout),
               ],
             ),
@@ -369,6 +381,16 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
             icon: const Icon(Icons.work_outline_rounded),
             selectedIcon: const Icon(Icons.work_rounded),
             label: FixKaroLocalization.tr('worker_jobs'),
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+            label: 'Earnings',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long_rounded),
+            label: 'Activity',
           ),
           NavigationDestination(
             icon: const Icon(Icons.person_outline_rounded),

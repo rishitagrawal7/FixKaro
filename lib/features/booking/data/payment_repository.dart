@@ -133,6 +133,14 @@ class PaymentRepository {
 
     _transactions.add(tx);
 
+    if (tx.bookingId.isNotEmpty) {
+      BookingRepository.instance.updatePaymentStatus(
+        tx.bookingId,
+        paymentStatus: isSuccess ? 'Paid Online' : 'Payment Failed',
+        paymentMethod: tx.method.displayName,
+      );
+    }
+
     final result = PaymentResult(
       isSuccess: isSuccess,
       transaction: tx,

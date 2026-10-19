@@ -13,6 +13,17 @@ import '../../profile/data/notification_repository.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
 import 'worker_job_chat_screen.dart';
+import 'worker_smart_earnings_sheet.dart';
+import 'worker_customer_notes_screen.dart';
+import 'worker_conflict_warning_dialog.dart';
+import 'worker_time_tracker_screen.dart';
+import 'worker_before_after_proof_screen.dart';
+import 'worker_extra_work_quotes_screen.dart';
+import 'worker_material_requests_screen.dart';
+import 'worker_customer_no_show_screen.dart';
+import '../services/worker_offline_sync_service.dart';
+import '../services/worker_location_service.dart';
+import 'package:geolocator/geolocator.dart';
 
 
 class WorkerTaskDetailsScreen extends StatefulWidget {
@@ -30,7 +41,7 @@ class WorkerTaskDetailsScreen extends StatefulWidget {
 class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   final WorkerRepository _repository = WorkerRepository.instance;
   final Set<String> _checkedChecklistItems = {};
-  Timer? _locationUpdateTimer;
+  bool _isActionInProgress = false;
 
   @override
   void initState() {
@@ -42,50 +53,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   @override
   void dispose() {
     _repository.tasksNotifier.removeListener(_syncLocationTracking);
-    _stopLocationTracking();
+    WorkerLocationService.instance.stopTracking();
     super.dispose();
   }
 
   void _syncLocationTracking() {
     final task = _repository.getTaskById(widget.taskId);
     if (task != null && task.status == WorkerTaskStatus.onTheWay) {
-      _startLocationTracking(task);
+      WorkerLocationService.instance.startTrackingForJob(task.id);
     } else {
-      _stopLocationTracking();
-    }
-  }
-
-  void _startLocationTracking(WorkerTask task) {
-    if (_locationUpdateTimer != null) return; // Prevent duplicate timers
-
-    // Immediate initial transmit
-    _transmitCurrentLocation(task);
-
-    // Periodic transmit every 15 seconds while actively onTheWay
-    _locationUpdateTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      _transmitCurrentLocation(task);
-    });
-  }
-
-  void _stopLocationTracking() {
-    _locationUpdateTimer?.cancel();
-    _locationUpdateTimer = null;
-  }
-
-  Future<void> _transmitCurrentLocation(WorkerTask task) async {
-    try {
-      // Safe fallback coordinates based on task city center coordinates
-      // or standard baseline when GPS coordinates are unavailable
-      final baseLat = task.city.toLowerCase() == 'mumbai' ? 19.0760 : 28.6139;
-      final baseLng = task.city.toLowerCase() == 'mumbai' ? 72.8777 : 77.2090;
-
-      await _repository.updateLocation(
-        latitude: baseLat,
-        longitude: baseLng,
-        bookingId: task.id,
-      );
-    } catch (_) {
-      // Safe error absorption: never block worker workflow on location telemetry failure
+      WorkerLocationService.instance.stopTracking();
     }
   }
 
@@ -111,8 +88,44 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(task.taskNumber),
+            title: Text(
+              task.taskNumber,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             actions: [
+              IconButton(
+                tooltip: 'Emergency SOS Alert',
+                icon: const Icon(Icons.emergency_rounded, color: FixKaroDesignSystem.errorRose),
+                onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Emergency SOS'),
+                      content: Text('Trigger high-priority emergency dispatch for Task ${task.taskNumber}?'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('TRIGGER SOS'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true && context.mounted) {
+                    await _repository.triggerSos(bookingId: task.id, reason: 'Job emergency from Task Screen');
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('EMERGENCY SOS SENT to operations center!'),
+                          backgroundColor: FixKaroDesignSystem.errorRose,
+                        ),
+                      );
+                    }
+                  }
+                },
+              ),
               IconButton(
                 tooltip: 'Copy Task ID',
                 icon: const Icon(Icons.copy_rounded, size: 20),
@@ -144,12 +157,12 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                             _buildStatusHeader(context, task),
                             const SizedBox(height: 16),
 
-                            // 2. Service Description Card
-                            _buildServiceInfoCard(context, task),
+                            // 2. Client & Contact Information
+                            _buildClientCard(context, task),
                             const SizedBox(height: 16),
 
-                            // 3. Client & Contact Information
-                            _buildClientCard(context, task),
+                            // 3. Service Description Card
+                            _buildServiceInfoCard(context, task),
                             const SizedBox(height: 16),
 
                             // 4. Location & Directions
@@ -169,7 +182,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                               const SizedBox(height: 16),
                             ],
 
-                            // 7. Workflow Timeline & History
+                            // 7. Daily-Use Job Tools (active or upcoming jobs)
+                            if (task.status != WorkerTaskStatus.pending) ...[
+                              _buildJobToolsSection(context, task),
+                              const SizedBox(height: 16),
+                            ],
+
+                            // 8. Workflow Timeline & History
                             _buildTimelineSection(context, task),
                             const SizedBox(height: 24),
                           ],
@@ -196,26 +215,40 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Flexible(
-                child: FixKaroStatusBadge(
-                  label: task.status.label,
-                  color: task.status.color,
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FixKaroStatusBadge(
+                      label: task.status.label,
+                      color: task.status.color,
+                    ),
+                    _buildSyncStatusBadge(task.id),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                'Earnings: ₹${task.estimatedEarnings.toStringAsFixed(0)}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: FixKaroDesignSystem.successGreen,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Earnings: ₹${task.estimatedEarnings.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: FixKaroDesignSystem.successGreen,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          _buildSyncFailureBanner(task.id),
+          if (task.status == WorkerTaskStatus.onTheWay)
+            _buildGpsTelemetryBanner(),
+          _buildLifecycleProgressStepper(task.status),
+          const SizedBox(height: 8),
           Text(
             task.title,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -223,7 +256,10 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 ),
           ),
           const SizedBox(height: 6),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -240,12 +276,227 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
               FixKaroStatusBadge(
                 label: task.priority.label,
                 color: task.priority.color,
               ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.bolt_rounded, size: 12, color: FixKaroDesignSystem.warningAmber),
+                    SizedBox(width: 2),
+                    Text(
+                      'Peak Surge',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: FixKaroDesignSystem.warningAmber,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                    side: const BorderSide(color: Color(0xFF0284C7)),
+                  ),
+                  icon: const Icon(Icons.monetization_on_outlined, size: 16, color: Color(0xFF0284C7)),
+                  label: const Text('Earnings Preview', style: TextStyle(fontSize: 12, color: Color(0xFF0284C7))),
+                  onPressed: () => WorkerSmartEarningsPreviewSheet.show(
+                    context,
+                    bookingId: task.id,
+                    taskTitle: task.title,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                    side: const BorderSide(color: Color(0xFF10B981)),
+                  ),
+                  icon: const Icon(Icons.speaker_notes_outlined, size: 16, color: Color(0xFF10B981)),
+                  label: const Text('Customer Notes', style: TextStyle(fontSize: 12, color: Color(0xFF10B981))),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => WorkerCustomerNotesScreen(
+                        bookingId: task.id,
+                        customerName: task.clientName,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGpsTelemetryBanner() {
+    return ValueListenableBuilder<WorkerGpsTelemetry>(
+      valueListenable: WorkerLocationService.instance.telemetryNotifier,
+      builder: (context, telemetry, _) {
+        final isLive = telemetry.isLive;
+        final color = isLive
+            ? FixKaroDesignSystem.successGreen
+            : (telemetry.status == WorkerGpsStatus.gpsDisabled ||
+                    telemetry.status == WorkerGpsStatus.permissionDenied ||
+                    telemetry.status == WorkerGpsStatus.permissionDeniedForever
+                ? FixKaroDesignSystem.errorRose
+                : FixKaroDesignSystem.warningAmber);
+
+        return Container(
+          margin: const EdgeInsets.only(top: 8, bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isLive
+                    ? Icons.gps_fixed_rounded
+                    : (telemetry.status == WorkerGpsStatus.gpsDisabled
+                        ? Icons.gps_off_rounded
+                        : Icons.satellite_alt_rounded),
+                size: 18,
+                color: color,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      telemetry.statusDisplay,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: color,
+                      ),
+                    ),
+                    if (isLive && telemetry.lastSentAt != null)
+                      Text(
+                        'Last sync: ${telemetry.lastSentAt!.hour.toString().padLeft(2, '0')}:${telemetry.lastSentAt!.minute.toString().padLeft(2, '0')}:${telemetry.lastSentAt!.second.toString().padLeft(2, '0')}',
+                        style: const TextStyle(fontSize: 10, color: FixKaroTheme.mutedText),
+                      ),
+                  ],
+                ),
+              ),
+              if (telemetry.status == WorkerGpsStatus.gpsDisabled ||
+                  telemetry.status == WorkerGpsStatus.permissionDenied ||
+                  telemetry.status == WorkerGpsStatus.permissionDeniedForever)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () {
+                    if (telemetry.status == WorkerGpsStatus.gpsDisabled) {
+                      Geolocator.openLocationSettings();
+                    } else {
+                      Geolocator.openAppSettings();
+                    }
+                  },
+                  child: const Text('Enable', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildLifecycleProgressStepper(WorkerTaskStatus currentStatus) {
+    final steps = [
+      (label: 'Assigned', active: currentStatus != WorkerTaskStatus.rejected),
+      (label: 'Travelling', active: currentStatus == WorkerTaskStatus.onTheWay || currentStatus == WorkerTaskStatus.inProgress || currentStatus == WorkerTaskStatus.completed),
+      (label: 'Arrived', active: currentStatus == WorkerTaskStatus.inProgress || currentStatus == WorkerTaskStatus.completed),
+      (label: 'Working', active: currentStatus == WorkerTaskStatus.inProgress || currentStatus == WorkerTaskStatus.completed),
+      (label: 'Completed', active: currentStatus == WorkerTaskStatus.completed),
+    ];
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.cardSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: FixKaroDesignSystem.cardBorder.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: List.generate(steps.length * 2 - 1, (index) {
+              if (index.isOdd) {
+                final prevIndex = index ~/ 2;
+                final isPassed = steps[prevIndex + 1].active;
+                return Expanded(
+                  child: Container(
+                    height: 2,
+                    color: isPassed ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.cardBorder,
+                  ),
+                );
+              }
+              final stepIndex = index ~/ 2;
+              final step = steps[stepIndex];
+              return Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: step.active ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.cardBorder,
+                ),
+                child: Center(
+                  child: Icon(
+                    step.active ? Icons.check_rounded : Icons.circle,
+                    size: 11,
+                    color: step.active ? Colors.white : FixKaroTheme.mutedText,
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: steps.map((s) => Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 1),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    s.label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: s.active ? FontWeight.bold : FontWeight.w500,
+                      color: s.active ? FixKaroDesignSystem.carbonBlack : FixKaroTheme.mutedText,
+                    ),
+                  ),
+                ),
+              ),
+            )).toList(),
           ),
         ],
       ),
@@ -451,14 +702,18 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Service Execution Checklist',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+              Expanded(
+                child: Text(
+                  'Service Execution Checklist',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -882,6 +1137,134 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     );
   }
 
+  Widget _buildJobToolsSection(BuildContext context, WorkerTask task) {
+    final isActive = task.status == WorkerTaskStatus.inProgress ||
+        task.status == WorkerTaskStatus.onTheWay;
+    final isTerminal = task.status == WorkerTaskStatus.completed ||
+        task.status == WorkerTaskStatus.rejected;
+
+    return FixKaroSectionCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: Row(
+              children: [
+                const Icon(Icons.build_circle_outlined, size: 18, color: FixKaroTheme.softFawn),
+                const SizedBox(width: 8),
+                Text(
+                  'Job Tools',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+
+          // ── Time Tracker ────────────────────────────────────────────
+          _buildToolTile(
+            context,
+            icon: Icons.timer_outlined,
+            iconColor: const Color(0xFF8B5CF6),
+            title: 'Job Time Tracker',
+            subtitle: 'Arrival · Start · Pause · Resume · Completion audit',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => WorkerTimeTrackerScreen(jobId: task.id, taskNumber: task.taskNumber)),
+            ),
+          ),
+
+          // ── Before / After Proof ─────────────────────────────────────
+          const Divider(height: 1),
+          _buildToolTile(
+            context,
+            icon: Icons.photo_camera_outlined,
+            iconColor: const Color(0xFF0284C7),
+            title: 'Before & After Proof',
+            subtitle: 'Mandatory photos + checklist linked to passport & receipt',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => WorkerBeforeAfterProofScreen(jobId: task.id, taskNumber: task.taskNumber, serviceTitle: task.category)),
+            ),
+          ),
+
+          // ── Extra Work Quotation ─────────────────────────────────────
+          if (isActive) ...[
+            const Divider(height: 1),
+            _buildToolTile(
+              context,
+              icon: Icons.add_chart_rounded,
+              iconColor: FixKaroDesignSystem.warningAmber,
+              title: 'Extra Work Quotation',
+              subtitle: 'Quote additional work → customer approval → ledger credit',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => WorkerExtraWorkQuotesScreen(jobId: task.id, taskNumber: task.taskNumber)),
+              ),
+            ),
+          ],
+
+          // ── Material Request ──────────────────────────────────────────
+          if (isActive) ...[
+            const Divider(height: 1),
+            _buildToolTile(
+              context,
+              icon: Icons.inventory_2_outlined,
+              iconColor: const Color(0xFF10B981),
+              title: 'Material Request',
+              subtitle: 'Request parts/materials → approval → expense tracking',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => WorkerMaterialRequestsScreen(jobId: task.id, taskNumber: task.taskNumber)),
+              ),
+            ),
+          ],
+
+          // ── Customer No-Show ──────────────────────────────────────────
+          if (!isTerminal) ...[
+            const Divider(height: 1),
+            _buildToolTile(
+              context,
+              icon: Icons.person_off_outlined,
+              iconColor: FixKaroDesignSystem.errorRose,
+              title: 'Customer No-Show',
+              subtitle: 'Verified arrival + waiting timer → contact attempts → resolution',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => WorkerCustomerNoShowScreen(jobId: task.id, taskNumber: task.taskNumber, customerName: task.clientName)),
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToolTile(
+    BuildContext context, {
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: iconColor.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: iconColor, size: 20),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+      trailing: const Icon(Icons.chevron_right_rounded, size: 18, color: FixKaroTheme.mutedText),
+      onTap: onTap,
+    );
+  }
+
   Widget _buildActionBottomBar(BuildContext context, WorkerTask task) {
     if (task.status == WorkerTaskStatus.completed ||
         task.status == WorkerTaskStatus.rejected) {
@@ -948,7 +1331,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   side: const BorderSide(color: FixKaroDesignSystem.errorRose),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                onPressed: () => _showRejectSheet(context, task),
+                onPressed: _isActionInProgress ? null : () => _showRejectSheet(context, task),
                 child: const Text('Decline Job'),
               ),
             ),
@@ -960,17 +1343,64 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                icon: _isActionInProgress
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.check_circle_outline_rounded, size: 18),
                 label: const Text('Accept Job'),
-                 onPressed: () {
-                  _repository.acceptTask(task.id);
-                  NotificationRepository.instance.emitEvent(
-                    WorkerAcceptedEvent(task.id, task.title),
-                  );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Job accepted! You can now start transit.')),
-                  );
-                },
+                onPressed: _isActionInProgress
+                    ? null
+                    : () async {
+                        setState(() => _isActionInProgress = true);
+                        try {
+                          // Check conflict first
+                          final conflictResult = await _repository.checkJobConflict(
+                            targetBookingId: task.id,
+                            scheduledTime: task.timeSlot,
+                            durationMinutes: 60,
+                            locality: task.city,
+                          );
+
+                          final hasConflict = conflictResult['hasConflict'] == true;
+                          if (hasConflict && mounted) {
+                            final conflicts = List<Map<String, dynamic>>.from((conflictResult['conflicts'] as List?) ?? []);
+                            final msg = conflictResult['message'] as String? ?? 'Potential conflict detected.';
+                            
+                            WorkerConflictWarningDialog.show(
+                              context,
+                              targetBookingId: task.id,
+                              conflictMessage: msg,
+                              conflicts: conflicts,
+                              onProceedAccept: () async {
+                                final success = await _repository.acceptTask(task.id);
+                                if (!mounted) return;
+                                if (success) {
+                                  NotificationRepository.instance.emitEvent(
+                                    WorkerAcceptedEvent(task.id, task.title),
+                                  );
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Job accepted! You can now start transit.')),
+                                  );
+                                }
+                              },
+                              onDecline: () => _showRejectSheet(context, task),
+                            );
+                            return;
+                          }
+
+                          final success = await _repository.acceptTask(task.id);
+                          if (!mounted) return;
+                          if (success) {
+                            NotificationRepository.instance.emitEvent(
+                              WorkerAcceptedEvent(task.id, task.title),
+                            );
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Job accepted! You can now start transit.')),
+                            );
+                          }
+                        } finally {
+                          if (mounted) setState(() => _isActionInProgress = false);
+                        }
+                      },
               ),
             ),
           ],
@@ -985,17 +1415,29 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
-            icon: const Icon(Icons.navigation_rounded, size: 18),
+            icon: _isActionInProgress
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.navigation_rounded, size: 18),
             label: const Text('Start Transit (On the Way)'),
-            onPressed: () {
-              _repository.startTransit(task.id);
-              NotificationRepository.instance.emitEvent(
-                WorkerEnRouteEvent(task.id, task.title),
-              );
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Status updated to On the Way! Customer notified.')),
-              );
-            },
+            onPressed: _isActionInProgress
+                ? null
+                : () async {
+                    setState(() => _isActionInProgress = true);
+                    try {
+                      final success = await _repository.startTransit(task.id);
+                      if (!mounted) return;
+                      if (success) {
+                        NotificationRepository.instance.emitEvent(
+                          WorkerEnRouteEvent(task.id, task.title),
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Status updated to On the Way! Customer notified.')),
+                        );
+                      }
+                    } finally {
+                      if (mounted) setState(() => _isActionInProgress = false);
+                    }
+                  },
           ),
         );
 
@@ -1009,9 +1451,26 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
-            icon: const Icon(Icons.play_arrow_rounded, size: 18),
+            icon: _isActionInProgress
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.location_on_rounded, size: 18),
             label: const Text('Arrived at Location (Start Task)'),
-            onPressed: () => _showStartJobOtpDialog(context, task),
+            onPressed: _isActionInProgress
+                ? null
+                : () async {
+                    setState(() => _isActionInProgress = true);
+                    try {
+                      await _repository.arriveAtLocation(task.id);
+                      if (mounted) {
+                        NotificationRepository.instance.emitEvent(
+                          WorkerArrivedEvent(task.id, task.title),
+                        );
+                        _showStartJobOtpDialog(context, task);
+                      }
+                    } finally {
+                      if (mounted) setState(() => _isActionInProgress = false);
+                    }
+                  },
           ),
         );
 
@@ -1172,6 +1631,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
 
   void _showRejectSheet(BuildContext context, WorkerTask task) {
     final reasonController = TextEditingController();
+    bool isSubmitting = false;
 
     showModalBottomSheet(
       context: context,
@@ -1179,56 +1639,73 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (bottomCtx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          16,
-          16,
-          MediaQuery.of(bottomCtx).viewInsets.bottom + 16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Decline Task ${task.taskNumber}',
-              style: Theme.of(bottomCtx).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Please let the dispatch team know why you cannot service this order:',
-              style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: reasonController,
-              decoration: const InputDecoration(
-                hintText: 'e.g., Heavy traffic, specialized spare parts not in stock, outside working hours',
+      builder: (bottomCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            MediaQuery.of(bottomCtx).viewInsets.bottom + 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Decline Task ${task.taskNumber}',
+                style: Theme.of(bottomCtx).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
               ),
-              maxLines: 3,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroDesignSystem.errorRose,
-                foregroundColor: Colors.white,
+              const SizedBox(height: 8),
+              const Text(
+                'Please let the dispatch team know why you cannot service this order:',
+                style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
               ),
-              onPressed: () {
-                final reason = reasonController.text.trim();
-                _repository.rejectTask(
-                  task.id,
-                  reason.isNotEmpty ? reason : 'Declined by specialist',
-                );
-                Navigator.of(bottomCtx).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Task ${task.taskNumber} declined.')),
-                );
-              },
-              child: const Text('Submit Decline'),
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: reasonController,
+                decoration: const InputDecoration(
+                  hintText: 'e.g., Heavy traffic, specialized spare parts not in stock, outside working hours',
+                ),
+                maxLines: 3,
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: FixKaroDesignSystem.errorRose,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        setSheetState(() => isSubmitting = true);
+                        try {
+                          final reason = reasonController.text.trim();
+                          await _repository.rejectTask(
+                            task.id,
+                            reason.isNotEmpty ? reason : 'Declined by specialist',
+                          );
+                          if (bottomCtx.mounted) {
+                            Navigator.of(bottomCtx).pop();
+                          }
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Task ${task.taskNumber} declined.')),
+                            );
+                          }
+                        } finally {
+                          if (sheetCtx.mounted) {
+                            setSheetState(() => isSubmitting = false);
+                          }
+                        }
+                      },
+                child: isSubmitting
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Submit Decline'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1599,6 +2076,98 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildSyncStatusBadge(String taskId) {
+    return ValueListenableBuilder<List<WorkerQueuedAction>>(
+      valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
+      builder: (context, queue, _) {
+        final state = WorkerOfflineSyncService.instance.getSyncStateForTask(taskId);
+        switch (state) {
+          case WorkerSyncState.pendingSync:
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Colors.amber, width: 0.8),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.sync_rounded, size: 12, color: Colors.amber),
+                  SizedBox(width: 4),
+                  Text('Pending Sync', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amber)),
+                ],
+              ),
+            );
+          case WorkerSyncState.failed:
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: FixKaroDesignSystem.errorRose, width: 0.8),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.error_outline_rounded, size: 12, color: FixKaroDesignSystem.errorRose),
+                  SizedBox(width: 4),
+                  Text('Sync Failed', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.errorRose)),
+                ],
+              ),
+            );
+          case WorkerSyncState.synced:
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.cloud_done_rounded, size: 12, color: FixKaroDesignSystem.successGreen),
+                  SizedBox(width: 4),
+                  Text('Synced', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen)),
+                ],
+              ),
+            );
+        }
+      },
+    );
+  }
+
+  Widget _buildSyncFailureBanner(String taskId) {
+    return ValueListenableBuilder<List<WorkerQueuedAction>>(
+      valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
+      builder: (context, queue, _) {
+        final failure = WorkerOfflineSyncService.instance.getFailureMessageForTask(taskId);
+        if (failure == null) return const SizedBox.shrink();
+        return Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, size: 16, color: FixKaroDesignSystem.errorRose),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Sync issue: $failure',
+                  style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.errorRose),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -220,9 +220,104 @@ class AdminRepository {
     return false;
   }
 
-  /// Backwards-compatible login signature
+  /// Conventional Secure Admin Login via Email/Username/Phone + Password
+  Future<bool> loginWithPassword({
+    required String identifier,
+    required String password,
+  }) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.adminLogin,
+        body: {
+          'identifier': identifier.trim(),
+          'password': password,
+        },
+      );
+
+      final payload = res is Map<String, dynamic> ? res : <String, dynamic>{};
+      final nestedData = payload['data'] is Map
+          ? Map<String, dynamic>.from(payload['data'] as Map)
+          : <String, dynamic>{};
+
+      final userJson = nestedData['user'] is Map
+          ? Map<String, dynamic>.from(nestedData['user'] as Map)
+          : (payload['user'] is Map
+              ? Map<String, dynamic>.from(payload['user'] as Map)
+              : <String, dynamic>{});
+
+      final tokensJson = nestedData['tokens'] is Map
+          ? Map<String, dynamic>.from(nestedData['tokens'] as Map)
+          : (payload['tokens'] is Map
+              ? Map<String, dynamic>.from(payload['tokens'] as Map)
+              : <String, dynamic>{});
+
+      final accessToken = tokensJson['accessToken']?.toString() ?? '';
+      final refreshToken = tokensJson['refreshToken']?.toString() ?? '';
+
+      final user = AdminUser.fromJson({
+        ...userJson,
+        'token': accessToken,
+      });
+
+      if (accessToken.isNotEmpty) {
+        await FixKaroStorageService.instance.saveAuthTokens(
+          accessToken: accessToken,
+          refreshToken: refreshToken,
+        );
+        await FixKaroStorageService.instance.setJson(
+          FixKaroStorageService.keyUserData,
+          {
+            ...userJson,
+            'role': user.role,
+            'token': accessToken,
+          },
+        );
+      }
+
+      currentAdminNotifier.value = user;
+      isAuthenticatedNotifier.value = user.hasAdminAccess;
+
+      if (user.hasAdminAccess) {
+        return true;
+      }
+
+      debugPrint('AdminRepository: login rejected: insufficient role ${user.role}');
+      await FixKaroStorageService.instance.clearAuthSession();
+    } catch (e) {
+      debugPrint('AdminRepository: loginWithPassword failed: $e');
+      rethrow;
+    }
+    return false;
+  }
+
+  /// Change or set password for the authenticated admin
+  Future<bool> changePassword({
+    String? currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      await ApiClient().post(
+        ApiConfig.adminChangePassword,
+        body: {
+          if (currentPassword != null && currentPassword.isNotEmpty)
+            'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        },
+      );
+      return true;
+    } catch (e) {
+      debugPrint('AdminRepository: changePassword failed: $e');
+      return false;
+    }
+  }
+
+  /// Backwards-compatible login signature now delegating to secure loginWithPassword
   Future<bool> login({required String email, required String password}) async {
-    return verifyOtp(phone: email, otp: password);
+    try {
+      return await loginWithPassword(identifier: email, password: password);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> logout() async {
@@ -270,8 +365,11 @@ class AdminRepository {
     return null;
   }
 
+  String? lastDashboardError;
+
   // Dashboard & Analytics
   Future<Map<String, dynamic>?> fetchDashboard({String? filter}) async {
+    lastDashboardError = null;
     // 'ALL_TIME' is the backend default — omit the filter param entirely to
     // avoid HTTP 400 from backends that don't recognise the literal string.
     final effectiveFilter =
@@ -296,8 +394,22 @@ class AdminRepository {
       if (result != null) return result;
     } catch (e) {
       debugPrint('AdminRepository: fetchDashboard failed: $e');
+      if (e is ApiException) {
+        if (e.statusCode == 401 || e.statusCode == 403) {
+          lastDashboardError = 'UNAUTHORIZED';
+          currentAdminNotifier.value = null;
+          isAuthenticatedNotifier.value = false;
+          return null;
+        } else if (e.statusCode == 408 || e.statusCode == 0) {
+          lastDashboardError = 'NETWORK_ERROR';
+        } else {
+          lastDashboardError = 'SERVER_ERROR: ${e.message}';
+        }
+      } else {
+        lastDashboardError = e.toString();
+      }
       // If a non-null filter caused a 400, retry without any filter param.
-      if (effectiveFilter != null) {
+      if (effectiveFilter != null && lastDashboardError != 'UNAUTHORIZED') {
         try {
           return await _doFetch(null);
         } catch (e2) {
@@ -510,6 +622,23 @@ class AdminRepository {
     }
   }
 
+  Future<bool> cancelBookingAsAdmin(
+    String bookingId, {
+    required String reason,
+    bool refund = false,
+  }) async {
+    try {
+      final res = await ApiClient().post(
+        '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId/cancel',
+        body: {'reason': reason, 'refund': refund},
+      );
+      return res != null && res['success'] == true;
+    } catch (e) {
+      debugPrint('AdminRepository: cancelBookingAsAdmin failed: $e');
+      return false;
+    }
+  }
+
   // Payment & Payout Financial Controls
   Future<List<Map<String, dynamic>>> fetchPayments({int page = 1}) async {
     try {
@@ -577,6 +706,21 @@ class AdminRepository {
       debugPrint('AdminRepository: updatePayoutStatus failed: $e');
       return false;
     }
+  }
+
+  Future<Map<String, dynamic>?> fetchDailyReconciliation({String? date}) async {
+    try {
+      final query = date != null ? '?date=$date' : '';
+      final res = await ApiClient().get(
+        '${ApiConfig.baseUrl}/api/v1/admin/reconciliation/daily$query',
+      );
+      if (res != null && res['data'] is Map) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchDailyReconciliation failed: $e');
+    }
+    return null;
   }
 
   // Disputes & Incidents (Trust & Safety)
@@ -775,7 +919,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/customers/$customerId/status',
         body: payload,
       );
-      return res != null;
+      return res != null && res['success'] == true;
     } catch (e) {
       debugPrint('AdminRepository: updateCustomerStatus failed: $e');
       return false;
@@ -1199,9 +1343,13 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/service-areas',
       );
       if (res != null && res['data'] is List) {
-        return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
-            .toList();
+        return (res['data'] as List).map((e) {
+          final map = Map<String, dynamic>.from(e as Map);
+          if (map['isActive'] == null && map['isEnabled'] != null) {
+            map['isActive'] = map['isEnabled'];
+          }
+          return map;
+        }).toList();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchServiceAreas failed: $e');
@@ -1218,7 +1366,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/service-cities',
         body: {'name': name, 'state': state},
       );
-      return res != null;
+      return res != null && res['success'] == true;
     } catch (e) {
       debugPrint('AdminRepository: createServiceCity failed: $e');
       return false;
@@ -1235,7 +1383,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/attendance/shifts',
         body: {'name': name, 'startTime': startTime, 'endTime': endTime},
       );
-      return res != null;
+      return res != null && res['success'] == true;
     } catch (e) {
       debugPrint('AdminRepository: createShift failed: $e');
       return false;
@@ -1256,9 +1404,10 @@ class AdminRepository {
           'pincode': pincode,
           'areaName': areaName,
           'isActive': isActive,
+          'isEnabled': isActive,
         },
       );
-      return res != null;
+      return res != null && res['success'] == true;
     } catch (e) {
       debugPrint('AdminRepository: createServiceArea failed: $e');
       return false;
@@ -1272,14 +1421,17 @@ class AdminRepository {
   }) async {
     try {
       final Map<String, dynamic> body = {};
-      if (isActive != null) body['isActive'] = isActive;
+      if (isActive != null) {
+        body['isActive'] = isActive;
+        body['isEnabled'] = isActive;
+      }
       if (areaName != null) body['areaName'] = areaName;
 
       final res = await ApiClient().patch(
         '${ApiConfig.baseUrl}/api/v1/admin/service-areas/$areaId',
         body: body,
       );
-      return res != null;
+      return res != null && res['success'] == true;
     } catch (e) {
       debugPrint('AdminRepository: updateServiceArea failed: $e');
       return false;
@@ -1300,7 +1452,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/service-cities/$cityId',
         body: body,
       );
-      return res != null;
+      return res != null && res['success'] == true;
     } catch (e) {
       debugPrint('AdminRepository: updateServiceCity failed: $e');
       return false;
@@ -1422,6 +1574,27 @@ class AdminRepository {
       debugPrint('AdminRepository: fetchExportHistory failed: $e');
     }
     return [];
+  }
+
+  Future<Map<String, dynamic>?> triggerReportExport({
+    required String dataset,
+    String format = 'CSV',
+  }) async {
+    try {
+      final res = await ApiClient().post(
+        '${ApiConfig.baseUrl}/api/v1/admin/reports/export',
+        body: {
+          'dataset': dataset,
+          'format': format,
+        },
+      );
+      if (res != null && res['data'] is Map<String, dynamic>) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: triggerReportExport failed: $e');
+    }
+    return null;
   }
 
   // 4. System Health & Telemetry Center
@@ -5401,8 +5574,12 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/ai-copilot/history',
       );
-      if (res != null && res['data'] is List)
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (res != null && res['data'] is List) {
+        return (res['data'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
     } catch (e) {
       debugPrint('AdminRepository: fetchAiCopilotHistory failed: $e');
     }
@@ -5760,8 +5937,10 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/operating-budgets/variance',
       );
-      if (res != null && res['data'] is Map)
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (res != null) {
+        if (res['data'] is Map) return (res['data'] as Map).cast<String, dynamic>();
+        if (res['data'] is List) return {'items': (res['data'] as List).cast<Map<String, dynamic>>()};
+      }
     } catch (e) {
       debugPrint('AdminRepository: fetchCostVariance failed: $e');
     }
@@ -5884,8 +6063,10 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/data-pipelines/reconciliation',
       );
-      if (res != null && res['data'] is Map)
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (res != null) {
+        if (res['data'] is Map) return (res['data'] as Map).cast<String, dynamic>();
+        if (res['data'] is List) return {'entities': (res['data'] as List).cast<Map<String, dynamic>>()};
+      }
     } catch (e) {
       debugPrint('AdminRepository: fetchDataPipelineReconciliation failed: $e');
     }
@@ -7830,5 +8011,175 @@ class AdminRepository {
     return null;
   }
 
+  // ══════════════════════════════════════════════════════════════════════════
+  // STEP 50: 5 NEW ADMIN/OPS FEATURES REPOSITORY METHODS
+  // ══════════════════════════════════════════════════════════════════════════
+
+  // 1. Live Operations Command Center
+  Future<Map<String, dynamic>?> fetchOperationsCommandCenter({
+    String? date,
+    String? status,
+    String? serviceId,
+    String? area,
+    String? kpi,
+  }) async {
+    try {
+      final queryParams = <String>[];
+      if (date != null && date.isNotEmpty) queryParams.add('date=$date');
+      if (status != null && status.isNotEmpty) queryParams.add('status=$status');
+      if (serviceId != null && serviceId.isNotEmpty) queryParams.add('serviceId=$serviceId');
+      if (area != null && area.isNotEmpty) queryParams.add('area=$area');
+      if (kpi != null && kpi.isNotEmpty) queryParams.add('kpi=$kpi');
+
+      final queryStr = queryParams.isNotEmpty ? '?${queryParams.join('&')}' : '';
+      final res = await ApiClient().get(
+        '${ApiConfig.adminOperationsCommandCenter}$queryStr',
+      );
+      if (res is Map<String, dynamic> && res['data'] is Map<String, dynamic>) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchOperationsCommandCenter failed: $e');
+    }
+    return null;
+  }
+
+  // 2. Dispatch / Assignment Board
+  Future<Map<String, dynamic>?> fetchDispatchBoard() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminDispatchBoard);
+      if (res is Map<String, dynamic> && res['data'] is Map<String, dynamic>) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchDispatchBoard failed: $e');
+    }
+    return null;
+  }
+
+  Future<bool> dispatchAssignWorker({
+    required String bookingId,
+    required String workerId,
+    String? reason,
+  }) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.adminDispatchAssign,
+        body: {
+          'bookingId': bookingId,
+          'workerId': workerId,
+          if (reason != null) 'reason': reason,
+        },
+      );
+      return res is Map<String, dynamic> && res['success'] == true;
+    } catch (e) {
+      debugPrint('AdminRepository: dispatchAssignWorker failed: $e');
+      return false;
+    }
+  }
+
+  // 3. Dispute & Escalation Center
+  Future<List<Map<String, dynamic>>> fetchDisputesQueue({
+    String? status,
+    String? search,
+  }) async {
+    try {
+      final queryParams = <String>[];
+      if (status != null && status.isNotEmpty) queryParams.add('status=$status');
+      if (search != null && search.isNotEmpty) queryParams.add('search=$search');
+      final queryStr = queryParams.isNotEmpty ? '?${queryParams.join('&')}' : '';
+
+      final res = await ApiClient().get(
+        '${ApiConfig.adminDisputesQueue}$queryStr',
+      );
+      if (res is Map<String, dynamic> && res['data'] is List) {
+        return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchDisputesQueue failed: $e');
+    }
+    return [];
+  }
+
+  Future<bool> disputeAction({
+    required String disputeId,
+    required String action,
+    String? status,
+    String? internalNote,
+    String? resolution,
+    String? assignedStaffId,
+  }) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.adminDisputeAction(disputeId),
+        body: {
+          'action': action,
+          if (status != null) 'status': status,
+          if (internalNote != null) 'internalNote': internalNote,
+          if (resolution != null) 'resolution': resolution,
+          if (assignedStaffId != null) 'assignedStaffId': assignedStaffId,
+        },
+      );
+      return res is Map<String, dynamic> && res['success'] == true;
+    } catch (e) {
+      debugPrint('AdminRepository: disputeAction failed: $e');
+      return false;
+    }
+  }
+
+  // 4. Refund / Adjustment Control
+  Future<List<Map<String, dynamic>>> fetchFinancialAdjustments() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminFinancialAdjustments);
+      if (res is Map<String, dynamic> && res['data'] is List) {
+        return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchFinancialAdjustments failed: $e');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> createFinancialAdjustment({
+    required String bookingId,
+    String? paymentId,
+    String? workerId,
+    required String type,
+    required int amountPaise,
+    required String reason,
+  }) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.adminFinancialAdjustments,
+        body: {
+          'bookingId': bookingId,
+          if (paymentId != null) 'paymentId': paymentId,
+          if (workerId != null) 'workerId': workerId,
+          'type': type,
+          'amountPaise': amountPaise,
+          'reason': reason,
+        },
+      );
+      if (res is Map<String, dynamic> && res['success'] == true && res['data'] is Map) {
+        return Map<String, dynamic>.from(res['data'] as Map);
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
+    }
+    return null;
+  }
+
+  // 5. Platform Health & Integration Monitor
+  Future<Map<String, dynamic>?> fetchSystemHealthMonitor() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminSystemHealthMonitor);
+      if (res is Map<String, dynamic> && res['data'] is Map<String, dynamic>) {
+        return res['data'] as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchSystemHealthMonitor failed: $e');
+    }
+    return null;
+  }
 }
 

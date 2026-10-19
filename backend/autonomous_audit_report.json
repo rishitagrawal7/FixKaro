@@ -1,0 +1,1335 @@
+{
+  "timestamp": "2026-10-17T15:04:41.931Z",
+  "totalRoutes": 60,
+  "totalControls": 60,
+  "summary": {
+    "working": 60,
+    "broken": 0,
+    "partial": 0,
+    "blocked": 0,
+    "untested": 0
+  },
+  "routes": [
+    {
+      "route": "AI Operations Copilot",
+      "section": "aiCopilot",
+      "title": "AI Operations Copilot",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "AI Operations Copilot",
+          "section": "aiCopilot",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Null check operator used on a null value",
+        "    at PQ.aCN (http://localhost:8081/main.dart.js:118086:25)\n    at tear_off.<anonymous> (http://localhost:8081/main.dart.js:4108:65)\n    at kH.G8 (http://localhost:8081/main.dart.js:126457:33)\n    at kH.Ul (http://localhost:8081/main.dart.js:126458:23)\n    at http://localhost:8081/main.dart.js:118112:5\n    at b9D.a (http://localhost:8081/main.dart.js:5284:63)\n    at b9D.$2 (http://localhost:8081/main.dart.js:46970:14)\n    at Object.k (http://localhost:8081/main.dart.js:5270:10)\n    at PQ.aPl (http://localhost:8081/main.dart.js:118119:10)\n    at PQ.AI (http://localhost:8081/main.dart.js:118099:19)"
+      ]
+    },
+    {
+      "route": "Analytics Dashboard",
+      "section": "dashboard",
+      "title": "Analytics Dashboard",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Analytics Dashboard",
+          "section": "dashboard",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Action Queue",
+      "section": "queue",
+      "title": "Action Queue",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Action Queue",
+          "section": "queue",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Live Dispatch Board",
+      "section": "dispatchBoard",
+      "title": "Live Dispatch Board",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Live Dispatch Board",
+          "section": "dispatchBoard",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Ops Automation",
+      "section": "operationsAutomation",
+      "title": "Ops Automation",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Ops Automation",
+          "section": "operationsAutomation",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Approval Engine",
+      "section": "approvalEngine",
+      "title": "Approval Engine",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Approval Engine",
+          "section": "approvalEngine",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Support Inbox",
+      "section": "supportInbox",
+      "title": "Support Inbox",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Support Inbox",
+          "section": "supportInbox",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Customer CRM",
+      "section": "customerCrm",
+      "title": "Customer CRM",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Customer CRM",
+          "section": "customerCrm",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Loyalty & Growth",
+      "section": "loyaltyCenter",
+      "title": "Loyalty & Growth",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Loyalty & Growth",
+          "section": "loyaltyCenter",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Announcements",
+      "section": "announcements",
+      "title": "Announcements",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Announcements",
+          "section": "announcements",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Data Export Center",
+      "section": "reports",
+      "title": "Data Export Center",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Data Export Center",
+          "section": "reports",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "System Health",
+      "section": "health",
+      "title": "System Health",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "System Health",
+          "section": "health",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Suppliers & Vendors",
+      "section": "supplierVendor",
+      "title": "Suppliers & Vendors",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Suppliers & Vendors",
+          "section": "supplierVendor",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Quality Intelligence",
+      "section": "qualityIntelligence",
+      "title": "Quality Intelligence",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Quality Intelligence",
+          "section": "qualityIntelligence",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Workers & Partners",
+      "section": "workers",
+      "title": "Workers & Partners",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Workers & Partners",
+          "section": "workers",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "KYC Approvals",
+      "section": "kyc",
+      "title": "KYC Approvals",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "KYC Approvals",
+          "section": "kyc",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Live Bookings",
+      "section": "bookings",
+      "title": "Live Bookings",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Live Bookings",
+          "section": "bookings",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Worker Payouts",
+      "section": "payouts",
+      "title": "Worker Payouts",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Worker Payouts",
+          "section": "payouts",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Payments & Ledger",
+      "section": "payments",
+      "title": "Payments & Ledger",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Payments & Ledger",
+          "section": "payments",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Customers Directory",
+      "section": "customers",
+      "title": "Customers Directory",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Customers Directory",
+          "section": "customers",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Service Catalog",
+      "section": "services",
+      "title": "Service Catalog",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Service Catalog",
+          "section": "services",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Service Areas",
+      "section": "serviceAreas",
+      "title": "Service Areas",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Service Areas",
+          "section": "serviceAreas",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Business Intelligence",
+      "section": "businessIntelligence",
+      "title": "Business Intelligence",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Business Intelligence",
+          "section": "businessIntelligence",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Workforce Capacity",
+      "section": "workforceCapacity",
+      "title": "Workforce Capacity",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Workforce Capacity",
+          "section": "workforceCapacity",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Pricing & Economics",
+      "section": "pricingEconomics",
+      "title": "Pricing & Economics",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Pricing & Economics",
+          "section": "pricingEconomics",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Data Governance",
+      "section": "dataGovernance",
+      "title": "Data Governance",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Data Governance",
+          "section": "dataGovernance",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Feature Flags",
+      "section": "featureFlags",
+      "title": "Feature Flags",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Feature Flags",
+          "section": "featureFlags",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "SLA & Escalations",
+      "section": "slaEscalations",
+      "title": "SLA & Escalations",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "SLA & Escalations",
+          "section": "slaEscalations",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Revenue Leakage",
+      "section": "revenueLeakage",
+      "title": "Revenue Leakage",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Revenue Leakage",
+          "section": "revenueLeakage",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Admin Tasks",
+      "section": "taskWorkflow",
+      "title": "Admin Tasks",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Admin Tasks",
+          "section": "taskWorkflow",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "API Integrations",
+      "section": "integrationControl",
+      "title": "API Integrations",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "API Integrations",
+          "section": "integrationControl",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Webhooks & Events",
+      "section": "webhookEvent",
+      "title": "Webhooks & Events",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Webhooks & Events",
+          "section": "webhookEvent",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Campaigns",
+      "section": "communicationCampaign",
+      "title": "Campaigns",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Campaigns",
+          "section": "communicationCampaign",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Refund Policies",
+      "section": "refundPolicy",
+      "title": "Refund Policies",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Refund Policies",
+          "section": "refundPolicy",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Document Vault",
+      "section": "documentVault",
+      "title": "Document Vault",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Document Vault",
+          "section": "documentVault",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Ops Command Center",
+      "section": "opsCommand",
+      "title": "Ops Command Center",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Ops Command Center",
+          "section": "opsCommand",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Forecasting & Planning",
+      "section": "businessForecasting",
+      "title": "Forecasting & Planning",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Forecasting & Planning",
+          "section": "businessForecasting",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "B2B Partner Accounts",
+      "section": "partnerAccounts",
+      "title": "B2B Partner Accounts",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "B2B Partner Accounts",
+          "section": "partnerAccounts",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Disaster Recovery",
+      "section": "disasterRecovery",
+      "title": "Disaster Recovery",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Disaster Recovery",
+          "section": "disasterRecovery",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Subscriptions",
+      "section": "subscriptionManagement",
+      "title": "Subscriptions",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Subscriptions",
+          "section": "subscriptionManagement",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Worker Recruitment",
+      "section": "workerRecruitment",
+      "title": "Worker Recruitment",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Worker Recruitment",
+          "section": "workerRecruitment",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Worker Training",
+      "section": "workerTraining",
+      "title": "Worker Training",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Worker Training",
+          "section": "workerTraining",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Procurement & Cost",
+      "section": "procurementCost",
+      "title": "Procurement & Cost",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Procurement & Cost",
+          "section": "procurementCost",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Multi-City & Branches",
+      "section": "multiCityBranch",
+      "title": "Multi-City & Branches",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Multi-City & Branches",
+          "section": "multiCityBranch",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Service Recovery",
+      "section": "serviceRecovery",
+      "title": "Service Recovery",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Service Recovery",
+          "section": "serviceRecovery",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Worker Incentives",
+      "section": "workerIncentives",
+      "title": "Worker Incentives",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Worker Incentives",
+          "section": "workerIncentives",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "External Partners",
+      "section": "externalPartner",
+      "title": "External Partners",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "External Partners",
+          "section": "externalPartner",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Data Import & Migration",
+      "section": "dataImport",
+      "title": "Data Import & Migration",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Data Import & Migration",
+          "section": "dataImport",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Change Management",
+      "section": "changeManagement",
+      "title": "Change Management",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Change Management",
+          "section": "changeManagement",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Cost & Resource Planning",
+      "section": "operationalCostPlanning",
+      "title": "Cost & Resource Planning",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Cost & Resource Planning",
+          "section": "operationalCostPlanning",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Knowledge & SOPs",
+      "section": "knowledgeSop",
+      "title": "Knowledge & SOPs",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Knowledge & SOPs",
+          "section": "knowledgeSop",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Data Pipeline Control",
+      "section": "dataPipeline",
+      "title": "Data Pipeline Control",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Data Pipeline Control",
+          "section": "dataPipeline",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Security & Risk",
+      "section": "securityRisk",
+      "title": "Security & Risk",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Security & Risk",
+          "section": "securityRisk",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Inventory Stock",
+      "section": "inventoryOps",
+      "title": "Inventory Stock",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Inventory Stock",
+          "section": "inventoryOps",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Platform Settings",
+      "section": "settings",
+      "title": "Platform Settings",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Platform Settings",
+          "section": "settings",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Worker Shifts",
+      "section": "attendance",
+      "title": "Worker Shifts",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Worker Shifts",
+          "section": "attendance",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Service Warranty",
+      "section": "warranty",
+      "title": "Service Warranty",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Service Warranty",
+          "section": "warranty",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Staff & Roles",
+      "section": "staff",
+      "title": "Staff & Roles",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Staff & Roles",
+          "section": "staff",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Audit Logs",
+      "section": "auditLogs",
+      "title": "Audit Logs",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Audit Logs",
+          "section": "auditLogs",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "route": "Incident Management",
+      "section": "incidentResponse",
+      "title": "Incident Management",
+      "loadStatus": "OK",
+      "controls": [
+        {
+          "route": "Incident Management",
+          "section": "incidentResponse",
+          "label": "Enable accessibility",
+          "type": "button",
+          "role": "button",
+          "expectedBehavior": "Trigger action / toggle / update UI",
+          "status": "WORKING",
+          "detail": "Interactive state updated smoothly without errors",
+          "apiCalls": []
+        }
+      ],
+      "errors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    }
+  ]
+}

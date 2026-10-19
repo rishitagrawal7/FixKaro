@@ -1,7 +1,17 @@
+import { PrismaClient } from '@prisma/client';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { getEnv } from '../config/env.js';
 import { DevTestSmsProvider } from '../services/sms.service.js';
 import { normalizeIndianPhone } from '../controllers/auth.controller.js';
+import { requireAuth } from '../middleware/auth.middleware.js';
+
+let fallbackPrisma: PrismaClient | null = null;
+function getFallbackPrisma(): PrismaClient {
+  if (!fallbackPrisma) {
+    fallbackPrisma = new PrismaClient();
+  }
+  return fallbackPrisma;
+}
 
 /**
  * DEV/TEST ONLY - OTP Retrieval Route
@@ -81,6 +91,255 @@ export async function devOtpRoutes(fastify: FastifyInstance) {
           warning: 'TEST-ONLY. Never expose this endpoint in production.'
         }
       });
+    }
+  );
+
+  // DEV/TEST ONLY - Create & Assign Test Booking for E2E GPS Testing
+  fastify.post(
+    '/dev/test-booking',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const env = getEnv();
+
+      // Guard 1: Double-check environment
+      if (env.NODE_ENV === 'production') {
+        return reply.status(403).send({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Test booking creation is disabled in production.',
+            requestId: request.id
+          }
+        });
+      }
+
+      // Authentication requirement:
+      const authHeader = request.headers.authorization;
+      const body = (request.body as any) || {};
+
+      if (!authHeader && !body.devBypass) {
+        return reply.status(401).send({
+          success: false,
+          error: {
+            code: 'UNAUTHORIZED',
+            message: 'Authentication required. Provide Bearer token or devBypass.',
+            requestId: request.id
+          }
+        });
+      }
+
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        const token = authHeader.substring(7).trim();
+        // Allow dev test token bypass if simulated, otherwise verify JWT
+        if (token === 'wrk_mock_session_token') {
+          request.user = { userId: 'wrk_dev_test_user', role: 'WORKER' as any };
+        } else {
+          try {
+            await requireAuth(request, reply);
+            if (reply.sent) return;
+          } catch (e) {
+            return reply.status(401).send({
+              success: false,
+              error: {
+                code: 'INVALID_TOKEN',
+                message: 'Invalid authorization token.',
+                requestId: request.id
+              }
+            });
+          }
+        }
+      }
+
+      try {
+        const prisma = (request as any).server?.prisma || (fastify as any).prisma || getFallbackPrisma();
+      let targetWorkerUserId = body.workerUserId;
+      if (!targetWorkerUserId && request.user && request.user.role === 'WORKER') {
+        targetWorkerUserId = request.user.userId;
+      }
+
+      const isValidUuid = (val?: string) =>
+        typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
+      let workerProfile = null;
+      if (isValidUuid(targetWorkerUserId)) {
+        workerProfile = await prisma.workerProfile.findUnique({ where: { userId: targetWorkerUserId } });
+      }
+
+      if (!workerProfile) {
+        workerProfile = await prisma.workerProfile.findFirst({
+          where: { verificationStatus: 'VERIFIED' }
+        });
+      }
+
+      if (!workerProfile) {
+        workerProfile = await prisma.workerProfile.findFirst();
+      }
+
+      if (!workerProfile) {
+        return reply.status(404).send({
+          success: false,
+          error: {
+            code: 'WORKER_NOT_FOUND',
+            message: 'No worker profile found to assign test booking.',
+            requestId: request.id
+          }
+        });
+      }
+
+      // 2. Resolve Customer
+      let targetCustomerUserId = body.customerUserId;
+      if (!targetCustomerUserId && request.user?.role === 'CUSTOMER') {
+        targetCustomerUserId = request.user.userId;
+      }
+
+      let customerProfile = null;
+      if (isValidUuid(targetCustomerUserId)) {
+        customerProfile = await prisma.customerProfile.findUnique({ where: { userId: targetCustomerUserId } });
+      }
+
+      if (!customerProfile) {
+        customerProfile = await prisma.customerProfile.findFirst();
+      }
+
+      if (!customerProfile) {
+        return reply.status(404).send({
+          success: false,
+          error: {
+            code: 'CUSTOMER_NOT_FOUND',
+            message: 'No customer profile found for test booking.',
+            requestId: request.id
+          }
+        });
+      }
+
+      // 3. Resolve / Create Address for booking
+      const addressLat = body.address?.latitude ?? 28.6139;
+      const addressLng = body.address?.longitude ?? 77.2090;
+      const address = await prisma.address.create({
+        data: {
+          customerId: customerProfile.id,
+          houseFlat: body.address?.houseFlat ?? 'Flat 101, Test Tower',
+          streetArea: body.address?.streetArea ?? body.address?.line1 ?? 'FixKaro GPS Test Facility, Connaught Place',
+          city: body.address?.city ?? 'New Delhi',
+          state: 'Delhi',
+          pincode: body.address?.pincode ?? '110001',
+          latitude: addressLat,
+          longitude: addressLng,
+          isDefault: false
+        }
+      });
+
+      // 4. Resolve or create test service
+      let service = await prisma.service.findFirst({
+        where: { isActive: true }
+      });
+
+      if (!service) {
+        let category = await prisma.category.findFirst();
+        if (!category) {
+          category = await prisma.category.create({
+            data: {
+              name: 'Field Verification',
+              slug: 'field-verification',
+              isActive: true
+            }
+          });
+        }
+        service = await prisma.service.create({
+          data: {
+            categoryId: category.id,
+            name: '[TEST] GPS Navigation Field Test',
+            slug: `test-gps-service-${Date.now()}`,
+            basePricePaise: BigInt(49900),
+            isActive: true
+          }
+        });
+      }
+
+      const bookingRef = `TEST-GPS-${Date.now().toString().slice(-6)}`;
+      const now = new Date();
+
+      // 5. Create Booking in ASSIGNED status
+      const booking = await prisma.booking.create({
+        data: {
+          bookingReference: bookingRef,
+          customerId: customerProfile.id,
+          addressId: address.id,
+          status: 'ASSIGNED',
+          subtotalPaise: BigInt(49900),
+          discountPaise: BigInt(0),
+          taxPaise: BigInt(0),
+          totalPaise: BigInt(49900),
+          scheduledStartTime: now,
+          scheduledEndTime: new Date(now.getTime() + 2 * 3600 * 1000),
+          bookingItems: {
+            create: [
+              {
+                serviceId: service.id,
+                quantity: 1,
+                unitPricePaise: BigInt(49900)
+              }
+            ]
+          }
+        },
+        include: {
+          address: true,
+          customer: true
+        }
+      });
+
+      // 6. Record Audit Log for assignment so getActiveJobHandler & getBookingTrackingHandler recognize worker
+      if (prisma.auditLog) {
+        const actorId = (request.user?.userId && isValidUuid(request.user.userId))
+          ? request.user.userId
+          : workerProfile.userId;
+
+        await prisma.auditLog.create({
+          data: {
+            actorId: actorId,
+            action: 'ADMIN_WORKER_ASSIGNED',
+            entityType: 'Booking',
+            entityId: booking.id,
+            newState: {
+              workerId: workerProfile.id,
+              workerProfileId: workerProfile.id,
+              workerUserId: workerProfile.userId,
+              status: 'ASSIGNED',
+              reason: 'DEV_GPS_E2E_TEST_FLOW'
+            }
+          }
+        });
+      }
+
+      return reply.status(201).send({
+        success: true,
+        message: 'Dev test booking created and assigned successfully.',
+        data: {
+          bookingId: booking.id,
+          bookingReference: booking.bookingReference,
+          status: booking.status,
+          workerUserId: workerProfile.userId,
+          workerName: workerProfile.fullName,
+          customerUserId: customerProfile.userId,
+          address: {
+            line1: (address as any).streetArea || (address as any).line1 || 'Connaught Place',
+            city: address.city,
+            latitude: address.latitude,
+            longitude: address.longitude
+          }
+        }
+      });
+    } catch (err: any) {
+        request.log.error(err, 'Failed to create dev test booking');
+        return reply.status(500).send({
+          success: false,
+          error: {
+            code: 'DEV_TEST_BOOKING_FAILED',
+            message: err.message || 'Unknown database error',
+            stack: err.stack,
+            requestId: request.id
+          }
+        });
+      }
     }
   );
 }

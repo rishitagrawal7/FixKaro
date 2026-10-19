@@ -53,7 +53,10 @@ class _AdminInventoryViewState extends State<AdminInventoryView> with SingleTick
         // Top Header
         Container(
           padding: const EdgeInsets.all(20),
-          color: Colors.white,
+          decoration: const BoxDecoration(
+            color: Color(0xFF111827),
+            border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+          ),
           child: Column(
             children: [
               Row(
@@ -64,12 +67,12 @@ class _AdminInventoryViewState extends State<AdminInventoryView> with SingleTick
                       children: [
                         Text('Inventory & Spare-Parts Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                         SizedBox(height: 4),
-                        Text('Track spare parts, stock levels, manual adjustments, and job material usage.', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                        Text('Track spare parts, stock levels, manual adjustments, and job material usage.', style: TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
                       ],
                     ),
                   ),
                   ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                     onPressed: _openAddPartDialog,
                     icon: const Icon(Icons.add_box_rounded, size: 18),
                     label: const Text('Add Spare Part'),
@@ -79,9 +82,9 @@ class _AdminInventoryViewState extends State<AdminInventoryView> with SingleTick
               const SizedBox(height: 16),
               TabBar(
                 controller: _tabController,
-                labelColor: FixKaroTheme.carbonBlack,
-                unselectedLabelColor: FixKaroTheme.mutedText,
-                indicatorColor: FixKaroTheme.softFawn,
+                labelColor: const Color(0xFFD5B572),
+                unselectedLabelColor: const Color(0xFF9CA3AF),
+                indicatorColor: const Color(0xFFD5B572),
                 tabs: const [
                   Tab(text: 'Spare Part Catalog'),
                   Tab(text: 'Stock Movements & Ledger'),
@@ -97,7 +100,10 @@ class _AdminInventoryViewState extends State<AdminInventoryView> with SingleTick
         if (_dashboardStats != null)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            color: FixKaroDesignSystem.cardSurface,
+            decoration: const BoxDecoration(
+              color: Color(0xFF111827),
+              border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+            ),
             child: Row(
               children: [
                 _buildKpiCard('Total Parts', '${_dashboardStats!['totalParts'] ?? _parts.length}', Colors.blue),
@@ -129,11 +135,11 @@ class _AdminInventoryViewState extends State<AdminInventoryView> with SingleTick
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 6),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: FixKaroDesignSystem.cardBorder)),
+        decoration: BoxDecoration(color: const Color(0xFF1F2937), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFF374151))),
         child: Column(
           children: [
             Text(val, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
-            Text(title, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+            Text(title, style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
           ],
         ),
       ),
@@ -187,7 +193,7 @@ class _AdminInventoryViewState extends State<AdminInventoryView> with SingleTick
                 ),
               ),
               ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: FixKaroTheme.carbonBlack, foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
                 onPressed: () => _openAdjustStockModal(p),
                 icon: const Icon(Icons.sync_alt_rounded, size: 16),
                 label: const Text('Adjust Stock'),

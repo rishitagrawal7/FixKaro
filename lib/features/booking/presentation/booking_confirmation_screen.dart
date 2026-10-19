@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../domain/booking_model.dart';
+import 'active_booking_tracking_screen.dart';
 import 'booking_receipt_dialog.dart';
 
 class BookingConfirmationScreen extends StatelessWidget {
@@ -134,10 +135,29 @@ class BookingConfirmationScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: FixKaroDesignSystem.spacingMd),
 
-                  // Home Action
+                  // Track Booking
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ActiveBookingTrackingScreen(
+                              bookingId: booking.id,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.location_on_rounded, size: 20),
+                      label: const Text('Track Booking'),
+                    ),
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                  // Home Action
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
                       onPressed: () {
                         Navigator.of(context).popUntil((route) => route.isFirst);
                       },

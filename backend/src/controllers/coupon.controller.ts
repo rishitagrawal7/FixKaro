@@ -16,6 +16,17 @@ export interface CouponData {
 // Server-authoritative coupon repository
 export const ACTIVE_COUPONS: CouponData[] = [
   {
+    code: 'FIXKARO150',
+    title: '₹150 Flat Discount',
+    description: 'Get flat ₹150 off on home service bookings above ₹500.',
+    type: 'flat',
+    value: 150.0,
+    minOrderAmount: 500.0,
+    maxDiscountAmount: null,
+    expiryDate: new Date(Date.now() + 365 * 86400000).toISOString(),
+    isActive: true
+  },
+  {
     code: 'FIXKARO50',
     title: '₹50 Flat Discount',
     description: 'Get ₹50 off on all home service bookings above ₹299.',

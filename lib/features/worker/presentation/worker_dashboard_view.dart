@@ -7,7 +7,15 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_profile_model.dart';
 import '../domain/worker_task_model.dart';
+import 'worker_inventory_screen.dart';
+import 'worker_kyc_screen.dart';
+import 'worker_reliability_score_screen.dart';
+import 'worker_route_planner_screen.dart';
+import 'worker_service_areas_screen.dart';
+import 'worker_service_guides_screen.dart';
+import 'worker_shift_tracker_screen.dart';
 import 'worker_task_details_screen.dart';
+import 'worker_tools_screen.dart';
 
 class WorkerDashboardView extends StatelessWidget {
   const WorkerDashboardView({
@@ -37,6 +45,18 @@ class WorkerDashboardView extends StatelessWidget {
                     t.status == WorkerTaskStatus.onTheWay ||
                     t.status == WorkerTaskStatus.inProgress)
                 .toList();
+            final completedToday = todaysJobs
+                .where((t) => t.status == WorkerTaskStatus.completed)
+                .length;
+            final WorkerTask? nextOrActiveJob = activeTasks.isNotEmpty
+                ? activeTasks.first
+                : (pendingTasks.isNotEmpty
+                    ? pendingTasks.first
+                    : todaysJobs
+                        .where((t) =>
+                            t.status != WorkerTaskStatus.completed &&
+                            t.status != WorkerTaskStatus.rejected)
+                        .firstOrNull);
             final completion = profile.profileCompletionPercent;
 
             return SingleChildScrollView(
@@ -48,11 +68,20 @@ class WorkerDashboardView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildHeaderCard(context, profile, repository),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
+
+                      if (pendingTasks.isNotEmpty) ...[
+                        _buildPendingAlertsBanner(
+                          context,
+                          pendingTasks.length,
+                          () => onNavigateToTab(1),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
 
                       if (completion < 100) ...[
-                        _buildProfileCompletionCard(context, completion),
-                        const SizedBox(height: 16),
+                        _buildProfileCompletionCard(context, profile),
+                        const SizedBox(height: 14),
                       ],
 
                       _buildMetricsGrid(
@@ -62,21 +91,89 @@ class WorkerDashboardView extends StatelessWidget {
                         pendingCount: pendingTasks.length,
                         activeCount: activeTasks.length,
                       ),
+                      _buildTodayProgressBar(context, completedToday, todaysJobs.length),
                       const SizedBox(height: 20),
+
+                      if (nextOrActiveJob != null) ...[
+                        _buildNextJobHeroCard(context, nextOrActiveJob),
+                        const SizedBox(height: 16),
+                      ],
 
                       _buildSectionHeader(
                         context,
-                        title: "Today's Jobs (${todaysJobs.length})",
+                        title: "Today's Schedule (${todaysJobs.length})",
                         badgeColor: FixKaroTheme.softFawn,
                         actionText: 'All Jobs',
                         onActionTap: () => onNavigateToTab(1),
                       ),
                       const SizedBox(height: 10),
                       if (todaysJobs.isEmpty)
-                        const FixKaroEmptyState(
-                          title: 'No jobs for today',
-                          description:
-                              'You have no assigned jobs today. Go online to receive new work.',
+                        FixKaroSectionCard(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            children: [
+                              Icon(
+                                profile.isOnline
+                                    ? Icons.radar_rounded
+                                    : Icons.pause_circle_outline_rounded,
+                                size: 48,
+                                color: profile.isOnline
+                                    ? FixKaroDesignSystem.successGreen
+                                    : FixKaroTheme.mutedText,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                profile.isOnline
+                                    ? "You're Online & Active"
+                                    : "You're Currently Offline",
+                                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                profile.isOnline
+                                    ? "No new jobs right now. We'll notify you automatically when a matching customer request appears in your service areas."
+                                    : "Toggle online at the top of your screen to start receiving job matches in your service areas.",
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: FixKaroTheme.mutedText,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  OutlinedButton.icon(
+                                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                                    label: const Text('Refresh Opportunities'),
+                                    onPressed: () {
+                                      repository.refreshTasksFromBackend();
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Refreshed job dispatches.'),
+                                          duration: Duration(seconds: 1),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  const SizedBox(width: 10),
+                                  ElevatedButton.icon(
+                                    icon: const Icon(Icons.map_outlined, size: 16),
+                                    label: const Text('Service Areas'),
+                                    onPressed: () {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => const WorkerServiceAreasScreen(),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         )
                       else ...[
 
@@ -108,6 +205,112 @@ class WorkerDashboardView extends StatelessWidget {
                               ),
                         ],
                       ],
+
+                      const SizedBox(height: 24),
+                      // Operational Quick Actions
+                      Text(
+                        'Partner Field Operations',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildQuickActionCard(
+                              context,
+                              title: 'Shift & Attendance',
+                              icon: Icons.access_time_filled_rounded,
+                              color: const Color(0xFF3B82F6),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const WorkerShiftTrackerScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildQuickActionCard(
+                              context,
+                              title: 'Route Planner',
+                              icon: Icons.alt_route_rounded,
+                              color: const Color(0xFF0284C7),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const WorkerRoutePlannerScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildQuickActionCard(
+                              context,
+                              title: 'Inventory Stock',
+                              icon: Icons.inventory_2_rounded,
+                              color: FixKaroDesignSystem.warningAmber,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const WorkerInventoryScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildQuickActionCard(
+                              context,
+                              title: 'Tools Checklist',
+                              icon: Icons.construction_rounded,
+                              color: const Color(0xFF8B5CF6),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const WorkerToolsScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildQuickActionCard(
+                              context,
+                              title: 'Service SOP Guides',
+                              icon: Icons.menu_book_rounded,
+                              color: const Color(0xFF0D9488),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const WorkerServiceGuidesScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildQuickActionCard(
+                              context,
+                              title: 'Reliability Score',
+                              icon: Icons.shield_rounded,
+                              color: FixKaroDesignSystem.successGreen,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const WorkerReliabilityScoreScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
                     ],
                   ),
                 ),
@@ -179,34 +382,43 @@ class WorkerDashboardView extends StatelessWidget {
                   children: [
                     const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 16),
                     const SizedBox(width: 4),
-                    Text(
-                      '${profile.rating} Rating (${profile.totalJobsCompleted} jobs)',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                    Expanded(
+                      child: Text(
+                        '${profile.rating} Rating (${profile.totalJobsCompleted} jobs)',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Switch(
-                value: profile.isOnline,
-                activeThumbColor: FixKaroDesignSystem.successGreen,
-                onChanged: (val) {
-                  repository.toggleAvailability(val);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(val
-                          ? 'You are now ONLINE and ready for dispatches.'
-                          : 'You are now OFFLINE. New jobs will be paused.'),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
+              Transform.scale(
+                scale: 0.85,
+                child: Switch(
+                  value: profile.isOnline,
+                  activeThumbColor: FixKaroDesignSystem.successGreen,
+                  onChanged: (val) {
+                    repository.toggleAvailability(val);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(val
+                            ? 'You are now ONLINE and ready for dispatches.'
+                            : 'You are now OFFLINE. New jobs will be paused.'),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
               ),
               Text(
                 profile.isOnline ? 'Online (Ready)' : 'Offline',
@@ -225,7 +437,39 @@ class WorkerDashboardView extends StatelessWidget {
     );
   }
 
-  Widget _buildProfileCompletionCard(BuildContext context, int percent) {
+  Widget _buildProfileCompletionCard(BuildContext context, WorkerProfile profile) {
+    final percent = profile.profileCompletionPercent;
+    final List<({String label, IconData icon, VoidCallback onTap})> missingItems = [];
+
+    if (profile.selectedServices.isEmpty) {
+      missingItems.add((
+        label: 'Select Services',
+        icon: Icons.handyman_outlined,
+        onTap: () => onNavigateToTab(2),
+      ));
+    }
+    if (profile.currentCity.isEmpty || profile.address.isEmpty) {
+      missingItems.add((
+        label: 'Add Address & City',
+        icon: Icons.home_outlined,
+        onTap: () => onNavigateToTab(2),
+      ));
+    }
+    missingItems.add((
+      label: 'Service Areas',
+      icon: Icons.map_outlined,
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
+      ),
+    ));
+    missingItems.add((
+      label: 'Complete KYC',
+      icon: Icons.badge_outlined,
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
+      ),
+    ));
+
     return FixKaroSectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,10 +502,246 @@ class WorkerDashboardView extends StatelessWidget {
               color: FixKaroTheme.softFawn,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Complete your profile to get more job matches.',
+          const SizedBox(height: 8),
+          const Text(
+            'Complete pending items to increase job match eligibility:',
             style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: missingItems.take(3).map((item) {
+              return ActionChip(
+                avatar: Icon(item.icon, size: 14, color: FixKaroTheme.softFawn),
+                label: Text(item.label, style: const TextStyle(fontSize: 11)),
+                onPressed: item.onTap,
+                side: BorderSide(color: FixKaroTheme.softFawn.withValues(alpha: 0.3)),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPendingAlertsBanner(BuildContext context, int pendingCount, VoidCallback onTap) {
+    if (pendingCount == 0) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.notification_important_rounded, color: FixKaroDesignSystem.warningAmber, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '$pendingCount new dispatch request${pendingCount > 1 ? "s" : ""} waiting for your response.',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.carbonBlack),
+            ),
+          ),
+          TextButton(
+            onPressed: onTap,
+            child: const Text('Review', style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.warningAmber)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTodayProgressBar(BuildContext context, int completed, int total) {
+    final progress = total > 0 ? (completed / total) : 0.0;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.cardSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: FixKaroDesignSystem.cardBorder.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.task_alt_rounded, size: 16, color: FixKaroTheme.softFawn),
+                  const SizedBox(width: 6),
+                  Text(
+                    "Today's Progress",
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              Text(
+                '$completed of $total completed (${(progress * 100).toInt()}%)',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: total > 0 ? progress : 0.0,
+              minHeight: 6,
+              backgroundColor: FixKaroDesignSystem.cardBorder.withValues(alpha: 0.4),
+              color: progress >= 1.0 && total > 0 ? FixKaroDesignSystem.successGreen : FixKaroTheme.softFawn,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNextJobHeroCard(BuildContext context, WorkerTask task) {
+    final statusColor = task.status.color;
+    final isWorking = task.status == WorkerTaskStatus.inProgress;
+    final isOnTheWay = task.status == WorkerTaskStatus.onTheWay;
+    final isPending = task.status == WorkerTaskStatus.pending;
+    final String ctaLabel;
+    final IconData ctaIcon;
+    if (isWorking) {
+      ctaLabel = 'Resume Service & Checklist';
+      ctaIcon = Icons.construction_rounded;
+    } else if (isOnTheWay) {
+      ctaLabel = 'I Have Arrived (Enter OTP)';
+      ctaIcon = Icons.pin_drop_rounded;
+    } else if (isPending) {
+      ctaLabel = 'Review & Accept Dispatch';
+      ctaIcon = Icons.assignment_turned_in_rounded;
+    } else {
+      ctaLabel = 'Start Transit (Navigate)';
+      ctaIcon = Icons.navigation_rounded;
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.cardSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: statusColor.withValues(alpha: 0.5), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: statusColor.withValues(alpha: 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.12),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.bolt_rounded, size: 16, color: statusColor),
+                const SizedBox(width: 6),
+                Text(
+                  isWorking
+                      ? 'ACTIVE JOB IN PROGRESS'
+                      : (isOnTheWay
+                          ? 'EN ROUTE TO CUSTOMER'
+                          : (isPending ? 'NEW DISPATCH REQUEST' : 'NEXT SCHEDULED SERVICE')),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.5,
+                    color: statusColor,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '₹${task.estimatedEarnings.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: FixKaroDesignSystem.successGreen,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        task.title,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      task.timeSlot,
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(Icons.person_outline_rounded, size: 14, color: FixKaroTheme.mutedText),
+                    const SizedBox(width: 4),
+                    Text(
+                      task.clientName,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(width: 12),
+                    const Icon(Icons.location_on_outlined, size: 14, color: FixKaroTheme.mutedText),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        '${task.address}, ${task.city}',
+                        style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: statusColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: Icon(ctaIcon, size: 18),
+                    label: Text(ctaLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => WorkerTaskDetailsScreen(taskId: task.id),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -284,7 +764,7 @@ class WorkerDashboardView extends StatelessWidget {
           mainAxisSpacing: 10,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: constraints.maxWidth > 640 ? 1.5 : 1.35,
+          childAspectRatio: constraints.maxWidth > 640 ? 1.5 : 1.18,
           children: [
             _buildStatCard(
               context,
@@ -370,6 +850,48 @@ class WorkerDashboardView extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildQuickActionCard(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: FixKaroDesignSystem.cardSurface,
+          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+          border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, color: color, size: 18),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: FixKaroTheme.mutedText),
+          ],
+        ),
       ),
     );
   }
