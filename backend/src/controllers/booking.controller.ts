@@ -30,7 +30,9 @@ const bookingQuoteSchema = z.object({
   })).min(1, 'At least one item is required'),
   addressId: z.string().uuid('Invalid addressId format'),
   couponCode: z.string().optional(),
-  paymentMethod: z.string().optional()
+  paymentMethod: z.string().optional(),
+  /** Client signals intent for express priority delivery; server computes actual fee. */
+  isExpress: z.boolean().optional().default(false)
 });
 
 const createBookingSchema = bookingQuoteSchema.extend({
@@ -175,7 +177,8 @@ export async function getBookingQuoteHandler(request: FastifyRequest, reply: Fas
       items: parseResult.data.items,
       addressId: parseResult.data.addressId,
       customerUserId: request.user!.userId,
-      discountPaise
+      discountPaise,
+      isExpress: parseResult.data.isExpress ?? false
     });
 
     return reply.status(200).send({
@@ -187,6 +190,9 @@ export async function getBookingQuoteHandler(request: FastifyRequest, reply: Fas
         taxRupees: quote.taxRupees,
         discountPaise: Number(quote.discountPaise),
         discountRupees: quote.discountRupees,
+        expressFeePaise: Number(quote.expressFeePaise),
+        expressFeePaiseRupees: quote.expressFeePaiseRupees,
+        isExpress: quote.isExpress,
         totalPaise: Number(quote.totalPaise),
         totalRupees: quote.totalRupees,
         items: quote.items.map(i => ({
@@ -289,12 +295,13 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       discountPaise = BigInt(Math.round(discountAmount * 100));
     }
 
-    // 1. Calculate Authoritative Pricing Quote
+    // 1. Calculate Authoritative Pricing Quote (server-side, never trust client total)
     const quote = await calculateAuthoritativeQuote(prisma, {
       items,
       addressId,
       customerUserId: request.user!.userId,
-      discountPaise
+      discountPaise,
+      isExpress: parseResult.data.isExpress ?? false
     });
 
     // Validate service area availability for target address PIN
@@ -385,8 +392,10 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
           scheduledEndTime: scheduledEnd,
           subtotalPaise: quote.subtotalPaise,
           discountPaise: quote.discountPaise,
+          expressFeePaise: quote.expressFeePaise,
           taxPaise: quote.taxPaise,
           totalPaise: quote.totalPaise,
+          isExpress: quote.isExpress,
           bookingItems: {
             create: quote.items.map(item => ({
               serviceId: item.serviceId,
@@ -426,9 +435,12 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
         status: newBooking.status,
         scheduledStartTime: newBooking.scheduledStartTime,
         subtotalPaise: Number(newBooking.subtotalPaise),
+        discountPaise: Number(newBooking.discountPaise),
+        expressFeePaise: Number(newBooking.expressFeePaise),
         taxPaise: Number(newBooking.taxPaise),
         totalPaise: Number(newBooking.totalPaise),
         totalRupees: Number((Number(newBooking.totalPaise) / 100).toFixed(2)),
+        isExpress: newBooking.isExpress,
         itemsCount: newBooking.bookingItems.length
       }
     });

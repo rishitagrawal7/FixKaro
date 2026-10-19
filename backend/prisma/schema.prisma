@@ -355,8 +355,10 @@ model Booking {
   // Financial minor units (Paise)
   subtotalPaise      BigInt        @map("subtotal_paise")
   discountPaise      BigInt        @default(0) @map("discount_paise")
+  expressFeePaise    BigInt        @default(0) @map("express_fee_paise")
   taxPaise           BigInt        @default(0) @map("tax_paise")
   totalPaise         BigInt        @map("total_paise")
+  isExpress          Boolean       @default(false) @map("is_express")
   
   cancellationReason String?       @map("cancellation_reason") @db.Text
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz

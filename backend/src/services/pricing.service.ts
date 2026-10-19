@@ -10,6 +10,8 @@ export interface PricingQuoteRequest {
   addressId: string;
   customerUserId: string;
   discountPaise?: bigint;
+  /** Express priority surcharge — fee amount is always computed server-side; do not trust client total. */
+  isExpress?: boolean;
 }
 
 export interface ServiceQuoteItemOutput {
@@ -25,6 +27,9 @@ export interface ServiceQuoteItemOutput {
   taxRupees: number;
 }
 
+/** Server-authoritative express priority surcharge: ₹100 flat (10000 paise). Never read from client payload. */
+export const EXPRESS_FEE_PAISE = BigInt(10000);
+
 export interface PricingQuoteResponse {
   subtotalPaise: bigint;
   subtotalRupees: number;
@@ -32,8 +37,12 @@ export interface PricingQuoteResponse {
   taxRupees: number;
   discountPaise: bigint;
   discountRupees: number;
+  /** Express priority surcharge — always 0 if isExpress false; always EXPRESS_FEE_PAISE if true. */
+  expressFeePaise: bigint;
+  expressFeePaiseRupees: number;
   totalPaise: bigint;
   totalRupees: number;
+  isExpress: boolean;
   items: ServiceQuoteItemOutput[];
   address: {
     id: string;
@@ -48,7 +57,7 @@ export async function calculateAuthoritativeQuote(
   prisma: PrismaClient,
   request: PricingQuoteRequest
 ): Promise<PricingQuoteResponse> {
-  const { items, addressId, customerUserId, discountPaise = BigInt(0) } = request;
+  const { items, addressId, customerUserId, discountPaise = BigInt(0), isExpress = false } = request;
 
   if (!items || items.length === 0) {
     throw new Error('At least one service item is required to calculate pricing');
@@ -156,7 +165,12 @@ export async function calculateAuthoritativeQuote(
     throw new Error('Discount amount cannot exceed subtotal');
   }
 
-  const totalPaise = subtotalPaise - discountPaise + taxPaise;
+  // 5. Server-authoritative Express fee — client cannot supply this amount.
+  //    The fee is always derived from the EXPRESS_FEE_PAISE constant; the client
+  //    may only signal isExpress: true/false.
+  const expressFeePaise = isExpress ? EXPRESS_FEE_PAISE : BigInt(0);
+
+  const totalPaise = subtotalPaise - discountPaise + taxPaise + expressFeePaise;
 
   if (totalPaise < BigInt(0)) {
     throw new Error('Total booking price cannot be negative');
@@ -165,6 +179,7 @@ export async function calculateAuthoritativeQuote(
   const subtotalNum = Number(subtotalPaise);
   const taxNum = Number(taxPaise);
   const discountNum = Number(discountPaise);
+  const expressNum = Number(expressFeePaise);
   const totalNum = Number(totalPaise);
 
   return {
@@ -174,8 +189,11 @@ export async function calculateAuthoritativeQuote(
     taxRupees: Number((taxNum / 100).toFixed(2)),
     discountPaise,
     discountRupees: Number((discountNum / 100).toFixed(2)),
+    expressFeePaise,
+    expressFeePaiseRupees: Number((expressNum / 100).toFixed(2)),
     totalPaise,
     totalRupees: Number((totalNum / 100).toFixed(2)),
+    isExpress,
     items: calculatedItems,
     address: {
       id: address.id,
@@ -186,3 +204,4 @@ export async function calculateAuthoritativeQuote(
     }
   };
 }
+
