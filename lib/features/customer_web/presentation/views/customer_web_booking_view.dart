@@ -20,6 +20,7 @@ import 'customer_web_auth_modal.dart';
 import 'customer_web_location_modal.dart';
 import 'customer_web_offers_modal.dart';
 import '../widgets/customer_web_responsive_container.dart';
+import '../widgets/dimensional_3d_card.dart';
 
 class CustomerWebBookingView extends StatefulWidget {
   final PopularService service;
@@ -667,6 +668,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           addressId: addressToUse.id,
           scheduledStartTime: scheduledStart,
           couponCode: _appliedCoupon,
+          isExpress: _selectedOption.contains('Express'),
         );
 
         final data = (responseMap.containsKey('data') && responseMap['data'] is Map<String, dynamic>)
@@ -808,7 +810,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
 
     return SingleChildScrollView(
       child: CustomerWebResponsiveContainer(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        padding: EdgeInsets.symmetric(vertical: 12, horizontal: isMobile ? 12 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -828,7 +830,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                             widget.onCancel?.call();
                           }
                         },
-                  icon: const Icon(Icons.arrow_back, color: FixKaroTheme.mutedText),
+                  icon: const Icon(Icons.arrow_back, color: FixKaroDesignSystem.brandNavy),
                   splashRadius: 20,
                   tooltip: _currentStep > 0 ? 'Previous Step' : 'Cancel Booking',
                 ),
@@ -839,34 +841,50 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     children: [
                       const Text(
                         'Book a Repair',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: FixKaroTheme.carbonBlack),
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: FixKaroDesignSystem.brandNavy,
+                          letterSpacing: -0.3,
+                        ),
                       ),
                       Text(
                         _currentService.name,
-                        style: const TextStyle(fontSize: 12, color: FixKaroTheme.softFawn, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: FixKaroDesignSystem.brandOrange,
+                          fontWeight: FontWeight.w600,
+                        ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.heroSurface,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                if (!isMobile)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.heroSurface,
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                      boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.shield_outlined, color: FixKaroDesignSystem.successGreen, size: 14),
+                        SizedBox(width: 5),
+                        Text(
+                          '48-Hr Warranty',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: FixKaroDesignSystem.brandNavy,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.shield_outlined, color: FixKaroDesignSystem.successGreen, size: 14),
-                      SizedBox(width: 4),
-                      Text(
-                        '48-Hr Warranty',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -885,7 +903,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                   border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
                 ),
                 child: Row(
@@ -904,11 +922,24 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                               _errorMessage = null;
                             });
                           },
-                          child: const Text('Pay on Completion', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 12)),
+                          child: const Text(
+                            'Pay on Completion',
+                            style: TextStyle(
+                              color: FixKaroDesignSystem.brandNavy,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
                         ),
                       TextButton(
                         onPressed: _handleConfirmBooking,
-                        child: const Text('Retry', style: TextStyle(color: FixKaroTheme.softFawn, fontWeight: FontWeight.bold)),
+                        child: const Text(
+                          'Retry',
+                          style: TextStyle(
+                            color: FixKaroDesignSystem.brandOrange,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                     ],
                   ],
@@ -931,7 +962,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           return Expanded(
             child: Container(
               height: 2,
-              color: isPast ? FixKaroTheme.softFawn : FixKaroDesignSystem.cardBorder,
+              color: isPast ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.cardBorder,
             ),
           );
         }
@@ -950,18 +981,30 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       })
                   : null,
               borderRadius: BorderRadius.circular(16),
-              child: Container(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: isActive
-                      ? FixKaroTheme.softFawn
+                      ? FixKaroDesignSystem.brandOrange
                       : (isCompleted ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.cardSurface),
                   border: Border.all(
-                    color: isActive ? FixKaroTheme.softFawn : FixKaroDesignSystem.cardBorder,
+                    color: isActive
+                        ? FixKaroDesignSystem.brandOrange
+                        : (isCompleted ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.cardBorder),
                     width: 2,
                   ),
+                  boxShadow: isActive
+                      ? [
+                          BoxShadow(
+                            color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
                 ),
                 child: Center(
                   child: isCompleted
@@ -969,7 +1012,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       : Text(
                           '${stepIndex + 1}',
                           style: TextStyle(
-                            color: isActive ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
+                            color: isActive ? Colors.white : FixKaroDesignSystem.mutedBrown,
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
                           ),
@@ -982,7 +1025,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               Text(
                 steps[stepIndex],
                 style: TextStyle(
-                  color: isActive ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
+                  color: isActive ? FixKaroDesignSystem.brandNavy : FixKaroDesignSystem.mutedBrown,
                   fontSize: 12,
                   fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
                 ),
@@ -995,118 +1038,204 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   }
 
   // ==========================================
+  // ==========================================
   // STEP 0: SERVICE DETAILS & TIER OPTIONS
   // ==========================================
   Widget _buildServiceOptionsStep() {
     return Container(
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: FixKaroDesignSystem.cardSurface,
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
         border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                '1. Select Service Tier',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+          // Premium navy header band
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              gradient: FixKaroDesignSystem.hero3DGradient,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(FixKaroDesignSystem.radiusLg),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: FixKaroDesignSystem.heroSurface,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Starting from ${_currentService.price}',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              _buildFeatureChip(Icons.star_rounded, '${_currentService.rating.toStringAsFixed(1)} ★ (150+ reviews)'),
-              _buildFeatureChip(Icons.schedule, _currentService.duration),
-              _buildFeatureChip(Icons.verified_user_outlined, 'FixKaro Verified'),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _buildOptionTile(
-            title: 'Standard Service',
-            subtitle: 'Regular scheduled repair during business hours with standard diagnostic.',
-            extraPrice: '+₹0',
-            value: 'Standard Service',
-          ),
-          const SizedBox(height: 10),
-          _buildOptionTile(
-            title: 'Express Priority (+₹100)',
-            subtitle: 'Priority dispatch within 60 minutes with emergency technician.',
-            extraPrice: '+₹100',
-            value: 'Express Service',
-          ),
-          const SizedBox(height: 10),
-          _buildOptionTile(
-            title: 'Inspection & Consultation',
-            subtitle: 'Comprehensive diagnostic check, health report & complete repair estimate.',
-            extraPrice: '+₹0',
-            value: 'Inspection & Consultation',
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const Text('Quantity: ', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-                  Text('₹${_computeUnitPrice().toStringAsFixed(0)} each', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
-                ],
-              ),
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: _quantity > 1 ? () => setState(() => _quantity--) : null,
-                    icon: const Icon(Icons.remove_circle_outline, color: FixKaroTheme.softFawn),
+            ),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 6,
+              children: [
+                const Text(
+                  '1. Select Service Tier',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                    letterSpacing: -0.2,
                   ),
-                  Text('$_quantity', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-                  IconButton(
-                    onPressed: _quantity < 99 ? () => setState(() => _quantity++) : null,
-                    icon: const Icon(Icons.add_circle_outline, color: FixKaroTheme.softFawn),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: FixKaroDesignSystem.brandOrange,
+                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
                   ),
-                ],
-              ),
-            ],
+                  child: Text(
+                    'from ${_currentService.price}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 14),
 
-          // ── Feature 15: Service Rate Card ──────────────────────────────
-          _buildRateCard(),
-          const SizedBox(height: 16),
-          _buildSpecialistSelectionSection(),
-          const SizedBox(height: 20),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _buildFeatureChip(Icons.star_rounded, '${_currentService.rating.toStringAsFixed(1)} ★ (150+ reviews)'),
+                    _buildFeatureChip(Icons.schedule, _currentService.duration),
+                    _buildFeatureChip(Icons.verified_user_outlined, 'FixKaro Verified'),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _buildOptionTile(
+                  title: 'Standard Service',
+                  subtitle: 'Regular scheduled repair during business hours with standard diagnostic.',
+                  extraPrice: '+₹0',
+                  value: 'Standard Service',
+                ),
+                const SizedBox(height: 10),
+                _buildOptionTile(
+                  title: 'Express Priority (+₹100)',
+                  subtitle: 'Priority dispatch within 60 minutes with emergency technician.',
+                  extraPrice: '+₹100',
+                  value: 'Express Service',
+                ),
+                const SizedBox(height: 10),
+                _buildOptionTile(
+                  title: 'Inspection & Consultation',
+                  subtitle: 'Comprehensive diagnostic check, health report & complete repair estimate.',
+                  extraPrice: '+₹0',
+                  value: 'Inspection & Consultation',
+                ),
+                const SizedBox(height: 16),
 
-          Align(
-            alignment: Alignment.centerRight,
-            child: ElevatedButton(
-              onPressed: () => setState(() {
-                _errorMessage = null;
-                _currentStep = 1;
-              }),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroTheme.softFawn,
-                foregroundColor: FixKaroTheme.carbonBlack,
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                elevation: 0,
-              ),
-              child: const Text('Next: Choose Address', style: TextStyle(fontWeight: FontWeight.bold)),
+                // Quantity stepper — Wrap for 320px safety
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Quantity: ',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: FixKaroDesignSystem.brandNavy,
+                          ),
+                        ),
+                        Text(
+                          '₹${_computeUnitPrice().toStringAsFixed(0)} each',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: FixKaroDesignSystem.mutedBrown,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: FixKaroDesignSystem.heroSurface,
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                        border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            onPressed: _quantity > 1 ? () => setState(() => _quantity--) : null,
+                            icon: const Icon(
+                              Icons.remove_rounded,
+                              color: FixKaroDesignSystem.brandOrange,
+                              size: 18,
+                            ),
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Text(
+                              '$_quantity',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: FixKaroDesignSystem.brandNavy,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: _quantity < 99 ? () => setState(() => _quantity++) : null,
+                            icon: const Icon(
+                              Icons.add_rounded,
+                              color: FixKaroDesignSystem.brandOrange,
+                              size: 18,
+                            ),
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // Feature 15: Service Rate Card
+                _buildRateCard(),
+                const SizedBox(height: 14),
+                _buildSpecialistSelectionSection(),
+                const SizedBox(height: 22),
+
+                // CTA
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => setState(() {
+                      _errorMessage = null;
+                      _currentStep = 1;
+                    }),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                    label: const Text(
+                      'Next: Choose Address',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: FixKaroDesignSystem.brandOrange,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                      ),
+                      elevation: 0,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1160,20 +1289,21 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: FixKaroDesignSystem.cardSurface,
-        borderRadius: BorderRadius.circular(10),
+        color: FixKaroDesignSystem.heroSurface,
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
         border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
       ),
       child: Row(
         children: [
-          const Icon(Icons.person_pin_circle_rounded, size: 20, color: FixKaroTheme.softFawn),
+          const Icon(Icons.person_pin_circle_rounded, size: 20, color: FixKaroDesignSystem.brandOrange),
           const SizedBox(width: 10),
           Expanded(
             child: DropdownButtonHideUnderline(
               child: DropdownButton<String>(
                 value: currentId,
                 isExpanded: true,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                 items: specialists.map((s) {
                   return DropdownMenuItem<String>(
                     value: s.id,
@@ -1225,10 +1355,10 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             borderRadius: BorderRadius.circular(12),
             side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
           ),
-          leading: const Icon(Icons.receipt_long_outlined, color: FixKaroTheme.softFawn, size: 20),
+          leading: const Icon(Icons.receipt_long_outlined, color: FixKaroDesignSystem.brandOrange, size: 20),
           title: const Text(
             'Service Rate Card & Pricing',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
           ),
           children: [
             const Divider(color: FixKaroDesignSystem.cardBorder, height: 12),
@@ -1271,21 +1401,36 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText))),
-          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.carbonBlack)),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 12, color: FixKaroDesignSystem.mutedBrown))),
+          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
         ],
       ),
     );
   }
 
   Widget _buildFeatureChip(IconData icon, String label) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: FixKaroTheme.softFawn),
-        const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 11, color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w500)),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.heroSurface,
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+        border: Border.all(color: FixKaroDesignSystem.cardBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: FixKaroDesignSystem.brandOrange),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10,
+              color: FixKaroDesignSystem.brandNavy,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1297,40 +1442,76 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   }) {
     final isSelected = _selectedOption == value;
 
-    return InkWell(
+    return Dimensional3DCard(
       onTap: () => setState(() => _selectedOption = value),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? FixKaroTheme.softFawn.withValues(alpha: 0.12) : FixKaroDesignSystem.ivoryMist,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? FixKaroTheme.softFawn : FixKaroDesignSystem.cardBorder,
-            width: isSelected ? 2 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
-              color: isSelected ? FixKaroTheme.softFawn : FixKaroTheme.mutedText,
-              size: 20,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14)),
-                  const SizedBox(height: 2),
-                  Text(subtitle, style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11)),
-                ],
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      elevation: isSelected ? 2 : 0.5,
+      backgroundColor: isSelected
+          ? FixKaroDesignSystem.brandNavy.withValues(alpha: 0.04)
+          : FixKaroDesignSystem.ivoryMist,
+      border: Border.all(
+        color: isSelected ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.cardBorder,
+        width: isSelected ? 2 : 1,
+      ),
+      child: Row(
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isSelected ? FixKaroDesignSystem.brandOrange : Colors.transparent,
+              border: Border.all(
+                color: isSelected ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.mutedBrown,
+                width: 2,
               ),
             ),
-            Text(extraPrice, style: const TextStyle(color: FixKaroTheme.softFawn, fontWeight: FontWeight.bold)),
-          ],
-        ),
+            child: isSelected
+                ? const Center(
+                    child: Icon(Icons.check, size: 12, color: Colors.white),
+                  )
+                : null,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: isSelected ? FixKaroDesignSystem.brandNavy : FixKaroDesignSystem.brandNavy,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? FixKaroDesignSystem.brandOrange.withValues(alpha: 0.12)
+                  : FixKaroDesignSystem.heroSurface,
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+            ),
+            child: Text(
+              extraPrice,
+              style: TextStyle(
+                color: isSelected ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.mutedBrown,
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1340,16 +1521,48 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   // ==========================================
   Widget _buildAddressStep() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       decoration: BoxDecoration(
         color: FixKaroDesignSystem.cardSurface,
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
         border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('2. Service Address', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              const Text(
+                '2. Service Address',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: FixKaroDesignSystem.brandNavy,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                  border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3)),
+                ),
+                child: const Text(
+                  'Pincode auto-checks coverage',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: FixKaroDesignSystem.brandOrange,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
 
           // Feature 11: Saved Addresses Quick Select with ValueListenableBuilder
@@ -1593,7 +1806,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   SizedBox(
                     width: 12,
                     height: 12,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.softFawn),
+                    child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroDesignSystem.brandOrange),
                   ),
                   SizedBox(width: 8),
                   Text('Verifying service eligibility in your area...', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
@@ -1646,12 +1859,16 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 value: !_isForSelf,
                 onChanged: (val) => setState(() => _isForSelf = !(val ?? false)),
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                activeColor: FixKaroDesignSystem.brandOrange,
               ),
-              const Text('Booking for family member or friend', style: TextStyle(fontSize: 12, color: FixKaroTheme.carbonBlack)),
+              const Expanded(
+                child: Text('Booking for family member or friend', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandNavy)),
+              ),
             ],
           ),
           if (!_isForSelf) ...[
             const SizedBox(height: 8),
+            // Name + phone on their own row (safe at 320px)
             Row(
               children: [
                 Expanded(
@@ -1676,22 +1893,27 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     decoration: _inputDecoration('Mobile Number (10 digits)'),
                   ),
                 ),
-                const SizedBox(width: 8),
-                DropdownButton<String>(
-                  value: _relationship,
-                  items: _relationshipOptions.map((r) => DropdownMenuItem(value: r, child: Text(r, style: const TextStyle(fontSize: 12)))).toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() {
-                        _relationship = val;
-                        if (val != 'Other') {
-                          _customRelationshipController.clear();
-                        }
-                      });
-                    }
-                  },
-                ),
               ],
+            ),
+            const SizedBox(height: 8),
+            // Relationship on its own row
+            DropdownButtonFormField<String>(
+              initialValue: _relationship,
+              isExpanded: true,
+              decoration: _inputDecoration('Relationship'),
+              items: _relationshipOptions
+                  .map((r) => DropdownMenuItem(value: r, child: Text(r, style: const TextStyle(fontSize: 12))))
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() {
+                    _relationship = val;
+                    if (val != 'Other') {
+                      _customRelationshipController.clear();
+                    }
+                  });
+                }
+              },
             ),
             if (_relationship == 'Other') ...[
               const SizedBox(height: 8),
@@ -1807,8 +2029,10 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           ),
 
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               OutlinedButton(
                 onPressed: () => setState(() {
@@ -1816,7 +2040,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   _currentStep = 0;
                 }),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: FixKaroTheme.mutedText,
+                  foregroundColor: FixKaroDesignSystem.mutedBrown,
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                 ),
@@ -1848,10 +2072,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         });
                       },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: FixKaroTheme.softFawn,
-                  foregroundColor: FixKaroTheme.carbonBlack,
+                  backgroundColor: FixKaroDesignSystem.brandOrange,
+                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                  ),
                   elevation: 0,
                 ),
                 child: const Text('Next: Choose Date & Time', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -1968,32 +2194,58 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     final validSlots = _getValidSlotsForDate(_selectedDate);
 
     return Container(
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: FixKaroDesignSystem.cardSurface,
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
         border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                '3. Select Date & Time Slot',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+          // Premium navy header band
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              gradient: FixKaroDesignSystem.hero3DGradient,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(FixKaroDesignSystem.radiusLg),
               ),
-              TextButton.icon(
-                onPressed: _pickCustomTime,
-                icon: const Icon(Icons.edit_calendar_rounded, size: 15),
-                label: const Text('Custom Slot', style: TextStyle(fontSize: 12)),
-              ),
-            ],
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                const Text(
+                  '3. Select Date & Time Slot',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _pickCustomTime,
+                  icon: const Icon(Icons.edit_calendar_rounded, size: 15, color: FixKaroDesignSystem.brandGoldLight),
+                  label: const Text(
+                    'Custom Slot',
+                    style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandGoldLight),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+          const SizedBox(height: 0), // anchor
 
-          const Text('Select Date', style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
+              const Text('Select Date', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -2019,10 +2271,10 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: isSelected ? FixKaroTheme.softFawn : FixKaroDesignSystem.ivoryMist,
+                        color: isSelected ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.ivoryMist,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: isSelected ? FixKaroTheme.softFawn : FixKaroDesignSystem.cardBorder,
+                          color: isSelected ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.cardBorder,
                         ),
                       ),
                       child: Column(
@@ -2030,7 +2282,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           Text(
                             ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.weekday % 7],
                             style: TextStyle(
-                              color: isSelected ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
+                              color: isSelected ? Colors.white : FixKaroDesignSystem.mutedBrown,
                               fontSize: 11,
                             ),
                           ),
@@ -2049,19 +2301,19 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           ),
           const SizedBox(height: 18),
 
-          const Text('Select Time Slot', style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
+              const Text('Select Time Slot', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           if (_isCustomSlot) ...[
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
+                color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: FixKaroTheme.softFawn),
+                border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.5)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.access_time_rounded, color: FixKaroTheme.carbonBlack, size: 16),
+                  const Icon(Icons.access_time_rounded, color: FixKaroDesignSystem.brandOrange, size: 16),
                   const SizedBox(width: 8),
                   Text(_selectedTimeSlot, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                   const Spacer(),
@@ -2085,13 +2337,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           if (val) setState(() => _selectedTimeSlot = slot);
                         }
                       : null,
-                  selectedColor: FixKaroTheme.softFawn,
+                  selectedColor: FixKaroDesignSystem.brandOrange,
                   backgroundColor: FixKaroDesignSystem.ivoryMist,
                   disabledColor: FixKaroDesignSystem.ivoryMist.withValues(alpha: 0.5),
                   labelStyle: TextStyle(
                     color: isSelected
-                        ? FixKaroTheme.carbonBlack
-                        : (isAvailable ? FixKaroTheme.mutedText : FixKaroTheme.mutedText.withValues(alpha: 0.4)),
+                        ? Colors.white
+                        : (isAvailable ? FixKaroDesignSystem.brandNavy : FixKaroDesignSystem.mutedBrown.withValues(alpha: 0.4)),
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                     fontSize: 12,
                   ),
@@ -2103,57 +2355,92 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             ),
           ],
 
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Checkbox(
-                value: _callBeforeArriving,
-                onChanged: (val) => setState(() => _callBeforeArriving = val ?? false),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Checkbox(
+                        value: _callBeforeArriving,
+                        onChanged: (val) => setState(() => _callBeforeArriving = val ?? false),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        activeColor: FixKaroDesignSystem.brandOrange,
+                      ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 190),
+                        child: const Text(
+                          'Call before arriving',
+                          style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Checkbox(
+                        value: _isFlexibleTiming,
+                        onChanged: (val) => setState(() => _isFlexibleTiming = val ?? false),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        activeColor: FixKaroDesignSystem.brandOrange,
+                      ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 190),
+                        child: const Text(
+                          'Flexible timing',
+                          style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const Text('Call before arriving', style: TextStyle(fontSize: 12, color: FixKaroTheme.carbonBlack)),
-              const SizedBox(width: 16),
-              Checkbox(
-                value: _isFlexibleTiming,
-                onChanged: (val) => setState(() => _isFlexibleTiming = val ?? false),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              const Text('Flexible timing', style: TextStyle(fontSize: 12, color: FixKaroTheme.carbonBlack)),
-            ],
-          ),
 
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              OutlinedButton(
-                onPressed: () => setState(() {
-                  _errorMessage = null;
-                  _currentStep = 1;
-                }),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: FixKaroTheme.mutedText,
-                  side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                ),
-                child: const Text('Back'),
-              ),
-              ElevatedButton(
-                onPressed: () => setState(() {
-                  _errorMessage = null;
-                  _currentStep = 3;
-                }),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: FixKaroTheme.softFawn,
-                  foregroundColor: FixKaroTheme.carbonBlack,
-                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  elevation: 0,
-                ),
-                child: const Text('Next: Review Summary', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 20),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => setState(() {
+                      _errorMessage = null;
+                      _currentStep = 1;
+                    }),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: FixKaroDesignSystem.mutedBrown,
+                      side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    ),
+                    child: const Text('Back'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => setState(() {
+                      _errorMessage = null;
+                      _currentStep = 3;
+                    }),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: FixKaroDesignSystem.brandOrange,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: const Text('Next: Review Summary', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
               ),
             ],
           ),
+        ),
         ],
       ),
     );
@@ -2175,334 +2462,427 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         : '$street (${pincode.isNotEmpty ? pincode : '110070'})';
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
         color: FixKaroDesignSystem.cardSurface,
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
         border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '4. Booking Review & Quote',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
-          ),
-          const SizedBox(height: 10),
-
-          _buildSummaryRow('Service', _currentService.name),
-          _buildSummaryRow('Tier', '$_selectedOption (Qty: $_quantity)'),
-          _buildSummaryRow('Schedule', '${_selectedDate.day}/${_selectedDate.month} • $_selectedTimeSlot'),
-          _buildSummaryRow('Address', displayAddress),
-          Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
-
-          // Promo / Coupon Code Section
+          // Premium navy header band
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             decoration: BoxDecoration(
-              color: FixKaroDesignSystem.heroSurface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              gradient: FixKaroDesignSystem.hero3DGradient,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(FixKaroDesignSystem.radiusLg),
+              ),
             ),
-            child: Row(
-              children: [
-                const Icon(Icons.local_offer_outlined, size: 15, color: FixKaroTheme.softFawn),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: TextField(
-                    controller: _couponController,
-                    textCapitalization: TextCapitalization.characters,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                    decoration: InputDecoration(
-                      hintText: _appliedCoupon != null
-                          ? 'Coupon applied: $_appliedCoupon'
-                          : 'Enter coupon (e.g. FIXKARO150)',
-                      hintStyle: TextStyle(
-                        color: _appliedCoupon != null
-                            ? FixKaroDesignSystem.successGreen
-                            : FixKaroTheme.mutedText,
-                        fontSize: 11,
-                      ),
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ),
-                if (_appliedCoupon != null)
-                  IconButton(
-                    icon: const Icon(Icons.close, size: 15, color: FixKaroDesignSystem.errorRose),
-                    onPressed: _removeCoupon,
-                    tooltip: 'Remove Coupon',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
-                  )
-                else
-                  TextButton(
-                    onPressed: _isValidatingCoupon ? null : _applyCoupon,
-                    style: TextButton.styleFrom(
-                      foregroundColor: FixKaroTheme.carbonBlack,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                    ),
-                    child: _isValidatingCoupon
-                        ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-                  ),
-              ],
+            child: const Text(
+              '4. Booking Review & Quote',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                letterSpacing: -0.2,
+              ),
             ),
           ),
-          if (_couponError != null) ...[
-            const SizedBox(height: 2),
-            Text(_couponError!, style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 10)),
-          ],
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerRight,
-            child: InkWell(
-              onTap: () {
-                CustomerWebOffersModal.show(
-                  context,
-                  onApplyCoupon: (code) {
-                    _couponController.text = code;
-                    _applyCoupon();
-                  },
-                );
-              },
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.percent_rounded, size: 11, color: FixKaroTheme.softFawn),
-                  SizedBox(width: 3),
-                  Text(
-                    'View Available Offers',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: FixKaroTheme.carbonBlack,
-                      decoration: TextDecoration.underline,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSummaryRow('Service', _currentService.name),
+                _buildSummaryRow('Tier', '$_selectedOption (Qty: $_quantity)'),
+                if (_selectedOption.contains('Express')) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                      border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.25)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.bolt_rounded, size: 14, color: FixKaroDesignSystem.brandOrange),
+                        SizedBox(width: 5),
+                        Text(
+                          'Express Priority Dispatch (+₹100 fee included • subject to pro availability)',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: FixKaroDesignSystem.brandOrange,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
+                _buildSummaryRow('Schedule', '${_selectedDate.day}/${_selectedDate.month} • $_selectedTimeSlot'),
+                _buildSummaryRow('Address', displayAddress),
+                const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
 
-          // Payment Method Choice & Wallet
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const Text('Pay via:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-              ChoiceChip(
-                label: const Text('Pay on Completion', style: TextStyle(fontSize: 11)),
-                selected: _selectedPaymentMethod == PaymentMethodType.payOnCompletion,
-                onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.payOnCompletion),
-                selectedColor: FixKaroTheme.softFawn,
-              ),
-              ChoiceChip(
-                label: const Text('UPI', style: TextStyle(fontSize: 11)),
-                selected: _selectedPaymentMethod == PaymentMethodType.upi,
-                onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.upi),
-                selectedColor: FixKaroTheme.softFawn,
-              ),
-              ChoiceChip(
-                label: const Text('Card', style: TextStyle(fontSize: 11)),
-                selected: _selectedPaymentMethod == PaymentMethodType.creditDebitCard,
-                onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.creditDebitCard),
-                selectedColor: FixKaroTheme.softFawn,
-              ),
-              if (walletBalance > 0)
-                FilterChip(
-                  label: Text('Use Wallet (₹${walletBalance.toStringAsFixed(0)})', style: const TextStyle(fontSize: 11)),
-                  selected: _useWallet,
-                  onSelected: (val) => setState(() => _useWallet = val),
-                  selectedColor: FixKaroTheme.softFawn,
-                ),
-            ],
-          ),
-
-          // Loyalty Coins Redemption
-          ValueListenableBuilder<int>(
-            valueListenable: LoyaltyRepository.instance.pointsBalanceNotifier,
-            builder: (context, coinBalance, _) {
-              if (coinBalance <= 0) return const SizedBox.shrink();
-              final maxCoins = (coinBalance > breakdown.totalAmount) ? breakdown.totalAmount.floor() : coinBalance;
-              if (maxCoins <= 0) return const SizedBox.shrink();
-              // Clamp current selection to valid range
-              if (_loyaltyCoinsToRedeem > maxCoins) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) setState(() => _loyaltyCoinsToRedeem = maxCoins);
-                });
-              }
-              return Container(
-                margin: const EdgeInsets.only(top: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: FixKaroDesignSystem.heroSurface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: FixKaroDesignSystem.cardBorder),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.stars_rounded, size: 15, color: FixKaroTheme.softFawn),
-                        const SizedBox(width: 6),
-                        Text(
-                          'FixKaro Coins  •  Balance: $coinBalance coins = ₹$coinBalance',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                // Promo / Coupon Code Section
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: FixKaroDesignSystem.heroSurface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.local_offer_outlined, size: 15, color: FixKaroDesignSystem.brandOrange),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: TextField(
+                          controller: _couponController,
+                          textCapitalization: TextCapitalization.characters,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          decoration: InputDecoration(
+                            hintText: _appliedCoupon != null
+                                ? 'Coupon applied: $_appliedCoupon'
+                                : 'Enter coupon (e.g. FIXKARO150)',
+                            hintStyle: TextStyle(
+                              color: _appliedCoupon != null
+                                  ? FixKaroDesignSystem.successGreen
+                                  : FixKaroDesignSystem.mutedBrown,
+                              fontSize: 11,
+                            ),
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: FixKaroTheme.softFawn,
-                        thumbColor: FixKaroTheme.softFawn,
-                        inactiveTrackColor: FixKaroDesignSystem.cardBorder,
-                        trackHeight: 3,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
                       ),
-                      child: Slider(
-                        min: 0,
-                        max: maxCoins.toDouble(),
-                        divisions: maxCoins > 0 ? maxCoins : 1,
-                        value: _loyaltyCoinsToRedeem.clamp(0, maxCoins).toDouble(),
-                        onChanged: (val) => setState(() => _loyaltyCoinsToRedeem = val.round()),
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      if (_appliedCoupon != null)
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 15, color: FixKaroDesignSystem.errorRose),
+                          onPressed: _removeCoupon,
+                          tooltip: 'Remove Coupon',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                        )
+                      else
+                        TextButton(
+                          onPressed: _isValidatingCoupon ? null : _applyCoupon,
+                          style: TextButton.styleFrom(
+                            foregroundColor: FixKaroDesignSystem.brandNavy,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          child: _isValidatingCoupon
+                              ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                        ),
+                    ],
+                  ),
+                ),
+                if (_couponError != null) ...[
+                  const SizedBox(height: 2),
+                  Text(_couponError!, style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 10)),
+                ],
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: InkWell(
+                    onTap: () {
+                      CustomerWebOffersModal.show(
+                        context,
+                        onApplyCoupon: (code) {
+                          _couponController.text = code;
+                          _applyCoupon();
+                        },
+                      );
+                    },
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
+                        Icon(Icons.percent_rounded, size: 11, color: FixKaroDesignSystem.brandOrange),
+                        SizedBox(width: 3),
                         Text(
-                          _loyaltyCoinsToRedeem > 0
-                              ? 'Redeeming $_loyaltyCoinsToRedeem coins  →  -₹$_loyaltyCoinsToRedeem off'
-                              : 'Slide to redeem coins (1 coin = ₹1)',
+                          'View Available Offers',
                           style: TextStyle(
                             fontSize: 11,
-                            color: _loyaltyCoinsToRedeem > 0
-                                ? FixKaroDesignSystem.successGreen
-                                : FixKaroTheme.mutedText,
-                            fontWeight: _loyaltyCoinsToRedeem > 0 ? FontWeight.bold : FontWeight.normal,
+                            fontWeight: FontWeight.bold,
+                            color: FixKaroDesignSystem.brandNavy,
+                            decoration: TextDecoration.underline,
                           ),
                         ),
-                        if (_loyaltyCoinsToRedeem > 0)
-                          GestureDetector(
-                            onTap: () => setState(() => _loyaltyCoinsToRedeem = 0),
-                            child: const Text(
-                              'Clear',
-                              style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.bold),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // Payment Method Choice & Wallet
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('Pay via:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+                    ChoiceChip(
+                      label: const Text('Pay on Completion', style: TextStyle(fontSize: 11)),
+                      selected: _selectedPaymentMethod == PaymentMethodType.payOnCompletion,
+                      onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.payOnCompletion),
+                      selectedColor: FixKaroDesignSystem.brandGoldLight,
+                    ),
+                    ChoiceChip(
+                      label: const Text('UPI', style: TextStyle(fontSize: 11)),
+                      selected: _selectedPaymentMethod == PaymentMethodType.upi,
+                      onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.upi),
+                      selectedColor: FixKaroDesignSystem.brandGoldLight,
+                    ),
+                    ChoiceChip(
+                      label: const Text('Card', style: TextStyle(fontSize: 11)),
+                      selected: _selectedPaymentMethod == PaymentMethodType.creditDebitCard,
+                      onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.creditDebitCard),
+                      selectedColor: FixKaroDesignSystem.brandGoldLight,
+                    ),
+                    if (walletBalance > 0)
+                      FilterChip(
+                        label: Text('Use Wallet (₹${walletBalance.toStringAsFixed(0)})', style: const TextStyle(fontSize: 11)),
+                        selected: _useWallet,
+                        onSelected: (val) => setState(() => _useWallet = val),
+                        selectedColor: FixKaroDesignSystem.brandGoldLight,
+                      ),
+                  ],
+                ),
+
+                // Loyalty Coins Redemption
+                ValueListenableBuilder<int>(
+                  valueListenable: LoyaltyRepository.instance.pointsBalanceNotifier,
+                  builder: (context, coinBalance, _) {
+                    if (coinBalance <= 0) return const SizedBox.shrink();
+                    final maxCoins = (coinBalance > breakdown.totalAmount) ? breakdown.totalAmount.floor() : coinBalance;
+                    if (maxCoins <= 0) return const SizedBox.shrink();
+                    if (_loyaltyCoinsToRedeem > maxCoins) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) setState(() => _loyaltyCoinsToRedeem = maxCoins);
+                      });
+                    }
+                    return Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: FixKaroDesignSystem.heroSurface,
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                        border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.25)),
+                        boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.stars_rounded, size: 15, color: FixKaroDesignSystem.brandOrange),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'FixKaro Coins  •  Balance: $coinBalance coins = ₹$coinBalance',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              activeTrackColor: FixKaroDesignSystem.brandOrange,
+                              thumbColor: FixKaroDesignSystem.brandOrange,
+                              inactiveTrackColor: FixKaroDesignSystem.cardBorder,
+                              trackHeight: 3,
+                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                            ),
+                            child: Slider(
+                              min: 0,
+                              max: maxCoins.toDouble(),
+                              divisions: maxCoins > 0 ? maxCoins : 1,
+                              value: _loyaltyCoinsToRedeem.clamp(0, maxCoins).toDouble(),
+                              onChanged: (val) => setState(() => _loyaltyCoinsToRedeem = val.round()),
                             ),
                           ),
-                      ],
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _loyaltyCoinsToRedeem > 0
+                                      ? 'Redeeming $_loyaltyCoinsToRedeem coins  →  -₹$_loyaltyCoinsToRedeem off'
+                                      : 'Slide to redeem coins (1 coin = ₹1)',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: _loyaltyCoinsToRedeem > 0
+                                        ? FixKaroDesignSystem.successGreen
+                                        : FixKaroDesignSystem.mutedBrown,
+                                    fontWeight: _loyaltyCoinsToRedeem > 0 ? FontWeight.bold : FontWeight.normal,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (_loyaltyCoinsToRedeem > 0)
+                                GestureDetector(
+                                  onTap: () => setState(() => _loyaltyCoinsToRedeem = 0),
+                                  child: const Text(
+                                    'Clear',
+                                    style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
+
+                // Price Breakdown
+                _buildSummaryRow('Base Service Price', '₹${breakdown.basePrice.toStringAsFixed(0)}'),
+                _buildSummaryRow('Convenience & Safety Fee', '₹${breakdown.serviceFee.toStringAsFixed(0)}'),
+                if (breakdown.discountAmount > 0)
+                  _buildSummaryRow(
+                    'Promo Discount (${breakdown.appliedCouponCode ?? "Coupon"})',
+                    '-₹${breakdown.discountAmount.toStringAsFixed(0)}',
+                    isDiscount: true,
+                  ),
+                if (_useWallet && walletBalance > 0) ...[
+                  Builder(builder: (_) {
+                    final net = PricingEngine.calculateNetPayable(
+                      totalAmount: breakdown.totalAmount,
+                      walletBalance: walletBalance,
+                      useWallet: _useWallet,
+                      loyaltyCoinsToRedeem: _loyaltyCoinsToRedeem,
+                    );
+                    final effWallet = net['effectiveWallet'] ?? 0.0;
+                    return _buildSummaryRow(
+                      'Wallet Deduction',
+                      '-₹${effWallet.toStringAsFixed(0)}',
+                      isDiscount: true,
+                    );
+                  }),
+                ],
+                if (_loyaltyCoinsToRedeem > 0) ...[
+                  Builder(builder: (_) {
+                    final net = PricingEngine.calculateNetPayable(
+                      totalAmount: breakdown.totalAmount,
+                      walletBalance: walletBalance,
+                      useWallet: _useWallet,
+                      loyaltyCoinsToRedeem: _loyaltyCoinsToRedeem,
+                    );
+                    final effCoins = (net['effectiveCoins'] ?? 0.0).round();
+                    return _buildSummaryRow(
+                      'FixKaro Coins Discount',
+                      '-₹$effCoins',
+                      isDiscount: true,
+                    );
+                  }),
+                ],
+                _buildSummaryRow('Taxes & GST (5%)', '₹${breakdown.tax.toStringAsFixed(0)}'),
+                const SizedBox(height: 8),
+
+                // Grand total card
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    gradient: FixKaroDesignSystem.hero3DGradient,
+                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                    boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
+                  ),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Grand Total',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            Text(
+                              'Inclusive of all taxes & fees',
+                              style: TextStyle(
+                                color: Colors.white54,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '₹${payable.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => setState(() {
+                                _errorMessage = null;
+                                _currentStep = 2;
+                              }),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: FixKaroDesignSystem.mutedBrown,
+                        side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                      ),
+                      child: const Text('Back'),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: _isSubmitting ? null : _handleConfirmBooking,
+                      icon: _isSubmitting
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.check_circle_outline, size: 15),
+                      label: Text(_isSubmitting ? 'Confirming...' : 'Confirm & Request Specialist'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: FixKaroDesignSystem.brandOrange,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                        ),
+                        elevation: 0,
+                      ),
                     ),
                   ],
                 ),
-              );
-            },
-          ),
-          Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
-
-          // Price Breakdown
-          _buildSummaryRow('Base Service Price', '₹${breakdown.basePrice.toStringAsFixed(0)}'),
-          _buildSummaryRow('Convenience & Safety Fee', '₹${breakdown.serviceFee.toStringAsFixed(0)}'),
-          if (breakdown.discountAmount > 0)
-            _buildSummaryRow(
-              'Promo Discount (${breakdown.appliedCouponCode ?? "Coupon"})',
-              '-₹${breakdown.discountAmount.toStringAsFixed(0)}',
-              isDiscount: true,
+              ],
             ),
-          if (_useWallet && walletBalance > 0) ...[
-            Builder(builder: (_) {
-              final net = PricingEngine.calculateNetPayable(
-                totalAmount: breakdown.totalAmount,
-                walletBalance: walletBalance,
-                useWallet: _useWallet,
-                loyaltyCoinsToRedeem: _loyaltyCoinsToRedeem,
-              );
-              final effWallet = net['effectiveWallet'] ?? 0.0;
-              return _buildSummaryRow(
-                'Wallet Deduction',
-                '-₹${effWallet.toStringAsFixed(0)}',
-                isDiscount: true,
-              );
-            }),
-          ],
-          if (_loyaltyCoinsToRedeem > 0) ...[
-            Builder(builder: (_) {
-              final net = PricingEngine.calculateNetPayable(
-                totalAmount: breakdown.totalAmount,
-                walletBalance: walletBalance,
-                useWallet: _useWallet,
-                loyaltyCoinsToRedeem: _loyaltyCoinsToRedeem,
-              );
-              final effCoins = (net['effectiveCoins'] ?? 0.0).round();
-              return _buildSummaryRow(
-                'FixKaro Coins Discount',
-                '-₹$effCoins',
-                isDiscount: true,
-              );
-            }),
-          ],
-          _buildSummaryRow('Taxes & GST (5%)', '₹${breakdown.tax.toStringAsFixed(0)}'),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Grand Total', style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 15, fontWeight: FontWeight.bold)),
-              Text(
-                '₹${payable.toStringAsFixed(0)}',
-                style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 18, fontWeight: FontWeight.w900),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              OutlinedButton(
-                onPressed: _isSubmitting
-                    ? null
-                    : () => setState(() {
-                          _errorMessage = null;
-                          _currentStep = 2;
-                        }),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: FixKaroTheme.mutedText,
-                  side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                ),
-                child: const Text('Back'),
-              ),
-              ElevatedButton.icon(
-                onPressed: _isSubmitting ? null : _handleConfirmBooking,
-                icon: _isSubmitting
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.check_circle_outline, size: 15),
-                label: Text(_isSubmitting ? 'Confirming...' : 'Confirm & Request Specialist'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: FixKaroDesignSystem.successGreen,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  elevation: 0,
-                ),
-              ),
-            ],
           ),
         ],
       ),
     );
   }
-
 
   Widget _buildSummaryRow(String label, String value, {bool isDiscount = false}) {
     return Padding(
@@ -2511,7 +2891,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+          Flexible(child: Text(label, style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12), overflow: TextOverflow.ellipsis)),
           const SizedBox(width: 14),
           Flexible(
             child: Text(
@@ -2533,25 +2913,20 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   // FINAL CONFIRMATION & SUCCESS SCREEN
   // ==========================================
   Widget _buildConfirmationSuccessView(BuildContext context, BookingModel booking) {
+    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
     return SingleChildScrollView(
       child: CustomerWebResponsiveContainer(
-        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+        padding: EdgeInsets.symmetric(vertical: isMobile ? 20 : 36, horizontal: isMobile ? 12 : 20),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: Container(
-              padding: const EdgeInsets.all(32),
+              padding: EdgeInsets.all(isMobile ? 16 : 32),
               decoration: BoxDecoration(
                 color: FixKaroDesignSystem.cardSurface,
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusXl),
                 border: Border.all(color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.4)),
-                boxShadow: [
-                  BoxShadow(
-                    color: FixKaroTheme.carbonBlack.withValues(alpha: 0.06),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+                boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 3),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -2567,13 +2942,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   const SizedBox(height: 18),
                   const Text(
                     'Booking Confirmed!',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: FixKaroTheme.carbonBlack),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: FixKaroDesignSystem.brandNavy),
                   ),
                   const SizedBox(height: 6),
                   const Text(
                     'Your service request has been received by our dispatch team.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+                    style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 13),
                   ),
                   const SizedBox(height: 20),
 
@@ -2589,24 +2964,30 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Booking ID', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                            Row(
-                              children: [
-                                SelectableText(
-                                  booking.id,
-                                  style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 13),
-                                ),
-                                const SizedBox(width: 4),
-                                InkWell(
-                                  onTap: () {
-                                    Clipboard.setData(ClipboardData(text: booking.id));
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('Booking ID copied to clipboard!')),
-                                    );
-                                  },
-                                  child: const Icon(Icons.copy_rounded, size: 14, color: FixKaroTheme.mutedText),
-                                ),
-                              ],
+                            const Text('Booking ID', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: SelectableText(
+                                      booking.id,
+                                      style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  InkWell(
+                                    onTap: () {
+                                      Clipboard.setData(ClipboardData(text: booking.id));
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Booking ID copied to clipboard!')),
+                                      );
+                                    },
+                                    child: const Icon(Icons.copy_rounded, size: 14, color: FixKaroDesignSystem.mutedBrown),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -2614,7 +2995,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Service', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                            const Text('Service', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
@@ -2630,7 +3011,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Scheduled Slot', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                            const Text('Scheduled Slot', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
@@ -2646,7 +3027,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Payment', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                            const Text('Payment', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
@@ -2662,7 +3043,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Status', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                            const Text('Status', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
@@ -2689,18 +3070,18 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
-                      color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.3)),
+                      color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                      border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.pin_rounded, color: FixKaroTheme.carbonBlack, size: 18),
+                        const Icon(Icons.pin_rounded, color: FixKaroDesignSystem.brandOrange, size: 18),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
                             'Doorstep Verification PIN:',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                           ),
                         ),
                         Container(
@@ -2712,7 +3093,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           ),
                           child: Text(
                             (booking.id.hashCode.abs() % 9000 + 1000).toString(),
-                            style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 13),
+                            style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 13, color: FixKaroDesignSystem.brandNavy),
                           ),
                         ),
                       ],
@@ -2735,9 +3116,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       icon: const Icon(Icons.navigation_rounded, size: 18),
                       label: const Text('Track Live Booking Status', style: TextStyle(fontWeight: FontWeight.bold)),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroTheme.softFawn,
-                        foregroundColor: FixKaroTheme.carbonBlack,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        backgroundColor: FixKaroDesignSystem.brandOrange,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                        ),
                         elevation: 0,
                       ),
                     ),
@@ -2752,9 +3135,9 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       icon: const Icon(Icons.receipt_long_rounded, size: 18),
                       label: const Text('View in My Bookings'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: FixKaroTheme.carbonBlack,
+                        foregroundColor: FixKaroDesignSystem.brandNavy,
                         side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
                       ),
                     ),
                   ),
@@ -2767,8 +3150,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         builder: (_) => BookingReceiptDialog(booking: booking),
                       );
                     },
-                    icon: const Icon(Icons.description_outlined, size: 15),
-                    label: const Text('View Official Tax Receipt', style: TextStyle(fontSize: 12)),
+                    icon: const Icon(Icons.description_outlined, size: 15, color: FixKaroDesignSystem.brandOrange),
+                    label: const Text('View Official Tax Receipt', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandOrange, fontWeight: FontWeight.w600)),
                   ),
                 ],
               ),
@@ -2795,9 +3178,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             children: [
               const Icon(Icons.verified_rounded, color: FixKaroDesignSystem.successGreen, size: 18),
               const SizedBox(width: 6),
-              const Text(
-                'FixKaro Service Guarantee',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+              const Expanded(
+                child: Text(
+                  'FixKaro Service Guarantee',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
+                ),
               ),
             ],
           ),
@@ -2829,8 +3214,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-              Text(subtitle, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText, height: 1.3)),
+              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+              Text(subtitle, style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.mutedBrown, height: 1.3)),
             ],
           ),
         ),
@@ -2855,7 +3240,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: FixKaroTheme.softFawn, width: 2),
+        borderSide: const BorderSide(color: FixKaroDesignSystem.brandOrange, width: 2),
       ),
     );
   }

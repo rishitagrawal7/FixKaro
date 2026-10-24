@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../core/widgets/fixkaro_widgets.dart';
 import '../../data/wallet_repository.dart';
 
@@ -19,7 +18,7 @@ class _CustomerWebWalletModalState extends State<CustomerWebWalletModal> {
   Widget build(BuildContext context) {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: FixKaroDesignSystem.cardSurface,
+      backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540, maxHeight: 680),
@@ -34,21 +33,21 @@ class _CustomerWebWalletModalState extends State<CustomerWebWalletModal> {
                 children: [
                   const Row(
                     children: [
-                      Icon(Icons.account_balance_wallet_rounded, color: FixKaroTheme.softFawn, size: 24),
+                      Icon(Icons.account_balance_wallet_rounded, color: FixKaroDesignSystem.brandNavy, size: 24),
                       SizedBox(width: 10),
                       Text(
                         'FixKaro Wallet',
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: FixKaroTheme.carbonBlack,
+                          color: FixKaroDesignSystem.brandNavy,
                         ),
                       ),
                     ],
                   ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded, color: FixKaroTheme.mutedText),
+                    icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
                     splashRadius: 20,
                   ),
                 ],
@@ -63,15 +62,15 @@ class _CustomerWebWalletModalState extends State<CustomerWebWalletModal> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF2C221E), Color(0xFF1E1714)],
+                      gradient: LinearGradient(
+                        colors: [FixKaroDesignSystem.brandNavy, const Color(0xFF1A3A5C)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
+                          color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.2),
                           blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
@@ -100,10 +99,12 @@ class _CustomerWebWalletModalState extends State<CustomerWebWalletModal> {
                         ),
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: FixKaroTheme.softFawn,
+                            backgroundColor: FixKaroDesignSystem.brandOrange,
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            elevation: 2,
+                            shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                           ),
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: const Text('Add Money', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -177,7 +178,7 @@ class _CustomerWebWalletModalState extends State<CustomerWebWalletModal> {
                           ),
                           subtitle: Text(
                             '${tx.createdAt.day}/${tx.createdAt.month}/${tx.createdAt.year} • ${tx.source.name}',
-                            style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11),
+                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                           ),
                           trailing: Text(
                             '${isCredit ? "+" : "-"}₹${tx.amount.toStringAsFixed(2)}',
@@ -205,9 +206,13 @@ class _CustomerWebWalletModalState extends State<CustomerWebWalletModal> {
   Widget _buildFilterChip(String key, String label) {
     final isSelected = _selectedFilter == key;
     return ChoiceChip(
-      label: Text(label, style: TextStyle(fontSize: 11, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+      label: Text(label, style: TextStyle(
+        fontSize: 11,
+        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+        color: isSelected ? FixKaroDesignSystem.brandNavy : const Color(0xFF64748B),
+      )),
       selected: isSelected,
-      selectedColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+      selectedColor: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.1),
       onSelected: (_) => setState(() => _selectedFilter = key),
     );
   }
@@ -220,13 +225,14 @@ class _CustomerWebWalletModalState extends State<CustomerWebWalletModal> {
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Add Money to Wallet', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+          title: Text('Add Money to Wallet', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: FixKaroDesignSystem.brandNavy)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Enter amount to top up:', style: TextStyle(fontSize: 13, color: FixKaroTheme.mutedText)),
+              const Text('Enter amount to top up:', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
               const SizedBox(height: 12),
               TextField(
                 controller: amountController,
@@ -243,7 +249,10 @@ class _CustomerWebWalletModalState extends State<CustomerWebWalletModal> {
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        foregroundColor: FixKaroDesignSystem.brandNavy,
+                      ),
                       onPressed: () => amountController.text = quickAmt.toString(),
                       child: Text('+₹$quickAmt', style: const TextStyle(fontSize: 12)),
                     ),
@@ -255,12 +264,14 @@ class _CustomerWebWalletModalState extends State<CustomerWebWalletModal> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('Cancel'),
+              child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroTheme.softFawn,
+                backgroundColor: FixKaroDesignSystem.brandOrange,
                 foregroundColor: Colors.white,
+                elevation: 2,
+                shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
               ),
               onPressed: isProcessing
                   ? null

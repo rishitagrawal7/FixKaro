@@ -329,6 +329,7 @@ void main() {
     expect(find.text('Service Catalog'), findsOneWidget);
 
     // 2. Click on a service card to open Service Details
+    await tester.ensureVisible(find.text('Fan & Wiring Care').first);
     await tester.tap(find.text('Fan & Wiring Care').first);
     await tester.pumpAndSettle();
 

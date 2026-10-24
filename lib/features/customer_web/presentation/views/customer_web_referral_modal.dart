@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/profile/data/profile_repository.dart';
 
 class CustomerWebReferralModal extends StatelessWidget {
@@ -11,7 +10,7 @@ class CustomerWebReferralModal extends StatelessWidget {
     return showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -52,10 +51,10 @@ class CustomerWebReferralModal extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                        color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.card_giftcard_rounded, color: FixKaroTheme.carbonBlack, size: 22),
+                      child: const Icon(Icons.card_giftcard_rounded, color: FixKaroDesignSystem.brandNavy, size: 22),
                     ),
                     const SizedBox(width: 12),
                     const Column(
@@ -66,19 +65,19 @@ class CustomerWebReferralModal extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: FixKaroTheme.carbonBlack,
+                            color: FixKaroDesignSystem.brandNavy,
                           ),
                         ),
                         Text(
                           'Give ₹50, Get ₹100 for every friend',
-                          style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                         ),
                       ],
                     ),
                   ],
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                  icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
@@ -91,17 +90,18 @@ class CustomerWebReferralModal extends StatelessWidget {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF2C241E), Color(0xFF1B1512)],
+                  colors: [FixKaroDesignSystem.brandNavy, Color(0xFF1A3A5C)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(16),
+                boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 3),
               ),
               child: Column(
                 children: [
                   const Text(
                     'YOUR UNIQUE REFERRAL CODE',
-                    style: TextStyle(color: FixKaroTheme.softFawn, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.bold),
+                    style: TextStyle(color: FixKaroDesignSystem.brandOrange, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
                   Container(
@@ -109,7 +109,7 @@ class CustomerWebReferralModal extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.5)),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -125,7 +125,7 @@ class CustomerWebReferralModal extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                         IconButton(
-                          icon: const Icon(Icons.copy_rounded, color: FixKaroTheme.softFawn, size: 20),
+                          icon: const Icon(Icons.copy_rounded, color: FixKaroDesignSystem.brandOrange, size: 20),
                           tooltip: 'Copy Code',
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: code));
@@ -149,7 +149,7 @@ class CustomerWebReferralModal extends StatelessWidget {
             const SizedBox(height: 20),
 
             // How It Works
-            const Text('How It Works', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+            const Text('How It Works', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
             const SizedBox(height: 12),
             _stepItem(1, 'Share your code', 'Send your unique code to friends and neighbors.'),
             _stepItem(2, 'Friend books a visit', 'They get ₹50 discount automatically on checkout.'),
@@ -160,7 +160,7 @@ class CustomerWebReferralModal extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: FixKaroDesignSystem.heroSurface,
+                color: const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: FixKaroDesignSystem.cardBorder),
               ),
@@ -169,9 +169,9 @@ class CustomerWebReferralModal extends StatelessWidget {
                 children: [
                   Column(
                     children: [
-                      Text('0', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: FixKaroTheme.carbonBlack)),
+                      Text('0', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: FixKaroDesignSystem.brandNavy)),
                       SizedBox(height: 2),
-                      Text('Friends Joined', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                      Text('Friends Joined', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                     ],
                   ),
                   VerticalDivider(color: FixKaroDesignSystem.cardBorder, width: 24),
@@ -179,7 +179,7 @@ class CustomerWebReferralModal extends StatelessWidget {
                     children: [
                       Text('₹0', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: FixKaroDesignSystem.successGreen)),
                       SizedBox(height: 2),
-                      Text('Earned to Wallet', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                      Text('Earned to Wallet', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                     ],
                   ),
                 ],
@@ -202,10 +202,11 @@ class CustomerWebReferralModal extends StatelessWidget {
                 icon: const Icon(Icons.share_rounded, size: 18),
                 label: const Text('Share Invite Link', style: TextStyle(fontWeight: FontWeight.bold)),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: FixKaroTheme.carbonBlack,
+                  backgroundColor: FixKaroDesignSystem.brandOrange,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  elevation: 0,
+                  elevation: 2,
+                  shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                 ),
               ),
             ),
@@ -222,16 +223,16 @@ class CustomerWebReferralModal extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 12,
-            backgroundColor: FixKaroTheme.softFawn,
-            child: Text('$step', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+            backgroundColor: FixKaroDesignSystem.brandNavy,
+            child: Text('$step', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+                Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
               ],
             ),
           ),

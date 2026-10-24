@@ -96,6 +96,7 @@ model User {
   workerRatings        WorkerRating[]          @relation("WorkerRatings")
   customerRatings      WorkerRating[]          @relation("CustomerRatings")
   workerSupportTickets WorkerSupportTicket[]   @relation("WorkerSupportTickets")
+  customerSupportTickets CustomerSupportTicket[] @relation("CustomerSupportTickets")
   ticketMessages       WorkerSupportMessage[]  @relation("TicketMessageSender")
   workerReferralsGiven WorkerReferral[]        @relation("ReferrerWorker")
   workerReferralsReceived WorkerReferral[]      @relation("ReferredWorker")
@@ -369,6 +370,7 @@ model Booking {
   bookingItems   BookingItem[]
   payments       Payment[]
   ledgerEntries  FinancialLedger[]
+  customerSupportTickets CustomerSupportTicket[] @relation("CustomerSupportTickets")
 
   @@index([customerId])
   @@index([status])
@@ -727,6 +729,34 @@ model WorkerSupportMessage {
 
   @@index([ticketId])
   @@map("worker_support_messages")
+}
+
+// ------------------------------------------------------
+// CUSTOMER SUPPORT & TICKETS
+// ------------------------------------------------------
+
+model CustomerSupportTicket {
+  id             String    @id @default(cuid())
+  customerId     String    @map("customer_id") @db.Uuid
+  bookingId      String?   @map("booking_id") @db.Uuid
+  subject        String    @db.VarChar(200)
+  description    String    @db.Text
+  category       String    @db.VarChar(100)
+  status         String    @default("OPEN") @db.VarChar(50)
+  priority       String    @default("MEDIUM") @db.VarChar(50)
+  idempotencyKey String?   @unique @map("idempotency_key") @db.VarChar(255)
+  agentNotes     String?   @map("agent_notes") @db.Text
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  customer User     @relation("CustomerSupportTickets", fields: [customerId], references: [id], onDelete: Cascade)
+  booking  Booking? @relation("CustomerSupportTickets", fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@index([bookingId])
+  @@index([status])
+  @@map("customer_support_tickets")
 }
 
 // ------------------------------------------------------

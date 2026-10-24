@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/home/data/home_repository.dart';
@@ -40,7 +39,7 @@ class CustomerWebBookingDetailsModal extends StatefulWidget {
     return showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -139,7 +138,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
           final refundAmount = _booking.totalPrice > 0 ? _booking.totalPrice : 299.0;
 
           return Dialog(
-            backgroundColor: FixKaroDesignSystem.cardSurface,
+            backgroundColor: Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -165,25 +164,25 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         const SizedBox(width: 12),
                         const Text(
                           'Cancel Booking',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
                     Text(
                       'Are you sure you want to cancel booking #${_booking.id}? Free cancellation applies before technician dispatch.',
-                      style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13, height: 1.4),
+                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.4),
                     ),
                     const SizedBox(height: 16),
                     const Text(
                       'Reason for Cancellation',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                     ),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
-                        color: FixKaroDesignSystem.ivoryMist,
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: FixKaroDesignSystem.cardBorder),
                       ),
@@ -191,7 +190,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         child: DropdownButton<String>(
                           value: selectedReason,
                           isExpanded: true,
-                          style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
+                          style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
                           items: reasons.map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
                           onChanged: (val) {
                             if (val != null) setDlgState(() => selectedReason = val);
@@ -203,15 +202,19 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       const SizedBox(height: 12),
                       TextField(
                         controller: otherController,
-                        style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
+                        style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
                         decoration: InputDecoration(
                           hintText: 'Please describe the cancellation reason...',
-                          hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.6), fontSize: 12),
+                          hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                           filled: true,
-                          fillColor: FixKaroDesignSystem.ivoryMist,
+                          fillColor: const Color(0xFFF8FAFC),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                             borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: FixKaroDesignSystem.brandNavy, width: 1.5),
                           ),
                         ),
                       ),
@@ -245,7 +248,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       children: [
                         TextButton(
                           onPressed: _isCancelling ? null : () => Navigator.of(dialogCtx).pop(),
-                          child: const Text('Keep Booking', style: TextStyle(color: FixKaroTheme.mutedText)),
+                          child: const Text('Keep Booking', style: TextStyle(color: Color(0xFF64748B))),
                         ),
                         const SizedBox(width: 8),
                         ElevatedButton(
@@ -388,7 +391,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
           }
 
           return Dialog(
-            backgroundColor: FixKaroDesignSystem.cardSurface,
+            backgroundColor: Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -406,25 +409,25 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: FixKaroTheme.softFawn.withValues(alpha: 0.25),
+                            color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.edit_calendar_rounded, color: FixKaroTheme.carbonBlack, size: 20),
+                          child: const Icon(Icons.edit_calendar_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                         ),
                         const SizedBox(width: 12),
                         const Text(
                           'Reschedule Booking',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
                     Text(
                       'Choose a convenient date and time slot for #${_booking.id}. Our specialist schedule will be verified in real time.',
-                      style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13, height: 1.4),
+                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.4),
                     ),
                     const SizedBox(height: 16),
-                    const Text('Select New Date', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                    const Text('Select New Date', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -434,9 +437,16 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         final isSel = selectedDate.year == d.year && selectedDate.month == d.month && selectedDate.day == d.day;
                         final label = i == 0 ? 'Tomorrow' : '${d.day}/${d.month}';
                         return ChoiceChip(
-                          label: Text(label),
+                          label: Text(
+                            label,
+                            style: TextStyle(
+                              color: isSel ? Colors.white : FixKaroDesignSystem.brandNavy,
+                              fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                            ),
+                          ),
                           selected: isSel,
-                          selectedColor: FixKaroTheme.softFawn,
+                          selectedColor: FixKaroDesignSystem.brandNavy,
+                          backgroundColor: const Color(0xFFF8FAFC),
                           onSelected: (val) {
                             if (val) {
                               setDlgState(() => selectedDate = d);
@@ -447,12 +457,12 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       }),
                     ),
                     const SizedBox(height: 16),
-                    const Text('Select Time Slot', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                    const Text('Select Time Slot', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
-                        color: FixKaroDesignSystem.ivoryMist,
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: FixKaroDesignSystem.cardBorder),
                       ),
@@ -460,7 +470,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         child: DropdownButton<String>(
                           value: availableSlots.contains(selectedSlot) ? selectedSlot : availableSlots.first,
                           isExpanded: true,
-                          style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
+                          style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
                           items: availableSlots.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
                           onChanged: (val) {
                             if (val != null) {
@@ -479,9 +489,9 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         padding: EdgeInsets.symmetric(vertical: 4),
                         child: Row(
                           children: [
-                            SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.softFawn)),
+                            SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroDesignSystem.brandNavy)),
                             SizedBox(width: 8),
-                            Text('Checking specialist availability...', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                            Text('Checking specialist availability...', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                           ],
                         ),
                       )
@@ -510,14 +520,14 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                             ),
                             if (suggestedSlots.isNotEmpty) ...[
                               const SizedBox(height: 8),
-                              const Text('Suggested available slots:', style: TextStyle(fontSize: 11, color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600)),
+                              const Text('Suggested available slots:', style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w600)),
                               const SizedBox(height: 4),
                               Wrap(
                                 spacing: 6,
                                 runSpacing: 4,
                                 children: suggestedSlots.map((s) {
                                   return ActionChip(
-                                    label: Text(s, style: const TextStyle(fontSize: 11)),
+                                    label: Text(s, style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy)),
                                     backgroundColor: Colors.white,
                                     onPressed: () {
                                       setDlgState(() => selectedSlot = s);
@@ -558,7 +568,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       children: [
                         TextButton(
                           onPressed: isRescheduling ? null : () => Navigator.of(dialogCtx).pop(),
-                          child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+                          child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
                         ),
                         const SizedBox(width: 8),
                         ElevatedButton(
@@ -632,9 +642,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                   }
                                 },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: FixKaroTheme.carbonBlack,
+                            backgroundColor: FixKaroDesignSystem.brandOrange,
                             foregroundColor: Colors.white,
-                            elevation: 0,
+                            elevation: 2,
+                            shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                           ),
                           child: isRescheduling
                               ? const SizedBox(
@@ -642,7 +653,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                   height: 16,
                                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                 )
-                              : const Text('Confirm Reschedule'),
+                              : const Text('Confirm Reschedule', style: TextStyle(fontWeight: FontWeight.bold)),
                         ),
                       ],
                     ),
@@ -689,7 +700,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                     children: [
                       const Text(
                         'Booking Overview',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                       ),
                       const SizedBox(width: 10),
                       Container(
@@ -713,12 +724,12 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   const SizedBox(height: 2),
                   Text(
                     'Order ID: #${_booking.id}',
-                    style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
                 ],
               ),
               IconButton(
-                icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],
@@ -737,37 +748,37 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
+                      color: const Color(0xFFF8FAFC),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.4)),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: Row(
                       children: [
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: FixKaroTheme.softFawn,
+                            color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.pin_rounded, color: FixKaroTheme.carbonBlack, size: 22),
+                          child: const Icon(Icons.pin_rounded, color: FixKaroDesignSystem.brandNavy, size: 22),
                         ),
                         const SizedBox(width: 14),
-                        Expanded(
+                        const Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Doorstep Verification PIN',
                                 style: TextStyle(
-                                  color: FixKaroTheme.carbonBlack,
+                                  color: FixKaroDesignSystem.brandNavy,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              const Text(
+                              SizedBox(height: 2),
+                              Text(
                                 'Share this 4-digit code with your specialist upon arrival:',
-                                style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11),
+                                style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                               ),
                             ],
                           ),
@@ -775,9 +786,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           decoration: BoxDecoration(
-                            color: FixKaroDesignSystem.cardSurface,
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                            boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
                           ),
                           child: Text(
                             _getStartOtp(),
@@ -785,7 +797,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 3,
-                              color: FixKaroTheme.carbonBlack,
+                              color: FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                         ),
@@ -820,14 +832,14 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                             children: [
                               Text(
                                 'Booking was cancelled${_booking.cancellationReason != null ? ': ${_booking.cancellationReason}' : '.'}',
-                                style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 13),
+                                style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 13),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 _booking.paymentStatus == 'Paid Online'
                                     ? 'A full refund of ₹${total.toStringAsFixed(2)} was credited to your FixKaro Wallet.'
                                     : 'No charges were incurred for this cancelled order.',
-                                style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                                style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                               ),
                             ],
                           ),
@@ -842,9 +854,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.heroSurface,
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                    boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
                   ),
                   child: Column(
                     children: [
@@ -854,10 +867,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              color: FixKaroTheme.softFawn.withValues(alpha: 0.25),
+                              color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(Icons.build_rounded, color: FixKaroTheme.carbonBlack, size: 22),
+                            child: const Icon(Icons.build_rounded, color: FixKaroDesignSystem.brandNavy, size: 22),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -869,20 +882,20 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
-                                    color: FixKaroTheme.carbonBlack,
+                                    color: FixKaroDesignSystem.brandNavy,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   'Category: ${_booking.service.categoryId.toUpperCase()}',
-                                  style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                                 ),
                               ],
                             ),
                           ),
                           Text(
                             '₹${total.toStringAsFixed(0)}',
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: FixKaroTheme.carbonBlack),
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: FixKaroDesignSystem.brandNavy),
                           ),
                         ],
                       ),
@@ -892,11 +905,11 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           Expanded(
                             child: Row(
                               children: [
-                                const Icon(Icons.calendar_month_outlined, size: 16, color: FixKaroTheme.softFawn),
+                                const Icon(Icons.calendar_month_outlined, size: 16, color: FixKaroDesignSystem.brandNavy),
                                 const SizedBox(width: 8),
                                 Text(
                                   '${_booking.date.day}/${_booking.date.month}/${_booking.date.year}',
-                                  style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600),
+                                  style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
@@ -904,11 +917,11 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           Expanded(
                             child: Row(
                               children: [
-                                const Icon(Icons.access_time_rounded, size: 16, color: FixKaroTheme.softFawn),
+                                const Icon(Icons.access_time_rounded, size: 16, color: FixKaroDesignSystem.brandNavy),
                                 const SizedBox(width: 8),
                                 Text(
                                   _booking.timeSlot,
-                                  style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600),
+                                  style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
@@ -919,12 +932,12 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.location_on_outlined, size: 16, color: FixKaroTheme.softFawn),
+                          const Icon(Icons.location_on_outlined, size: 16, color: FixKaroDesignSystem.brandNavy),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               _booking.address.fullAddress,
-                              style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
+                              style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
                             ),
                           ),
                         ],
@@ -937,13 +950,13 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 // Assigned Technician Section
                 const Text(
                   'Assigned Service Specialist',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                 ),
                 const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.cardSurface,
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: FixKaroDesignSystem.cardBorder),
                   ),
@@ -951,8 +964,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                     children: [
                       CircleAvatar(
                         radius: 22,
-                        backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.25),
-                        child: const Icon(Icons.person, color: FixKaroTheme.carbonBlack, size: 24),
+                        backgroundColor: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
+                        child: const Icon(Icons.person, color: FixKaroDesignSystem.brandNavy, size: 24),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -961,7 +974,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           children: [
                             Text(
                               _booking.assignedProfessional?.name ?? 'FixKaro Verified Specialist',
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                             ),
                             const SizedBox(height: 2),
                             Row(
@@ -971,7 +984,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                 Expanded(
                                   child: Text(
                                     '${_booking.assignedProfessional?.rating.toStringAsFixed(1) ?? '4.9'} • Background Checked & Verified',
-                                    style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
@@ -985,13 +998,13 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         icon: const Icon(Icons.verified_user_outlined, size: 14),
                         label: const Text('Profile', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                         style: TextButton.styleFrom(
-                          foregroundColor: FixKaroTheme.carbonBlack,
+                          foregroundColor: FixKaroDesignSystem.brandNavy,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                         ),
                       ),
                       if (!isTerminal && widget.onChat != null)
                         IconButton(
-                          icon: const Icon(Icons.chat_bubble_outline_rounded, color: FixKaroTheme.carbonBlack),
+                          icon: const Icon(Icons.chat_bubble_outline_rounded, color: FixKaroDesignSystem.brandNavy),
                           tooltip: 'Chat with Specialist',
                           onPressed: () {
                             Navigator.of(context).pop();
@@ -1009,7 +1022,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   children: [
                     const Text(
                       'Itemized Tax Invoice',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                     ),
                     Text(
                       'Payment: ${_booking.paymentStatus}',
@@ -1018,7 +1031,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         fontWeight: FontWeight.bold,
                         color: _booking.paymentStatus == 'Paid Online'
                             ? FixKaroDesignSystem.successGreen
-                            : FixKaroTheme.softFawn,
+                            : FixKaroDesignSystem.brandNavy,
                       ),
                     ),
                   ],
@@ -1027,7 +1040,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.ivoryMist,
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: FixKaroDesignSystem.cardBorder),
                   ),
@@ -1045,14 +1058,14 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         children: [
                           const Text(
                             'Net Amount',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                           ),
                           Text(
                             '₹${total.toStringAsFixed(2)}',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
-                              color: FixKaroTheme.carbonBlack,
+                              color: FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                         ],
@@ -1071,8 +1084,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           icon: const Icon(Icons.receipt_long_rounded, size: 16),
                           label: const Text('View Formal GST Tax Invoice'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: FixKaroTheme.carbonBlack,
-                            side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                            foregroundColor: FixKaroDesignSystem.brandNavy,
+                            side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.35)),
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
@@ -1094,13 +1107,13 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
             children: [
               const Text(
                 'Warranty & Guarantee',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
               ),
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: FixKaroDesignSystem.heroSurface,
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.35)),
                 ),
@@ -1161,8 +1174,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       ),
                       TextButton.icon(
                         onPressed: _showRescheduleDialog,
-                        icon: const Icon(Icons.edit_calendar_outlined, size: 16, color: FixKaroTheme.carbonBlack),
-                        label: const Text('Reschedule', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600)),
+                        icon: const Icon(Icons.edit_calendar_outlined, size: 16, color: FixKaroDesignSystem.brandNavy),
+                        label: const Text('Reschedule', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w600)),
                       ),
                     ],
                   ),
@@ -1182,9 +1195,9 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       icon: const Icon(Icons.near_me_rounded, size: 16),
                       label: const Text('Live Tracking'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroTheme.softFawn,
-                        foregroundColor: FixKaroTheme.carbonBlack,
-                        elevation: 0,
+                        backgroundColor: FixKaroDesignSystem.brandNavy,
+                        foregroundColor: Colors.white,
+                        elevation: 2,
                       ),
                     ),
                   if (_booking.paymentStatus != 'Paid Online' && !isCancelled && widget.onPay != null)
@@ -1196,9 +1209,9 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       icon: const Icon(Icons.payment_rounded, size: 16),
                       label: const Text('Pay Invoice'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroDesignSystem.successGreen,
+                        backgroundColor: FixKaroDesignSystem.brandOrange,
                         foregroundColor: Colors.white,
-                        elevation: 0,
+                        elevation: 2,
                       ),
                     ),
                   if (isCompleted && _booking.review == null && widget.onRate != null)
@@ -1210,9 +1223,9 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       icon: const Icon(Icons.star_rounded, size: 16),
                       label: const Text('Rate Repair'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroDesignSystem.warningAmber,
+                        backgroundColor: FixKaroDesignSystem.brandOrange,
                         foregroundColor: Colors.white,
-                        elevation: 0,
+                        elevation: 2,
                       ),
                     ),
                   if (isTerminal && widget.onRebook != null)
@@ -1225,9 +1238,9 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       icon: const Icon(Icons.replay_rounded, size: 16),
                       label: const Text('Book Again'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroTheme.softFawn,
-                        foregroundColor: FixKaroTheme.carbonBlack,
-                        elevation: 0,
+                        backgroundColor: FixKaroDesignSystem.brandNavy,
+                        foregroundColor: Colors.white,
+                        elevation: 2,
                       ),
                     ),
                 ],
@@ -1271,7 +1284,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       case BookingStatus.onTheWay:
       case BookingStatus.arrived:
       case BookingStatus.serviceStarted:
-        return FixKaroTheme.softFawn;
+        return FixKaroDesignSystem.brandOrange;
       case BookingStatus.cancelled:
       case BookingStatus.failed:
       case BookingStatus.noProfessionalAvailable:
@@ -1302,7 +1315,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
           return Dialog(
-            backgroundColor: FixKaroDesignSystem.cardSurface,
+            backgroundColor: Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -1328,17 +1341,17 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         const SizedBox(width: 12),
                         const Text(
                           'Report an Issue',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
-                    const Text('Issue Type', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                    const Text('Issue Type', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
-                        color: FixKaroDesignSystem.ivoryMist,
+                        color: const Color(0xFFF8FAFC),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: FixKaroDesignSystem.cardBorder),
                       ),
@@ -1346,7 +1359,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         child: DropdownButton<String>(
                           value: selectedIssue,
                           isExpanded: true,
-                          style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
+                          style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
                           items: issueTypes.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
                           onChanged: (val) {
                             if (val != null) setDlgState(() => selectedIssue = val);
@@ -1355,7 +1368,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       ),
                     ),
                     const SizedBox(height: 12),
-                    const Text('Description', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                    const Text('Description', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                     const SizedBox(height: 8),
                     ValueListenableBuilder<TextEditingValue>(
                       valueListenable: descController,
@@ -1364,12 +1377,12 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           controller: descController,
                           maxLines: 4,
                           maxLength: 500,
-                          style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
+                          style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
                           decoration: InputDecoration(
                             hintText: 'Describe the issue in detail...',
-                            hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.6), fontSize: 12),
+                            hintStyle: TextStyle(color: const Color(0xFF64748B).withValues(alpha: 0.6), fontSize: 12),
                             filled: true,
-                            fillColor: FixKaroDesignSystem.ivoryMist,
+                            fillColor: const Color(0xFFF8FAFC),
                             counterText: '${val.text.length}/500',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
@@ -1381,7 +1394,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(color: FixKaroTheme.softFawn, width: 2),
+                              borderSide: const BorderSide(color: FixKaroDesignSystem.brandNavy, width: 2),
                             ),
                           ),
                           onChanged: (_) => setDlgState(() {}),
@@ -1394,7 +1407,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       children: [
                         TextButton(
                           onPressed: isSubmitting ? null : () => Navigator.of(dialogCtx).pop(),
-                          child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+                          child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
                         ),
                         const SizedBox(width: 8),
                         ElevatedButton(
@@ -1472,8 +1485,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-              Text(subtitle, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText, height: 1.3)),
+              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+              Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.3)),
             ],
           ),
         ),
@@ -1487,13 +1500,13 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 13, color: FixKaroTheme.mutedText)),
+          Text(label, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
           Text(
             value,
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: isPromo ? FixKaroDesignSystem.successGreen : FixKaroTheme.carbonBlack,
+              color: isPromo ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.brandNavy,
             ),
           ),
         ],
@@ -1528,19 +1541,19 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       decoration: BoxDecoration(
         color: isPast
             ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.1)
-            : FixKaroTheme.softFawn.withValues(alpha: 0.15),
+            : FixKaroDesignSystem.brandNavy.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isPast
               ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.35)
-              : FixKaroTheme.softFawn.withValues(alpha: 0.4),
+              : FixKaroDesignSystem.brandNavy.withValues(alpha: 0.2),
         ),
       ),
       child: Row(
         children: [
           Icon(
             isPast ? Icons.near_me_rounded : Icons.timer_outlined,
-            color: isPast ? FixKaroDesignSystem.successGreen : FixKaroTheme.carbonBlack,
+            color: isPast ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.brandNavy,
             size: 20,
           ),
           const SizedBox(width: 12),
@@ -1550,7 +1563,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
               children: [
                 Text(
                   isPast ? 'Technician Window Open' : 'Estimated Arrival Countdown',
-                  style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText, fontWeight: FontWeight.w600),
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -1558,7 +1571,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: isPast ? FixKaroDesignSystem.successGreen : FixKaroTheme.carbonBlack,
+                    color: isPast ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.brandNavy,
                   ),
                 ),
               ],
@@ -1570,7 +1583,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 Navigator.of(context).pop();
                 widget.onTrack?.call(_booking);
               },
-              child: const Text('Live Map →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+              child: const Text('Live Map →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
             ),
         ],
       ),
@@ -1589,7 +1602,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -1607,10 +1620,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   children: [
                     const Text(
                       'Specialist Profile',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, color: FixKaroTheme.mutedText, size: 20),
+                      icon: const Icon(Icons.close, color: Color(0xFF64748B), size: 20),
                       onPressed: () => Navigator.of(ctx).pop(),
                     ),
                   ],
@@ -1620,17 +1633,17 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   children: [
                     CircleAvatar(
                       radius: 30,
-                      backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.25),
-                      child: const Icon(Icons.person, color: FixKaroTheme.carbonBlack, size: 36),
+                      backgroundColor: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
+                      child: const Icon(Icons.person, color: FixKaroDesignSystem.brandNavy, size: 36),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: FixKaroTheme.carbonBlack)),
+                          Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: FixKaroDesignSystem.brandNavy)),
                           const SizedBox(height: 4),
-                          Text(specialty, style: const TextStyle(fontSize: 13, color: FixKaroTheme.mutedText)),
+                          Text(specialty, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
                           const SizedBox(height: 4),
                           Row(
                             children: [
@@ -1638,7 +1651,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                               const SizedBox(width: 4),
                               Text('$rating rating', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                               const SizedBox(width: 8),
-                              Text('•  $completedJobs jobs completed', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                              Text('•  $completedJobs jobs completed', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                             ],
                           ),
                         ],
@@ -1649,7 +1662,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 const SizedBox(height: 20),
                 const Divider(color: FixKaroDesignSystem.cardBorder),
                 const SizedBox(height: 12),
-                const Text('Trust & Verification', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                const Text('Trust & Verification', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                 const SizedBox(height: 10),
                 _trustBadge(Icons.verified_rounded, 'FixKaro Certified Partner', 'Passed 3-tier technical assessment & safety standards'),
                 const SizedBox(height: 8),
@@ -1660,7 +1673,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.ivoryMist,
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: FixKaroDesignSystem.cardBorder),
                   ),
@@ -1670,8 +1683,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Contact Phone', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
-                          Text(phone, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                          const Text('Contact Phone', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                          Text(phone, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                         ],
                       ),
                       TextButton.icon(
@@ -1710,8 +1723,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-              Text(subtitle, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText, height: 1.2)),
+              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+              Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.2)),
             ],
           ),
         ),

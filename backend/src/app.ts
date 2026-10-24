@@ -30,6 +30,8 @@ import { setServiceAreaPrismaClient } from './controllers/service-area.controlle
 import { customerProfileRoutes } from './routes/customer-profile.routes.js';
 import { couponRoutes } from './routes/coupon.routes.js';
 import { setCustomerProfilePrismaClient } from './controllers/customer-profile.controller.js';
+import { customerSupportRoutes } from './routes/customer-support.routes.js';
+import { setCustomerSupportPrismaClient } from './controllers/customer-support.controller.js';
 import { logUnexpectedError } from './services/observability.service.js';
 import { devOtpRoutes } from './routes/dev.routes.js';
 
@@ -126,9 +128,36 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     }
   });
 
-  // Safe CORS Configuration
+  // Safe CORS Configuration: allows any localhost/127.0.0.1 in dev/test, and explicit CORS_ORIGINS
+  const rawOrigins = env.CORS_ORIGINS || (env.CORS_ORIGIN !== '*' ? env.CORS_ORIGIN : '');
+  const configuredOrigins = rawOrigins
+    ? rawOrigins.split(',').map(s => s.trim()).filter(Boolean)
+    : [];
+
   app.register(cors, {
-    origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','),
+    origin: (origin, cb) => {
+      // Allow requests with no origin (mobile apps, curl, server-to-server)
+      if (!origin) return cb(null, true);
+
+      // In dev/test, always allow any localhost or 127.0.0.1 port
+      const isLocalhost =
+        origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://127.0.0.1:') ||
+        origin === 'http://localhost' ||
+        origin === 'http://127.0.0.1';
+
+      if (isLocalhost) {
+        return cb(null, true);
+      }
+
+      // Check explicit configured origins
+      if (configuredOrigins.length > 0 && configuredOrigins.includes(origin)) {
+        return cb(null, true);
+      }
+
+      // Disallow all other origins
+      return cb(null, false);
+    },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
@@ -137,8 +166,13 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       'idempotency-key',
       'x-razorpay-signature',
       'x-razorpay-event-id',
-      'x-test-rate-limit'
-    ]
+      'x-test-rate-limit',
+      'Access-Control-Request-Private-Network'
+    ],
+    exposedHeaders: ['x-request-id'],
+    credentials: true,
+    preflightContinue: false,
+    optionsSuccessStatus: 204
   });
 
   // Initialize Prisma instances for controllers & readiness probes if provided
@@ -158,12 +192,14 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     setWarrantyPrismaClient(prisma);
     setServiceAreaPrismaClient(prisma);
     setCustomerProfilePrismaClient(prisma);
+    setCustomerSupportPrismaClient(prisma);
   }
 
   // Register Core Application Routes
   app.register(healthRoutes);
   app.register(authRoutes);
   app.register(customerProfileRoutes);
+  app.register(customerSupportRoutes);
   app.register(couponRoutes);
   app.register(catalogRoutes);
   app.register(bookingRoutes);

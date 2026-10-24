@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/data/payment_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/domain/payment_model.dart';
 import '../../../customer/presentation/customer_invoice_view.dart';
-import 'customer_web_upi_qr_dialog.dart';
 import '../widgets/customer_web_responsive_container.dart';
+import '../widgets/dimensional_3d_card.dart';
+import 'customer_web_upi_qr_dialog.dart';
 
 class CustomerWebPaymentView extends StatefulWidget {
   final BookingModel booking;
@@ -33,14 +34,18 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   late bool _isPaid;
   String? _transactionId;
   String? _errorMessage;
+  int _selectedMethodIndex = 0; // 0: Instant Gateway, 1: UPI QR Scan
 
   bool get _isProcessing => _phase == 'processing' || _phase == 'verifying';
 
   String get _phaseLabel {
     switch (_phase) {
-      case 'processing': return 'Connecting to payment gateway...';
-      case 'verifying': return 'Verifying with server...';
-      default: return 'Pay Now';
+      case 'processing':
+        return 'Connecting to payment gateway...';
+      case 'verifying':
+        return 'Verifying with server...';
+      default:
+        return 'Pay Now';
     }
   }
 
@@ -153,94 +158,134 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+
     return CustomerWebResponsiveContainer(
-      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+      padding: EdgeInsets.symmetric(
+        vertical: isMobile ? 16 : 32,
+        horizontal: isMobile ? 12 : 20,
+      ),
       child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: FixKaroDesignSystem.cardSurface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: FixKaroDesignSystem.cardBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: FixKaroTheme.carbonBlack.withValues(alpha: 0.04),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: SingleChildScrollView(
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Dimensional3DCard(
+              elevation: 3,
+              backgroundColor: Colors.white,
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusXl),
+              padding: EdgeInsets.all(isMobile ? 16 : 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header
+                  // ── Top Header ──────────────────────────────────────
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      if (widget.onBack != null)
-                        IconButton(
-                          onPressed: _isProcessing ? null : widget.onBack,
-                          icon: const Icon(Icons.arrow_back, color: FixKaroTheme.mutedText),
+                      if (widget.onBack != null) ...[
+                        InkWell(
+                          onTap: _isProcessing ? null : widget.onBack,
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: FixKaroDesignSystem.heroSurface,
+                              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                            ),
+                            child: const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 18,
+                              color: FixKaroDesignSystem.brandNavy,
+                            ),
+                          ),
                         ),
-                      Text(
-                        _isPaid ? 'Payment Receipt' : 'Invoice & Checkout',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: FixKaroTheme.carbonBlack,
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: Text(
+                          _isPaid ? 'Payment Receipt' : 'Invoice & Checkout',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: isMobile ? 18 : 20,
+                            fontWeight: FontWeight.w900,
+                            color: FixKaroDesignSystem.brandNavy,
+                            letterSpacing: -0.4,
+                          ),
                         ),
                       ),
-                      if (_isPaid)
+                      if (_isPaid) ...[
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'PAID',
-                            style: TextStyle(
-                              color: FixKaroDesignSystem.successGreen,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 11,
+                            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                            border: Border.all(
+                              color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.35),
                             ),
                           ),
-                        )
-                      else if (widget.onBack != null)
-                        const SizedBox(width: 40)
-                      else
-                        const SizedBox.shrink(),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_circle_rounded, size: 12, color: FixKaroDesignSystem.successGreen),
+                              SizedBox(width: 4),
+                              Text(
+                                'PAID',
+                                style: TextStyle(
+                                  color: FixKaroDesignSystem.successGreen,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 20),
 
-                  // Booking details box
+                  // ── Booking Summary Box ─────────────────────────────
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.heroSurface,
-                      borderRadius: BorderRadius.circular(12),
+                      color: FixKaroDesignSystem.ivoryMist,
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
                       border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                      boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
                     ),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildRow('Booking ID', widget.booking.id),
-                        _buildRow('Service', widget.booking.service.name),
-                        _buildRow('Address', widget.booking.address.fullAddress),
-                        if (_transactionId != null) _buildRow('Transaction ID', _transactionId!),
+                        _buildRow('Booking ID', widget.booking.id, isCopyable: true),
+                        const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
+                        _buildRow('Service', widget.booking.service.name, icon: Icons.build_circle_outlined),
+                        const SizedBox(height: 6),
+                        _buildRow('Address', widget.booking.address.fullAddress, icon: Icons.location_on_outlined),
+                        if (_transactionId != null) ...[
+                          const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
+                          _buildRow('Transaction ID', _transactionId!, icon: Icons.verified_rounded, isSuccessColor: true),
+                        ],
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 22),
 
-                  // Breakdown
-                  const Text(
-                    'Cost Breakdown',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                  // ── Cost Breakdown ──────────────────────────────────
+                  Row(
+                    children: const [
+                      Icon(Icons.receipt_long_rounded, size: 16, color: FixKaroDesignSystem.brandOrange),
+                      SizedBox(width: 8),
+                      Text(
+                        'Cost Breakdown',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: FixKaroDesignSystem.brandNavy,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Builder(
@@ -255,52 +300,140 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                           ? widget.booking.totalPrice
                           : (base + fee + tax - discount);
 
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildPriceRow('Service Base Fee', '₹${base.toStringAsFixed(2)}'),
-                          if (discount > 0)
-                            _buildPriceRow('Discount Applied', '-₹${discount.toStringAsFixed(2)}'),
-                          if (fee > 0)
-                            _buildPriceRow('Service & Platform Fee', '₹${fee.toStringAsFixed(2)}'),
-                          _buildPriceRow('Taxes & GST (18%)', '₹${tax.toStringAsFixed(2)}'),
-                          Divider(color: FixKaroDesignSystem.cardBorder, height: 24),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Total Amount',
-                                  style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 15, fontWeight: FontWeight.bold),
+                      return Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                          border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildPriceRow('Service Base Fee', '₹${base.toStringAsFixed(2)}'),
+                            if (discount > 0)
+                              _buildPriceRow('Discount Applied', '-₹${discount.toStringAsFixed(2)}', isDiscount: true),
+                            if (fee > 0)
+                              _buildPriceRow('Service & Platform Fee', '₹${fee.toStringAsFixed(2)}'),
+                            _buildPriceRow('Taxes & GST (18%)', '₹${tax.toStringAsFixed(2)}'),
+                            const Divider(color: FixKaroDesignSystem.cardBorder, height: 22),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Total Amount',
+                                        style: TextStyle(
+                                          color: FixKaroDesignSystem.brandNavy,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Inclusive of all applicable taxes',
+                                        style: TextStyle(
+                                          color: FixKaroDesignSystem.mutedBrown,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                '₹${total.toStringAsFixed(2)}',
-                                style: const TextStyle(
-                                  color: FixKaroTheme.carbonBlack,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w900,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: FixKaroDesignSystem.heroSurface,
+                                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                                    border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                  ),
+                                  child: Text(
+                                    '₹${total.toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                      color: FixKaroDesignSystem.brandNavy,
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -0.3,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
+                              ],
+                            ),
+                          ],
+                        ),
                       );
                     },
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
+                  // ── Payment Methods Selection (when not paid) ───────
+                  if (!_isPaid) ...[
+                    const Text(
+                      'Select Payment Method',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: FixKaroDesignSystem.brandNavy,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (isMobile)
+                      Column(
+                        children: [
+                          _buildPaymentMethodCard(
+                            index: 0,
+                            icon: Icons.flash_on_rounded,
+                            title: 'Instant Gateway',
+                            subtitle: 'UPI, Card, NetBanking',
+                          ),
+                          const SizedBox(height: 8),
+                          _buildPaymentMethodCard(
+                            index: 1,
+                            icon: Icons.qr_code_2_rounded,
+                            title: 'UPI QR Scan',
+                            subtitle: 'Desktop / Any App',
+                          ),
+                        ],
+                      )
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildPaymentMethodCard(
+                              index: 0,
+                              icon: Icons.flash_on_rounded,
+                              title: 'Instant Gateway',
+                              subtitle: 'UPI, Card, NetBanking',
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildPaymentMethodCard(
+                              index: 1,
+                              icon: Icons.qr_code_2_rounded,
+                              title: 'UPI QR Scan',
+                              subtitle: 'Desktop / Any App',
+                            ),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // ── Error Banner ────────────────────────────────────
                   if (_errorMessage != null) ...[
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                         border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.error_outline, color: FixKaroDesignSystem.errorRose, size: 18),
+                          const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 18),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -310,7 +443,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                           ),
                           GestureDetector(
                             onTap: () => setState(() => _errorMessage = null),
-                            child: const Icon(Icons.close, color: FixKaroDesignSystem.errorRose, size: 16),
+                            child: const Icon(Icons.close_rounded, color: FixKaroDesignSystem.errorRose, size: 16),
                           ),
                         ],
                       ),
@@ -320,22 +453,27 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                       SizedBox(
                         width: double.infinity,
                         child: TextButton.icon(
-                          onPressed: () => setState(() { _phase = 'idle'; _errorMessage = null; }),
+                          onPressed: () => setState(() {
+                            _phase = 'idle';
+                            _errorMessage = null;
+                          }),
                           icon: const Icon(Icons.refresh_rounded, size: 16),
-                          label: const Text('Retry Payment'),
+                          label: const Text('Retry Payment', style: TextStyle(fontWeight: FontWeight.bold)),
                           style: TextButton.styleFrom(foregroundColor: FixKaroDesignSystem.errorRose),
                         ),
                       ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                   ],
 
-                  // Pay / Done Button
+                  // ── Pay / Done Actions ──────────────────────────────
                   if (!_isPaid) ...[
                     SizedBox(
                       width: double.infinity,
                       height: 48,
                       child: ElevatedButton.icon(
-                        onPressed: _isProcessing ? null : _handlePay,
+                        onPressed: _isProcessing
+                            ? null
+                            : (_selectedMethodIndex == 1 ? _openUpiQrModal : _handlePay),
                         icon: _isProcessing
                             ? const SizedBox(
                                 width: 18,
@@ -347,10 +485,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                             ? _phaseLabel
                             : 'Pay ₹${(widget.booking.totalPrice > 0 ? widget.booking.totalPrice : (widget.booking.basePrice + widget.booking.serviceFee + widget.booking.tax)).toStringAsFixed(2)}'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: FixKaroDesignSystem.successGreen,
+                          backgroundColor: FixKaroDesignSystem.brandOrange,
                           foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+                          elevation: 2,
+                          shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                         ),
                       ),
                     ),
@@ -363,22 +502,31 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                         icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
                         label: const Text(
                           'Scan & Pay with UPI QR (Desktop)',
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: FixKaroTheme.carbonBlack,
+                          foregroundColor: FixKaroDesignSystem.brandNavy,
                           side: const BorderSide(color: FixKaroDesignSystem.cardBorder, width: 1.5),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Center(
-                      child: Text(
-                        'Secured with 256-bit SSL encryption. Verified payment processing.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.7), fontSize: 11),
-                      ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Icon(Icons.shield_outlined, size: 14, color: FixKaroDesignSystem.successGreen),
+                        SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Secured with 256-bit SSL encryption. Verified payment processing.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 10),
+                          ),
+                        ),
+                      ],
                     ),
                   ] else ...[
                     SizedBox(
@@ -387,10 +535,10 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                       child: ElevatedButton(
                         onPressed: widget.onBack,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: FixKaroTheme.carbonBlack,
+                          backgroundColor: FixKaroDesignSystem.brandNavy,
                           foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+                          elevation: 2,
                         ),
                         child: const Text('Back to My Bookings', style: TextStyle(fontWeight: FontWeight.bold)),
                       ),
@@ -407,12 +555,16 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                           );
                         },
                         icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                        label: const Text('Download / View Tax Invoice'),
+                        label: const Text(
+                          'Download / View Tax Invoice',
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: FixKaroTheme.carbonBlack,
+                          foregroundColor: FixKaroDesignSystem.brandNavy,
                           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
                         ),
                       ),
                     ),
@@ -426,21 +578,130 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
     );
   }
 
-  Widget _buildRow(String label, String value) {
+  Widget _buildPaymentMethodCard({
+    required int index,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    final isSelected = _selectedMethodIndex == index;
+
+    return InkWell(
+      onTap: _isProcessing ? null : () => setState(() => _selectedMethodIndex = index),
+      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected ? FixKaroDesignSystem.brandOrange.withValues(alpha: 0.06) : Colors.white,
+          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+          border: Border.all(
+            color: isSelected ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.cardBorder,
+            width: isSelected ? 1.6 : 1.0,
+          ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.15),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  )
+                ]
+              : null,
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: isSelected ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.heroSurface,
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+              ),
+              child: Icon(
+                icon,
+                size: 16,
+                color: isSelected ? Colors.white : FixKaroDesignSystem.brandNavy,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                      color: isSelected ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.brandNavy,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: FixKaroDesignSystem.mutedBrown,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRow(String label, String value, {IconData? icon, bool isSuccessColor = false, bool isCopyable = false}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 12, fontWeight: FontWeight.w500),
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: isSuccessColor ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.brandOrange),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            label,
+            style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.right,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isSuccessColor ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.brandNavy,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (isCopyable) ...[
+                  const SizedBox(width: 4),
+                  InkWell(
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: value));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Copied to clipboard!')),
+                      );
+                    },
+                    child: const Icon(Icons.copy_rounded, size: 12, color: FixKaroDesignSystem.mutedBrown),
+                  ),
+                ],
+              ],
             ),
           ),
         ],
@@ -448,16 +709,30 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
     );
   }
 
-  Widget _buildPriceRow(String label, String price) {
+  Widget _buildPriceRow(String label, String price, {bool isDiscount = false}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
-            child: Text(label, style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13)),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: isDiscount ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.mutedBrown,
+                fontSize: 13,
+                fontWeight: isDiscount ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
           ),
-          Text(price, style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(
+            price,
+            style: TextStyle(
+              color: isDiscount ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.brandNavy,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ],
       ),
     );

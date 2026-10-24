@@ -10,6 +10,7 @@ const envSchema = z.object({
   HOST: z.string().default('0.0.0.0'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   CORS_ORIGIN: z.string().default('*'),
+  CORS_ORIGINS: z.string().optional(),
   DATABASE_URL: z.string().url('DATABASE_URL must be a valid connection string').default('postgresql://postgres:postgres@localhost:5432/fixkaro_db?schema=public'),
   REDIS_URL: z.string().optional(),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters long').default('super_secret_development_key_change_me_32_chars'),
@@ -39,7 +40,10 @@ const envSchema = z.object({
   // - 'true': trusts upstream proxy (only safe when edge proxy authoritatively strips/overwrites X-Forwarded-For)
   // - '1', '2': exact hop count behind reverse proxy (e.g. NGINX, AWS ALB, Cloudflare)
   // - '10.0.0.0/8,172.16.0.0/12': trusted proxy CIDR allowlist
-  TRUST_PROXY: z.string().default(process.env.NODE_ENV === 'test' ? 'true' : 'false')
+  TRUST_PROXY: z.string().default(process.env.NODE_ENV === 'test' ? 'true' : 'false'),
+
+  // Feature Flag for postponed/advanced admin modules (defaults to false for launch)
+  ADVANCED_MODULES: z.enum(['true', 'false']).default('false').transform((v) => v === 'true')
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -71,8 +75,9 @@ export function getEnv(): Env {
       const DEV_RZP_SEC   = 'rzp_test_dev_key_secret_32_chars';
       const DEV_RZP_HOOK  = 'rzp_webhook_secret_dev_32_chars';
 
-      if (_env.CORS_ORIGIN === '*') {
-        throw new Error('[PRODUCTION] CORS_ORIGIN must not be wildcard (*) in production. Set it to your allowed origin(s).');
+      const effectiveCors = _env.CORS_ORIGINS || _env.CORS_ORIGIN;
+      if (effectiveCors === '*' || !effectiveCors) {
+        throw new Error('[PRODUCTION] CORS_ORIGIN / CORS_ORIGINS must not be wildcard (*) in production. Set it to your allowed origin(s).');
       }
       if (
         KNOWN_DEV_JWTS.includes(_env.JWT_SECRET) ||

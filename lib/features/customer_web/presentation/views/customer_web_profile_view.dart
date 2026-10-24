@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/auth_repository.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/profile/data/profile_repository.dart';
@@ -50,7 +49,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -70,10 +69,10 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     children: [
                       const Text(
                         'Corporate / GSTIN Details',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                        icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                         onPressed: () => Navigator.of(ctx).pop(),
                       ),
                     ],
@@ -81,20 +80,23 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   const SizedBox(height: 12),
                   const Text(
                     'Save your 15-character GST identification number for automated business invoicing.',
-                    style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText, height: 1.4),
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: controller,
                     textCapitalization: TextCapitalization.characters,
                     maxLength: 15,
-                    style: const TextStyle(fontSize: 13, letterSpacing: 1.2, color: FixKaroTheme.carbonBlack),
+                    style: const TextStyle(fontSize: 13, letterSpacing: 1.2, color: FixKaroDesignSystem.brandNavy),
                     decoration: InputDecoration(
                       labelText: 'GSTIN',
+                      labelStyle: const TextStyle(color: FixKaroDesignSystem.brandNavy),
                       hintText: 'e.g. 29ABCDE1234F1Z5',
+                      hintStyle: const TextStyle(color: Color(0xFF64748B)),
                       filled: true,
-                      fillColor: FixKaroDesignSystem.ivoryMist,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      fillColor: const Color(0xFFF8FAFC),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder)),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: FixKaroDesignSystem.brandNavy, width: 1.5)),
                     ),
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) return null;
@@ -109,7 +111,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     children: [
                       TextButton(
                         onPressed: () => Navigator.of(ctx).pop(),
-                        child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+                        child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton(
@@ -124,10 +126,12 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                           }
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: FixKaroTheme.carbonBlack,
+                          backgroundColor: FixKaroDesignSystem.brandOrange,
                           foregroundColor: Colors.white,
+                          elevation: 2,
+                          shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                         ),
-                        child: const Text('Save Details'),
+                        child: const Text('Save Details', style: TextStyle(fontWeight: FontWeight.bold)),
                       ),
                     ],
                   ),
@@ -165,7 +169,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => Dialog(
-          backgroundColor: FixKaroDesignSystem.cardSurface,
+          backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -183,29 +187,29 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     children: [
                       const Text(
                         'Edit Personal Info',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                        icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                         onPressed: () => Navigator.of(ctx).pop(),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text('Full Name', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText)),
+                  const Text('Full Name', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: nameController,
-                    style: const TextStyle(color: FixKaroTheme.carbonBlack),
+                    style: const TextStyle(color: FixKaroDesignSystem.brandNavy),
                     decoration: _dialogInputDecoration('Your full name'),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Email Address', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText)),
+                  const Text('Email Address', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: emailController,
                     keyboardType: TextInputType.emailAddress,
-                    style: const TextStyle(color: FixKaroTheme.carbonBlack),
+                    style: const TextStyle(color: FixKaroDesignSystem.brandNavy),
                     decoration: _dialogInputDecoration('your@email.com'),
                   ),
                   const SizedBox(height: 20),
@@ -229,9 +233,10 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                               }
                             },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroTheme.carbonBlack,
+                        backgroundColor: FixKaroDesignSystem.brandOrange,
                         foregroundColor: Colors.white,
-                        elevation: 0,
+                        elevation: 2,
+                        shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
@@ -262,7 +267,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => Dialog(
-          backgroundColor: FixKaroDesignSystem.cardSurface,
+          backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -275,12 +280,12 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Preferences', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                  const Text('Preferences', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 20),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Push Notifications', style: TextStyle(fontSize: 14, color: FixKaroTheme.carbonBlack)),
+                      const Text('Push Notifications', style: TextStyle(fontSize: 14, color: FixKaroDesignSystem.brandNavy)),
                       Switch(
                         value: notifs,
                         activeThumbColor: FixKaroDesignSystem.successGreen,
@@ -290,12 +295,12 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   ),
                   const Divider(color: FixKaroDesignSystem.cardBorder),
                   const SizedBox(height: 8),
-                  const Text('Preferred Language', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText)),
+                  const Text('Preferred Language', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.ivoryMist,
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: FixKaroDesignSystem.cardBorder),
                     ),
@@ -303,19 +308,19 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                       child: DropdownButton<String>(
                         value: language,
                         isExpanded: true,
-                        style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
+                        style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
                         items: languages.map((l) => DropdownMenuItem(value: l, child: Text(l))).toList(),
                         onChanged: (v) { if (v != null) setDlgState(() => language = v); },
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Service City', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText)),
+                  const Text('Service City', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.ivoryMist,
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: FixKaroDesignSystem.cardBorder),
                     ),
@@ -323,7 +328,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                       child: DropdownButton<String>(
                         value: city,
                         isExpanded: true,
-                        style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
+                        style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
                         items: cities.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                         onChanged: (v) { if (v != null) setDlgState(() => city = v); },
                       ),
@@ -352,14 +357,15 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                               }
                             },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroTheme.softFawn,
-                        foregroundColor: FixKaroTheme.carbonBlack,
-                        elevation: 0,
+                        backgroundColor: FixKaroDesignSystem.brandOrange,
+                        foregroundColor: Colors.white,
+                        elevation: 2,
+                        shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       child: isSaving
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                           : const Text('Save Preferences', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
@@ -376,7 +382,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: active ? FixKaroTheme.softFawn : FixKaroTheme.mutedText),
+        Icon(icon, size: 14, color: active ? FixKaroDesignSystem.brandNavy : const Color(0xFF64748B)),
         const SizedBox(width: 4),
         Flexible(
           child: Text(
@@ -386,7 +392,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: active ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
+              color: active ? FixKaroDesignSystem.brandNavy : const Color(0xFF64748B),
             ),
           ),
         ),
@@ -397,9 +403,9 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
   InputDecoration _dialogInputDecoration(String hint) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.6), fontSize: 13),
+      hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
       filled: true,
-      fillColor: FixKaroDesignSystem.ivoryMist,
+      fillColor: Colors.white,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -410,7 +416,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: FixKaroTheme.softFawn),
+        borderSide: const BorderSide(color: FixKaroDesignSystem.brandNavy, width: 1.5),
       ),
     );
   }
@@ -429,33 +435,35 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.heroSurface,
+                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                       shape: BoxShape.circle,
                       border: Border.all(color: FixKaroDesignSystem.cardBorder),
                     ),
-                    child: const Icon(Icons.person_outline_rounded, color: FixKaroTheme.carbonBlack, size: 48),
+                    child: const Icon(Icons.person_outline_rounded, color: FixKaroDesignSystem.brandNavy, size: 48),
                   ),
                   const SizedBox(height: 20),
                   const Text(
                     'Log In to Manage Your Account',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                   ),
                   const SizedBox(height: 8),
                   const Text(
                     'Save addresses, manage repair preferences, and view your account details.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 14),
+                    style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
                   ),
                   const SizedBox(height: 24),
                   ElevatedButton.icon(
                     onPressed: () => CustomerWebAuthModal.show(context),
                     icon: const Icon(Icons.login_rounded, size: 18),
-                    label: const Text('Log In Now'),
+                    label: const Text('Log In Now', style: TextStyle(fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: FixKaroTheme.carbonBlack,
+                      backgroundColor: FixKaroDesignSystem.brandOrange,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      elevation: 2,
+                      shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                     ),
                   ),
                 ],
@@ -478,7 +486,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w900,
-                  color: FixKaroTheme.carbonBlack,
+                  color: FixKaroDesignSystem.brandNavy,
                   letterSpacing: -0.5,
                 ),
               ),
@@ -488,16 +496,10 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
               Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: FixKaroDesignSystem.cardSurface,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: FixKaroDesignSystem.cardBorder),
-                  boxShadow: [
-                    BoxShadow(
-                      color: FixKaroTheme.carbonBlack.withValues(alpha: 0.03),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 4),
                 ),
                 child: Column(
                   children: [
@@ -505,13 +507,13 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                       children: [
                         CircleAvatar(
                           radius: 36,
-                          backgroundColor: FixKaroTheme.softFawn,
+                          backgroundColor: FixKaroDesignSystem.brandNavy,
                           child: Text(
                             profile.name.isNotEmpty ? profile.name[0].toUpperCase() : 'C',
                             style: const TextStyle(
                               fontSize: 28,
                               fontWeight: FontWeight.bold,
-                              color: FixKaroTheme.carbonBlack,
+                              color: Colors.white,
                             ),
                           ),
                         ),
@@ -522,7 +524,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                             children: [
                               Text(
                                 profile.name.isNotEmpty ? profile.name : 'FixKaro Customer',
-                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                               ),
                               const SizedBox(height: 4),
                               Row(
@@ -531,7 +533,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                                     profile.phone.isNotEmpty
                                         ? (_isPhoneMasked ? _maskPhone(profile.phone) : profile.phone)
                                         : 'Phone not set',
-                                    style: const TextStyle(color: FixKaroTheme.softFawn, fontSize: 13, fontWeight: FontWeight.w600),
+                                    style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600),
                                   ),
                                   if (profile.phone.isNotEmpty) ...[
                                     const SizedBox(width: 6),
@@ -540,7 +542,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                                       child: Icon(
                                         _isPhoneMasked ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                                         size: 15,
-                                        color: FixKaroTheme.mutedText,
+                                        color: const Color(0xFF64748B),
                                       ),
                                     ),
                                   ],
@@ -548,12 +550,12 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                               ),
                               if (profile.email.isNotEmpty) ...[
                                 const SizedBox(height: 2),
-                                Text(profile.email, style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                                Text(profile.email, style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
                               ],
                               const SizedBox(height: 4),
                               Text(
                                 'Member since ${profile.memberSince.year}',
-                                style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11),
+                                style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                               ),
                             ],
                           ),
@@ -563,8 +565,8 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                           icon: const Icon(Icons.edit_rounded, size: 14),
                           label: const Text('Edit'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: FixKaroTheme.carbonBlack,
-                            side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                            foregroundColor: FixKaroDesignSystem.brandNavy,
+                            side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.4)),
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           ),
                         ),
@@ -575,7 +577,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: FixKaroDesignSystem.heroSurface,
+                        color: const Color(0xFFF8FAFC),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: FixKaroDesignSystem.cardBorder),
                       ),
@@ -599,7 +601,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                           const SizedBox(width: 10),
                           TextButton(
                             onPressed: () => _showPreferencesDialog(profile),
-                            style: TextButton.styleFrom(foregroundColor: FixKaroTheme.softFawn, padding: EdgeInsets.zero),
+                            style: TextButton.styleFrom(foregroundColor: FixKaroDesignSystem.brandOrange, padding: EdgeInsets.zero),
                             child: const Text('Edit Prefs', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                           ),
                         ],
@@ -616,13 +618,13 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 children: [
                   const Text(
                     'Saved Addresses',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                   ),
                   TextButton.icon(
                     onPressed: _showAddAddressDialog,
                     icon: const Icon(Icons.add, size: 16),
                     label: const Text('Add Address'),
-                    style: TextButton.styleFrom(foregroundColor: FixKaroTheme.softFawn),
+                    style: TextButton.styleFrom(foregroundColor: FixKaroDesignSystem.brandOrange),
                   ),
                 ],
               ),
@@ -631,14 +633,15 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.cardSurface,
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                    boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
                   ),
                   child: const Center(
                     child: Text(
                       'No saved addresses yet. Add one for faster booking.',
-                      style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+                      style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
                     ),
                   ),
                 )
@@ -648,13 +651,14 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.cardSurface,
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                      boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.location_on_outlined, color: FixKaroTheme.softFawn, size: 20),
+                        const Icon(Icons.location_on_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -662,17 +666,17 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                             children: [
                               Text(
                                 addr.title,
-                                style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14),
+                                style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14),
                               ),
                               Text(
                                 '${addr.fullAddress} (${addr.pincode})',
-                                style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                                style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                               ),
                             ],
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.edit_outlined, color: FixKaroTheme.carbonBlack, size: 18),
+                          icon: const Icon(Icons.edit_outlined, color: FixKaroDesignSystem.brandNavy, size: 18),
                           tooltip: 'Edit address',
                           onPressed: () => _showEditAddressDialog(addr),
                         ),
@@ -691,7 +695,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
               const SizedBox(height: 28),
 
               // Account & Support Settings
-              const Text('Account & Support', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+              const Text('Account & Support', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
               const SizedBox(height: 12),
               ListTile(
                 onTap: () {
@@ -703,21 +707,21 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.account_balance_wallet_outlined, color: FixKaroTheme.carbonBlack, size: 20),
+                  child: const Icon(Icons.account_balance_wallet_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('FixKaro Wallet', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14)),
+                title: const Text('FixKaro Wallet', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
                 subtitle: ValueListenableBuilder<double>(
                   valueListenable: WalletRepository.instance.balanceNotifier,
                   builder: (ctx, bal, _) => Text(
                     'Available Balance: ₹${bal.toStringAsFixed(2)}',
-                    style: const TextStyle(color: FixKaroTheme.softFawn, fontWeight: FontWeight.w600, fontSize: 12),
+                    style: const TextStyle(color: FixKaroDesignSystem.brandOrange, fontWeight: FontWeight.w600, fontSize: 12),
                   ),
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded, color: FixKaroTheme.mutedText),
-                tileColor: FixKaroDesignSystem.cardSurface,
+                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
+                tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -731,21 +735,21 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.shield_outlined, color: FixKaroTheme.carbonBlack, size: 20),
+                  child: const Icon(Icons.shield_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('FixKaro AMC Membership', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14)),
+                title: const Text('FixKaro AMC Membership', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
                 subtitle: ValueListenableBuilder<UserMembership?>(
                   valueListenable: MembershipRepository.instance.activeMembershipNotifier,
                   builder: (ctx, mem, _) => Text(
                     mem != null ? '${mem.discountPercentage}% discount active • ${mem.freeServicesRemaining} free visits remaining' : 'Annual protection plans starting ₹999/yr',
-                    style: TextStyle(color: mem != null ? FixKaroDesignSystem.successGreen : FixKaroTheme.mutedText, fontWeight: FontWeight.w600, fontSize: 12),
+                    style: TextStyle(color: mem != null ? FixKaroDesignSystem.successGreen : const Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 12),
                   ),
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded, color: FixKaroTheme.mutedText),
-                tileColor: FixKaroDesignSystem.cardSurface,
+                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
+                tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -759,15 +763,15 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.card_giftcard_rounded, color: FixKaroTheme.carbonBlack, size: 20),
+                  child: const Icon(Icons.card_giftcard_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('Refer & Earn Rewards', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('Give ₹50, Get ₹100 for every friend on first repair visit', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                trailing: const Icon(Icons.chevron_right_rounded, color: FixKaroTheme.mutedText),
-                tileColor: FixKaroDesignSystem.cardSurface,
+                title: const Text('Refer & Earn Rewards', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
+                subtitle: const Text('Give ₹50, Get ₹100 for every friend on first repair visit', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
+                tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -781,20 +785,20 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.15),
+                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.business_center_outlined, color: FixKaroDesignSystem.successGreen, size: 20),
+                  child: const Icon(Icons.business_center_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('Corporate / GST Billing Info', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14)),
+                title: const Text('Corporate / GST Billing Info', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
                 subtitle: Text(
                   FixKaroStorageService.instance.getString('user_gstin')?.isNotEmpty == true
                       ? 'GSTIN: ${FixKaroStorageService.instance.getString("user_gstin")}'
                       : 'Add GSTIN for business tax invoices',
-                  style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded, color: FixKaroTheme.mutedText),
-                tileColor: FixKaroDesignSystem.cardSurface,
+                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
+                tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -808,21 +812,21 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.15),
+                    color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.stars_rounded, color: FixKaroDesignSystem.warningAmber, size: 20),
+                  child: const Icon(Icons.stars_rounded, color: FixKaroDesignSystem.brandOrange, size: 20),
                 ),
-                title: const Text('Loyalty Rewards & Tier', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14)),
+                title: const Text('Loyalty Rewards & Tier', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
                 subtitle: ValueListenableBuilder<int>(
                   valueListenable: LoyaltyRepository.instance.pointsBalanceNotifier,
                   builder: (ctx, pts, _) => Text(
                     '${LoyaltyRepository.instance.tierName} Member • $pts pts available',
-                    style: const TextStyle(color: FixKaroDesignSystem.warningAmber, fontWeight: FontWeight.w600, fontSize: 12),
+                    style: const TextStyle(color: FixKaroDesignSystem.brandOrange, fontWeight: FontWeight.w600, fontSize: 12),
                   ),
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded, color: FixKaroTheme.mutedText),
-                tileColor: FixKaroDesignSystem.cardSurface,
+                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
+                tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -836,21 +840,21 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.15),
+                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.favorite_rounded, color: FixKaroDesignSystem.errorRose, size: 20),
+                  child: const Icon(Icons.favorite_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('Saved Services', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14)),
+                title: const Text('Saved Services', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
                 subtitle: ValueListenableBuilder<Set<String>>(
                   valueListenable: SavedServicesRepository.instance.savedServiceIdsNotifier,
                   builder: (ctx, savedIds, _) => Text(
                     '${savedIds.length} services bookmarked for later',
-                    style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                   ),
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded, color: FixKaroTheme.mutedText),
-                tileColor: FixKaroDesignSystem.cardSurface,
+                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
+                tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -862,15 +866,15 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.notifications_outlined, color: FixKaroTheme.carbonBlack, size: 20),
+                  child: const Icon(Icons.notifications_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('Notifications', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('Live service updates & booking alerts', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                trailing: const Icon(Icons.chevron_right_rounded, color: FixKaroTheme.mutedText),
-                tileColor: FixKaroDesignSystem.cardSurface,
+                title: const Text('Notifications', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
+                subtitle: const Text('Live service updates & booking alerts', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
+                tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -882,15 +886,15 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.headset_mic_outlined, color: FixKaroTheme.carbonBlack, size: 20),
+                  child: const Icon(Icons.headset_mic_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('Help & Customer Support', style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('FAQs, refund queries & 24×7 helpline', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
-                trailing: const Icon(Icons.chevron_right_rounded, color: FixKaroTheme.mutedText),
-                tileColor: FixKaroDesignSystem.cardSurface,
+                title: const Text('Help & Customer Support', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
+                subtitle: const Text('FAQs, refund queries & 24×7 helpline', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
+                tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -902,18 +906,18 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
+                  gradient: const LinearGradient(
                     colors: [
-                      FixKaroTheme.softFawn.withValues(alpha: 0.25),
-                      FixKaroDesignSystem.heroSurface,
+                      FixKaroDesignSystem.brandNavy,
+                      Color(0xFF1A3A5C),
                     ],
                   ),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.4)),
+                  boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 3),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.card_giftcard_rounded, color: FixKaroTheme.softFawn, size: 32),
+                    const Icon(Icons.card_giftcard_rounded, color: FixKaroDesignSystem.brandOrange, size: 32),
                     const SizedBox(width: 16),
                     const Expanded(
                       child: Column(
@@ -921,12 +925,12 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                         children: [
                           Text(
                             'Refer & Earn ₹150',
-                            style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 15),
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
                           ),
                           SizedBox(height: 2),
                           Text(
                             'Share code FIXKARO150 with neighbors & friends.',
-                            style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                            style: TextStyle(color: Colors.white70, fontSize: 12),
                           ),
                         ],
                       ),
@@ -934,13 +938,13 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                        color: Colors.white.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.6)),
+                        border: Border.all(color: FixKaroDesignSystem.brandOrange),
                       ),
                       child: const Text(
                         'FIXKARO150',
-                        style: TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold, fontSize: 12),
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
                       ),
                     ),
                   ],

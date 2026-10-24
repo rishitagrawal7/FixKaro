@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/domain/pricing_engine.dart';
@@ -37,7 +36,7 @@ class CustomerWebCartModal extends StatefulWidget {
     return showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -237,12 +236,12 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                          color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: const Icon(
                           Icons.shopping_bag_outlined,
-                          color: FixKaroTheme.carbonBlack,
+                          color: FixKaroDesignSystem.brandNavy,
                           size: 22,
                         ),
                       ),
@@ -250,12 +249,12 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Your Service Cart',
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
-                              color: FixKaroTheme.carbonBlack,
+                              color: FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                           Text(
@@ -264,7 +263,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                                 : '${_cartRepo.totalItemCount} item${_cartRepo.totalItemCount == 1 ? '' : 's'} selected',
                             style: const TextStyle(
                               fontSize: 12,
-                              color: FixKaroTheme.mutedText,
+                              color: Color(0xFF64748B),
                             ),
                           ),
                         ],
@@ -284,7 +283,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           child: const Text('Clear All', style: TextStyle(fontSize: 12)),
                         ),
                       IconButton(
-                        icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                        icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                     ],
@@ -303,22 +302,22 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         Icon(
                           Icons.remove_shopping_cart_outlined,
                           size: 64,
-                          color: FixKaroTheme.mutedText.withValues(alpha: 0.35),
+                          color: const Color(0xFF64748B).withValues(alpha: 0.35),
                         ),
                         const SizedBox(height: 16),
-                        const Text(
+                        Text(
                           'Your cart is empty',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: FixKaroTheme.carbonBlack,
+                            color: FixKaroDesignSystem.brandNavy,
                           ),
                         ),
                         const SizedBox(height: 8),
                         const Text(
                           'Explore our catalog and add repairs or maintenance services to your cart.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13, color: FixKaroTheme.mutedText),
+                          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                         ),
                         const SizedBox(height: 24),
                         ElevatedButton.icon(
@@ -326,10 +325,11 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           icon: const Icon(Icons.search, size: 16),
                           label: const Text('Browse Services'),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: FixKaroTheme.carbonBlack,
+                            backgroundColor: FixKaroDesignSystem.brandNavy,
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            elevation: 2,
                           ),
                         ),
                       ],
@@ -350,7 +350,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: FixKaroTheme.mutedText,
+                            color: Color(0xFF64748B),
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -365,13 +365,13 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.heroSurface,
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: FixKaroDesignSystem.cardBorder),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.local_offer_outlined, size: 16, color: FixKaroTheme.softFawn),
+                      const Icon(Icons.local_offer_outlined, size: 16, color: FixKaroDesignSystem.brandNavy),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
@@ -385,7 +385,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                             hintStyle: TextStyle(
                               color: _appliedCoupon != null
                                   ? FixKaroDesignSystem.successGreen
-                                  : FixKaroTheme.mutedText,
+                                  : const Color(0xFF64748B),
                               fontSize: 12,
                             ),
                             border: InputBorder.none,
@@ -406,7 +406,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         TextButton(
                           onPressed: _applyCoupon,
                           style: TextButton.styleFrom(
-                            foregroundColor: FixKaroTheme.carbonBlack,
+                            foregroundColor: FixKaroDesignSystem.brandOrange,
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
                           child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
@@ -431,17 +431,17 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         },
                       );
                     },
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.percent_rounded, size: 12, color: FixKaroTheme.softFawn),
-                        SizedBox(width: 4),
+                        const Icon(Icons.percent_rounded, size: 12, color: FixKaroDesignSystem.brandOrange),
+                        const SizedBox(width: 4),
                         Text(
                           'View Available Offers',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: FixKaroTheme.carbonBlack,
+                            color: FixKaroDesignSystem.brandNavy,
                             decoration: TextDecoration.underline,
                           ),
                         ),
@@ -455,7 +455,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.cardSurface,
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: FixKaroDesignSystem.cardBorder),
                   ),
@@ -474,16 +474,16 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
+                          Text(
                             'Estimated Total',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroTheme.carbonBlack),
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroDesignSystem.brandNavy),
                           ),
                           Text(
                             '₹${breakdown.totalAmount.toStringAsFixed(0)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 16,
-                              color: FixKaroTheme.carbonBlack,
+                              color: FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                         ],
@@ -501,12 +501,13 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         ? null
                         : () => _handleCheckout(activeItems),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: FixKaroTheme.carbonBlack,
+                      backgroundColor: FixKaroDesignSystem.brandOrange,
                       foregroundColor: Colors.white,
-                      disabledBackgroundColor: FixKaroTheme.mutedText.withValues(alpha: 0.3),
+                      disabledBackgroundColor: const Color(0xFF94A3B8),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      elevation: 0,
+                      elevation: 2,
+                      shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -554,12 +555,12 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(
                       Icons.build_circle_outlined,
-                      color: FixKaroTheme.carbonBlack,
+                      color: FixKaroDesignSystem.brandNavy,
                       size: 20,
                     ),
                   ),
@@ -572,10 +573,10 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           item.service.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
-                            color: FixKaroTheme.carbonBlack,
+                            color: FixKaroDesignSystem.brandNavy,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -589,12 +590,12 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                                 item.selectedOption,
                                 style: const TextStyle(
                                   fontSize: 11,
-                                  color: FixKaroTheme.mutedText,
+                                  color: Color(0xFF64748B),
                                 ),
                               ),
                               if (!isSaved) ...[
                                 const SizedBox(width: 4),
-                                const Icon(Icons.expand_more, size: 14, color: FixKaroTheme.mutedText),
+                                const Icon(Icons.expand_more, size: 14, color: Color(0xFF64748B)),
                               ],
                             ],
                           ),
@@ -619,7 +620,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           child: Container(
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: FixKaroDesignSystem.cardSurface,
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(color: FixKaroDesignSystem.cardBorder),
                             ),
@@ -630,7 +631,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                               size: 14,
                               color: item.quantity == 1
                                   ? FixKaroDesignSystem.errorRose
-                                  : FixKaroTheme.carbonBlack,
+                                  : FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                         ),
@@ -638,10 +639,10 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: Text(
                             '${item.quantity}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
-                              color: FixKaroTheme.carbonBlack,
+                              color: FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                         ),
@@ -651,14 +652,14 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           child: Container(
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: FixKaroDesignSystem.cardSurface,
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(color: FixKaroDesignSystem.cardBorder),
                             ),
                             child: const Icon(
                               Icons.add,
                               size: 14,
-                              color: FixKaroTheme.carbonBlack,
+                              color: FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                         ),
@@ -667,10 +668,10 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                   const SizedBox(width: 12),
                   Text(
                     '₹${item.itemTotal.toStringAsFixed(0)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
-                      color: FixKaroTheme.carbonBlack,
+                      color: FixKaroDesignSystem.brandNavy,
                     ),
                   ),
                 ],
@@ -699,7 +700,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                               ? Icons.edit_note
                               : Icons.note_add_outlined,
                           size: 14,
-                          color: FixKaroTheme.mutedText,
+                          color: const Color(0xFF64748B),
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -711,8 +712,8 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           style: TextStyle(
                             fontSize: 11,
                             color: item.customNote?.isNotEmpty == true
-                                ? FixKaroTheme.carbonBlack
-                                : FixKaroTheme.mutedText,
+                                ? FixKaroDesignSystem.brandNavy
+                                : const Color(0xFF64748B),
                           ),
                         ),
                       ],
@@ -728,14 +729,14 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         Icon(
                           isSaved ? Icons.bookmark : Icons.bookmark_border,
                           size: 14,
-                          color: isSaved ? FixKaroTheme.softFawn : FixKaroTheme.mutedText,
+                          color: isSaved ? FixKaroDesignSystem.brandOrange : const Color(0xFF64748B),
                         ),
                         const SizedBox(width: 4),
                         Text(
                           isSaved ? 'Saved' : 'Save for later',
                           style: TextStyle(
                             fontSize: 11,
-                            color: isSaved ? FixKaroTheme.softFawn : FixKaroTheme.mutedText,
+                            color: isSaved ? FixKaroDesignSystem.brandOrange : const Color(0xFF64748B),
                           ),
                         ),
                       ],
@@ -752,12 +753,12 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                   autofocus: true,
                   maxLines: 2,
                   maxLength: 200,
-                  style: const TextStyle(fontSize: 12, color: FixKaroTheme.carbonBlack),
+                  style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandNavy),
                   decoration: InputDecoration(
                     hintText: 'Any special instructions for this service...',
-                    hintStyle: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                    hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                     filled: true,
-                    fillColor: FixKaroDesignSystem.cardSurface,
+                    fillColor: const Color(0xFFF8FAFC),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -781,7 +782,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
   void _showOptionPicker(CartItem item) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: FixKaroDesignSystem.cardSurface,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -793,16 +794,16 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
           children: [
             Text(
               'Select Service Tier',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: FixKaroTheme.carbonBlack,
+                color: FixKaroDesignSystem.brandNavy,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               item.service.name,
-              style: const TextStyle(fontSize: 13, color: FixKaroTheme.mutedText),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
             ),
             const SizedBox(height: 16),
             ..._kTiers.map((tier) {
@@ -813,22 +814,22 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                 dense: true,
                 leading: Icon(
                   isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                  color: isSelected ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
+                  color: isSelected ? FixKaroDesignSystem.brandOrange : const Color(0xFF64748B),
                 ),
                 title: Text(
                   tier.label,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    color: FixKaroTheme.carbonBlack,
+                    color: isSelected ? FixKaroDesignSystem.brandNavy : const Color(0xFF334155),
                   ),
                 ),
                 trailing: Text(
                   '₹${total.toStringAsFixed(0)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
-                    color: FixKaroTheme.carbonBlack,
+                    color: FixKaroDesignSystem.brandNavy,
                   ),
                 ),
                 onTap: () {
@@ -849,13 +850,13 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+          Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
           Text(
             value,
             style: TextStyle(
               fontSize: 12,
               fontWeight: isDiscount ? FontWeight.bold : FontWeight.w500,
-              color: isDiscount ? FixKaroDesignSystem.successGreen : FixKaroTheme.carbonBlack,
+              color: isDiscount ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.brandNavy,
             ),
           ),
         ],
@@ -888,7 +889,7 @@ class _MultiServiceSummaryDialog extends StatelessWidget {
     );
 
     return Dialog(
-      backgroundColor: FixKaroDesignSystem.cardSurface,
+      backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -901,18 +902,18 @@ class _MultiServiceSummaryDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Confirm Combined Booking',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: FixKaroTheme.carbonBlack,
+                  color: FixKaroDesignSystem.brandNavy,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 '${items.length} services will be booked in a single visit.',
-                style: const TextStyle(fontSize: 13, color: FixKaroTheme.mutedText),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 16),
               ...items.map((item) => Padding(
@@ -924,15 +925,15 @@ class _MultiServiceSummaryDialog extends StatelessWidget {
                         Expanded(
                           child: Text(
                             '${item.service.name} × ${item.quantity}',
-                            style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
+                            style: TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
                           ),
                         ),
                         Text(
                           '₹${item.itemTotal.toStringAsFixed(0)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: FixKaroTheme.carbonBlack,
+                            color: FixKaroDesignSystem.brandNavy,
                           ),
                         ),
                       ],
@@ -942,16 +943,16 @@ class _MultiServiceSummaryDialog extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Total Payable',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: FixKaroTheme.carbonBlack),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: FixKaroDesignSystem.brandNavy),
                   ),
                   Text(
                     '₹${breakdown.totalAmount.toStringAsFixed(0)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w900,
                       fontSize: 18,
-                      color: FixKaroTheme.carbonBlack,
+                      color: FixKaroDesignSystem.brandNavy,
                     ),
                   ),
                 ],
@@ -963,7 +964,7 @@ class _MultiServiceSummaryDialog extends StatelessWidget {
                     child: OutlinedButton(
                       onPressed: () => Navigator.of(context).pop(),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: FixKaroTheme.mutedText,
+                        foregroundColor: const Color(0xFF64748B),
                         side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -976,11 +977,12 @@ class _MultiServiceSummaryDialog extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: onConfirm,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroTheme.carbonBlack,
+                        backgroundColor: FixKaroDesignSystem.brandOrange,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        elevation: 0,
+                        elevation: 2,
+                        shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                       ),
                       child: const Text(
                         'Confirm Booking',

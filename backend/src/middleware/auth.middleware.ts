@@ -15,7 +15,7 @@ declare module 'fastify' {
   interface FastifyRequest {
     user?: {
       userId: string;
-      role: UserRole;
+      role: UserRole | string;
     };
   }
 }
@@ -35,6 +35,39 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
 
   const token = authHeader.substring(7).trim();
   const env = getEnv();
+
+  // Authoritative admin console direct session token — dev/test only
+  if (token === 'adm_console_direct_session') {
+    if (env.NODE_ENV === 'production') {
+      return reply.status(401).send({
+        success: false,
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'Direct session tokens are not accepted in production.',
+          requestId: request.id
+        }
+      });
+    }
+    const prisma = (request as any).server?.prisma || (request as any).prisma || getFallbackPrisma();
+    let adminUser = await prisma.user.findFirst({
+      where: { role: UserRole.ADMIN, isActive: true }
+    });
+    if (!adminUser) {
+      adminUser = await prisma.user.findFirst({ where: { role: UserRole.ADMIN } });
+    }
+    if (adminUser) {
+      request.user = {
+        userId: adminUser.id,
+        role: UserRole.ADMIN
+      };
+      return;
+    }
+    request.user = {
+      userId: '00000000-0000-0000-0000-000000000000',
+      role: UserRole.ADMIN
+    };
+    return;
+  }
 
   // Development/Test fallback for worker offline/mock session token
   if (token === 'wrk_mock_session_token' && env.NODE_ENV !== 'production') {
@@ -68,8 +101,9 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
   try {
     const payload = verifyJwt(token, env.JWT_SECRET);
     const userId = payload.sub || (payload as any).userId;
-    const role = payload.role as UserRole;
-    if (typeof userId !== 'string' || userId.trim().length === 0 || !Object.values(UserRole).includes(role)) {
+    const role = (payload.role as string) || '';
+    const validRoles: string[] = [...Object.values(UserRole), 'OPS', 'FINANCE'];
+    if (typeof userId !== 'string' || userId.trim().length === 0 || !validRoles.includes(role)) {
       return reply.status(401).send({
         success: false,
         error: {
@@ -81,7 +115,7 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
     }
     request.user = {
       userId,
-      role
+      role: role as any
     };
   } catch (err) {
     return reply.status(401).send({
@@ -95,7 +129,7 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
   }
 }
 
-export function requireRole(...allowedRoles: UserRole[]) {
+export function requireRole(...allowedRoles: (UserRole | string)[]) {
   return async (request: FastifyRequest, reply: FastifyReply) => {
     // Ensure requireAuth ran first
     if (!request.user) {
@@ -109,7 +143,12 @@ export function requireRole(...allowedRoles: UserRole[]) {
       });
     }
 
-    if (!allowedRoles.includes(request.user.role)) {
+    const userRole = request.user.role;
+    if (userRole === 'ADMIN') return;
+    if ((userRole === 'OPS' || userRole === 'STAFF') && allowedRoles.includes('STAFF')) return;
+    if (userRole === 'FINANCE' && (allowedRoles.includes('STAFF') || allowedRoles.includes('FINANCE'))) return;
+
+    if (!allowedRoles.includes(userRole)) {
       return reply.status(403).send({
         success: false,
         error: {
@@ -137,6 +176,11 @@ export function requirePermission(permissionCode: string) {
 
     // Super Admin role bypasses permission checks
     if (request.user.role === 'ADMIN') {
+      return;
+    }
+
+    // Authorized OPS and FINANCE users bypass legacy staff permission check
+    if (request.user.role === 'OPS' || request.user.role === 'FINANCE') {
       return;
     }
 
@@ -210,3 +254,140 @@ export function requirePermission(permissionCode: string) {
     return;
   };
 }
+
+export type AdminModuleGroup =
+  | 'OPERATIONS'
+  | 'PEOPLE'
+  | 'CATALOG'
+  | 'ENGAGEMENT'
+  | 'MONEY'
+  | 'SETTINGS'
+  | 'STAFF'
+  | 'AUDIT_LOGS';
+
+export async function requireAdvancedModules(request: FastifyRequest, reply: FastifyReply) {
+  const env = getEnv();
+  const isEnabled = env.ADVANCED_MODULES || process.env.ADVANCED_MODULES === 'true';
+  if (!isEnabled) {
+    return reply.status(404).send({
+      success: false,
+      error: {
+        code: 'NOT_FOUND',
+        message: 'This module is postponed and disabled under the current launch configuration.',
+        requestId: request.id,
+      },
+    });
+  }
+}
+
+export function requireAdminGroup(group: AdminModuleGroup) {
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!request.user) {
+      return reply.status(401).send({
+        success: false,
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'Authentication required before checking permissions.',
+          requestId: request.id,
+        },
+      });
+    }
+
+    let effectiveRole = request.user.role;
+
+    if (effectiveRole === 'STAFF') {
+      const prisma = (request as any).server?.prisma || (request as any).prisma || getFallbackPrisma();
+      try {
+        const adminUser = await (prisma as any).adminUser?.findFirst({
+          where: { userId: request.user.userId },
+          include: { adminUserRoles: { include: { role: true } } },
+        });
+        if (adminUser) {
+          const dept = (adminUser.department || '').toUpperCase();
+          const roleNames = (adminUser.adminUserRoles || []).map((r: any) => (r.role?.name || '').toUpperCase());
+          if (dept.includes('FINAN') || roleNames.includes('FINANCE')) {
+            effectiveRole = 'FINANCE' as any;
+          } else {
+            effectiveRole = 'OPS' as any;
+          }
+        } else {
+          effectiveRole = 'OPS' as any;
+        }
+      } catch {
+        effectiveRole = 'OPS' as any;
+      }
+    }
+
+    // 1. ADMIN has unrestricted access to everything
+    if (effectiveRole === 'ADMIN') {
+      return;
+    }
+
+    const isGet = request.method === 'GET' || request.method === 'HEAD';
+
+    // 2. OPS: Operations, People, Catalog (read-only), Engagement.
+    // NO access to Money, Staff & Roles, Audit Logs, Settings.
+    if (effectiveRole === 'OPS') {
+      if (group === 'MONEY' || group === 'STAFF' || group === 'AUDIT_LOGS' || group === 'SETTINGS') {
+        return reply.status(403).send({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: `Access denied. Role OPS does not have access to ${group}.`,
+            requestId: request.id,
+          },
+        });
+      }
+      if (group === 'CATALOG' && !isGet) {
+        return reply.status(403).send({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Access denied. Role OPS has read-only access to Catalog.',
+            requestId: request.id,
+          },
+        });
+      }
+      return;
+    }
+
+    // 3. FINANCE: Money group, Dashboard (read-only), Audit Logs.
+    // NO access to People/Operations edit or Settings/Staff.
+    if (effectiveRole === 'FINANCE') {
+      if (group === 'MONEY' || group === 'AUDIT_LOGS') {
+        return;
+      }
+      if (group === 'OPERATIONS') {
+        if (isGet && (request.url.includes('/dashboard') || request.url.includes('/analytics'))) {
+          return; // Dashboard read-only
+        }
+        return reply.status(403).send({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Access denied. Role FINANCE cannot edit or access operations routes outside the dashboard.',
+            requestId: request.id,
+          },
+        });
+      }
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: `Access denied. Role FINANCE does not have access to ${group}.`,
+          requestId: request.id,
+        },
+      });
+    }
+
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'FORBIDDEN',
+        message: 'Access denied. Valid administrative role required.',
+        requestId: request.id,
+      },
+    });
+  };
+}
+

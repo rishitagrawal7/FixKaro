@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/home/data/home_repository.dart';
@@ -8,6 +8,7 @@ import '../../../../features/profile/data/profile_repository.dart';
 import '../views/customer_web_auth_modal.dart';
 import '../views/customer_web_booking_details_modal.dart';
 import '../widgets/customer_web_responsive_container.dart';
+import '../widgets/dimensional_3d_card.dart';
 
 class CustomerWebMyBookingsView extends StatefulWidget {
   final ValueChanged<BookingModel>? onTrackBooking;
@@ -42,7 +43,6 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
-    // Auto-sync from backend on open so the list is always fresh
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (ProfileRepository.instance.isLoggedInNotifier.value) {
         _handleSync();
@@ -67,7 +67,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
       await _bookingRepository.syncBookingsFromBackend();
       if (!mounted) return;
       setState(() => _isSyncing = false);
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _isSyncing = false;
@@ -86,11 +86,11 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
       case BookingStatus.confirmed:
       case BookingStatus.professionalAssigned:
       case BookingStatus.professionalAccepted:
-        return FixKaroDesignSystem.successGreen;
+        return const Color(0xFF2563EB);
       case BookingStatus.onTheWay:
       case BookingStatus.arrived:
       case BookingStatus.serviceStarted:
-        return FixKaroTheme.softFawn;
+        return FixKaroDesignSystem.brandOrange;
       case BookingStatus.serviceCompleted:
         return FixKaroDesignSystem.successGreen;
       case BookingStatus.cancelled:
@@ -100,50 +100,100 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
     }
   }
 
+  IconData _getStatusIcon(BookingStatus status) {
+    switch (status) {
+      case BookingStatus.pending:
+      case BookingStatus.searchingForProfessional:
+      case BookingStatus.reassigning:
+        return Icons.hourglass_top_rounded;
+      case BookingStatus.confirmed:
+        return Icons.check_circle_outline_rounded;
+      case BookingStatus.professionalAssigned:
+      case BookingStatus.professionalAccepted:
+        return Icons.person_pin_circle_rounded;
+      case BookingStatus.onTheWay:
+        return Icons.directions_bike_rounded;
+      case BookingStatus.arrived:
+        return Icons.home_repair_service_rounded;
+      case BookingStatus.serviceStarted:
+        return Icons.engineering_rounded;
+      case BookingStatus.serviceCompleted:
+        return Icons.verified_rounded;
+      case BookingStatus.cancelled:
+      case BookingStatus.failed:
+      case BookingStatus.noProfessionalAvailable:
+        return Icons.cancel_outlined;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+
     return ValueListenableBuilder<bool>(
       valueListenable: ProfileRepository.instance.isLoggedInNotifier,
       builder: (context, isLoggedIn, _) {
         if (!isLoggedIn) {
           return CustomerWebResponsiveContainer(
-            padding: const EdgeInsets.symmetric(vertical: 80, horizontal: 20),
+            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
             child: Center(
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.heroSurface,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              child: SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Dimensional3DCard(
+                    elevation: 3,
+                    backgroundColor: Colors.white,
+                    padding: const EdgeInsets.all(32),
+                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusXl),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            gradient: FixKaroDesignSystem.hero3DGradient,
+                            shape: BoxShape.circle,
+                            boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
+                          ),
+                          child: const Icon(Icons.lock_outline_rounded, color: Colors.white, size: 40),
+                        ),
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Log In to View Your Bookings',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: FixKaroDesignSystem.brandNavy,
+                            letterSpacing: -0.3,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Track active repairs, view booking receipts, and connect directly with assigned specialists.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 13, height: 1.4),
+                        ),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: () => CustomerWebAuthModal.show(context),
+                            icon: const Icon(Icons.login_rounded, size: 18),
+                            label: const Text('Log In Now', style: TextStyle(fontWeight: FontWeight.bold)),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: FixKaroDesignSystem.brandOrange,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+                              elevation: 0,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: const Icon(Icons.lock_outline_rounded, color: FixKaroTheme.carbonBlack, size: 48),
                   ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Log In to View Your Bookings',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Track active repairs, view booking history, and chat with your assigned technicians.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 14),
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton.icon(
-                    onPressed: () => CustomerWebAuthModal.show(context),
-                    icon: const Icon(Icons.login_rounded, size: 18),
-                    label: const Text('Log In Now'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: FixKaroTheme.carbonBlack,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           );
@@ -166,10 +216,14 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                 .toList();
 
             return CustomerWebResponsiveContainer(
-              padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+              padding: EdgeInsets.symmetric(
+                vertical: isMobile ? 14 : 24,
+                horizontal: isMobile ? 12 : 20,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Page Header
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,45 +232,81 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'My Service Bookings',
-                              style: TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w900,
-                                color: FixKaroTheme.carbonBlack,
-                                letterSpacing: -0.5,
-                              ),
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 10,
+                              runSpacing: 6,
+                              children: [
+                                const Text(
+                                  'My Service Bookings',
+                                  style: TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w900,
+                                    color: FixKaroDesignSystem.brandNavy,
+                                    letterSpacing: -0.5,
+                                  ),
+                                ),
+                                if (activeBookings.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: FixKaroDesignSystem.brandOrange,
+                                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Text(
+                                      '${activeBookings.length} Active',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                             const SizedBox(height: 4),
                             const Text(
                               'Track live progress, review invoices, and manage bookings.',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+                              style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 13),
                             ),
                           ],
                         ),
                       ),
-                      IconButton(
-                        onPressed: _isSyncing ? null : _handleSync,
-                        icon: _isSyncing
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.softFawn),
-                              )
-                            : const Icon(Icons.refresh_rounded, color: FixKaroTheme.softFawn),
-                        tooltip: 'Sync Bookings',
+                      Tooltip(
+                        message: 'Sync latest status',
+                        child: InkWell(
+                          onTap: _isSyncing ? null : _handleSync,
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: FixKaroDesignSystem.heroSurface,
+                              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                              boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
+                            ),
+                            child: const Icon(Icons.refresh_rounded, color: FixKaroDesignSystem.brandOrange, size: 20),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                   if (_syncError != null) ...[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                         border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
                       ),
                       child: Row(
@@ -224,7 +314,10 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           const Icon(Icons.error_outline, size: 16, color: FixKaroDesignSystem.errorRose),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(_syncError!, style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 12)),
+                            child: Text(
+                              _syncError!,
+                              style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 12),
+                            ),
                           ),
                           GestureDetector(
                             onTap: () => setState(() => _syncError = null),
@@ -234,24 +327,36 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                       ),
                     ),
                   ],
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
-                  // Tab Bar
+                  // 3D Segmented Tab Bar
                   Container(
                     decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.cardSurface,
-                      borderRadius: BorderRadius.circular(12),
+                      color: FixKaroDesignSystem.ivoryMist,
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
                       border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                      boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
                     ),
+                    padding: const EdgeInsets.all(4),
                     child: TabBar(
                       controller: _tabController,
+                      isScrollable: isMobile,
+                      tabAlignment: isMobile ? TabAlignment.start : TabAlignment.fill,
+                      indicatorSize: TabBarIndicatorSize.tab,
                       indicator: BoxDecoration(
-                        color: FixKaroTheme.softFawn,
-                        borderRadius: BorderRadius.circular(10),
+                        color: FixKaroDesignSystem.brandNavy,
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                        boxShadow: [
+                          BoxShadow(
+                            color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
-                      labelColor: FixKaroTheme.carbonBlack,
-                      unselectedLabelColor: FixKaroTheme.mutedText,
-                      labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      labelColor: Colors.white,
+                      unselectedLabelColor: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.7),
+                      labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                       tabs: const [
                         Tab(text: 'Active'),
                         Tab(text: 'Upcoming'),
@@ -260,18 +365,17 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
                   // Tab View Content
-                  SizedBox(
-                    height: 540,
+                  Expanded(
                     child: TabBarView(
                       controller: _tabController,
                       children: [
-                        _buildBookingsList(activeBookings),
-                        _buildBookingsList(upcomingBookings),
-                        _buildBookingsList(completedBookings),
-                        _buildBookingsList(allBookings),
+                        _buildBookingsList(activeBookings, isMobile: isMobile),
+                        _buildBookingsList(upcomingBookings, isMobile: isMobile),
+                        _buildBookingsList(completedBookings, isMobile: isMobile),
+                        _buildBookingsList(allBookings, isMobile: isMobile),
                       ],
                     ),
                   ),
@@ -284,34 +388,61 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
     );
   }
 
-  Widget _buildBookingsList(List<BookingModel> bookings) {
+  Widget _buildBookingsList(List<BookingModel> bookings, {required bool isMobile}) {
     if (bookings.isEmpty) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.inbox_rounded, size: 56, color: FixKaroTheme.mutedText.withValues(alpha: 0.4)),
-            const SizedBox(height: 14),
-            const Text(
-              'No bookings in this tab',
-              style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Need a home repair? Browse our catalog and book an expert today.',
-              style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-            OutlinedButton.icon(
-              onPressed: widget.onBrowseServices,
-              icon: const Icon(Icons.add, size: 16),
-              label: const Text('Book a Service'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: FixKaroTheme.carbonBlack,
-                side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Dimensional3DCard(
+              elevation: 1,
+              backgroundColor: Colors.white,
+              padding: const EdgeInsets.all(28),
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.heroSurface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                    ),
+                    child: const Icon(Icons.inbox_rounded, size: 44, color: FixKaroDesignSystem.brandNavy),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'No bookings in this tab',
+                    style: TextStyle(
+                      color: FixKaroDesignSystem.brandNavy,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Need a home repair? Browse our catalog and book an expert today.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 13),
+                  ),
+                  const SizedBox(height: 20),
+                  ElevatedButton.icon(
+                    onPressed: widget.onBrowseServices,
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('Book a Service', style: TextStyle(fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: FixKaroDesignSystem.brandOrange,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+                      elevation: 0,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       );
     }
@@ -322,91 +453,136 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
         final booking = bookings[index];
         final statusColor = _getStatusColor(booking.status);
         final statusEnum = BookingStatusX.fromString(booking.status);
+        final statusIcon = _getStatusIcon(statusEnum);
         final workerName = booking.assignedProfessional?.name;
 
-        return Container(
+        return Dimensional3DCard(
+          elevation: 2.5,
           margin: const EdgeInsets.only(bottom: 16),
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: FixKaroDesignSystem.cardSurface,
-            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-            border: Border.all(color: FixKaroDesignSystem.cardBorder),
-            boxShadow: [
-              BoxShadow(
-                color: FixKaroTheme.carbonBlack.withValues(alpha: 0.03),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
+          padding: EdgeInsets.all(isMobile ? 14 : 18),
+          backgroundColor: Colors.white,
+          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              // Header Row with Service, Price & Badges
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
                 children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => CustomerWebBookingDetailsModal.show(
-                        context,
-                        booking: booking,
-                        onTrack: widget.onTrackBooking,
-                        onChat: widget.onChatBooking,
-                        onPay: widget.onPayBooking,
-                        onRate: widget.onRateBooking,
-                        onRebook: widget.onRebook,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: FixKaroDesignSystem.heroSurface,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: FixKaroDesignSystem.cardBorder),
-                            ),
-                            child: const Icon(Icons.build_circle_outlined, color: FixKaroTheme.carbonBlack, size: 20),
+                  GestureDetector(
+                    onTap: () => CustomerWebBookingDetailsModal.show(
+                      context,
+                      booking: booking,
+                      onTrack: widget.onTrackBooking,
+                      onChat: widget.onChatBooking,
+                      onPay: widget.onPayBooking,
+                      onRate: widget.onRateBooking,
+                      onRebook: widget.onRebook,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: FixKaroDesignSystem.heroSurface,
+                            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                            border: Border.all(color: FixKaroDesignSystem.cardBorder),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  booking.service.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
-                                ),
-                                Text(
-                                  'ID: ${booking.id}',
-                                  style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
-                                ),
-                              ],
-                            ),
+                          child: const Icon(
+                            Icons.build_circle_outlined,
+                            color: FixKaroDesignSystem.brandNavy,
+                            size: 20,
                           ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.open_in_new_rounded, size: 14, color: FixKaroTheme.mutedText),
-                          const SizedBox(width: 6),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 10),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: isMobile ? 210 : 380),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                booking.service.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: FixKaroDesignSystem.brandNavy,
+                                ),
+                              ),
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 4,
+                                children: [
+                                  Text(
+                                    'ID: ${booking.id}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: FixKaroDesignSystem.mutedBrown,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  InkWell(
+                                    onTap: () {
+                                      Clipboard.setData(ClipboardData(text: booking.id));
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Booking ID copied to clipboard!')),
+                                      );
+                                    },
+                                    child: const Icon(Icons.copy_rounded, size: 12, color: FixKaroDesignSystem.mutedBrown),
+                                  ),
+                                  const Icon(Icons.open_in_new_rounded, size: 12, color: FixKaroDesignSystem.brandOrange),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+
+                  // Price & Status Badges
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      // Authoritative Price
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.heroSurface,
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                          border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                        ),
+                        child: Text(
+                          '₹${booking.totalPrice.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                            color: FixKaroDesignSystem.brandNavy,
+                          ),
+                        ),
+                      ),
+                      // Payment Badge
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
                           color: booking.paymentStatus == 'Paid Online'
                               ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.12)
-                              : FixKaroTheme.softFawn.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
+                              : FixKaroDesignSystem.brandOrange.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
                           border: Border.all(
                             color: booking.paymentStatus == 'Paid Online'
                                 ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.3)
-                                : FixKaroTheme.softFawn.withValues(alpha: 0.3),
+                                : FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3),
                           ),
                         ),
                         child: Text(
@@ -414,204 +590,440 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           style: TextStyle(
                             color: booking.paymentStatus == 'Paid Online'
                                 ? FixKaroDesignSystem.successGreen
-                                : FixKaroTheme.carbonBlack,
+                                : FixKaroDesignSystem.brandOrange,
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      // Status Badge
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: statusColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                          border: Border.all(color: statusColor.withValues(alpha: 0.35)),
                         ),
-                        child: Text(
-                          statusEnum.displayName.toUpperCase(),
-                          style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(statusIcon, size: 12, color: statusColor),
+                            const SizedBox(width: 4),
+                            Text(
+                              statusEnum.displayName.toUpperCase(),
+                              style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ],
               ),
-              Divider(color: FixKaroDesignSystem.cardBorder, height: 24),
 
-              // Details grid
-              Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        const Icon(Icons.calendar_today, size: 14, color: FixKaroTheme.mutedText),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${booking.date.day}/${booking.date.month}/${booking.date.year} (${booking.timeSlot})',
-                          style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 12),
-                        ),
-                      ],
+              // Active Booking Progress Indicator
+              if (!statusEnum.isTerminal) ...[
+                const SizedBox(height: 12),
+                _buildMiniProgressTracker(statusEnum),
+              ],
+
+              const Divider(color: FixKaroDesignSystem.cardBorder, height: 20),
+
+              // Details Grid (Date/Time, Address)
+              if (isMobile)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildDetailItem(
+                      Icons.calendar_today_rounded,
+                      '${booking.date.day}/${booking.date.month}/${booking.date.year} (${booking.timeSlot})',
                     ),
-                  ),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        const Icon(Icons.location_on_outlined, size: 14, color: FixKaroTheme.mutedText),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            booking.address.fullAddress,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 12),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 6),
+                    _buildDetailItem(
+                      Icons.location_on_outlined,
+                      booking.address.fullAddress,
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildDetailItem(
+                        Icons.calendar_today_rounded,
+                        '${booking.date.day}/${booking.date.month}/${booking.date.year} (${booking.timeSlot})',
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildDetailItem(
+                        Icons.location_on_outlined,
+                        booking.address.fullAddress,
+                      ),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 12),
 
-              // Worker assignment & Actions
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  if (workerName != null)
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 12,
-                          backgroundColor: FixKaroTheme.softFawn,
-                          child: const Icon(Icons.person, size: 14, color: FixKaroTheme.carbonBlack),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Specialist: $workerName',
-                          style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    )
-                  else
-                    Text(
-                      'Matching specialist...',
-                      style: TextStyle(color: FixKaroDesignSystem.warningAmber, fontSize: 12),
-                    ),
-
-                  // Action buttons
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.end,
+              // Worker assignment & Action Buttons
+              if (isMobile) ...[
+                if (workerName != null)
+                  Row(
                     children: [
-                      if (!statusEnum.isTerminal) ...[
-                        if (booking.paymentStatus != 'Paid Online')
-                          OutlinedButton.icon(
-                            onPressed: () => widget.onPayBooking?.call(booking),
-                            icon: const Icon(Icons.payment_rounded, size: 14),
-                            label: const Text('Pay Now'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: FixKaroDesignSystem.successGreen,
-                              side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            ),
-                          ),
-                        OutlinedButton.icon(
-                          onPressed: () => widget.onChatBooking?.call(booking),
-                          icon: const Icon(Icons.chat_bubble_outline, size: 14),
-                          label: const Text('Chat'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: FixKaroTheme.carbonBlack,
-                            side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      const CircleAvatar(
+                        radius: 12,
+                        backgroundColor: FixKaroDesignSystem.brandNavy,
+                        child: Icon(Icons.person, size: 14, color: Colors.white),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Specialist: $workerName',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: FixKaroDesignSystem.brandNavy,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                        ElevatedButton.icon(
-                          onPressed: () => widget.onTrackBooking?.call(booking),
-                          icon: const Icon(Icons.near_me_rounded, size: 14),
-                          label: const Text('Track Live'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: FixKaroTheme.softFawn,
-                            foregroundColor: FixKaroTheme.carbonBlack,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            elevation: 0,
-                          ),
-                        ),
-                      ],
-                      if (statusEnum == BookingStatus.serviceCompleted) ...[
-                        OutlinedButton.icon(
-                          onPressed: () => widget.onPayBooking?.call(booking),
-                          icon: const Icon(Icons.receipt_outlined, size: 14),
-                          label: Text(booking.paymentStatus == 'Paid Online' ? 'Receipt' : 'Pay Now'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: booking.paymentStatus == 'Paid Online'
-                                ? FixKaroTheme.mutedText
-                                : FixKaroDesignSystem.successGreen,
-                            side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          ),
-                        ),
-                        if (booking.review != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.3)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.star_rounded, size: 14, color: FixKaroDesignSystem.warningAmber),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${booking.review!.rating.toStringAsFixed(1)} ★ Rated',
-                                  style: const TextStyle(
-                                    color: FixKaroTheme.carbonBlack,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          ElevatedButton.icon(
-                            onPressed: () => widget.onRateBooking?.call(booking),
-                            icon: const Icon(Icons.star_outline_rounded, size: 14),
-                            label: const Text('Rate Fix'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: FixKaroDesignSystem.warningAmber,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                              elevation: 0,
-                            ),
-                          ),
-                      ],
-                      if (statusEnum.isTerminal && widget.onRebook != null)
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            final svc = _resolveService(booking);
-                            widget.onRebook?.call(svc);
-                          },
-                          icon: const Icon(Icons.replay_rounded, size: 14),
-                          label: const Text('Book Again'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: FixKaroTheme.softFawn,
-                            foregroundColor: FixKaroTheme.carbonBlack,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            elevation: 0,
-                          ),
-                        ),
+                      ),
                     ],
+                  )
+                else if (!statusEnum.isTerminal)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.hourglass_top_rounded, size: 12, color: FixKaroDesignSystem.warningAmber),
+                          SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'Matching specialist...',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: FixKaroDesignSystem.warningAmber,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ],
-              ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: _buildActionButtons(booking, statusEnum),
+                ),
+              ] else ...[
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    if (workerName != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const CircleAvatar(
+                            radius: 12,
+                            backgroundColor: FixKaroDesignSystem.brandNavy,
+                            child: Icon(Icons.person, size: 14, color: Colors.white),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Specialist: $workerName',
+                            style: const TextStyle(
+                              color: FixKaroDesignSystem.brandNavy,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      )
+                    else if (!statusEnum.isTerminal)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.hourglass_top_rounded, size: 12, color: FixKaroDesignSystem.warningAmber),
+                            SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Matching specialist...',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: FixKaroDesignSystem.warningAmber,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      const SizedBox.shrink(),
+
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.end,
+                      children: _buildActionButtons(booking, statusEnum),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         );
       },
+    );
+  }
+
+  List<Widget> _buildActionButtons(BookingModel booking, BookingStatus statusEnum) {
+    return [
+      if (!statusEnum.isTerminal) ...[
+        if (booking.paymentStatus != 'Paid Online')
+          OutlinedButton.icon(
+            onPressed: () => widget.onPayBooking?.call(booking),
+            icon: const Icon(Icons.payment_rounded, size: 14),
+            label: const Text('Pay Now'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: FixKaroDesignSystem.successGreen,
+              side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+            ),
+          ),
+        OutlinedButton.icon(
+          onPressed: () => widget.onChatBooking?.call(booking),
+          icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14),
+          label: const Text('Chat'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: FixKaroDesignSystem.brandNavy,
+            side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+          ),
+        ),
+        ElevatedButton.icon(
+          onPressed: () => widget.onTrackBooking?.call(booking),
+          icon: const Icon(Icons.near_me_rounded, size: 14),
+          label: const Text('Track Live'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: FixKaroDesignSystem.brandOrange,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+            elevation: 0,
+          ),
+        ),
+      ],
+      if (statusEnum == BookingStatus.serviceCompleted) ...[
+        OutlinedButton.icon(
+          onPressed: () => widget.onPayBooking?.call(booking),
+          icon: const Icon(Icons.receipt_outlined, size: 14),
+          label: Text(booking.paymentStatus == 'Paid Online' ? 'Receipt' : 'Pay Now'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: booking.paymentStatus == 'Paid Online'
+                ? FixKaroDesignSystem.brandNavy
+                : FixKaroDesignSystem.successGreen,
+            side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+          ),
+        ),
+        if (booking.review != null)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+              border: Border.all(color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.3)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.star_rounded, size: 14, color: FixKaroDesignSystem.warningAmber),
+                const SizedBox(width: 4),
+                Text(
+                  '${booking.review!.rating.toStringAsFixed(1)} ★ Rated',
+                  style: const TextStyle(
+                    color: FixKaroDesignSystem.brandNavy,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ElevatedButton.icon(
+            onPressed: () => widget.onRateBooking?.call(booking),
+            icon: const Icon(Icons.star_outline_rounded, size: 14),
+            label: const Text('Rate Fix'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: FixKaroDesignSystem.warningAmber,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+              elevation: 0,
+            ),
+          ),
+      ],
+      if (statusEnum.isTerminal && widget.onRebook != null)
+        ElevatedButton.icon(
+          onPressed: () {
+            final svc = _resolveService(booking);
+            widget.onRebook?.call(svc);
+          },
+          icon: const Icon(Icons.replay_rounded, size: 14),
+          label: const Text('Book Again'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: FixKaroDesignSystem.brandNavy,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+            elevation: 0,
+          ),
+        ),
+    ];
+  }
+
+  Widget _buildDetailItem(IconData icon, String text) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: FixKaroDesignSystem.brandOrange),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: FixKaroDesignSystem.brandNavy,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMiniProgressTracker(BookingStatus status) {
+    int activeIdx = 0;
+    switch (status) {
+      case BookingStatus.pending:
+      case BookingStatus.confirmed:
+      case BookingStatus.searchingForProfessional:
+      case BookingStatus.reassigning:
+        activeIdx = 0;
+        break;
+      case BookingStatus.professionalAssigned:
+      case BookingStatus.professionalAccepted:
+        activeIdx = 1;
+        break;
+      case BookingStatus.onTheWay:
+      case BookingStatus.arrived:
+      case BookingStatus.serviceStarted:
+        activeIdx = 2;
+        break;
+      case BookingStatus.serviceCompleted:
+        activeIdx = 3;
+        break;
+      default:
+        activeIdx = 0;
+    }
+
+    final steps = ['Confirmed', 'Assigned', 'In Progress', 'Completed'];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.ivoryMist,
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+        border: Border.all(color: FixKaroDesignSystem.cardBorder.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: FixKaroDesignSystem.brandOrange,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Status: ${steps[activeIdx]}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: FixKaroDesignSystem.brandNavy,
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                'Step ${activeIdx + 1} of ${steps.length}',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: FixKaroDesignSystem.mutedBrown,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: List.generate(steps.length, (i) {
+              final isDoneOrCurrent = i <= activeIdx;
+              return Expanded(
+                child: Container(
+                  height: 4,
+                  margin: EdgeInsets.only(right: i < steps.length - 1 ? 4 : 0),
+                  decoration: BoxDecoration(
+                    color: isDoneOrCurrent ? FixKaroDesignSystem.brandOrange : FixKaroDesignSystem.cardBorder,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
     );
   }
 

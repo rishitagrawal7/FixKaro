@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../core/widgets/fixkaro_widgets.dart';
 import '../../data/membership_repository.dart';
 
@@ -25,7 +24,7 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
   Widget build(BuildContext context) {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: FixKaroDesignSystem.cardSurface,
+      backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 580, maxHeight: 680),
@@ -39,21 +38,21 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
                 children: [
                   const Row(
                     children: [
-                      Icon(Icons.shield_outlined, color: FixKaroTheme.softFawn, size: 24),
+                      Icon(Icons.shield_outlined, color: FixKaroDesignSystem.brandNavy, size: 24),
                       SizedBox(width: 10),
                       Text(
                         'FixKaro AMC Membership',
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: FixKaroTheme.carbonBlack,
+                          color: FixKaroDesignSystem.brandNavy,
                         ),
                       ),
                     ],
                   ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded, color: FixKaroTheme.mutedText),
+                    icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
                     splashRadius: 20,
                   ),
                 ],
@@ -90,11 +89,11 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
                               const SizedBox(height: 2),
                               Text(
                                 '${membership.discountPercentage}% Discount Active • ${membership.freeServicesRemaining} Free Inspection Calls Left',
-                                style: const TextStyle(fontSize: 12, color: FixKaroTheme.carbonBlack),
+                                style: const TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandNavy),
                               ),
                               Text(
                                 'Valid until ${membership.endDate.day}/${membership.endDate.month}/${membership.endDate.year}',
-                                style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                               ),
                             ],
                           ),
@@ -110,18 +109,18 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.4)),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.bolt_rounded, color: FixKaroTheme.carbonBlack, size: 18),
+                    Icon(Icons.bolt_rounded, color: FixKaroDesignSystem.brandOrange, size: 18),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         '14-Day Satisfaction Guarantee: Cancel anytime for 100% money-back refund.',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                       ),
                     ),
                   ],
@@ -130,12 +129,12 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
 
               const Text(
                 'Select Annual Protection Plan (AMC)',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
               ),
               const SizedBox(height: 6),
               const Text(
                 'Get priority technician dispatch, guaranteed discounts & free maintenance calls.',
-                style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 16),
 
@@ -155,13 +154,14 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
                             color: isCurrentPlan
-                                ? FixKaroTheme.softFawn.withValues(alpha: 0.1)
-                                : FixKaroDesignSystem.ivoryMist,
+                                ? FixKaroDesignSystem.brandNavy.withValues(alpha: 0.05)
+                                : Colors.white,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: isCurrentPlan ? FixKaroTheme.softFawn : FixKaroDesignSystem.cardBorder,
+                              color: isCurrentPlan ? FixKaroDesignSystem.brandNavy : FixKaroDesignSystem.cardBorder,
                               width: isCurrentPlan ? 2 : 1,
                             ),
+                            boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: isCurrentPlan ? 3 : 2),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,7 +177,7 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
                                           child: Text(
                                             plan.name,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                                           ),
                                         ),
                                         if (plan.name.toLowerCase().contains('pro')) ...[
@@ -197,14 +197,14 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
                                   const SizedBox(width: 8),
                                   Text(
                                     '₹${plan.price.toStringAsFixed(0)} / yr',
-                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: FixKaroTheme.softFawn),
+                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: FixKaroDesignSystem.brandNavy),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 6),
                               Text(
                                 plan.description,
-                                style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                               ),
                               const SizedBox(height: 14),
                               Wrap(
@@ -212,7 +212,7 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
                                 runSpacing: 4,
                                 children: [
                                   FixKaroStatusBadge(label: '${plan.discountPercentage}% OFF Every Booking', color: FixKaroDesignSystem.successGreen),
-                                  FixKaroStatusBadge(label: '${plan.freeServicesCount} Free Visits', color: FixKaroTheme.softFawn),
+                                  FixKaroStatusBadge(label: '${plan.freeServicesCount} Free Visits', color: FixKaroDesignSystem.brandNavy),
                                 ],
                               ),
                               const SizedBox(height: 16),
@@ -220,15 +220,18 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
                                 width: double.infinity,
                                 child: ElevatedButton(
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: isCurrentPlan ? FixKaroDesignSystem.successGreen : FixKaroTheme.softFawn,
-                                    foregroundColor: isCurrentPlan ? Colors.white : FixKaroTheme.carbonBlack,
-                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                    backgroundColor: isCurrentPlan ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.brandOrange,
+                                    foregroundColor: Colors.white,
+                                    elevation: isCurrentPlan ? 0 : 2,
+                                    shadowColor: isCurrentPlan ? Colors.transparent : FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
                                   ),
                                   onPressed: isCurrentPlan
                                       ? null
                                       : () async {
                                           try {
-                                            final success = await _repo.subscribe(plan.id);
+                                             final success = await _repo.subscribe(plan.id);
                                             if (context.mounted) {
                                               if (success) {
                                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -257,7 +260,10 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
                                             }
                                           }
                                         },
-                                  child: Text(isCurrentPlan ? 'Active Plan' : 'Subscribe Now'),
+                                  child: Text(
+                                    isCurrentPlan ? 'Active Plan' : 'Subscribe Now',
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
+                                  ),
                                 ),
                               ),
                             ],
@@ -274,25 +280,25 @@ class _CustomerWebMembershipModalState extends State<CustomerWebMembershipModal>
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: Material(
-                  color: FixKaroDesignSystem.ivoryMist,
+                  color: const Color(0xFFF8FAFC),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                     side: BorderSide(color: FixKaroDesignSystem.cardBorder),
                   ),
                   child: const ExpansionTile(
                     dense: true,
-                    title: Text('Frequently Asked Questions (AMC)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                    title: Text('Frequently Asked Questions (AMC)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                     children: [
                       Padding(
                         padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Q: How are free inspection visits redeemed?', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-                            Text('A: Free visit passes apply automatically at checkout when scheduling eligible repairs.', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                            Text('Q: How are free inspection visits redeemed?', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+                            Text('A: Free visit passes apply automatically at checkout when scheduling eligible repairs.', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                             SizedBox(height: 8),
-                            Text('Q: Can I cancel my AMC plan?', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-                            Text('A: Yes, you can cancel within 14 days for a full refund or anytime for a prorated wallet credit.', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                            Text('Q: Can I cancel my AMC plan?', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+                            Text('A: Yes, you can cancel within 14 days for a full refund or anytime for a prorated wallet credit.', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                           ],
                         ),
                       ),

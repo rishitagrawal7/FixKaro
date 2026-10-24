@@ -98,6 +98,29 @@ class AuthRepository {
     return user;
   }
 
+  Future<bool> refreshToken() async {
+    final refreshToken = _storage.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) return false;
+    try {
+      final res = await _apiClient.post(
+        ApiConfig.refreshToken,
+        body: {'refreshToken': refreshToken},
+      );
+      if (res != null && res is Map<String, dynamic>) {
+        final newAccess = res['accessToken'] as String?;
+        final newRefresh = res['refreshToken'] as String?;
+        if (newAccess != null && newRefresh != null) {
+          await _storage.saveAuthTokens(
+            accessToken: newAccess,
+            refreshToken: newRefresh,
+          );
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
   Future<void> logout() async {
     final refreshToken = _storage.getRefreshToken();
     try {

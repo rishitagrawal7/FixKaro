@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
+
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/data/tracking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
@@ -218,14 +218,14 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
         icon: Icons.radar_rounded,
         label: 'Connecting to live location...',
         sublabel: 'Establishing GPS connection with your specialist',
-        color: FixKaroTheme.softFawn,
+        color: FixKaroDesignSystem.brandNavy,
       );
     } else {
       mapContent = _buildMapPlaceholder(
         icon: Icons.location_off_rounded,
         label: 'Live location not available',
         sublabel: 'Specialist location will appear here once en route',
-        color: FixKaroTheme.mutedText,
+        color: const Color(0xFF64748B),
       );
     }
 
@@ -234,11 +234,11 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       children: [
         Row(
           children: [
-            const Icon(Icons.location_on_rounded, size: 15, color: FixKaroTheme.softFawn),
+            const Icon(Icons.location_on_rounded, size: 15, color: FixKaroDesignSystem.brandNavy),
             const SizedBox(width: 5),
             const Text(
               'Live GPS Tracking',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
             ),
             const SizedBox(width: 8),
             Container(
@@ -274,15 +274,15 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       case TrackingStatusState.live:
         return FixKaroDesignSystem.successGreen;
       case TrackingStatusState.recent:
-        return FixKaroTheme.softFawn;
+        return FixKaroDesignSystem.brandNavy;
       case TrackingStatusState.stale:
         return FixKaroDesignSystem.warningAmber;
       case TrackingStatusState.offline:
         return FixKaroDesignSystem.errorRose;
       case TrackingStatusState.connecting:
-        return FixKaroTheme.softFawn;
+        return FixKaroDesignSystem.brandNavy;
       case TrackingStatusState.unavailable:
-        return FixKaroTheme.mutedText;
+        return const Color(0xFF64748B);
     }
   }
 
@@ -305,7 +305,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: FixKaroTheme.softFawn,
+                  color: FixKaroDesignSystem.brandNavy,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.two_wheeler_rounded, color: Colors.white, size: 22),
@@ -317,7 +317,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                   children: [
                     Text(
                       workerName,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroTheme.carbonBlack),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroDesignSystem.brandNavy),
                     ),
                     Row(
                       children: [
@@ -332,7 +332,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                         const SizedBox(width: 4),
                         Text(
                           status == TrackingStatusState.live ? 'Live • Updated ${freshnessSecs}s ago' : status.displayName,
-                          style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+                          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                         ),
                       ],
                     ),
@@ -354,7 +354,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
           const SizedBox(height: 8),
           Text(
             'Maps view requires Maps JS API key in web/index.html',
-            style: const TextStyle(fontSize: 9, color: FixKaroTheme.mutedText),
+            style: const TextStyle(fontSize: 9, color: Color(0xFF64748B)),
           ),
         ],
       ),
@@ -372,13 +372,13 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 11, color: FixKaroTheme.softFawn),
+          Icon(icon, size: 11, color: FixKaroDesignSystem.brandNavy),
           const SizedBox(width: 4),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(value, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-              Text(label, style: const TextStyle(fontSize: 9, color: FixKaroTheme.mutedText)),
+              Text(value, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+              Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF64748B))),
             ],
           ),
         ],
@@ -393,7 +393,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     required Color color,
   }) {
     return Container(
-      color: FixKaroDesignSystem.heroSurface,
+      color: const Color(0xFFF8FAFC),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -407,7 +407,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
               child: Text(
                 sublabel,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
               ),
             ),
           ],
@@ -473,18 +473,18 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                   shape: BoxShape.circle,
                   border: Border.all(color: FixKaroDesignSystem.cardBorder),
                 ),
-                child: const Icon(Icons.near_me_disabled_rounded, color: FixKaroTheme.mutedText, size: 48),
+                child: const Icon(Icons.near_me_disabled_rounded, color: Color(0xFF64748B), size: 48),
               ),
               const SizedBox(height: 20),
               const Text(
                 'No Active Service in Progress',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
               ),
               const SizedBox(height: 8),
               const Text(
                 'You do not have any live bookings currently en route or in progress.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 14),
+                style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
               ),
               const SizedBox(height: 24),
               ElevatedButton.icon(
@@ -492,11 +492,11 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                 icon: const Icon(Icons.receipt_long_rounded, size: 18),
                 label: const Text('View All Bookings'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: FixKaroTheme.carbonBlack,
+                  backgroundColor: FixKaroDesignSystem.brandNavy,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  elevation: 0,
+                  elevation: 2,
                 ),
               ),
             ],
@@ -520,7 +520,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
             children: [
               IconButton(
                 onPressed: widget.onBackToBookings,
-                icon: const Icon(Icons.arrow_back, color: FixKaroTheme.mutedText),
+                icon: const Icon(Icons.arrow_back, color: Color(0xFF64748B)),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -529,11 +529,11 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                   children: [
                     const Text(
                       'Live Service Tracking',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: FixKaroTheme.carbonBlack),
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: FixKaroDesignSystem.brandNavy),
                     ),
                     Text(
                       'Booking #${booking.id}',
-                      style: const TextStyle(fontSize: 13, color: FixKaroTheme.softFawn, fontWeight: FontWeight.bold),
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.bold),
                     ),
                   ],
                 ),
@@ -545,9 +545,9 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.softFawn),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroDesignSystem.brandNavy),
                       )
-                    : const Icon(Icons.refresh_rounded, color: FixKaroTheme.carbonBlack),
+                    : const Icon(Icons.refresh_rounded, color: FixKaroDesignSystem.brandNavy),
               ),
             ],
           ),
@@ -581,16 +581,10 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
           Container(
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: FixKaroDesignSystem.cardSurface,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: FixKaroDesignSystem.cardBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: FixKaroTheme.carbonBlack.withValues(alpha: 0.04),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 4),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -599,9 +593,15 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: FixKaroTheme.softFawn.withValues(alpha: 0.12),
+                    color: statusEnum == BookingStatus.serviceCompleted
+                        ? const Color(0xFFF0FDF4)
+                        : const Color(0xFFFFF7ED),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.3)),
+                    border: Border.all(
+                      color: statusEnum == BookingStatus.serviceCompleted
+                          ? const Color(0xFF86EFAC)
+                          : FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -609,7 +609,9 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                         statusEnum == BookingStatus.serviceCompleted
                             ? Icons.check_circle_rounded
                             : Icons.directions_car_filled_rounded,
-                        color: FixKaroTheme.softFawn,
+                        color: statusEnum == BookingStatus.serviceCompleted
+                            ? const Color(0xFF0D9488)
+                            : FixKaroDesignSystem.brandOrange,
                         size: 28,
                       ),
                       const SizedBox(width: 14),
@@ -619,12 +621,12 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                           children: [
                             Text(
                               _getStatusTitle(statusEnum),
-                              style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 16, fontWeight: FontWeight.bold),
+                              style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 16, fontWeight: FontWeight.w800),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               _getStatusSubtitle(statusEnum, booking),
-                              style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                             ),
                           ],
                         ),
@@ -646,16 +648,16 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.heroSurface,
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: Row(
                     children: [
-                      CircleAvatar(
+                      const CircleAvatar(
                         radius: 26,
-                        backgroundColor: FixKaroTheme.softFawn,
-                        child: const Icon(Icons.person, color: FixKaroTheme.carbonBlack, size: 28),
+                        backgroundColor: FixKaroDesignSystem.brandNavy,
+                        child: Icon(Icons.person, color: Colors.white, size: 28),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -664,7 +666,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                           children: [
                             Text(
                               workerName,
-                              style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 16, fontWeight: FontWeight.bold),
+                              style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             const SizedBox(height: 4),
                             Row(
@@ -673,14 +675,14 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                                 const SizedBox(width: 4),
                                 const Text(
                                   'FixKaro Certified Specialist',
-                                  style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                                  style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                                 ),
                                 const SizedBox(width: 10),
                                 const Icon(Icons.star, color: FixKaroDesignSystem.warningAmber, size: 14),
                                 const SizedBox(width: 2),
                                 Text(
                                   booking.assignedProfessional?.rating.toStringAsFixed(1) ?? '4.9',
-                                  style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 12, fontWeight: FontWeight.bold),
+                                  style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 12, fontWeight: FontWeight.bold),
                                 ),
                               ],
                             ),
@@ -693,8 +695,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                           icon: const Icon(Icons.chat_rounded, size: 16),
                           label: const Text('Open Chat'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: FixKaroTheme.carbonBlack,
-                            side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                            foregroundColor: FixKaroDesignSystem.brandNavy,
+                            side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           ),
                         ),
@@ -711,8 +713,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                       icon: const Icon(Icons.chat_rounded, size: 16),
                       label: const Text('Chat with Specialist'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: FixKaroTheme.carbonBlack,
-                        side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                        foregroundColor: FixKaroDesignSystem.brandNavy,
+                        side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -725,13 +727,13 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
+                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.06),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.3)),
+                      border: Border.all(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.20)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.pin_rounded, color: FixKaroTheme.carbonBlack, size: 20),
+                        const Icon(Icons.pin_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -739,11 +741,11 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             children: [
                               const Text(
                                 'Doorstep Verification PIN',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: FixKaroTheme.carbonBlack),
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: FixKaroDesignSystem.brandNavy),
                               ),
                               const Text(
                                 'Share this 4-digit code with your technician upon arrival to verify entry',
-                                style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+                                style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                               ),
                             ],
                           ),
@@ -757,7 +759,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                           ),
                           child: Text(
                             (booking.id.hashCode.abs() % 9000 + 1000).toString(),
-                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 2, color: FixKaroTheme.carbonBlack),
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 2, color: FixKaroDesignSystem.brandNavy),
                           ),
                         ),
                       ],
@@ -775,13 +777,14 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                       ElevatedButton.icon(
                         onPressed: _isConfirming ? null : () async {
                           setState(() => _isConfirming = true);
+                          final messenger = ScaffoldMessenger.of(context);
                           await BookingRepository.instance.confirmServiceStart(booking.id);
                           if (!mounted) return;
                           setState(() {
                             _isConfirming = false;
                             _activeBooking = _activeBooking?.copyWith(status: BookingStatus.serviceStarted.displayName);
                           });
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          messenger.showSnackBar(
                             const SnackBar(content: Text('Service started! Specialist is now executing the repair.')),
                           );
                         },
@@ -800,13 +803,14 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                       ElevatedButton.icon(
                         onPressed: _isConfirming ? null : () async {
                           setState(() => _isConfirming = true);
+                          final messenger = ScaffoldMessenger.of(context);
                           await BookingRepository.instance.confirmServiceCompletion(booking.id);
                           if (!mounted) return;
                           setState(() {
                             _isConfirming = false;
                             _activeBooking = _activeBooking?.copyWith(status: BookingStatus.serviceCompleted.displayName);
                           });
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          messenger.showSnackBar(
                             const SnackBar(content: Text('Service marked completed! Thank you.')),
                           );
                           widget.onRateBooking?.call(booking);
@@ -816,8 +820,9 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             : const Icon(Icons.check_circle_rounded, size: 18),
                         label: const Text('Confirm Completion & Rate'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: FixKaroTheme.carbonBlack,
+                          backgroundColor: FixKaroDesignSystem.brandNavy,
                           foregroundColor: Colors.white,
+                          elevation: 2,
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         ),
                       ),
@@ -827,8 +832,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                       icon: const Icon(Icons.receipt_long_rounded, size: 16),
                       label: const Text('View Booking & Invoice Details'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: FixKaroTheme.carbonBlack,
-                        side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                        foregroundColor: FixKaroDesignSystem.brandNavy,
+                        side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       ),
                     ),
@@ -841,8 +846,9 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                         icon: const Icon(Icons.download_rounded, size: 16),
                         label: const Text('Official GST Tax Invoice'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: FixKaroTheme.carbonBlack,
+                          backgroundColor: FixKaroDesignSystem.brandNavy,
                           foregroundColor: Colors.white,
+                          elevation: 2,
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         ),
                       ),
@@ -852,7 +858,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                       icon: const Icon(Icons.support_agent_rounded, size: 16),
                       label: const Text('FixKaro Help & Safety'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: FixKaroTheme.mutedText,
+                        foregroundColor: const Color(0xFF64748B),
                         side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       ),
@@ -939,7 +945,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                         ? const Icon(Icons.check, size: 14, color: Colors.white)
                         : Text(
                             '${i + 1}',
-                            style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 10, fontWeight: FontWeight.bold),
+                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 10, fontWeight: FontWeight.bold),
                           ),
                   ),
                 ),
@@ -961,13 +967,13 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: isDone ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
+                      color: isDone ? FixKaroDesignSystem.brandNavy : const Color(0xFF64748B),
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     step['desc'] as String,
-                    style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
                   if (!isLast) const SizedBox(height: 18),
                 ],

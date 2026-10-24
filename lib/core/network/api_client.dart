@@ -24,6 +24,7 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
+  static final ApiClient instance = ApiClient();
   final http.Client _httpClient;
   final FixKaroStorageService _storage;
 

@@ -15,38 +15,44 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { signJwt } from '../src/utils/crypto.js';
+import { buildApp } from '../src/app.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-const BASE = 'http://localhost:3000';
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_change_me_in_production_min_32_chars';
+let app: any;
 
 function makeJwt(payload: object) {
   return signJwt(payload, JWT_SECRET, 3600);
 }
 
 async function post(path: string, body: object, token?: string): Promise<{ status: number; data: any }> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  const r = await fetch(`${BASE}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
-  return { status: r.status, data: await r.json() };
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (token) headers['authorization'] = `Bearer ${token}`;
+  const res = await app.inject({ method: 'POST', url: path, headers, payload: body });
+  let data: any = {};
+  try { data = JSON.parse(res.body); } catch (_) {}
+  return { status: res.statusCode, data };
 }
 
 async function get(path: string, token?: string): Promise<{ status: number; data: any }> {
   const headers: Record<string, string> = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  const r = await fetch(`${BASE}${path}`, { headers });
-  return { status: r.status, data: await r.json() };
+  if (token) headers['authorization'] = `Bearer ${token}`;
+  const res = await app.inject({ method: 'GET', url: path, headers });
+  let data: any = {};
+  try { data = JSON.parse(res.body); } catch (_) {}
+  return { status: res.statusCode, data };
 }
 
 async function del(path: string, token?: string): Promise<{ status: number; data: any }> {
   const headers: Record<string, string> = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  const r = await fetch(`${BASE}${path}`, { method: 'DELETE', headers });
-  return { status: r.status, data: await r.json().catch(() => ({})) };
+  if (token) headers['authorization'] = `Bearer ${token}`;
+  const res = await app.inject({ method: 'DELETE', url: path, headers });
+  let data: any = {};
+  try { data = JSON.parse(res.body); } catch (_) {}
+  return { status: res.statusCode, data };
 }
 
 // ─── Test Fixtures ───────────────────────────────────────────────────────────
@@ -71,6 +77,9 @@ const createdUserIds: string[] = [];
 const createdAddressIds: string[] = [];
 
 beforeAll(async () => {
+  app = buildApp(prisma);
+  await app.ready();
+
   // Create test customer
   const phone = `+91900000${Math.floor(Math.random() * 9000) + 1000}`;
   const cu = await prisma.user.create({
@@ -163,6 +172,7 @@ afterAll(async () => {
       await prisma.user.delete({ where: { id: uid } });
     } catch (_) {}
   }
+  if (app) await app.close();
   await prisma.$disconnect();
 });
 
@@ -368,15 +378,15 @@ describe('Duplicate Request / Idempotency', () => {
     };
 
     // First request -> 201 Created
-    const r1 = await fetch(`${BASE}/api/v1/bookings`, { method: 'POST', headers, body: JSON.stringify(payload) });
-    const d1 = await r1.json();
-    expect([200, 201]).toContain(r1.status);
+    const r1 = await app.inject({ method: 'POST', url: '/api/v1/bookings', headers, payload });
+    const d1 = JSON.parse(r1.body);
+    expect([200, 201]).toContain(r1.statusCode);
     if (d1.data?.id) createdBookingIds.push(d1.data.id);
 
     // Second request within 5 s with same idempotency key -> 200 Replay
-    const r2 = await fetch(`${BASE}/api/v1/bookings`, { method: 'POST', headers, body: JSON.stringify(payload) });
-    const d2 = await r2.json();
-    expect(r2.status).toBe(200);
+    const r2 = await app.inject({ method: 'POST', url: '/api/v1/bookings', headers, payload });
+    const d2 = JSON.parse(r2.body);
+    expect(r2.statusCode).toBe(200);
     expect(d2.message).toContain('Idempotent replay');
     expect(d2.data.id).toBe(d1.data.id);
   });

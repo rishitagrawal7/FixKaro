@@ -7,6 +7,7 @@ import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/data/review_photo_upload_service.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../widgets/customer_web_responsive_container.dart';
+import '../widgets/dimensional_3d_card.dart';
 
 class CustomerWebRatingView extends StatefulWidget {
   final BookingModel booking;
@@ -47,6 +48,23 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
   void dispose() {
     _commentController.dispose();
     super.dispose();
+  }
+
+  String get _ratingLabel {
+    switch (_selectedRating) {
+      case 5:
+        return '⭐ 5.0 — Excellent, exceeded expectations!';
+      case 4:
+        return '⭐ 4.0 — Good, satisfied with the repair';
+      case 3:
+        return '⭐ 3.0 — Average, could be improved';
+      case 2:
+        return '⭐ 2.0 — Below expectations';
+      case 1:
+        return '⭐ 1.0 — Unsatisfactory experience';
+      default:
+        return 'Tap a star to rate your specialist';
+    }
   }
 
   Future<void> _pickPhoto() async {
@@ -151,204 +169,413 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
 
   @override
   Widget build(BuildContext context) {
-    final workerName = widget.booking.assignedProfessional?.name ?? 'FixKaro Pro';
+    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+    final workerName = widget.booking.assignedProfessional?.name ?? 'FixKaro Specialist';
 
     return CustomerWebResponsiveContainer(
-      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+      padding: EdgeInsets.symmetric(
+        vertical: isMobile ? 16 : 32,
+        horizontal: isMobile ? 12 : 20,
+      ),
       child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Container(
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(
-              color: FixKaroDesignSystem.cardSurface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: FixKaroDesignSystem.cardBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: FixKaroTheme.carbonBlack.withValues(alpha: 0.04),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: SingleChildScrollView(
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Dimensional3DCard(
+              elevation: 3,
+              backgroundColor: Colors.white,
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusXl),
+              padding: EdgeInsets.all(isMobile ? 16 : 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
+                  // ── Top Header ──────────────────────────────────────
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      if (widget.onBack != null)
-                        IconButton(
-                          onPressed: widget.onBack,
-                          icon: const Icon(Icons.arrow_back, color: FixKaroTheme.mutedText),
-                        )
-                      else
-                        const SizedBox(width: 32),
-                      const Flexible(
+                      if (widget.onBack != null) ...[
+                        InkWell(
+                          onTap: _isSubmitting ? null : widget.onBack,
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: FixKaroDesignSystem.heroSurface,
+                              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                            ),
+                            child: const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 18,
+                              color: FixKaroDesignSystem.brandNavy,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
                         child: Text(
                           'Rate Your Service',
-                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: isMobile ? 18 : 20,
+                            fontWeight: FontWeight.w900,
+                            color: FixKaroDesignSystem.brandNavy,
+                            letterSpacing: -0.4,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 32),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                          border: Border.all(
+                            color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star_rounded, size: 13, color: FixKaroDesignSystem.brandOrange),
+                            const SizedBox(width: 3),
+                            Text(
+                              '$_selectedRating.0',
+                              style: const TextStyle(
+                                color: FixKaroDesignSystem.brandOrange,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    widget.booking.service.name,
-                    style: const TextStyle(color: FixKaroTheme.softFawn, fontWeight: FontWeight.w600, fontSize: 14),
-                  ),
-                  Text(
-                    'Specialist: $workerName',
-                    style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
-                  ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 18),
 
-                  // Star row
+                  // ── Service & Specialist Card ───────────────────────
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.ivoryMist,
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                      boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.build_circle_outlined, size: 15, color: FixKaroDesignSystem.brandOrange),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                widget.booking.service.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: FixKaroDesignSystem.brandNavy,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(Icons.verified_user_rounded, size: 14, color: FixKaroDesignSystem.successGreen),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Specialist: $workerName',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+
+                  // ── 3D Star Rating Bar ──────────────────────────────
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(5, (i) {
                       final star = i + 1;
-                      return IconButton(
-                        onPressed: () => setState(() => _selectedRating = star),
-                        icon: Icon(
-                          star <= _selectedRating ? Icons.star_rounded : Icons.star_outline_rounded,
-                          color: FixKaroDesignSystem.warningAmber,
-                          size: 36,
+                      final isFilled = star <= _selectedRating;
+                      return Padding(
+                        padding: EdgeInsets.symmetric(horizontal: isMobile ? 3 : 6),
+                        child: InkWell(
+                          onTap: _isSubmitting ? null : () => setState(() => _selectedRating = star),
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: isFilled
+                                  ? FixKaroDesignSystem.brandOrange.withValues(alpha: 0.12)
+                                  : FixKaroDesignSystem.heroSurface,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isFilled
+                                    ? FixKaroDesignSystem.brandOrange
+                                    : FixKaroDesignSystem.cardBorder,
+                                width: isFilled ? 1.5 : 1.0,
+                              ),
+                              boxShadow: isFilled
+                                  ? [
+                                      BoxShadow(
+                                        color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.25),
+                                        blurRadius: 6,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: Icon(
+                              isFilled ? Icons.star_rounded : Icons.star_outline_rounded,
+                              color: isFilled
+                                  ? FixKaroDesignSystem.brandOrange
+                                  : FixKaroDesignSystem.mutedBrown.withValues(alpha: 0.6),
+                              size: isMobile ? 26 : 32,
+                            ),
+                          ),
                         ),
                       );
                     }),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 10),
+                  Text(
+                    _ratingLabel,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: FixKaroDesignSystem.brandNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
 
-                  // Tags
+                  // ── Feedback Chips ("What went well?") ──────────────
                   const Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
                       'What went well?',
-                      style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: FixKaroDesignSystem.brandNavy,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _tags.map((tag) {
-                      final isSelected = _selectedTags.contains(tag);
-                      return FilterChip(
-                        label: Text(tag),
-                        selected: isSelected,
-                        onSelected: (selected) {
-                          setState(() {
-                            if (selected) {
-                              _selectedTags.add(tag);
-                            } else {
-                              _selectedTags.remove(tag);
-                            }
-                          });
-                        },
-                        selectedColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
-                        backgroundColor: FixKaroDesignSystem.ivoryMist,
-                        labelStyle: TextStyle(
-                          color: isSelected ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
-                          fontSize: 12,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                        ),
-                        side: BorderSide(
-                          color: isSelected ? FixKaroTheme.softFawn : FixKaroDesignSystem.cardBorder,
-                        ),
-                      );
-                    }).toList(),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _tags.map((tag) {
+                        final isSelected = _selectedTags.contains(tag);
+                        return InkWell(
+                          onTap: _isSubmitting
+                              ? null
+                              : () {
+                                  setState(() {
+                                    if (isSelected) {
+                                      _selectedTags.remove(tag);
+                                    } else {
+                                      _selectedTags.add(tag);
+                                    }
+                                  });
+                                },
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? FixKaroDesignSystem.brandNavy
+                                  : Colors.white,
+                              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                              border: Border.all(
+                                color: isSelected
+                                    ? FixKaroDesignSystem.brandNavy
+                                    : FixKaroDesignSystem.cardBorder,
+                                width: 1.2,
+                              ),
+                              boxShadow: isSelected
+                                  ? [
+                                      BoxShadow(
+                                        color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.2),
+                                        blurRadius: 6,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isSelected) ...[
+                                  const Icon(Icons.check_rounded, size: 12, color: Colors.white),
+                                  const SizedBox(width: 4),
+                                ],
+                                Text(
+                                  tag,
+                                  style: TextStyle(
+                                    color: isSelected ? Colors.white : FixKaroDesignSystem.brandNavy,
+                                    fontSize: 12,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
                   ),
                   const SizedBox(height: 20),
 
-                  // Feedback TextField
+                  // ── Feedback TextField ──────────────────────────────
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Your Feedback (Optional)',
+                      style: TextStyle(
+                        color: FixKaroDesignSystem.brandNavy,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   TextField(
                     controller: _commentController,
                     maxLines: 3,
-                    style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
+                    enabled: !_isSubmitting,
+                    style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
                     decoration: InputDecoration(
-                      hintText: 'Share your repair experience (optional)...',
-                      hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.6), fontSize: 13),
+                      hintText: 'Share your repair experience...',
+                      hintStyle: TextStyle(
+                        color: FixKaroTheme.mutedText.withValues(alpha: 0.6),
+                        fontSize: 12,
+                      ),
                       filled: true,
-                      fillColor: FixKaroDesignSystem.ivoryMist,
+                      fillColor: FixKaroDesignSystem.heroSurface,
+                      contentPadding: const EdgeInsets.all(12),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                         borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                       ),
                       enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                         borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: FixKaroTheme.softFawn, width: 2),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                        borderSide: const BorderSide(color: FixKaroDesignSystem.brandNavy, width: 1.5),
                       ),
                     ),
                   ),
                   const SizedBox(height: 20),
 
-                  // Photo attachments
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
+                  // ── Photo Attachments ───────────────────────────────
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(
+                        child: Text(
                           'Attach Photos (Optional)',
-                          style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: FixKaroDesignSystem.brandNavy,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                        if (_photos.length < _maxPhotos)
-                          TextButton.icon(
-                            onPressed: _isSubmitting ? null : _pickPhoto,
-                            icon: const Icon(Icons.add_photo_alternate_outlined, size: 16, color: FixKaroTheme.softFawn),
-                            label: const Text(
-                              'Add Photo',
-                              style: TextStyle(color: FixKaroTheme.softFawn, fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      if (_photos.length < _maxPhotos)
+                        TextButton.icon(
+                          onPressed: _isSubmitting ? null : _pickPhoto,
+                          icon: const Icon(Icons.add_photo_alternate_outlined, size: 15, color: FixKaroDesignSystem.brandOrange),
+                          label: const Text(
+                            'Add Photo',
+                            style: TextStyle(
+                              color: FixKaroDesignSystem.brandOrange,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                   if (_photos.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: List.generate(_photos.length, (index) {
-                        final photo = _photos[index];
-                        return Chip(
-                          avatar: const Icon(Icons.image, size: 16, color: FixKaroTheme.softFawn),
-                          label: Text(
-                            photo.name.length > 18 ? '${photo.name.substring(0, 15)}...' : photo.name,
-                            style: const TextStyle(fontSize: 11, color: FixKaroTheme.carbonBlack),
-                          ),
-                          deleteIcon: const Icon(Icons.close, size: 14),
-                          onDeleted: _isSubmitting ? null : () => _removePhoto(index),
-                          backgroundColor: FixKaroDesignSystem.ivoryMist,
-                          side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                        );
-                      }),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: List.generate(_photos.length, (index) {
+                          final photo = _photos[index];
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                              boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.image_outlined, size: 14, color: FixKaroDesignSystem.brandNavy),
+                                const SizedBox(width: 6),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 120),
+                                  child: Text(
+                                    photo.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                InkWell(
+                                  onTap: _isSubmitting ? null : () => _removePhoto(index),
+                                  child: const Icon(Icons.close_rounded, size: 14, color: FixKaroDesignSystem.mutedBrown),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ),
                     ),
                   ],
 
+                  // ── Error Banner ────────────────────────────────────
                   if (_errorMessage != null) ...[
                     const SizedBox(height: 16),
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                         border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.error_outline, color: FixKaroDesignSystem.errorRose, size: 18),
-                          const SizedBox(width: 10),
+                          const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 18),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               _errorMessage!,
@@ -357,7 +584,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                           ),
                           GestureDetector(
                             onTap: () => setState(() => _errorMessage = null),
-                            child: const Icon(Icons.close, color: FixKaroDesignSystem.errorRose, size: 16),
+                            child: const Icon(Icons.close_rounded, color: FixKaroDesignSystem.errorRose, size: 16),
                           ),
                         ],
                       ),
@@ -365,17 +592,18 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                   ],
                   const SizedBox(height: 24),
 
-                  // Submit Button
+                  // ── Submit Button ───────────────────────────────────
                   SizedBox(
                     width: double.infinity,
                     height: 48,
                     child: ElevatedButton(
                       onPressed: _isSubmitting ? null : _handleSubmit,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroTheme.softFawn,
-                        foregroundColor: FixKaroTheme.carbonBlack,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        elevation: 0,
+                        backgroundColor: FixKaroDesignSystem.brandOrange,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+                        elevation: 2,
+                        shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                       ),
                       child: _isSubmitting
                           ? const SizedBox(
@@ -383,7 +611,10 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                             )
-                          : const Text('Submit Rating & Review', style: TextStyle(fontWeight: FontWeight.bold)),
+                          : const Text(
+                              'Submit Rating & Review',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
                     ),
                   ),
                 ],

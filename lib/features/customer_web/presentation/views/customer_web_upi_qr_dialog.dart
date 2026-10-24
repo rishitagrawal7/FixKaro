@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/api_config.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/data/payment_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
@@ -31,7 +30,7 @@ class CustomerWebUpiQrDialog extends StatefulWidget {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -175,11 +174,11 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
+                        color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(Icons.qr_code_scanner_rounded,
-                          color: FixKaroTheme.carbonBlack, size: 20),
+                          color: FixKaroDesignSystem.brandNavy, size: 20),
                     ),
                     const SizedBox(width: 10),
                     const Expanded(
@@ -191,11 +190,11 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                             style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: FixKaroTheme.carbonBlack),
+                                color: FixKaroDesignSystem.brandNavy),
                           ),
                           Text(
                             'Instant verification on any UPI app',
-                            style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+                            style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -206,7 +205,7 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.close, size: 20, color: FixKaroTheme.mutedText),
+                icon: const Icon(Icons.close, size: 20, color: Color(0xFF64748B)),
                 onPressed: () => Navigator.of(context).pop(false),
               ),
             ],
@@ -217,7 +216,7 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: FixKaroDesignSystem.heroSurface,
+              color: const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: FixKaroDesignSystem.cardBorder),
             ),
@@ -229,13 +228,13 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Booking #${widget.booking.id}',
-                          style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                       Text(
                         widget.booking.service.name,
                         style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: FixKaroTheme.carbonBlack),
+                            color: FixKaroDesignSystem.brandNavy),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -248,7 +247,7 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                   style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w900,
-                      color: FixKaroDesignSystem.successGreen),
+                      color: FixKaroDesignSystem.brandNavy),
                 ),
               ],
             ),
@@ -263,14 +262,8 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: FixKaroDesignSystem.cardBorder, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: FixKaroTheme.carbonBlack.withValues(alpha: 0.06),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              border: Border.all(color: FixKaroDesignSystem.cardBorder, width: 1.5),
+              boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 3),
             ),
             child: Stack(
               alignment: Alignment.center,
@@ -288,7 +281,7 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: FixKaroTheme.carbonBlack,
+                            color: FixKaroDesignSystem.brandNavy,
                           ),
                         ),
                       ),
@@ -302,7 +295,7 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                         height: 28,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: FixKaroTheme.softFawn,
+                          color: FixKaroDesignSystem.brandNavy,
                         ),
                       ),
                     );
@@ -314,12 +307,12 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     shape: BoxShape.circle,
-                    border: Border.all(color: FixKaroTheme.softFawn, width: 2),
+                    border: Border.all(color: FixKaroDesignSystem.brandOrange, width: 2),
                   ),
                   child: const Icon(
                     Icons.home_repair_service_rounded,
                     size: 16,
-                    color: FixKaroTheme.carbonBlack,
+                    color: FixKaroDesignSystem.brandNavy,
                   ),
                 ),
               ],
@@ -341,7 +334,7 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                       size: 14,
                       color: _secondsRemaining < 60
                           ? FixKaroDesignSystem.errorRose
-                          : FixKaroTheme.mutedText),
+                          : const Color(0xFF64748B)),
                   const SizedBox(width: 4),
                   Text(
                     'QR expires in: $_formattedTime',
@@ -350,7 +343,7 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                       fontWeight: FontWeight.bold,
                       color: _secondsRemaining < 60
                           ? FixKaroDesignSystem.errorRose
-                          : FixKaroTheme.mutedText,
+                          : const Color(0xFF64748B),
                     ),
                   ),
                 ],
@@ -365,13 +358,13 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.copy_rounded, size: 12, color: FixKaroTheme.softFawn),
+                    const Icon(Icons.copy_rounded, size: 12, color: FixKaroDesignSystem.brandNavy),
                     const SizedBox(width: 4),
                     Text(
                       _vpa,
                       style: const TextStyle(
                         fontSize: 11,
-                        color: FixKaroTheme.softFawn,
+                        color: FixKaroDesignSystem.brandNavy,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -430,10 +423,11 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
                   : const Icon(Icons.check_circle_rounded, size: 18),
               label: Text(_isVerifying ? 'Verifying with Bank...' : 'I Have Paid • Verify Payment'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroDesignSystem.successGreen,
+                backgroundColor: FixKaroDesignSystem.brandOrange,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                elevation: 0,
+                elevation: 2,
+                shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
               ),
             ),
           ),
@@ -441,7 +435,7 @@ class _CustomerWebUpiQrDialogState extends State<CustomerWebUpiQrDialog> {
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('Cancel & Pay via Other Method',
-                style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
           ),
         ],
       ),
@@ -458,13 +452,13 @@ class _AppChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: FixKaroDesignSystem.ivoryMist,
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: FixKaroDesignSystem.cardBorder),
       ),
       child: Text(
         label,
-        style: const TextStyle(fontSize: 10, color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600),
+        style: const TextStyle(fontSize: 10, color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w600),
       ),
     );
   }

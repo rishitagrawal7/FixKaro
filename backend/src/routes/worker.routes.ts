@@ -253,7 +253,7 @@ export async function workerRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/worker/payouts', { preHandler: workerAuth }, getWorkerPayoutsHandler);
   fastify.post('/api/v1/worker/payouts/request', { preHandler: workerAuth }, requestWorkerPayoutHandler);
   fastify.get('/api/v1/worker/payouts/eligibility', { preHandler: workerAuth }, getWorkerPayoutEligibilityHandler);
-  fastify.patch('/api/v1/worker/payouts/:id/status', { preHandler: [requireAuth, requireRole('ADMIN', 'WORKER')] }, updateWorkerPayoutStatusHandler);
+  fastify.patch('/api/v1/worker/payouts/:id/status', { preHandler: [requireAuth, requireRole('ADMIN')] }, updateWorkerPayoutStatusHandler);
   fastify.get('/api/v1/worker/earnings/history', { preHandler: workerAuth }, getWorkerEarningsHistoryHandler);
 
   // 7. Worker Operations: Expenses, Checklist & Proof of Service

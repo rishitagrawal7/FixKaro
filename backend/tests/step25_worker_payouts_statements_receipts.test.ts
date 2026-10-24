@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { FastifyInstance } from "fastify";
 import crypto from "node:crypto";
 import { VerificationStatus, BookingStatus, PaymentStatus } from "@prisma/client";
@@ -53,8 +53,21 @@ class Step25MockPrisma {
   };
   financialLedger = {
     findMany: async ({ where }: any) => this.financialLedgers.filter(l => {
-      if (where.actorId && l.actorId !== where.actorId) return false;
-      if (where.accountType && l.accountType !== where.accountType) return false;
+      if (where.OR) {
+        const matchesOr = where.OR.some((cond: any) => {
+          if (cond.actorId && l.actorId === cond.actorId) return true;
+          if (cond.bookingId && cond.bookingId.in && cond.bookingId.in.includes(l.bookingId)) return true;
+          return false;
+        });
+        if (!matchesOr) return false;
+      } else {
+        if (where.actorId && l.actorId !== where.actorId) return false;
+        if (where.bookingId && where.bookingId.in && !where.bookingId.in.includes(l.bookingId)) return false;
+      }
+      if (where.accountType) {
+        if (typeof where.accountType === 'string' && l.accountType !== where.accountType) return false;
+        if (where.accountType.in && !where.accountType.in.includes(l.accountType)) return false;
+      }
       if (where.entryType && l.entryType !== where.entryType) return false;
       return true;
     }),

@@ -1,4 +1,3 @@
-import 'admin_login_screen.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/design_system/admin_editorial_theme.dart';
 import '../../../core/widgets/admin_editorial_widgets.dart';
@@ -103,7 +102,6 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     }
 
     if (_errorMessage != null) {
-      final isUnauthorized = _repository.lastDashboardError == 'UNAUTHORIZED';
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -111,8 +109,8 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                isUnauthorized ? Icons.lock_outline_rounded : Icons.error_outline_rounded,
-                color: isUnauthorized ? const Color(0xFFD5B572) : FixKaroDesignSystem.errorRose,
+                Icons.error_outline_rounded,
+                color: FixKaroDesignSystem.errorRose,
                 size: 48,
               ),
               const SizedBox(height: 12),
@@ -122,23 +120,6 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
-              if (isUnauthorized)
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFD5B572),
-                    foregroundColor: const Color(0xFF08080A),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  ),
-                  icon: const Icon(Icons.login_rounded),
-                  label: const Text('Log In to Admin Console', style: TextStyle(fontWeight: FontWeight.bold)),
-                  onPressed: () {
-                    Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(builder: (_) => const AdminLoginScreen()),
-                      (route) => false,
-                    );
-                  },
-                )
-              else
                 ElevatedButton.icon(
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Retry'),
@@ -243,7 +224,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                   AdminMetricCard(
                     label: 'Gross Revenue',
                     value: '₹$revRupees',
-                    trend: '+14.2% vs last month',
+                    trend: null, // No prior-period data available yet
                     trendIsPositive: true,
                     icon: Icons.currency_rupee_rounded,
                   ),

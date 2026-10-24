@@ -29,7 +29,7 @@ class CustomerWebAddressModal extends StatefulWidget {
       return showModalBottomSheet<UserAddress>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
@@ -44,10 +44,12 @@ class CustomerWebAddressModal extends StatefulWidget {
       return showDialog<UserAddress>(
         context: context,
         builder: (ctx) => Dialog(
-          backgroundColor: FixKaroDesignSystem.cardSurface,
+          backgroundColor: Colors.white,
+          elevation: 8,
+          shadowColor: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.15),
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.all(Radius.circular(20)),
-            side: BorderSide(color: FixKaroDesignSystem.cardBorder),
+            side: BorderSide(color: Color(0xFFE2E8F0)),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
@@ -337,23 +339,23 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
     return InputDecoration(
       labelText: label,
       hintText: hintText,
-      hintStyle: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
-      labelStyle: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+      labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
       filled: true,
-      fillColor: FixKaroDesignSystem.ivoryMist,
+      fillColor: const Color(0xFFF8FAFC),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       suffixIcon: suffixIcon,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-        borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-        borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-        borderSide: const BorderSide(color: FixKaroTheme.softFawn, width: 1.5),
+        borderSide: const BorderSide(color: FixKaroDesignSystem.brandNavy, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
@@ -380,10 +382,10 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.location_on_rounded, color: FixKaroTheme.carbonBlack, size: 22),
+                  child: const Icon(Icons.location_on_rounded, color: FixKaroDesignSystem.brandNavy, size: 22),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -394,21 +396,22 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                         isEditing ? 'Edit Saved Address' : 'Add New Service Address',
                         style: const TextStyle(
                           fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: FixKaroTheme.carbonBlack,
+                          fontWeight: FontWeight.w800,
+                          color: FixKaroDesignSystem.brandNavy,
+                          letterSpacing: -0.3,
                         ),
                       ),
                       const SizedBox(height: 2),
                       const Text(
                         'Where should our verified professional arrive?',
-                        style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                       ),
                     ],
                   ),
                 ),
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded, color: FixKaroTheme.mutedText),
+                  icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
                 ),
               ],
             ),
@@ -701,19 +704,20 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                 ElevatedButton(
                   onPressed: (_isSaving || _isDeleting) ? null : _handleSave,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: FixKaroTheme.softFawn,
-                    foregroundColor: FixKaroTheme.carbonBlack,
+                    backgroundColor: FixKaroDesignSystem.brandOrange,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
                     ),
-                    elevation: 0,
+                    elevation: 2,
+                    shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.35),
                   ),
                   child: _isSaving
                       ? const SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.carbonBlack),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
                       : Text(
                           isEditing ? 'Update Address' : 'Save Address',

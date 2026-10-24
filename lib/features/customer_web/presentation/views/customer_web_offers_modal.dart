@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 
 class OfferCoupon {
   final String code;
@@ -55,7 +54,7 @@ class CustomerWebOffersModal extends StatefulWidget {
       discountTag: 'FLAT ₹50 OFF',
       minOrder: 'No minimum order',
       expiry: 'Valid all year',
-      badgeColor: FixKaroTheme.softFawn,
+      badgeColor: FixKaroDesignSystem.brandNavy,
       terms: 'No minimum order value required. Valid on all domestic home repair categories.',
     ),
     OfferCoupon(
@@ -111,7 +110,7 @@ class CustomerWebOffersModal extends StatefulWidget {
     return showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -181,17 +180,17 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(
                       Icons.local_offer_rounded,
-                      color: FixKaroTheme.carbonBlack,
+                      color: FixKaroDesignSystem.brandNavy,
                       size: 22,
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Column(
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -199,19 +198,19 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: FixKaroTheme.carbonBlack,
+                          color: FixKaroDesignSystem.brandNavy,
                         ),
                       ),
-                      Text(
+                      const Text(
                         'Apply promo codes for instant savings',
-                        style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                       ),
                     ],
                   ),
                 ],
               ),
               IconButton(
-                icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],
@@ -221,14 +220,14 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
           // Search Bar
           TextField(
             controller: _searchController,
-            style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
+            style: TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
             decoration: InputDecoration(
               hintText: 'Search promo code or offer...',
-              hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.6), fontSize: 13),
-              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: FixKaroTheme.softFawn),
+              hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: FixKaroDesignSystem.brandNavy),
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.clear, size: 16, color: FixKaroTheme.mutedText),
+                      icon: const Icon(Icons.clear, size: 16, color: Color(0xFF64748B)),
                       onPressed: () {
                         _searchController.clear();
                         setState(() => _searchQuery = '');
@@ -236,7 +235,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                     )
                   : null,
               filled: true,
-              fillColor: FixKaroDesignSystem.heroSurface,
+              fillColor: const Color(0xFFF8FAFC),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
@@ -246,9 +245,9 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                 borderRadius: BorderRadius.circular(10),
                 borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
               ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: FixKaroTheme.softFawn, width: 2),
+              focusedBorder: const OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(10)),
+                borderSide: BorderSide(color: FixKaroDesignSystem.brandNavy, width: 2),
               ),
             ),
             onChanged: (val) => setState(() => _searchQuery = val),
@@ -257,16 +256,16 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
 
           // Coupon List
           if (coupons.isEmpty)
-            const Expanded(
+            Expanded(
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.search_off_rounded, size: 48, color: FixKaroTheme.mutedText),
-                    SizedBox(height: 8),
+                    const Icon(Icons.search_off_rounded, size: 48, color: Color(0xFF64748B)),
+                    const SizedBox(height: 8),
                     Text(
                       'No matching offers found',
-                      style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                      style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                     ),
                   ],
                 ),
@@ -285,13 +284,16 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                   return Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.heroSurface,
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: coupon.isPersonalized
-                            ? FixKaroTheme.softFawn.withValues(alpha: 0.6)
-                            : FixKaroDesignSystem.cardBorder,
+                            ? FixKaroDesignSystem.brandOrange
+                            : const Color(0xFFE2E8F0),
                         width: coupon.isPersonalized ? 1.5 : 1.0,
+                      ),
+                      boxShadow: FixKaroDesignSystem.dimensionalShadow(
+                        elevation: coupon.isPersonalized ? 3 : 2,
                       ),
                     ),
                     child: Column(
@@ -314,9 +316,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                   child: Text(
                                     coupon.discountTag,
                                     style: TextStyle(
-                                      color: coupon.badgeColor == FixKaroTheme.softFawn
-                                          ? FixKaroTheme.carbonBlack
-                                          : coupon.badgeColor,
+                                      color: coupon.badgeColor,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11,
                                     ),
@@ -342,10 +342,10 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                                     decoration: BoxDecoration(
-                                      color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                                      color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.15),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
-                                    child: const Text('For You', style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 10, fontWeight: FontWeight.bold)),
+                                    child: const Text('For You', style: TextStyle(color: FixKaroDesignSystem.brandOrange, fontSize: 10, fontWeight: FontWeight.bold)),
                                   ),
                               ],
                             ),
@@ -356,25 +356,25 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: FixKaroDesignSystem.cardSurface,
+                                    color: const Color(0xFFF8FAFC),
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: FixKaroTheme.carbonBlack.withValues(alpha: 0.2),
+                                      color: const Color(0xFFE2E8F0),
                                     ),
                                   ),
                                   child: Text(
                                     coupon.code,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: 0.8,
                                       fontSize: 12,
-                                      color: FixKaroTheme.carbonBlack,
+                                      color: FixKaroDesignSystem.brandNavy,
                                     ),
                                   ),
                                 ),
                                 const SizedBox(width: 4),
                                 IconButton(
-                                  icon: const Icon(Icons.copy_rounded, size: 16, color: FixKaroTheme.mutedText),
+                                  icon: const Icon(Icons.copy_rounded, size: 16, color: Color(0xFF64748B)),
                                   tooltip: 'Copy Code',
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
@@ -387,10 +387,10 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                         const SizedBox(height: 10),
                         Text(
                           coupon.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
-                            color: FixKaroTheme.carbonBlack,
+                            color: FixKaroDesignSystem.brandNavy,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -398,7 +398,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                           coupon.description,
                           style: const TextStyle(
                             fontSize: 12,
-                            color: FixKaroTheme.mutedText,
+                            color: Color(0xFF64748B),
                             height: 1.3,
                           ),
                         ),
@@ -412,7 +412,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                               children: [
                                 Text(
                                   '${coupon.minOrder} • ${coupon.expiry}',
-                                  style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                                 ),
                                 const SizedBox(width: 8),
                                 InkWell(
@@ -425,9 +425,9 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                   }),
                                   child: Text(
                                     isExpanded ? 'Hide T&C' : 'T&C',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
-                                      color: FixKaroTheme.carbonBlack,
+                                      color: FixKaroDesignSystem.brandNavy,
                                       decoration: TextDecoration.underline,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -441,11 +441,12 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                 widget.onApplyCoupon?.call(coupon.code);
                               },
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: FixKaroTheme.carbonBlack,
+                                backgroundColor: FixKaroDesignSystem.brandOrange,
                                 foregroundColor: Colors.white,
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                elevation: 0,
+                                elevation: 2,
+                                shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                                 visualDensity: VisualDensity.compact,
                               ),
                               child: const Text('Apply', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
@@ -459,12 +460,12 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: FixKaroDesignSystem.ivoryMist,
+                              color: const Color(0xFFF1F5F9),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               coupon.terms,
-                              style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText, height: 1.3),
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.3),
                             ),
                           ),
                         ],

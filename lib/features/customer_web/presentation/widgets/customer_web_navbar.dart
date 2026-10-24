@@ -46,18 +46,12 @@ class CustomerWebNavbar extends StatelessWidget {
         vertical: isMobile ? 0 : 12,
       ),
       decoration: BoxDecoration(
-        color: FixKaroDesignSystem.cardSurface.withValues(alpha: isMobile ? 1.0 : 0.96),
-        borderRadius: BorderRadius.circular(isMobile ? 0 : 24),
+        color: Colors.white.withValues(alpha: isMobile ? 1.0 : 0.98),
+        borderRadius: BorderRadius.circular(isMobile ? 0 : 20),
         border: isMobile
             ? const Border(bottom: BorderSide(color: FixKaroDesignSystem.cardBorder))
-            : Border.all(color: FixKaroDesignSystem.cardBorder, width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: FixKaroTheme.carbonBlack.withValues(alpha: isMobile ? 0.04 : 0.08),
-            blurRadius: isMobile ? 10 : 20,
-            offset: const Offset(0, 4),
-          ),
-        ],
+            : Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+        boxShadow: FixKaroDesignSystem.dimensionalShadow(depth: isMobile ? 0.5 : 1.2),
       ),
       padding: EdgeInsets.symmetric(
         horizontal: isMobile ? 4 : (isTablet ? 12 : 24),
@@ -487,25 +481,51 @@ class CustomerWebNavbar extends StatelessWidget {
     required int index,
   }) {
     final isSelected = selectedIndex == index;
-
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: InkWell(
         onTap: () => onItemSelected(index),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? FixKaroDesignSystem.heroSurface : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            color: isSelected ? FixKaroDesignSystem.brandNavy : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.25),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
           ),
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              color: isSelected ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isSelected) ...[
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: const BoxDecoration(
+                    color: FixKaroDesignSystem.brandOrange,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? Colors.white : const Color(0xFF4A5568),
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ],
           ),
         ),
       ),

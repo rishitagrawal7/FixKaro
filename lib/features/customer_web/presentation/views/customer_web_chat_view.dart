@@ -5,6 +5,7 @@ import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../widgets/customer_web_responsive_container.dart';
+import '../widgets/dimensional_3d_card.dart';
 
 class CustomerWebChatView extends StatefulWidget {
   final BookingModel? booking;
@@ -187,278 +188,425 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
     final workerName = widget.booking?.assignedProfessional?.name ?? 'FixKaro Specialist';
 
     return CustomerWebResponsiveContainer(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Row(
+      padding: EdgeInsets.symmetric(
+        vertical: isMobile ? 16 : 28,
+        horizontal: isMobile ? 12 : 20,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.onBack != null)
-                IconButton(
-                  onPressed: widget.onBack,
-                  icon: const Icon(Icons.arrow_back, color: FixKaroTheme.mutedText),
-                ),
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: FixKaroTheme.softFawn,
-                child: const Icon(Icons.person, color: FixKaroTheme.carbonBlack, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      workerName,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
-                    ),
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: FixKaroDesignSystem.successGreen,
-                          ),
+              // ── Top Header ──────────────────────────────────────────
+              Row(
+                children: [
+                  if (widget.onBack != null) ...[
+                    InkWell(
+                      onTap: widget.onBack,
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.heroSurface,
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                          border: Border.all(color: FixKaroDesignSystem.cardBorder),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          widget.booking != null
-                              ? 'Online • Job #${widget.booking!.id}'
-                              : 'Online • Active Job Chat',
-                          style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.successGreen),
+                        child: const Icon(
+                          Icons.arrow_back_rounded,
+                          size: 18,
+                          color: FixKaroDesignSystem.brandNavy,
                         ),
-                      ],
+                      ),
                     ),
+                    const SizedBox(width: 10),
                   ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Refresh Chat',
-                onPressed: _isLoading ? null : () => _loadMessages(),
-                icon: _isLoading
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.softFawn),
-                      )
-                    : const Icon(Icons.refresh_rounded, color: FixKaroTheme.carbonBlack),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // Chat Window Box
-          Container(
-            height: 480,
-            decoration: BoxDecoration(
-              color: FixKaroDesignSystem.cardSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: FixKaroDesignSystem.cardBorder),
-            ),
-            child: Column(
-              children: [
-                if (_errorMessage != null)
                   Container(
-                    margin: const EdgeInsets.all(12),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+                      color: FixKaroDesignSystem.heroSurface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
                     ),
-                    child: Row(
+                    child: const Icon(
+                      Icons.person_rounded,
+                      color: FixKaroDesignSystem.brandNavy,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.error_outline, size: 16, color: FixKaroDesignSystem.errorRose),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _errorMessage!,
-                            style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 12),
+                        Text(
+                          workerName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: FixKaroDesignSystem.brandNavy,
+                            letterSpacing: -0.2,
                           ),
                         ),
-                        InkWell(
-                          onTap: () {
-                            setState(() => _errorMessage = null);
-                            _loadMessages();
-                          },
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            child: Text(
-                              'Retry',
-                              style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 12, fontWeight: FontWeight.bold),
+                        Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: FixKaroDesignSystem.successGreen,
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        GestureDetector(
-                          onTap: () => setState(() => _errorMessage = null),
-                          child: const Icon(Icons.close, size: 14, color: FixKaroDesignSystem.errorRose),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                widget.booking != null
+                                    ? 'Online • Job #${widget.booking!.id}'
+                                    : 'Online • Active Job Chat',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: FixKaroDesignSystem.successGreen,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                // Messages list
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator(color: FixKaroTheme.softFawn))
-                      : _messages.isEmpty
-                          ? Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.chat_outlined, size: 40, color: FixKaroTheme.mutedText.withValues(alpha: 0.5)),
-                                  const SizedBox(height: 12),
-                                  const Text(
-                                    'No messages yet',
-                                    style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Coordinate instructions or arrival details with $workerName.',
-                                    style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : ListView.builder(
-                              controller: _scrollController,
-                              padding: const EdgeInsets.all(20),
-                              itemCount: _messages.length,
-                              itemBuilder: (context, index) {
-                                final msg = _messages[index];
-                                final isMe = _isMe(msg);
-                                final text = _getMessageText(msg);
-                                final timeStr = _getMessageTime(msg);
+                  IconButton(
+                    tooltip: 'Refresh Chat',
+                    onPressed: _isLoading ? null : () => _loadMessages(),
+                    icon: _isLoading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: FixKaroDesignSystem.brandOrange,
+                            ),
+                          )
+                        : const Icon(Icons.refresh_rounded, color: FixKaroDesignSystem.brandNavy),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
 
-                                return Align(
-                                  alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                                  child: Container(
-                                    margin: const EdgeInsets.only(bottom: 12),
-                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                    constraints: BoxConstraints(
-                                      maxWidth: isMobile ? 260 : 420,
+              // ── 3D Chat Window Box ──────────────────────────────────
+              Dimensional3DCard(
+                elevation: 3,
+                backgroundColor: Colors.white,
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusXl),
+                padding: EdgeInsets.zero,
+                child: SizedBox(
+                  height: 480,
+                  child: Column(
+                    children: [
+                      // Error banner inside chat
+                      if (_errorMessage != null)
+                        Container(
+                          margin: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                            border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.error_outline_rounded, size: 16, color: FixKaroDesignSystem.errorRose),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _errorMessage!,
+                                  style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 12),
+                                ),
+                              ),
+                              InkWell(
+                                onTap: () {
+                                  setState(() => _errorMessage = null);
+                                  _loadMessages();
+                                },
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  child: Text(
+                                    'Retry',
+                                    style: TextStyle(
+                                      color: FixKaroDesignSystem.brandNavy,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: isMe ? FixKaroTheme.softFawn : FixKaroDesignSystem.heroSurface,
-                                      borderRadius: BorderRadius.only(
-                                        topLeft: const Radius.circular(16),
-                                        topRight: const Radius.circular(16),
-                                        bottomLeft: Radius.circular(isMe ? 16 : 4),
-                                        bottomRight: Radius.circular(isMe ? 4 : 16),
-                                      ),
-                                      border: Border.all(
-                                        color: isMe
-                                            ? FixKaroTheme.softFawn.withValues(alpha: 0.4)
-                                            : FixKaroDesignSystem.cardBorder,
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          text,
-                                          style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, height: 1.4),
-                                        ),
-                                        if (timeStr.isNotEmpty) ...[
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              GestureDetector(
+                                onTap: () => setState(() => _errorMessage = null),
+                                child: const Icon(Icons.close_rounded, size: 14, color: FixKaroDesignSystem.errorRose),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      // Messages List
+                      Expanded(
+                        child: _isLoading
+                            ? const Center(
+                                child: CircularProgressIndicator(
+                                  color: FixKaroDesignSystem.brandOrange,
+                                ),
+                              )
+                            : _messages.isEmpty
+                                ? Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(16),
+                                            decoration: BoxDecoration(
+                                              color: FixKaroDesignSystem.heroSurface,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                            ),
+                                            child: const Icon(
+                                              Icons.chat_bubble_outline_rounded,
+                                              size: 32,
+                                              color: FixKaroDesignSystem.brandNavy,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          const Text(
+                                            'No messages yet',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: FixKaroDesignSystem.brandNavy,
+                                              fontSize: 14,
+                                            ),
+                                          ),
                                           const SizedBox(height: 4),
                                           Text(
-                                            timeStr,
+                                            'Coordinate instructions or arrival details with $workerName.',
+                                            textAlign: TextAlign.center,
                                             style: const TextStyle(
-                                              color: FixKaroTheme.mutedText,
-                                              fontSize: 10,
+                                              color: FixKaroDesignSystem.mutedBrown,
+                                              fontSize: 12,
                                             ),
                                           ),
                                         ],
-                                      ],
+                                      ),
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    controller: _scrollController,
+                                    padding: const EdgeInsets.all(16),
+                                    itemCount: _messages.length,
+                                    itemBuilder: (context, index) {
+                                      final msg = _messages[index];
+                                      final isMe = _isMe(msg);
+                                      final text = _getMessageText(msg);
+                                      final timeStr = _getMessageTime(msg);
+
+                                      return Align(
+                                        alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                                        child: Container(
+                                          margin: const EdgeInsets.only(bottom: 10),
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                          constraints: BoxConstraints(
+                                            maxWidth: isMobile ? 220 : 380,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isMe
+                                                ? FixKaroDesignSystem.brandNavy
+                                                : FixKaroDesignSystem.heroSurface,
+                                            borderRadius: BorderRadius.only(
+                                              topLeft: const Radius.circular(14),
+                                              topRight: const Radius.circular(14),
+                                              bottomLeft: Radius.circular(isMe ? 14 : 3),
+                                              bottomRight: Radius.circular(isMe ? 3 : 14),
+                                            ),
+                                            border: Border.all(
+                                              color: isMe
+                                                  ? FixKaroDesignSystem.brandNavy
+                                                  : FixKaroDesignSystem.cardBorder,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: isMe
+                                                    ? FixKaroDesignSystem.brandNavy.withValues(alpha: 0.16)
+                                                    : Colors.black.withValues(alpha: 0.04),
+                                                blurRadius: 6,
+                                                offset: const Offset(0, 2),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                text,
+                                                style: TextStyle(
+                                                  color: isMe ? Colors.white : FixKaroDesignSystem.brandNavy,
+                                                  fontSize: 13,
+                                                  height: 1.35,
+                                                ),
+                                              ),
+                                              if (timeStr.isNotEmpty) ...[
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  timeStr,
+                                                  style: TextStyle(
+                                                    color: isMe
+                                                        ? Colors.white.withValues(alpha: 0.7)
+                                                        : FixKaroDesignSystem.mutedBrown,
+                                                    fontSize: 10,
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                      ),
+
+                      // ── Quick Replies Bar ─────────────────────────────────
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.ivoryMist.withValues(alpha: 0.7),
+                          border: const Border(
+                            top: BorderSide(color: FixKaroDesignSystem.cardBorder),
+                          ),
+                        ),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              'Please call when you arrive',
+                              'I am at home',
+                              'Please ring bell',
+                              'What is your current ETA?',
+                              'Flat / House instructions',
+                            ].map((quickText) {
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: InkWell(
+                                  onTap: () {
+                                    _messageController.text = quickText;
+                                    _sendMessage();
+                                  },
+                                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
+                                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                      boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
+                                    ),
+                                    child: Text(
+                                      quickText,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: FixKaroDesignSystem.brandNavy,
+                                      ),
                                     ),
                                   ),
-                                );
-                              },
-                            ),
-                ),
-
-                // Quick Replies Bar
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.ivoryMist.withValues(alpha: 0.5),
-                    border: const Border(top: BorderSide(color: FixKaroDesignSystem.cardBorder)),
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        'Please call when you arrive',
-                        'I am at home',
-                        'Please ring bell',
-                        'What is your current ETA?',
-                        'Flat / House instructions',
-                      ].map((quickText) {
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ActionChip(
-                            label: Text(quickText, style: const TextStyle(fontSize: 11, color: FixKaroTheme.carbonBlack)),
-                            backgroundColor: FixKaroDesignSystem.cardSurface,
-                            side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
-                            onPressed: () {
-                              _messageController.text = quickText;
-                              _sendMessage();
-                            },
+                                ),
+                              );
+                            }).toList(),
                           ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-
-                // Composer bar
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: const BoxDecoration(
-                    color: FixKaroDesignSystem.heroSurface,
-                    borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
-                    border: Border(top: BorderSide(color: FixKaroDesignSystem.cardBorder)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _messageController,
-                          style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 14),
-                          decoration: InputDecoration(
-                            hintText: 'Type a message to your specialist...',
-                            hintStyle: TextStyle(
-                              color: FixKaroTheme.mutedText.withValues(alpha: 0.6),
-                              fontSize: 13,
-                            ),
-                            border: InputBorder.none,
-                            isDense: true,
-                          ),
-                          onSubmitted: (_) => _sendMessage(),
                         ),
                       ),
-                      IconButton(
-                        onPressed: _isSending ? null : _sendMessage,
-                        icon: _isSending
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.softFawn),
-                              )
-                            : const Icon(Icons.send_rounded, color: FixKaroTheme.softFawn),
-                        splashRadius: 20,
+
+                      // ── Message Composer Bar ──────────────────────────────
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.heroSurface,
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(FixKaroDesignSystem.radiusXl),
+                          ),
+                          border: const Border(
+                            top: BorderSide(color: FixKaroDesignSystem.cardBorder),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _messageController,
+                                style: const TextStyle(
+                                  color: FixKaroDesignSystem.brandNavy,
+                                  fontSize: 13,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: 'Type a message to your specialist...',
+                                  hintStyle: TextStyle(
+                                    color: FixKaroTheme.mutedText.withValues(alpha: 0.6),
+                                    fontSize: 13,
+                                  ),
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                ),
+                                onSubmitted: (_) => _sendMessage(),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: _isSending ? null : _sendMessage,
+                              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: FixKaroDesignSystem.brandOrange,
+                                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.35),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: _isSending
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.send_rounded,
+                                        color: Colors.white,
+                                        size: 16,
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

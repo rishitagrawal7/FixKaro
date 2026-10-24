@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../core/widgets/fixkaro_widgets.dart';
 import '../../data/loyalty_repository.dart';
 
@@ -25,7 +24,7 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
   Widget build(BuildContext context) {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: FixKaroDesignSystem.cardSurface,
+      backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540, maxHeight: 680),
@@ -50,7 +49,7 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
-                              color: FixKaroTheme.carbonBlack,
+                              color: FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                         ),
@@ -59,7 +58,7 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                   ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded, color: FixKaroTheme.mutedText),
+                    icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
                     splashRadius: 20,
                   ),
                 ],
@@ -75,8 +74,8 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                   return Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF332A24), Color(0xFF1E1714)],
+                      gradient: LinearGradient(
+                        colors: [FixKaroDesignSystem.brandNavy, const Color(0xFF1A3A5C)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
@@ -107,7 +106,7 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                               ),
                               child: Text(
                                 tier,
-                                style: const TextStyle(fontWeight: FontWeight.w900, color: FixKaroTheme.carbonBlack, fontSize: 13),
+                                style: TextStyle(fontWeight: FontWeight.w900, color: FixKaroDesignSystem.brandNavy, fontSize: 13),
                               ),
                             ),
                           ],
@@ -171,20 +170,20 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: FixKaroDesignSystem.ivoryMist,
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: FixKaroDesignSystem.cardBorder),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
                     Flexible(
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.build_circle_outlined, size: 16, color: FixKaroTheme.carbonBlack),
-                          SizedBox(width: 4),
-                          Flexible(child: Text('+10 / Booking', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack))),
+                          Icon(Icons.build_circle_outlined, size: 16, color: FixKaroDesignSystem.brandNavy),
+                          const SizedBox(width: 4),
+                          Flexible(child: Text('+10 / Booking', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy))),
                         ],
                       ),
                     ),
@@ -192,9 +191,9 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.rate_review_outlined, size: 16, color: FixKaroDesignSystem.warningAmber),
-                          SizedBox(width: 4),
-                          Flexible(child: Text('+50 / Review', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack))),
+                          const Icon(Icons.rate_review_outlined, size: 16, color: FixKaroDesignSystem.warningAmber),
+                          const SizedBox(width: 4),
+                          Flexible(child: Text('+50 / Review', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy))),
                         ],
                       ),
                     ),
@@ -202,9 +201,9 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.group_add_outlined, size: 16, color: FixKaroDesignSystem.successGreen),
-                          SizedBox(width: 4),
-                          Flexible(child: Text('+100 / Friend', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack))),
+                          const Icon(Icons.group_add_outlined, size: 16, color: FixKaroDesignSystem.successGreen),
+                          const SizedBox(width: 4),
+                          Flexible(child: Text('+100 / Friend', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy))),
                         ],
                       ),
                     ),
@@ -212,12 +211,12 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                 ),
               ),
 
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Flexible(child: Text('Points Activity Ledger', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack))),
-                  SizedBox(width: 8),
-                  Text('Valid for 12 mos', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                  Flexible(child: Text('Points Activity Ledger', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy))),
+                  const SizedBox(width: 8),
+                  const Text('Valid for 12 mos', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                 ],
               ),
               const SizedBox(height: 10),
@@ -246,24 +245,24 @@ class _CustomerWebLoyaltyModalState extends State<CustomerWebLoyaltyModal> {
                           leading: CircleAvatar(
                             backgroundColor: tx.isEarned
                                 ? FixKaroDesignSystem.warningAmber.withValues(alpha: 0.15)
-                                : FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                                : FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                             child: Icon(
                               tx.isEarned ? Icons.star_rounded : Icons.local_offer_rounded,
-                              color: tx.isEarned ? FixKaroDesignSystem.warningAmber : FixKaroTheme.softFawn,
+                              color: tx.isEarned ? FixKaroDesignSystem.warningAmber : FixKaroDesignSystem.brandNavy,
                               size: 20,
                             ),
                           ),
                           title: Text(tx.description, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                           subtitle: Text(
                             '${tx.createdAt.day}/${tx.createdAt.month}/${tx.createdAt.year}',
-                            style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11),
+                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                           ),
                           trailing: Text(
                             '${tx.isEarned ? "+" : "-"}${tx.points} Pts',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              color: tx.isEarned ? FixKaroDesignSystem.warningAmber : FixKaroTheme.carbonBlack,
+                              color: tx.isEarned ? FixKaroDesignSystem.warningAmber : FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                         );

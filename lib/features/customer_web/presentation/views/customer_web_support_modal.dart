@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../data/support_repository.dart';
+import '../widgets/dimensional_3d_card.dart';
 
 class CustomerWebSupportModal extends StatefulWidget {
   const CustomerWebSupportModal({super.key});
@@ -11,11 +11,9 @@ class CustomerWebSupportModal extends StatefulWidget {
     return showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 580, maxHeight: 720),
           child: const CustomerWebSupportModal(),
@@ -50,6 +48,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    CustomerSupportRepository.instance.fetchMyTickets();
   }
 
   @override
@@ -102,31 +101,41 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
+    return Dimensional3DCard(
+      elevation: 4,
+      backgroundColor: Colors.white,
+      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusXl),
+      padding: const EdgeInsets.all(20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
-                children: [
-                  Icon(Icons.headset_mic_rounded, color: FixKaroTheme.softFawn, size: 24),
-                  SizedBox(width: 10),
-                  Text(
-                    'Help & Customer Support',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: FixKaroTheme.carbonBlack,
-                    ),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: FixKaroDesignSystem.heroSurface,
+                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                  border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                ),
+                child: const Icon(Icons.headset_mic_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Help & Customer Support',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: FixKaroDesignSystem.brandNavy,
                   ),
-                ],
+                ),
               ),
               IconButton(
-                icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                icon: const Icon(Icons.close, color: FixKaroDesignSystem.mutedBrown, size: 20),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],
@@ -134,18 +143,19 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(
-              color: FixKaroDesignSystem.ivoryMist,
-              borderRadius: BorderRadius.circular(10),
+              color: FixKaroDesignSystem.heroSurface,
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
               border: Border.all(color: FixKaroDesignSystem.cardBorder),
             ),
             child: TabBar(
               controller: _tabController,
               indicator: BoxDecoration(
-                color: FixKaroTheme.softFawn,
-                borderRadius: BorderRadius.circular(8),
+                color: FixKaroDesignSystem.brandNavy,
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm - 2),
+                boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
               ),
-              labelColor: FixKaroTheme.carbonBlack,
-              unselectedLabelColor: FixKaroTheme.mutedText,
+              labelColor: Colors.white,
+              unselectedLabelColor: FixKaroDesignSystem.mutedBrown,
               labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
               tabs: const [
                 Tab(text: 'Help FAQs'),
@@ -177,7 +187,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
         children: [
           const Text(
             'Select an issue topic below for instant resolution guidance or connect with our support desk.',
-            style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12, height: 1.4),
+            style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12, height: 1.4),
           ),
           const SizedBox(height: 16),
           _buildSupportTile(
@@ -222,18 +232,19 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: FixKaroDesignSystem.heroSurface,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
               border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
             ),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: FixKaroTheme.softFawn,
-                    borderRadius: BorderRadius.circular(8),
+                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                   ),
-                  child: const Icon(Icons.phone_in_talk_rounded, color: FixKaroTheme.carbonBlack, size: 20),
+                  child: const Icon(Icons.phone_in_talk_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(
@@ -243,7 +254,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                       Text(
                         '24×7 Toll-Free Support Line',
                         style: TextStyle(
-                          color: FixKaroTheme.carbonBlack,
+                          color: FixKaroDesignSystem.brandNavy,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
@@ -251,7 +262,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                       SizedBox(height: 2),
                       Text(
                         '1800-267-3490 • support@fixkaro.in',
-                        style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 11),
+                        style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
                       ),
                     ],
                   ),
@@ -271,20 +282,21 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Issue Category', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
+          const Text('Issue Category', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
           const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: FixKaroDesignSystem.ivoryMist,
-              borderRadius: BorderRadius.circular(10),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
               border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
             ),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<String>(
                 value: _selectedCategory,
                 isExpanded: true,
-                style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
+                style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
                 items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                 onChanged: (v) {
                   if (v != null) setState(() => _selectedCategory = v);
@@ -294,20 +306,21 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
           ),
           const SizedBox(height: 12),
           if (bookings.isNotEmpty) ...[
-            const Text('Link Booking (Optional)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
+            const Text('Link Booking (Optional)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
             const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: FixKaroDesignSystem.ivoryMist,
-                borderRadius: BorderRadius.circular(10),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                 border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String?>(
                   value: _selectedBookingId,
                   isExpanded: true,
-                  hint: const Text('Select a recent booking', style: TextStyle(fontSize: 13, color: FixKaroTheme.mutedText)),
+                  hint: const Text('Select a recent booking', style: TextStyle(fontSize: 13, color: FixKaroDesignSystem.mutedBrown)),
                   items: [
                     const DropdownMenuItem<String?>(value: null, child: Text('None / General Inquiry')),
                     ...bookings.take(8).map((b) => DropdownMenuItem<String?>(
@@ -321,20 +334,20 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
             ),
             const SizedBox(height: 12),
           ],
-          const Text('Subject', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
+          const Text('Subject', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
           const SizedBox(height: 6),
           TextField(
             controller: _subjectController,
-            style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
+            style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
             decoration: _inputDecoration('Brief summary of the issue'),
           ),
           const SizedBox(height: 12),
-          const Text('Detailed Description', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
+          const Text('Detailed Description', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
           const SizedBox(height: 6),
           TextField(
             controller: _descController,
             maxLines: 4,
-            style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
+            style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
             decoration: _inputDecoration('Describe what happened and how we can assist...'),
           ),
           const SizedBox(height: 20),
@@ -347,11 +360,12 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                   : const Icon(Icons.send_rounded, size: 16),
               label: Text(_isSubmitting ? 'Submitting Ticket...' : 'Submit Support Ticket'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroTheme.carbonBlack,
+                backgroundColor: FixKaroDesignSystem.brandOrange,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
+                elevation: 2,
+                shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
               ),
             ),
           ),
@@ -369,11 +383,11 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.inbox_outlined, size: 48, color: FixKaroTheme.mutedText.withValues(alpha: 0.4)),
+                Icon(Icons.inbox_outlined, size: 48, color: FixKaroDesignSystem.mutedBrown.withValues(alpha: 0.4)),
                 const SizedBox(height: 12),
-                const Text('No support tickets filed yet', style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+                const Text('No support tickets filed yet', style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                 const SizedBox(height: 4),
-                const Text('Use the "Raise Ticket" tab if you need assistance with an order.', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                const Text('Use the "Raise Ticket" tab if you need assistance with an order.', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.mutedBrown)),
               ],
             ),
           );
@@ -389,9 +403,10 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: FixKaroDesignSystem.cardSurface,
-                borderRadius: BorderRadius.circular(12),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
                 border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -399,7 +414,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(t.id, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: FixKaroTheme.softFawn)),
+                      Text(t.id, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: FixKaroDesignSystem.brandNavy)),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
@@ -420,18 +435,19 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(t.subject, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroTheme.carbonBlack)),
+                  Text(t.subject, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 2),
-                  Text(t.category, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                  Text(t.category, style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.mutedBrown)),
                   const SizedBox(height: 8),
-                  Text(t.description, style: const TextStyle(fontSize: 12, color: FixKaroTheme.carbonBlack, height: 1.3)),
+                  Text(t.description, style: const TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandNavy, height: 1.3)),
                   if (t.resolutionNote != null) ...[
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: FixKaroDesignSystem.heroSurface,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                        border: Border.all(color: FixKaroDesignSystem.cardBorder),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -441,7 +457,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                           Expanded(
                             child: Text(
                               'Resolution: ${t.resolutionNote!}',
-                              style: const TextStyle(fontSize: 11, color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w500),
+                              style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w500),
                             ),
                           ),
                         ],
@@ -460,20 +476,20 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.6), fontSize: 12),
+      hintStyle: TextStyle(color: FixKaroDesignSystem.mutedBrown.withValues(alpha: 0.7), fontSize: 12),
       filled: true,
-      fillColor: FixKaroDesignSystem.ivoryMist,
+      fillColor: FixKaroDesignSystem.heroSurface,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
         borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
         borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: FixKaroTheme.softFawn),
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+        borderSide: const BorderSide(color: FixKaroDesignSystem.brandNavy, width: 1.5),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     );
@@ -491,12 +507,12 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
-            backgroundColor: FixKaroDesignSystem.cardSurface,
+            backgroundColor: Colors.white,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
               side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
             ),
-            title: Text(title, style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold)),
+            title: Text(title, style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold)),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -506,10 +522,10 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.arrow_right_rounded, color: FixKaroTheme.softFawn, size: 20),
+                      const Icon(Icons.arrow_right_rounded, color: FixKaroDesignSystem.brandOrange, size: 20),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: Text(faq, style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, height: 1.3)),
+                        child: Text(faq, style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, height: 1.3)),
                       ),
                     ],
                   ),
@@ -519,29 +535,30 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Close', style: TextStyle(color: FixKaroTheme.softFawn, fontWeight: FontWeight.bold)),
+                child: const Text('Close', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
         );
       },
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: FixKaroDesignSystem.cardSurface,
-          borderRadius: BorderRadius.circular(14),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
           border: Border.all(color: FixKaroDesignSystem.cardBorder),
+          boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(10),
+                color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
               ),
-              child: Icon(icon, color: FixKaroTheme.carbonBlack, size: 18),
+              child: Icon(icon, color: FixKaroDesignSystem.brandNavy, size: 18),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -551,7 +568,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                   Text(
                     title,
                     style: const TextStyle(
-                      color: FixKaroTheme.carbonBlack,
+                      color: FixKaroDesignSystem.brandNavy,
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                     ),
@@ -559,12 +576,12 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11),
+                    style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: FixKaroTheme.mutedText, size: 18),
+            const Icon(Icons.chevron_right_rounded, color: FixKaroDesignSystem.mutedBrown, size: 18),
           ],
         ),
       ),

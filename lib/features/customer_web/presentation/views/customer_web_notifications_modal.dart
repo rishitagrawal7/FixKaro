@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../profile/data/notification_repository.dart';
 
 class CustomerWebNotificationsModal extends StatelessWidget {
@@ -12,7 +11,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
     return showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -38,16 +37,16 @@ class CustomerWebNotificationsModal extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.notifications_active_rounded, color: FixKaroTheme.softFawn, size: 24),
-                  SizedBox(width: 10),
+                  const Icon(Icons.notifications_active_rounded, color: FixKaroDesignSystem.brandNavy, size: 24),
+                  const SizedBox(width: 10),
                   Text(
                     'Notifications',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: FixKaroTheme.carbonBlack,
+                      color: FixKaroDesignSystem.brandNavy,
                     ),
                   ),
                 ],
@@ -57,7 +56,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                 builder: (context, list, _) {
                   if (list.isEmpty) {
                     return IconButton(
-                      icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                      icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                       onPressed: () => Navigator.of(context).pop(),
                     );
                   }
@@ -65,7 +64,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       PopupMenuButton<String>(
-                        icon: const Icon(Icons.more_vert_rounded, color: FixKaroTheme.mutedText),
+                        icon: const Icon(Icons.more_vert_rounded, color: Color(0xFF64748B)),
                         onSelected: (val) {
                           if (val == 'mark_all') {
                             notificationRepo.markAllAsRead();
@@ -85,7 +84,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                         ],
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                        icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                     ],
@@ -109,13 +108,13 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                         Icon(
                           Icons.notifications_off_outlined,
                           size: 48,
-                          color: FixKaroTheme.mutedText.withValues(alpha: 0.4),
+                          color: const Color(0xFF64748B).withValues(alpha: 0.4),
                         ),
                         const SizedBox(height: 12),
-                        const Text(
+                        Text(
                           'No notifications yet',
                           style: TextStyle(
-                            color: FixKaroTheme.carbonBlack,
+                            color: FixKaroDesignSystem.brandNavy,
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
                           ),
@@ -124,7 +123,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                         const Text(
                           'You will receive live updates on your service bookings here.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                         ),
                       ],
                     ),
@@ -150,8 +149,8 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: item.isRead
-                              ? FixKaroDesignSystem.cardSurface
-                              : FixKaroTheme.softFawn.withValues(alpha: 0.1),
+                              ? Colors.white
+                              : FixKaroDesignSystem.brandNavy.withValues(alpha: 0.05),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Row(
@@ -160,13 +159,13 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: FixKaroDesignSystem.heroSurface,
+                                color: const Color(0xFFF8FAFC),
                                 shape: BoxShape.circle,
                                 border: Border.all(color: FixKaroDesignSystem.cardBorder),
                               ),
                               child: Icon(
                                 _getNotificationIcon(item.type),
-                                color: FixKaroTheme.carbonBlack,
+                                color: FixKaroDesignSystem.brandNavy,
                                 size: 18,
                               ),
                             ),
@@ -184,7 +183,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                                           style: TextStyle(
                                             fontSize: 14,
                                             fontWeight: item.isRead ? FontWeight.w600 : FontWeight.bold,
-                                            color: FixKaroTheme.carbonBlack,
+                                            color: FixKaroDesignSystem.brandNavy,
                                           ),
                                         ),
                                       ),
@@ -193,7 +192,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                                           width: 8,
                                           height: 8,
                                           decoration: const BoxDecoration(
-                                            color: FixKaroDesignSystem.errorRose,
+                                            color: FixKaroDesignSystem.brandOrange,
                                             shape: BoxShape.circle,
                                           ),
                                         ),
@@ -203,7 +202,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                                   Text(
                                     item.body,
                                     style: const TextStyle(
-                                      color: FixKaroTheme.mutedText,
+                                      color: Color(0xFF64748B),
                                       fontSize: 12,
                                       height: 1.3,
                                     ),
@@ -215,7 +214,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                                         Text(
                                           'View Booking #${item.bookingId} →',
                                           style: const TextStyle(
-                                            color: FixKaroTheme.softFawn,
+                                            color: FixKaroDesignSystem.brandOrange,
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -226,8 +225,8 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                                   const SizedBox(height: 6),
                                   Text(
                                     _formatTimestamp(item.timestamp),
-                                    style: TextStyle(
-                                      color: FixKaroTheme.mutedText.withValues(alpha: 0.7),
+                                    style: const TextStyle(
+                                      color: Color(0xFF64748B),
                                       fontSize: 10,
                                     ),
                                   ),

@@ -2283,7 +2283,7 @@ export async function getWorkerPaymentAccountHandler(request: FastifyRequest, re
       const ledgerCredits = await prisma.financialLedger.findMany({
         where: {
           actorId: workerUserId,
-          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD'] as any },
+          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD', 'WORKER_PAYOUT'] as any },
           entryType: 'CREDIT'
         }
       });
@@ -2854,10 +2854,10 @@ export async function getWorkerPayoutEligibilityHandler(request: FastifyRequest,
 
 export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, reply: FastifyReply) {
   const userRole = request.user?.role as string | undefined;
-  if (userRole !== 'ADMIN' && userRole !== 'SUPER_ADMIN' && userRole !== 'WORKER') {
+  if (userRole !== 'ADMIN' && userRole !== 'SUPER_ADMIN') {
     return reply.status(403).send({
       success: false,
-      error: { code: 'FORBIDDEN', message: 'Access denied. Administrator or Worker role required.', requestId: request.id }
+      error: { code: 'FORBIDDEN', message: 'Access denied. Administrator role required.', requestId: request.id }
     });
   }
 
@@ -3105,7 +3105,7 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
       const ledgerCredits = await prisma.financialLedger.findMany({
         where: {
           actorId: workerUserId,
-          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD'] as any },
+          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD', 'WORKER_PAYOUT'] as any },
           entryType: 'CREDIT'
         }
       });
@@ -3322,11 +3322,14 @@ export async function getWorkerEarningsHistoryHandler(request: FastifyRequest, r
         .filter(Boolean);
     }
 
-    if ((prisma as any).financialLedger && bookingIds.length > 0) {
+    if ((prisma as any).financialLedger) {
       ledgerEntries = await prisma.financialLedger.findMany({
         where: {
-          bookingId: { in: bookingIds },
-          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD'] as any },
+          OR: [
+            { actorId: workerUserId },
+            ...(bookingIds.length > 0 ? [{ bookingId: { in: bookingIds } }] : [])
+          ],
+          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD', 'WORKER_PAYOUT'] as any },
           ...(startDate && endDate ? { createdAt: { gte: startDate, lte: endDate } } : {})
         },
         include: { booking: true },

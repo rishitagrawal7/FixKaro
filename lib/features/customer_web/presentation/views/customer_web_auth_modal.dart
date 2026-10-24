@@ -3,6 +3,7 @@ import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/auth_repository.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../widgets/customer_web_responsive_container.dart';
+import '../widgets/dimensional_3d_card.dart';
 
 class CustomerWebAuthModal extends StatefulWidget {
   final VoidCallback? onLoginSuccess;
@@ -14,7 +15,7 @@ class CustomerWebAuthModal extends StatefulWidget {
       return showModalBottomSheet<bool>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
@@ -29,14 +30,12 @@ class CustomerWebAuthModal extends StatefulWidget {
       return showDialog<bool>(
         context: context,
         builder: (ctx) => Dialog(
-          backgroundColor: FixKaroDesignSystem.cardSurface,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(20)),
-            side: BorderSide(color: FixKaroDesignSystem.cardBorder),
-          ),
-          child: const SizedBox(
-            width: 440,
-            child: CustomerWebAuthModal(),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: const CustomerWebAuthModal(),
           ),
         ),
       );
@@ -129,250 +128,297 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: FixKaroDesignSystem.cardBorder),
+    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+
+    return Dimensional3DCard(
+      elevation: 4,
+      backgroundColor: Colors.white,
+      borderRadius: BorderRadius.circular(
+        isMobile ? FixKaroDesignSystem.radiusLg : FixKaroDesignSystem.radiusXl,
+      ),
+      padding: EdgeInsets.all(isMobile ? 18 : 28),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Header ──────────────────────────────────────────
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: FixKaroDesignSystem.heroSurface,
+                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                    border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                    boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
+                  ),
+                  child: const Icon(
+                    Icons.shield_outlined,
+                    color: FixKaroDesignSystem.brandNavy,
+                    size: 22,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.shield_outlined,
-                  color: FixKaroTheme.carbonBlack,
-                  size: 24,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Text(
+                        'Customer Login',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: FixKaroDesignSystem.brandNavy,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Secure OTP authentication',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: FixKaroDesignSystem.mutedBrown,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                InkWell(
+                  onTap: () => Navigator.of(context).pop(false),
+                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.heroSurface,
+                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                    ),
+                    child: const Icon(Icons.close, size: 18, color: FixKaroDesignSystem.mutedBrown),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+
+            // ── Mobile Phone Number Field ────────────────────────
+            const Text(
+              'Mobile Phone Number',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: FixKaroDesignSystem.brandNavy,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
+              ),
+              child: TextField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                enabled: !_isLoading,
+                style: const TextStyle(
+                  color: FixKaroDesignSystem.brandNavy,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+                decoration: InputDecoration(
+                  hintText: '+91 98250 84623',
+                  hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.6), fontSize: 13),
+                  prefixIcon: const Icon(Icons.phone_iphone_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
+                  filled: true,
+                  fillColor: FixKaroDesignSystem.heroSurface,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  border: InputBorder.none,
+                  suffixIcon: !_otpSent
+                      ? Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: TextButton(
+                            onPressed: _isLoading ? null : _handleSendOtp,
+                            child: const Text(
+                              'Send OTP',
+                              style: TextStyle(
+                                color: FixKaroDesignSystem.brandOrange,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        )
+                      : null,
                 ),
               ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Customer Login',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: FixKaroTheme.carbonBlack,
-                      ),
+            ),
+
+            // ── OTP Field (When Sent) ────────────────────────────
+            if (_otpSent) ...[
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    '6-Digit OTP Code',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: FixKaroDesignSystem.brandNavy,
                     ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Secure OTP authentication',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: FixKaroTheme.mutedText,
+                  ),
+                  TextButton(
+                    onPressed: _isLoading ? null : _handleSendOtp,
+                    child: const Text(
+                      'Resend OTP',
+                      style: TextStyle(color: FixKaroDesignSystem.brandOrange, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                  border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                  boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
+                ),
+                child: TextField(
+                  controller: _otpController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  enabled: !_isLoading,
+                  style: const TextStyle(
+                    color: FixKaroDesignSystem.brandNavy,
+                    fontSize: 18,
+                    letterSpacing: 8,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  decoration: InputDecoration(
+                    counterText: '',
+                    hintText: '••••••',
+                    hintStyle: TextStyle(
+                      color: FixKaroTheme.mutedText.withValues(alpha: 0.5),
+                      letterSpacing: 6,
+                    ),
+                    prefixIcon: const Icon(Icons.lock_outline_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
+                    filled: true,
+                    fillColor: FixKaroDesignSystem.heroSurface,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    border: InputBorder.none,
+                  ),
+                ),
+              ),
+            ],
+
+            // ── Info Message ─────────────────────────────────────
+            if (_infoMessage != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                  border: Border.all(color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle_outline, color: FixKaroDesignSystem.successGreen, size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _infoMessage!,
+                        style: const TextStyle(color: FixKaroDesignSystem.successGreen, fontSize: 12),
                       ),
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
-                splashRadius: 20,
+            ],
+
+            // ── Error Message ────────────────────────────────────
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                  border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _errorMessage!,
+                        style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 12),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () => setState(() => _errorMessage = null),
+                      child: const Icon(Icons.close_rounded, color: FixKaroDesignSystem.errorRose, size: 16),
+                    ),
+                  ],
+                ),
               ),
             ],
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'Mobile Phone Number',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: FixKaroTheme.carbonBlack,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _phoneController,
-            keyboardType: TextInputType.phone,
-            enabled: !_isLoading,
-            style: const TextStyle(color: FixKaroTheme.carbonBlack),
-            decoration: InputDecoration(
-              hintText: '+91 98250 84623',
-              hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.6)),
-              prefixIcon: const Icon(Icons.phone_iphone, color: FixKaroTheme.softFawn),
-              filled: true,
-              fillColor: FixKaroDesignSystem.ivoryMist,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: FixKaroTheme.softFawn, width: 2),
-              ),
-              suffixIcon: !_otpSent
-                  ? TextButton(
-                      onPressed: _isLoading ? null : _handleSendOtp,
-                      child: const Text(
-                        'Send OTP',
-                        style: TextStyle(color: FixKaroTheme.softFawn, fontWeight: FontWeight.bold),
+            const SizedBox(height: 22),
+
+            // ── Submit Button ────────────────────────────────────
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                onPressed: _isLoading
+                    ? null
+                    : (_otpSent ? _handleVerifyOtp : _handleSendOtp),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: FixKaroDesignSystem.brandNavy,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                  ),
+                  elevation: 2,
+                  shadowColor: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3),
+                ),
+                child: _isLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        _otpSent ? 'Verify & Log In' : 'Continue with Phone',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    )
-                  : null,
-            ),
-          ),
-          if (_otpSent) ...[
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  '6-Digit OTP Code',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: FixKaroTheme.carbonBlack,
-                  ),
-                ),
-                TextButton(
-                  onPressed: _isLoading ? null : _handleSendOtp,
-                  child: const Text(
-                    'Resend OTP',
-                    style: TextStyle(color: FixKaroTheme.softFawn, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _otpController,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              enabled: !_isLoading,
-              style: const TextStyle(
-                color: FixKaroTheme.carbonBlack,
-                fontSize: 18,
-                letterSpacing: 8,
-                fontWeight: FontWeight.bold,
               ),
-              decoration: InputDecoration(
-                counterText: '',
-                hintText: '••••••',
-                hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.5), letterSpacing: 4),
-                prefixIcon: const Icon(Icons.lock_outline_rounded, color: FixKaroTheme.softFawn),
-                filled: true,
-                fillColor: FixKaroDesignSystem.ivoryMist,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: FixKaroTheme.softFawn, width: 2),
+            ),
+            const SizedBox(height: 14),
+
+            // ── Terms Footer ─────────────────────────────────────
+            Center(
+              child: Text(
+                'By continuing, you agree to FixKaro\'s Terms of Service and Privacy Policy.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: FixKaroTheme.mutedText.withValues(alpha: 0.7),
                 ),
               ),
             ),
           ],
-          if (_infoMessage != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.check_circle_outline, color: FixKaroDesignSystem.successGreen, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _infoMessage!,
-                      style: const TextStyle(color: FixKaroDesignSystem.successGreen, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (_errorMessage != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.error_outline, color: FixKaroDesignSystem.errorRose, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _errorMessage!,
-                      style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              onPressed: _isLoading
-                  ? null
-                  : (_otpSent ? _handleVerifyOtp : _handleSendOtp),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroTheme.carbonBlack,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                elevation: 0,
-              ),
-              child: _isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Text(
-                      _otpSent ? 'Verify & Log In' : 'Continue with Phone',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Center(
-            child: Text(
-              'By continuing, you agree to FixKaro\'s Terms of Service and Privacy Policy.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                color: FixKaroTheme.mutedText.withValues(alpha: 0.7),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/services/storage_service.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../home/data/location_service.dart';
 import '../../../home/data/location_state.dart';
 import '../../../home/data/pin_code_service.dart';
@@ -62,7 +61,7 @@ class CustomerWebLocationModal extends StatefulWidget {
     return showDialog<FixKaroLocationState>(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -229,11 +228,11 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Row(
                   children: [
-                    Icon(Icons.location_on_rounded, color: FixKaroTheme.softFawn, size: 24),
-                    SizedBox(width: 8),
+                    const Icon(Icons.location_on_rounded, color: FixKaroDesignSystem.brandNavy, size: 24),
+                    const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         'Select Service Location',
@@ -241,7 +240,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: FixKaroTheme.carbonBlack,
+                          color: FixKaroDesignSystem.brandNavy,
                         ),
                       ),
                     ),
@@ -261,7 +260,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: FixKaroDesignSystem.heroSurface,
+              color: const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: FixKaroDesignSystem.cardBorder),
             ),
@@ -275,14 +274,14 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                     children: [
                       const Text(
                         'Current Active Location',
-                        style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText, fontWeight: FontWeight.w600),
+                        style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                       ),
                       Text(
                         '${activeLocation.displayName} (${activeLocation.pincode ?? "110070"})',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
-                          color: FixKaroTheme.carbonBlack,
+                          color: FixKaroDesignSystem.brandNavy,
                         ),
                       ),
                     ],
@@ -302,12 +301,12 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.carbonBlack),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroDesignSystem.brandNavy),
                     )
-                  : const Icon(Icons.my_location_rounded, size: 18, color: FixKaroTheme.carbonBlack),
+                  : const Icon(Icons.my_location_rounded, size: 18, color: FixKaroDesignSystem.brandNavy),
               label: Text(
                 _isDetecting ? 'Detecting via GPS / Browser...' : 'Use My Current Location',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
               ),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 12),
@@ -319,9 +318,9 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
           const SizedBox(height: 18),
 
           // PIN Code Lookup
-          const Text(
+          Text(
             'Check Serviceability by PIN Code',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
           ),
           const SizedBox(height: 8),
           Row(
@@ -331,20 +330,20 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                   controller: _pincodeController,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                   decoration: InputDecoration(
                     counterText: '',
                     hintText: 'Enter 6-digit PIN (e.g. 110070)',
-                    hintStyle: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+                    hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                     ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: FixKaroTheme.softFawn, width: 1.5),
+                    focusedBorder: const OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(10)),
+                      borderSide: BorderSide(color: FixKaroDesignSystem.brandNavy, width: 2),
                     ),
                   ),
                   onSubmitted: (_) => _checkPincode(),
@@ -354,9 +353,9 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
               ElevatedButton(
                 onPressed: _isLookingUp ? null : _checkPincode,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: FixKaroTheme.softFawn,
-                  foregroundColor: FixKaroTheme.carbonBlack,
-                  elevation: 0,
+                  backgroundColor: FixKaroDesignSystem.brandNavy,
+                  foregroundColor: Colors.white,
+                  elevation: 2,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
@@ -364,7 +363,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                     ? const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroTheme.carbonBlack),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                       )
                     : const Text('Check', style: TextStyle(fontWeight: FontWeight.bold)),
               ),
@@ -409,7 +408,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                       onPressed: _confirmPincode,
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        foregroundColor: FixKaroTheme.carbonBlack,
+                        foregroundColor: FixKaroDesignSystem.brandOrange,
                       ),
                       child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                     ),
@@ -420,9 +419,9 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
           const SizedBox(height: 18),
 
           // Popular Cities Quick-Select
-          const Text(
+          Text(
             'Popular Service Cities',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -436,10 +435,10 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isCurrent ? FixKaroTheme.softFawn : FixKaroDesignSystem.cardSurface,
+                    color: isCurrent ? FixKaroDesignSystem.brandNavy : Colors.white,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isCurrent ? FixKaroTheme.softFawn : FixKaroDesignSystem.cardBorder,
+                      color: isCurrent ? FixKaroDesignSystem.brandNavy : FixKaroDesignSystem.cardBorder,
                     ),
                   ),
                   child: Row(
@@ -448,7 +447,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                       Icon(
                         Icons.location_city_rounded,
                         size: 14,
-                        color: isCurrent ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
+                        color: isCurrent ? Colors.white : const Color(0xFF64748B),
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -456,7 +455,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
-                          color: isCurrent ? FixKaroTheme.carbonBlack : FixKaroTheme.carbonBlack,
+                          color: isCurrent ? Colors.white : FixKaroDesignSystem.brandNavy,
                         ),
                       ),
                     ],

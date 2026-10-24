@@ -5,29 +5,20 @@ class ApiConfig {
 
   static String get baseUrl {
     const override = String.fromEnvironment('API_BASE_URL');
+    if (override.isNotEmpty) {
+      return override;
+    }
     if (kIsWeb) {
-      if (override.isNotEmpty) {
-        return override;
-      }
       try {
-        if (Uri.base.host == 'localhost' || Uri.base.host == '127.0.0.1') {
-          return 'http://127.0.0.1:3000';
+        final host = Uri.base.host;
+        if (host == 'localhost' || host == '127.0.0.1') {
+          return 'http://$host:3000';
         }
       } catch (_) {}
       return 'https://api.fixkaro.in';
     }
     if (kReleaseMode) {
-      if (override.isNotEmpty &&
-          override.startsWith('https://') &&
-          !override.contains('localhost') &&
-          !override.contains('10.0.2.2') &&
-          !override.contains('127.0.0.1')) {
-        return override;
-      }
       return 'https://api.fixkaro.in';
-    }
-    if (override.isNotEmpty) {
-      return override;
     }
     // For Android development with 'adb reverse tcp:3000 tcp:3000', localhost:3000 connects directly
     // to the development host. 10.0.2.2 is reserved specifically for the Android emulator without adb reverse.
@@ -87,6 +78,8 @@ class ApiConfig {
   static String get customerProfile => '$baseUrl/api/v1/profile';
   static String get customerFcmToken => '$baseUrl/api/v1/customer/notifications/fcm-token';
   static String bookingReview(String id) => '$baseUrl/api/v1/bookings/$id/review';
+  static String get customerSupportTickets => '$baseUrl/api/v1/customer/support/tickets';
+  static String customerSupportTicketById(String id) => '$baseUrl/api/v1/customer/support/tickets/$id';
 
   // Coupon endpoints
   static String get coupons => '$baseUrl/api/v1/coupons';

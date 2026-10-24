@@ -706,6 +706,7 @@ class BookingRepository {
     required DateTime scheduledStartTime,
     String? couponCode,
     String? paymentMethod,
+    bool isExpress = false,
     String? idempotencyKey,
     ApiClient? apiClient,
   }) async {
@@ -714,6 +715,7 @@ class BookingRepository {
       'items': items,
       'addressId': addressId,
       'scheduledStartTime': scheduledStartTime.toIso8601String(),
+      if (isExpress) 'isExpress': true,
     };
     if (couponCode != null && couponCode.isNotEmpty) {
       body['couponCode'] = couponCode;

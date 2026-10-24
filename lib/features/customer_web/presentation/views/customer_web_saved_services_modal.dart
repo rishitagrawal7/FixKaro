@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../home/data/home_repository.dart';
 import '../../../home/data/saved_services_repository.dart';
 
@@ -19,7 +18,7 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
     return showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: FixKaroDesignSystem.cardSurface,
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -66,13 +65,13 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: FixKaroTheme.carbonBlack,
+                      color: FixKaroDesignSystem.brandNavy,
                     ),
                   ),
                 ],
               ),
               IconButton(
-                icon: const Icon(Icons.close, color: FixKaroTheme.mutedText),
+                icon: const Icon(Icons.close, color: Color(0xFF64748B)),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],
@@ -95,7 +94,7 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                           Icon(
                             Icons.favorite_border_rounded,
                             size: 60,
-                            color: FixKaroTheme.mutedText.withValues(alpha: 0.35),
+                            color: const Color(0xFF64748B).withValues(alpha: 0.35),
                           ),
                           const SizedBox(height: 14),
                           const Text(
@@ -103,14 +102,14 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: FixKaroTheme.carbonBlack,
+                              color: FixKaroDesignSystem.brandNavy,
                             ),
                           ),
                           const SizedBox(height: 6),
                           const Text(
                             'Bookmark repairs and services to easily find and book them later.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 13, color: FixKaroTheme.mutedText),
+                            style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                           ),
                         ],
                       ),
@@ -127,19 +126,20 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                     return Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: FixKaroDesignSystem.heroSurface,
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                        boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
                       ),
                       child: Row(
                         children: [
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                              color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(Icons.build_circle_outlined, color: FixKaroTheme.carbonBlack, size: 20),
+                            child: const Icon(Icons.build_circle_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -150,12 +150,12 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                                   service.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroTheme.carbonBlack),
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroDesignSystem.brandNavy),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   '${service.categoryId.toUpperCase()} • ${service.price}',
-                                  style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                                 ),
                               ],
                             ),
@@ -173,11 +173,12 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                               onBookService?.call(service);
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: FixKaroTheme.softFawn,
-                              foregroundColor: FixKaroTheme.carbonBlack,
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              backgroundColor: FixKaroDesignSystem.brandOrange,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              elevation: 0,
+                              elevation: 2,
+                              shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                             ),
                             child: const Text('Book', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                           ),
