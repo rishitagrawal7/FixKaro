@@ -18,6 +18,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   bool _isLoading = true;
   String? _errorMessage;
   Map<String, dynamic>? _dashboardData;
+  List<Map<String, dynamic>> _alerts = [];
   String _selectedFilter = 'ALL_TIME';
 
   @override
@@ -39,6 +40,14 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
 
     try {
       final data = await _repository.fetchDashboard(filter: _selectedFilter);
+      try {
+        final alertsRes = await _repository.fetchAdminAlerts();
+        if (mounted && alertsRes != null && alertsRes['alerts'] is List) {
+          setState(() {
+            _alerts = (alertsRes['alerts'] as List).map((a) => Map<String, dynamic>.from(a as Map)).toList();
+          });
+        }
+      } catch (_) {}
       if (!mounted) return;
 
       if (data != null) {
@@ -95,7 +104,126 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     }
   }
 
-  @override
+  Widget _buildAlertsPanel() {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AdminEditorialTheme.surface,
+        borderRadius: BorderRadius.circular(AdminEditorialTheme.radiusMd),
+        border: Border.all(
+          color: _alerts.isNotEmpty ? FixKaroDesignSystem.errorRose.withValues(alpha: 0.35) : AdminEditorialTheme.cardBorder,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: _alerts.isNotEmpty ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.brandGold,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Operations Alerts',
+                    style: TextStyle(
+                      color: AdminEditorialTheme.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _alerts.isNotEmpty ? FixKaroDesignSystem.errorRose.withValues(alpha: 0.15) : FixKaroDesignSystem.successGreen.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _alerts.isNotEmpty ? '${_alerts.length} Active' : 'Normal',
+                  style: TextStyle(
+                    color: _alerts.isNotEmpty ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.successGreen,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_alerts.isEmpty)
+            const Text(
+              'All systems normal. No low ratings (< 3★), failed payments, KYC pending over 24h, or SLA breaches detected.',
+              style: TextStyle(color: AdminEditorialTheme.textSecondary, fontSize: 13),
+            )
+          else
+            Column(
+              children: _alerts.map((alert) {
+                final isCritical = alert['severity'] == 'CRITICAL' || alert['type'] == 'PAYMENT_FAILED';
+                final color = isCritical ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.warningAmber;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: color.withValues(alpha: 0.25)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        alert['type'] == 'LOW_RATING'
+                            ? Icons.star_border_purple500_rounded
+                            : alert['type'] == 'PAYMENT_FAILED'
+                                ? Icons.credit_card_off_rounded
+                                : alert['type'] == 'KYC_OVERDUE'
+                                    ? Icons.access_time_rounded
+                                    : Icons.timer_off_outlined,
+                        color: color,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              alert['title']?.toString() ?? 'Alert',
+                              style: TextStyle(
+                                color: color,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              alert['message']?.toString() ?? '',
+                              style: const TextStyle(
+                                color: AdminEditorialTheme.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+        ],
+      ),
+    );
+  }
+
+    @override
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
@@ -206,6 +334,9 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
               ),
             ),
           ),
+
+          // ─── OPERATIONS ALERTS PANEL (Phase 2.5) ────────────────────────
+          _buildAlertsPanel(),
 
           // ─── PRIMARY EDITORIAL KPI METRIC CARDS ───────────────────
           LayoutBuilder(

@@ -520,7 +520,9 @@ class HomeRepository {
         name: map['title'] as String? ?? map['name'] as String? ?? '',
         description: map['description'] as String? ?? '',
         price: 'Starting ₹$basePriceRupees',
-        rating: 4.8,
+        rating: (map['rating'] as num?)?.toDouble() ??
+            (map['averageRating'] as num?)?.toDouble() ??
+            0.0,
         duration: '$durationMinutes min',
         categoryId: map['categoryId'] as String? ?? '',
       );

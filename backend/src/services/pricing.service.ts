@@ -1,4 +1,6 @@
 import { PrismaClient } from '@prisma/client';
+import { getPlatformControls } from './platform-control.service.js';
+import { checkOperationalGate } from './feature-flag.service.js';
 
 export interface PricingQuoteItemInput {
   serviceId: string;
@@ -69,7 +71,7 @@ export async function calculateAuthoritativeQuote(
     include: { customer: true }
   });
 
-  if (!address || address.customer.userId !== customerUserId) {
+  if (!address || !address.customer || address.customer.userId !== customerUserId) {
     throw new Error('Invalid address or address does not belong to authenticated customer');
   }
 
@@ -166,9 +168,17 @@ export async function calculateAuthoritativeQuote(
   }
 
   // 5. Server-authoritative Express fee — client cannot supply this amount.
-  //    The fee is always derived from the EXPRESS_FEE_PAISE constant; the client
-  //    may only signal isExpress: true/false.
-  const expressFeePaise = isExpress ? EXPRESS_FEE_PAISE : BigInt(0);
+  //    Derived dynamically from PlatformControlConfig, or 0 if disabled/killswitch active.
+  let expressFeePaise = BigInt(0);
+  let isExpressEffective = false;
+  if (isExpress) {
+    const expressGate = await checkOperationalGate(prisma, 'EXPRESS_FEE');
+    if (expressGate.allowed) {
+      const controls = await getPlatformControls(prisma);
+      expressFeePaise = BigInt(controls.expressFeePaise ?? EXPRESS_FEE_PAISE);
+      isExpressEffective = true;
+    }
+  }
 
   const totalPaise = subtotalPaise - discountPaise + taxPaise + expressFeePaise;
 
@@ -193,7 +203,7 @@ export async function calculateAuthoritativeQuote(
     expressFeePaiseRupees: Number((expressNum / 100).toFixed(2)),
     totalPaise,
     totalRupees: Number((totalNum / 100).toFixed(2)),
-    isExpress,
+    isExpress: isExpressEffective,
     items: calculatedItems,
     address: {
       id: address.id,

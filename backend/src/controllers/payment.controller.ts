@@ -34,7 +34,8 @@ function getPrisma(request?: FastifyRequest): PrismaClient {
 }
 
 const createOrderSchema = z.object({
-  bookingId: z.string().uuid('Invalid bookingId format')
+  bookingId: z.string().uuid('Invalid bookingId format'),
+  paymentMethod: z.string().optional()
 });
 
 export async function createRazorpayOrderHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -55,6 +56,21 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
   const env = getEnv();
 
   // Enforce server-authoritative operational gates (Emergency killswitches & Feature flags)
+  const paymentMethod = parseResult.data.paymentMethod || (request.body as any)?.method;
+  if (paymentMethod && ['COD', 'CASH_ON_DELIVERY'].includes(String(paymentMethod).toUpperCase())) {
+    const codGate = await checkOperationalGate(prisma, 'COD');
+    if (!codGate.allowed) {
+      return reply.status(503).send({
+        success: false,
+        error: {
+          code: codGate.code || 'COD_SUSPENDED',
+          message: codGate.reason || 'Cash on delivery (COD) payments are temporarily disabled.',
+          requestId: request.id
+        }
+      });
+    }
+  }
+
   const gateCheck = await checkOperationalGate(prisma, 'PAYMENTS');
   if (!gateCheck.allowed) {
     return reply.status(503).send({

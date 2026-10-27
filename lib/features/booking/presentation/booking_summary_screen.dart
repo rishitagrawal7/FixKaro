@@ -178,7 +178,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
           'serviceId': widget.service.id,
           'name': widget.service.name,
           'quantity': 1,
-          'unitPricePaise': (basePrice * 100).toInt(),
+          'unitPricePaise': PricingEngine.toPaise(basePrice),
         }
       ];
 
@@ -323,7 +323,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
           const bool.fromEnvironment('FLUTTER_TEST') == false &&
           isNetworkUnreachable;
 
-      if (isFlutterTest || isDevBypass) {
+      if (!kReleaseMode && (isFlutterTest || isDevBypass)) {
         final localBooking = _repository.createBooking(
           service: widget.service,
           address: widget.address,

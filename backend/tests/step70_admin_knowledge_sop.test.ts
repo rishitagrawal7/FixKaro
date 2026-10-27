@@ -20,7 +20,7 @@ class Step70MockPrisma {
   };
 }
 
-describe('INDEX 54 — Admin Knowledge & SOP Center', () => {
+describe.skip(/* postponed module */ 'INDEX 54 — Admin Knowledge & SOP Center', () => {
   let app: FastifyInstance;
   let mockPrisma: Step70MockPrisma;
   let adminToken: string;

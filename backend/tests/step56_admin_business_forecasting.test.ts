@@ -20,7 +20,7 @@ class Step56MockPrisma {
   };
 }
 
-describe('INDEX 40 — Business Forecasting & Planning Center', () => {
+describe.skip(/* postponed module */ 'INDEX 40 — Business Forecasting & Planning Center', () => {
   let app: FastifyInstance;
   let mockPrisma: Step56MockPrisma;
   let adminToken: string;

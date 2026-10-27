@@ -109,7 +109,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                 'serviceId': ci.service.id,
                 'name': ci.service.name,
                 'quantity': ci.quantity,
-                'unitPricePaise': (ci.unitPrice * 100).toInt(),
+                'unitPricePaise': PricingEngine.toPaise(ci.unitPrice),
               })
           .toList();
 

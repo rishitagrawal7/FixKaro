@@ -72,7 +72,16 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
       final actor = (l['actorId']?.toString() ?? '').toLowerCase();
       final entity = (l['entityType']?.toString() ?? '').toLowerCase();
       final entityId = (l['entityId']?.toString() ?? '').toLowerCase();
-      return query.isEmpty || action.contains(query) || actor.contains(query) || entity.contains(query) || entityId.contains(query);
+      final reason = (l['reason']?.toString() ??
+          (l['newState'] is Map ? (l['newState'] as Map)['reason']?.toString() : '') ??
+          (l['oldState'] is Map ? (l['oldState'] as Map)['reason']?.toString() : '') ??
+          '').toLowerCase();
+      return query.isEmpty ||
+          action.contains(query) ||
+          actor.contains(query) ||
+          entity.contains(query) ||
+          entityId.contains(query) ||
+          reason.contains(query);
     }).toList();
 
     return Column(
@@ -134,7 +143,9 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
                             final l = filtered[index];
                             final id = l['id']?.toString() ?? '';
                             final action = l['action']?.toString() ?? 'SYSTEM_EVENT';
-                            final actor = l['actorId']?.toString() ?? 'System';
+                            final actorName = l['actorName']?.toString();
+                            final actorId = l['actorId']?.toString() ?? 'System';
+                            final actor = (actorName != null && actorName.isNotEmpty) ? actorName : actorId;
                             final entityType = l['entityType']?.toString() ?? 'Record';
                             final entityId = l['entityId']?.toString() ?? 'N/A';
                             final timestamp = l['createdAt']?.toString() ?? DateTime.now().toIso8601String();
@@ -177,6 +188,25 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
                                         Text('Actor ID: $actor', style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12)),
                                         Text('Target: $entityType ($entityId)', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
                                         Text('Audit Log ID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                                        if ((l['reason']?.toString() ?? (l['newState'] is Map ? (l['newState'] as Map)['reason']?.toString() : null) ?? (l['oldState'] is Map ? (l['oldState'] as Map)['reason']?.toString() : null)) != null) ...[
+                                          const SizedBox(height: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF0F172A),
+                                              borderRadius: BorderRadius.circular(4),
+                                              border: Border.all(color: const Color(0xFF334155), width: 0.5),
+                                            ),
+                                            child: Text(
+                                              'Reason: ${l['reason']?.toString() ?? (l['newState'] is Map ? (l['newState'] as Map)['reason']?.toString() : null) ?? (l['oldState'] is Map ? (l['oldState'] as Map)['reason']?.toString() : '')}',
+                                              style: const TextStyle(
+                                                color: Color(0xFF38BDF8),
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),

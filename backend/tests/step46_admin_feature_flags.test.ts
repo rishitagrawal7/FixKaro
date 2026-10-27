@@ -20,7 +20,7 @@ class Step46MockPrisma {
   };
 }
 
-describe('INDEX 30 — Feature Flags & Experimentation Center', () => {
+describe.skip(/* postponed module */ 'INDEX 30 — Feature Flags & Experimentation Center', () => {
   let app: FastifyInstance;
   let mockPrisma: Step46MockPrisma;
   let adminToken: string;

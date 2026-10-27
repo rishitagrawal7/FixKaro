@@ -149,11 +149,12 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
           'serviceId': widget.service.id,
           'name': widget.service.name,
           'quantity': 1,
-          'unitPricePaise': (basePrice * 100).toInt(),
+          'unitPricePaise': PricingEngine.toPaise(basePrice),
         }
       ];
 
       final scheduledStart = _buildScheduledStart(widget.date, widget.timeSlot);
+      final idempotencyKey = 'bk-pay-${DateTime.now().millisecondsSinceEpoch}-${widget.service.id.hashCode}';
 
       // 1. Create booking in real backend via API
       final responseMap = await BookingRepository.instance.createBookingFromApi(
@@ -161,7 +162,9 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
         addressId: widget.address.id,
         scheduledStartTime: scheduledStart,
         couponCode: _appliedCoupon?.code,
-      );
+        paymentMethod: _selectedMethod.displayName,
+        idempotencyKey: idempotencyKey,
+      ).timeout(const Duration(seconds: 25));
 
       final data = (responseMap.containsKey('data') && responseMap['data'] is Map<String, dynamic>)
           ? (responseMap['data'] as Map<String, dynamic>)
@@ -239,13 +242,13 @@ class _SelectPaymentScreenState extends State<SelectPaymentScreen> {
           setState(() {
             _isProcessing = false;
           });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(paymentResult.message ?? 'Payment failed.'),
+              backgroundColor: FixKaroDesignSystem.errorRose,
+            ),
+          );
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(paymentResult.message ?? 'Payment failed.'),
-            backgroundColor: FixKaroDesignSystem.errorRose,
-          ),
-        );
       }
 
     } catch (e) {

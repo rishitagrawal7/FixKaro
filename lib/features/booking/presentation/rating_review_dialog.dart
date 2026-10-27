@@ -210,11 +210,11 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
         _uploadError = e.message;
       });
     } catch (e) {
+      if (!mounted) return;
       // Upload or submission error — clean up any partial uploads
       if (uploadedUrls.isNotEmpty) {
-        await ReviewPhotoUploadService.instance.deletePhotos(uploadedUrls);
+        ReviewPhotoUploadService.instance.deletePhotos(uploadedUrls).catchError((_) => {});
       }
-      if (!mounted) return;
       final errStr = e.toString();
       final errorMsg = (errStr.contains('DUPLICATE_REVIEW') || errStr.contains('already been submitted'))
           ? 'Review has already been submitted for this booking.'

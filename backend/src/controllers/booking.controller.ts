@@ -1,3 +1,17 @@
+let _supportsPlatformFeeCols: boolean | null = null;
+async function checkPlatformFeeColumnsSupport(prisma: any): Promise<boolean> {
+  if (_supportsPlatformFeeCols !== null) return _supportsPlatformFeeCols;
+  if (typeof prisma?.$queryRawUnsafe !== 'function') return false;
+  try {
+    const result = await prisma.$queryRawUnsafe(
+      "SELECT column_name FROM information_schema.columns WHERE table_name = 'bookings' AND column_name = 'platform_fee_paise' LIMIT 1;"
+    );
+    _supportsPlatformFeeCols = Array.isArray(result) && result.length > 0;
+  } catch (_) {
+    _supportsPlatformFeeCols = false;
+  }
+  return _supportsPlatformFeeCols;
+}
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient, BookingStatus } from '@prisma/client';
 import { z } from 'zod';
@@ -8,6 +22,7 @@ import { reassignBookingToNextCandidate } from '../services/worker-dispatch.serv
 import { ACTIVE_COUPONS, computeCouponDiscount } from './coupon.controller.js';
 import { completeReferralOnFirstBooking } from './referral.controller.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
+import { getPlatformControls } from '../services/platform-control.service.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 
 let prismaClient: PrismaClient | null = null;
@@ -124,8 +139,25 @@ export async function getBookingQuoteHandler(request: FastifyRequest, reply: Fas
 
   const prisma = getPrisma();
   try {
+    if (parseResult.data.paymentMethod && ['COD', 'CASH_ON_DELIVERY'].includes(parseResult.data.paymentMethod.toUpperCase())) {
+      const codGate = await checkOperationalGate(prisma, 'COD');
+      if (!codGate.allowed) {
+        return reply.status(503).send({
+          success: false,
+          error: { code: codGate.code || 'COD_SUSPENDED', message: codGate.reason || 'Cash on delivery (COD) payments are temporarily disabled.', requestId: request.id }
+        });
+      }
+    }
+
     let discountPaise = BigInt(0);
     if (parseResult.data.couponCode) {
+      const couponGate = await checkOperationalGate(prisma, 'COUPONS');
+      if (!couponGate.allowed) {
+        return reply.status(503).send({
+          success: false,
+          error: { code: couponGate.code || 'COUPONS_SUSPENDED', message: couponGate.reason || 'Coupons are temporarily disabled.', requestId: request.id }
+        });
+      }
       const cleanCode = parseResult.data.couponCode.trim().toUpperCase();
       const coupon = ACTIVE_COUPONS.find(c => c.code.toUpperCase() === cleanCode && c.isActive);
       if (!coupon) {
@@ -246,8 +278,26 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
   }
 
   try {
+    if (parseResult.data.paymentMethod && ['COD', 'CASH_ON_DELIVERY'].includes(parseResult.data.paymentMethod.toUpperCase())) {
+      const codGate = await checkOperationalGate(prisma, 'COD');
+      if (!codGate.allowed) {
+        return reply.status(503).send({
+          success: false,
+          error: { code: codGate.code || 'COD_SUSPENDED', message: codGate.reason || 'Cash on delivery (COD) payments are temporarily disabled.', requestId: request.id }
+        });
+      }
+    }
+
+    const controls = await getPlatformControls(prisma);
     let discountPaise = BigInt(0);
     if (parseResult.data.couponCode) {
+      const couponGate = await checkOperationalGate(prisma, 'COUPONS');
+      if (!couponGate.allowed) {
+        return reply.status(503).send({
+          success: false,
+          error: { code: couponGate.code || 'COUPONS_SUSPENDED', message: couponGate.reason || 'Coupons are temporarily disabled.', requestId: request.id }
+        });
+      }
       const cleanCode = parseResult.data.couponCode.trim().toUpperCase();
       const coupon = ACTIVE_COUPONS.find(c => c.code.toUpperCase() === cleanCode && c.isActive);
       if (!coupon) {
@@ -293,6 +343,39 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
 
       const discountAmount = computeCouponDiscount(coupon, baseQuote.subtotalRupees);
       discountPaise = BigInt(Math.round(discountAmount * 100));
+    }
+
+    // Per-Service Pause Verification
+    for (const item of items) {
+      const serviceRecord = await prisma.service.findUnique({ where: { id: item.serviceId } });
+      if (serviceRecord && !serviceRecord.isActive) {
+        return reply.status(503).send({
+          success: false,
+          error: {
+            code: 'SERVICE_TEMPORARILY_UNAVAILABLE',
+            message: `Service '${serviceRecord.title}' is temporarily unavailable in your area.`,
+            requestId: request.id
+          }
+        });
+      }
+    }
+
+    // Per-Service-Area Pause Verification
+    const addressRecord = await prisma.address.findUnique({ where: { id: addressId } });
+    if (addressRecord?.pincode && (prisma as any).serviceArea) {
+      const areaRecord = typeof (prisma as any).serviceArea.findFirst === 'function'
+        ? await (prisma as any).serviceArea.findFirst({ where: { pincode: addressRecord.pincode } })
+        : await (prisma as any).serviceArea.findUnique({ where: { pincode: addressRecord.pincode } });
+      if (areaRecord && (areaRecord.isEnabled === false || areaRecord.isServiceable === false)) {
+        return reply.status(503).send({
+          success: false,
+          error: {
+            code: 'AREA_TEMPORARILY_UNAVAILABLE',
+            message: `Service operations in area '${areaRecord.areaName || addressRecord.pincode}' are temporarily unavailable.`,
+            requestId: request.id
+          }
+        });
+      }
     }
 
     // 1. Calculate Authoritative Pricing Quote (server-side, never trust client total)
@@ -381,29 +464,37 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     const bookingReference = generateBookingReference();
 
     // 2. Execute Booking Creation in Database Transaction
+    const supportsNewCols = await checkPlatformFeeColumnsSupport(prisma);
+    const bookingData: any = {
+      bookingReference,
+      customerId: customerProfile.id,
+      addressId: quote.address.id,
+      status: BookingStatus.CREATED,
+      scheduledStartTime: scheduledStart,
+      scheduledEndTime: scheduledEnd,
+      subtotalPaise: quote.subtotalPaise,
+      discountPaise: quote.discountPaise,
+      expressFeePaise: quote.expressFeePaise,
+      taxPaise: quote.taxPaise,
+      totalPaise: quote.totalPaise,
+      isExpress: quote.isExpress,
+      bookingItems: {
+        create: quote.items.map(item => ({
+          serviceId: item.serviceId,
+          unitPricePaise: item.unitPricePaise,
+          quantity: item.quantity
+        }))
+      }
+    };
+
+    if (supportsNewCols) {
+      bookingData.platformFeePaise = BigInt(controls.platformFeePaise ?? 4900);
+      bookingData.cancellationFeePaise = BigInt(controls.cancellationFeePaise ?? 9900);
+    }
+
     const newBooking = await prisma.$transaction(async (tx) => {
       const created = await tx.booking.create({
-        data: {
-          bookingReference,
-          customerId: customerProfile.id,
-          addressId: quote.address.id,
-          status: BookingStatus.CREATED,
-          scheduledStartTime: scheduledStart,
-          scheduledEndTime: scheduledEnd,
-          subtotalPaise: quote.subtotalPaise,
-          discountPaise: quote.discountPaise,
-          expressFeePaise: quote.expressFeePaise,
-          taxPaise: quote.taxPaise,
-          totalPaise: quote.totalPaise,
-          isExpress: quote.isExpress,
-          bookingItems: {
-            create: quote.items.map(item => ({
-              serviceId: item.serviceId,
-              unitPricePaise: item.unitPricePaise,
-              quantity: item.quantity
-            }))
-          }
-        },
+        data: bookingData,
         include: {
           bookingItems: true
         }
@@ -441,7 +532,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
         totalPaise: Number(newBooking.totalPaise),
         totalRupees: Number((Number(newBooking.totalPaise) / 100).toFixed(2)),
         isExpress: newBooking.isExpress,
-        itemsCount: newBooking.bookingItems.length
+        itemsCount: (newBooking as any).bookingItems?.length || quote.items.length
       }
     });
   } catch (err) {

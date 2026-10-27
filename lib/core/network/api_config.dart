@@ -308,6 +308,22 @@ class ApiConfig {
   // 55. Admin System Health Monitor
   static String get adminSystemHealthMonitor => '$baseUrl/api/v1/admin/system/health-monitor';
 
+  // Founder Control Layer (Phase 2.5)
+  static String get adminControls => '$baseUrl/api/v1/admin/controls';
+  static String adminBookingEconomics(String bookingId) => '$baseUrl/api/v1/admin/bookings/$bookingId/economics';
+  static String adminBookingOverride(String bookingId) => '$baseUrl/api/v1/admin/bookings/$bookingId/override';
+  static String get adminAlerts => '$baseUrl/api/v1/admin/alerts';
+
+  // Phase 3: Admin Coupons & Cash Collection
+  static String get adminCoupons => '$baseUrl/api/v1/admin/coupons';
+  static String adminCouponById(String id) => '$baseUrl/api/v1/admin/coupons/$id';
+  static String adminCouponRedemptions(String id) => '$baseUrl/api/v1/admin/coupons/$id/redemptions';
+  static String get adminCashCollectionSummary => '$baseUrl/api/v1/admin/cash-collection/summary';
+  static String get adminCashCollectionWorkers => '$baseUrl/api/v1/admin/cash-collection/workers';
+  static String adminCashCollectionWorkerDetail(String workerId) => '$baseUrl/api/v1/admin/cash-collection/workers/$workerId';
+  static String get adminCashCollectionSettle => '$baseUrl/api/v1/admin/cash-collection/settle';
+  static String adminCashCollectionVoid(String settlementId) => '$baseUrl/api/v1/admin/cash-collection/settlements/$settlementId/void';
+
   // 56. Demand Heatmap
   static String workerDemandHeatmap({String? city}) =>
       city != null ? '$baseUrl/api/v1/worker/demand-heatmap?city=${Uri.encodeComponent(city)}' : '$baseUrl/api/v1/worker/demand-heatmap';

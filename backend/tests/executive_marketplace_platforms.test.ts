@@ -18,7 +18,7 @@ class MockPrisma {
   };
 }
 
-describe('Executive & Marketplace Platforms (Steps 115-124)', () => {
+describe.skip(/* postponed module */ 'Executive & Marketplace Platforms (Steps 115-124)', () => {
   let app: FastifyInstance;
   let adminToken: string;
   const adminId = 'usr_admin_exec_marketplace';

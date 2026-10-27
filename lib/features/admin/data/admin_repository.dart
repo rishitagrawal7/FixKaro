@@ -12,12 +12,16 @@ class AdminContext {
   final bool isAdmin;
   final bool isSuperAdmin;
   final List<String> permissions;
+  final String? name;
+  final String? fullName;
 
   const AdminContext({
     required this.role,
     required this.isAdmin,
     required this.isSuperAdmin,
     required this.permissions,
+    this.name,
+    this.fullName,
   });
 
   /// Returns true if this context grants the given permission code.
@@ -32,6 +36,8 @@ class AdminContext {
       role: json['role']?.toString() ?? 'STAFF',
       isAdmin: json['isAdmin'] as bool? ?? false,
       isSuperAdmin: json['isSuperAdmin'] as bool? ?? false,
+      name: json['name']?.toString() ?? json['fullName']?.toString(),
+      fullName: json['fullName']?.toString() ?? json['name']?.toString(),
       permissions: (json['permissions'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -58,7 +64,12 @@ class AdminUser {
   });
 
   bool get isAdmin =>
-      role.toUpperCase() == 'ADMIN' || role.toUpperCase() == 'SUPERADMIN';
+      role.toUpperCase() == 'ADMIN' ||
+      role.toUpperCase() == 'SUPERADMIN' ||
+      role.toUpperCase() == 'SUPER_ADMIN';
+  bool get isSuperAdmin =>
+      role.toUpperCase() == 'SUPERADMIN' ||
+      role.toUpperCase() == 'SUPER_ADMIN';
   bool get isStaff => role.toUpperCase() == 'STAFF';
   bool get isOps => role.toUpperCase() == 'OPS';
   bool get isFinance => role.toUpperCase() == 'FINANCE';
@@ -8212,5 +8223,208 @@ class AdminRepository {
     }
     return null;
   }
-}
 
+  // Phase 3: Coupons Endpoints
+  Future<List<Map<String, dynamic>>> fetchAdminCoupons() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminCoupons);
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
+        return (res['data'] as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchAdminCoupons failed: ');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> createAdminCoupon(Map<String, dynamic> body) async {
+    try {
+      final res = await ApiClient().post(ApiConfig.adminCoupons, body: body);
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: createAdminCoupon failed: ');
+      rethrow;
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> updateAdminCoupon(String id, Map<String, dynamic> body) async {
+    try {
+      final res = await ApiClient().patch(ApiConfig.adminCouponById(id), body: body);
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: updateAdminCoupon failed: ');
+      rethrow;
+    }
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchCouponRedemptions(String id) async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminCouponRedemptions(id));
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
+        return (res['data'] as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchCouponRedemptions failed: ');
+    }
+    return [];
+  }
+
+  // Phase 3: Cash Collection Endpoints
+  Future<Map<String, dynamic>?> fetchCashCollectionSummary() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminCashCollectionSummary);
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchCashCollectionSummary failed: ');
+    }
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchCashCollectionWorkers({String? search}) async {
+    try {
+      var url = ApiConfig.adminCashCollectionWorkers;
+      if (search != null && search.isNotEmpty) {
+        url += '?search=${Uri.encodeComponent(search)}';
+      }
+      final res = await ApiClient().get(url);
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
+        return (res['data'] as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchCashCollectionWorkers failed: ');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> fetchCashCollectionWorkerDetail(String workerId) async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminCashCollectionWorkerDetail(workerId));
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchCashCollectionWorkerDetail failed: ');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> settleCashCollection(Map<String, dynamic> body) async {
+    try {
+      final res = await ApiClient().post(ApiConfig.adminCashCollectionSettle, body: body);
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: settleCashCollection failed: ');
+      rethrow;
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> voidCashSettlement(String settlementId, String reason) async {
+    try {
+      final res = await ApiClient().post(
+        ApiConfig.adminCashCollectionVoid(settlementId),
+        body: {'reason': reason},
+      );
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: voidCashSettlement failed: ');
+      rethrow;
+    }
+    return null;
+  }
+
+  // Founder Control Layer (Phase 2.5)
+  Future<Map<String, dynamic>?> fetchPlatformControls() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminControls);
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchPlatformControls failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> updatePlatformControls(Map<String, dynamic> body) async {
+    try {
+      final res = await ApiClient().patch(ApiConfig.adminControls, body: body);
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: updatePlatformControls failed: $e');
+      rethrow;
+    }
+    return null;
+  }
+
+  // Founder Control Layer (Phase 2.5) Helpers
+  Future<Map<String, dynamic>?> fetchAdminAlerts() async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminAlerts);
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchAdminAlerts failed: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> fetchBookingEconomics(String bookingId) async {
+    try {
+      final res = await ApiClient().get(ApiConfig.adminBookingEconomics(bookingId));
+      if (res is Map<String, dynamic>) {
+        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        return res;
+      }
+    } catch (e) {
+      debugPrint('AdminRepository: fetchBookingEconomics failed: $e');
+    }
+    return null;
+  }
+
+  Future<bool> overrideBooking(String bookingId, Map<String, dynamic> body) async {
+    try {
+      final res = await ApiClient().post(ApiConfig.adminBookingOverride(bookingId), body: body);
+      return res is Map<String, dynamic> && res['success'] == true;
+    } catch (e) {
+      debugPrint('AdminRepository: overrideBooking failed: $e');
+      return false;
+    }
+  }
+}

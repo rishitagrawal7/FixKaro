@@ -68,20 +68,6 @@ export async function getAdminMeHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
-  // ADMIN has unrestricted access — return wildcard permission set.
-  if (role === 'ADMIN') {
-    return reply.status(200).send({
-      success: true,
-      data: {
-        role: 'ADMIN',
-        isAdmin: true,
-        isSuperAdmin: true,
-        permissions: SYSTEM_PERMISSIONS.map((p) => p.code)
-      }
-    });
-  }
-
-  // STAFF — resolve granular permissions from DB.
   const prisma = getPrisma();
   const adminUser = await prisma.adminUser.findFirst({
     where: { userId: request.user!.userId },
@@ -99,6 +85,27 @@ export async function getAdminMeHandler(request: FastifyRequest, reply: FastifyR
       }
     }
   });
+
+  const roles = (adminUser?.adminUserRoles ?? []).map((aur: any) => aur.role?.name?.toUpperCase().trim());
+  const hasSuperAdminRole = roles.includes('SUPER_ADMIN') || (role === 'ADMIN' && roles.length === 0);
+  const displayName = adminUser?.fullName ?? (role === 'ADMIN' ? 'FixKaro Admin' : 'Staff User');
+
+  // ADMIN has unrestricted access — return wildcard permission set.
+  if (role === 'ADMIN') {
+    return reply.status(200).send({
+      success: true,
+      data: {
+        name: displayName,
+        fullName: displayName,
+        role: 'ADMIN',
+        isAdmin: true,
+        isSuperAdmin: hasSuperAdminRole,
+        permissions: SYSTEM_PERMISSIONS.map((p) => p.code)
+      }
+    });
+  }
+
+  // STAFF — resolve granular permissions from DB.
 
   const permissionCodes = new Set<string>();
   for (const aur of adminUser?.adminUserRoles ?? []) {
@@ -1178,20 +1185,45 @@ export async function getAdminAuditLogsHandler(request: FastifyRequest, reply: F
   const logs = await prisma.auditLog.findMany({
     where: whereClause,
     orderBy: { createdAt: 'desc' },
+    include: {
+      actor: {
+        select: {
+          id: true,
+          phone: true,
+          role: true,
+          adminUser: { select: { fullName: true } },
+          customerProfile: { select: { fullName: true } },
+          workerProfile: { select: { fullName: true } }
+        }
+      }
+    },
     take: 100
   });
 
   return reply.status(200).send({
     success: true,
-    data: logs.map(l => ({
-      id: l.id,
-      actorId: l.actorId,
-      action: l.action,
-      entityType: l.entityType,
-      entityId: l.entityId,
-      newState: l.newState,
-      createdAt: l.createdAt
-    }))
+    data: logs.map((l: any) => {
+      const stateObj = (l.newState && typeof l.newState === 'object') ? l.newState as any : {};
+      const oldObj = (l.oldState && typeof l.oldState === 'object') ? l.oldState as any : {};
+      const reason = stateObj.reason || oldObj.reason || null;
+      const actorName = l.actor?.adminUser?.fullName ||
+                        l.actor?.customerProfile?.fullName ||
+                        l.actor?.workerProfile?.fullName ||
+                        (l.actor?.phone ? `User (${l.actor.phone})` : null) ||
+                        'System / Admin';
+      return {
+        id: l.id,
+        actorId: l.actorId,
+        actorName,
+        action: l.action,
+        entityType: l.entityType,
+        entityId: l.entityId,
+        oldState: l.oldState,
+        newState: l.newState,
+        reason,
+        createdAt: l.createdAt
+      };
+    })
   });
 }
 
@@ -1529,6 +1561,69 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
   }
 
   const refundPaiseNum = Number(amountPaise);
+
+  // Founder Control Layer: Approval limits & routing (Phase 2.5)
+  const { getPlatformControls, isSuperAdmin } = await import('../services/platform-control.service.js');
+  const controls = await getPlatformControls(prisma);
+  const userIsSuperAdmin = await isSuperAdmin(request.user.userId, prisma);
+
+  if (BigInt(refundPaiseNum) > BigInt(controls.refundApprovalLimitPaise) && !userIsSuperAdmin) {
+    const approvalId = `APR-REF-${Date.now()}`;
+    const approvalPayload = {
+      id: approvalId,
+      entityType: 'PAYMENT_REFUND',
+      entityId: payment.id,
+      amountPaise: refundPaiseNum,
+      reason,
+      requesterId: request.user.userId,
+      status: 'PENDING_APPROVAL',
+      createdAt: new Date().toISOString()
+    };
+
+    if ((prisma as any).platformRuleDefinition?.create) {
+      try {
+        await (prisma as any).platformRuleDefinition.create({
+          data: {
+            ruleId: approvalId,
+            ruleName: `Over-Limit Refund: ₹${(refundPaiseNum / 100).toFixed(2)}`,
+            category: 'APPROVAL_REQUEST',
+            conditionJson: JSON.stringify(approvalPayload),
+            valueJson: reason,
+            priority: 1,
+            isActive: true,
+            approvalStatus: 'PENDING_APPROVAL',
+            approvedBy: request.user.userId
+          }
+        });
+      } catch (_) {}
+    }
+
+    if ((prisma as any).auditLog?.create) {
+      await (prisma as any).auditLog.create({
+        data: {
+          actorId: request.user.userId,
+          action: 'REFUND_ROUTED_FOR_APPROVAL',
+          entityType: 'PAYMENT',
+          entityId: payment.id,
+          newState: approvalPayload
+        }
+      });
+    }
+
+    return reply.status(202).send({
+      success: true,
+      pendingApproval: true,
+      approvalId,
+      message: `Refund of ₹${(refundPaiseNum / 100).toFixed(2)} exceeds standard approval limit (₹${(Number(controls.refundApprovalLimitPaise) / 100).toFixed(2)}) and has been routed to Founder/SuperAdmin for approval.`,
+      data: {
+        approvalId,
+        paymentId: payment.id,
+        amountPaise: refundPaiseNum,
+        status: 'PENDING_APPROVAL'
+      }
+    });
+  }
+
   const gatewayRefundId = `rfnd_admin_${Date.now()}`;
   const isFullRefund = (alreadyRefunded + refundPaiseNum) === Number(payment.amountPaise);
   const newPaymentStatus = isFullRefund ? 'REFUNDED' : 'CAPTURED';
@@ -3793,6 +3888,69 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
   }
 
   const prisma = getPrisma();
+
+  // Founder Control Layer: Approval limits & routing (Phase 2.5)
+  const { getPlatformControls, isSuperAdmin } = await import('../services/platform-control.service.js');
+  const controls = await getPlatformControls(prisma);
+  const userIsSuperAdmin = await isSuperAdmin(request.user.userId, prisma);
+
+  const limitToCheck = type.includes('REFUND')
+    ? controls.refundApprovalLimitPaise
+    : controls.payoutAdjustmentLimitPaise;
+
+  if (BigInt(amountPaiseNum) > BigInt(limitToCheck) && !userIsSuperAdmin) {
+    const approvalId = `APR-ADJ-${Date.now()}`;
+    const approvalPayload = {
+      id: approvalId,
+      entityType: type.includes('REFUND') ? 'PAYMENT_REFUND' : 'PAYOUT_ADJUSTMENT',
+      entityId: bookingId,
+      paymentId,
+      workerId,
+      type,
+      amountPaise: amountPaiseNum,
+      reason,
+      requesterId: request.user.userId,
+      status: 'PENDING_APPROVAL',
+      createdAt: new Date().toISOString()
+    };
+
+    if ((prisma as any).platformRuleDefinition?.create) {
+      try {
+        await (prisma as any).platformRuleDefinition.create({
+          data: {
+            ruleId: approvalId,
+            ruleName: `Over-Limit Adjustment (${type}): ₹${(amountPaiseNum / 100).toFixed(2)}`,
+            category: 'APPROVAL_REQUEST',
+            conditionJson: JSON.stringify(approvalPayload),
+            valueJson: reason,
+            priority: 1,
+            isActive: true,
+            approvalStatus: 'PENDING_APPROVAL',
+            approvedBy: request.user.userId
+          }
+        });
+      } catch (_) {}
+    }
+
+    if ((prisma as any).auditLog?.create) {
+      await (prisma as any).auditLog.create({
+        data: {
+          actorId: request.user.userId,
+          action: 'ADJUSTMENT_ROUTED_FOR_APPROVAL',
+          entityType: 'FINANCIAL_ADJUSTMENT',
+          entityId: bookingId,
+          newState: approvalPayload
+        }
+      });
+    }
+
+    return reply.status(202).send({
+      success: true,
+      pendingApproval: true,
+      approvalId,
+      message: `Adjustment of ₹${(amountPaiseNum / 100).toFixed(2)} exceeds threshold of ₹${(Number(limitToCheck) / 100).toFixed(2)} and has been routed to Tasks & Approvals for authorization.`
+    });
+  }
   let ledgerEntryId = `ledger_${Date.now()}`;
 
   if (type === 'FULL_REFUND' || type === 'PARTIAL_REFUND') {

@@ -70,7 +70,7 @@ class _WorkerEarningsAdvanceScreenState
 
     setState(() => _isRequesting = true);
     try {
-      final paise = (amt * 100).toInt();
+      final paise = (amt * 100).round();
       final res = await _repo.requestEarningsAdvance(paise);
       setState(() => _isRequesting = false);
       _amountController.clear();

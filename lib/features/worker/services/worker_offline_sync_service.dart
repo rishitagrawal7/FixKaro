@@ -279,6 +279,15 @@ class WorkerOfflineSyncService {
         );
         return true;
 
+      case 'WORKER_ARRIVED':
+        await repo.api.arriveAtJob(action.targetId);
+        return true;
+
+      case 'UPDATE_AVAILABILITY':
+        final isOnline = action.payload['isOnline'] as bool? ?? true;
+        await repo.api.updateAvailability(isOnline);
+        return true;
+
       default:
         debugPrint('[WorkerOfflineSync] Unknown action type: ${action.actionType}');
         return true;

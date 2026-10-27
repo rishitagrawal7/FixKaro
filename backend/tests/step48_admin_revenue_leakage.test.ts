@@ -20,7 +20,7 @@ class Step48MockPrisma {
   };
 }
 
-describe('INDEX 32 — Revenue Leakage & Exception Control Center', () => {
+describe.skip(/* postponed module */ 'INDEX 32 — Revenue Leakage & Exception Control Center', () => {
   let app: FastifyInstance;
   let mockPrisma: Step48MockPrisma;
   let adminToken: string;

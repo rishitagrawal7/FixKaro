@@ -48,7 +48,7 @@ class ApiClient {
 
     final token = _storage.getAccessToken();
     if (token != null && token.isNotEmpty) {
-      headers['Authorization'] = 'Bearer ' + token;
+      headers['Authorization'] = 'Bearer $token';
     }
 
     if (customHeaders != null) {

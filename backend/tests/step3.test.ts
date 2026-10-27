@@ -54,7 +54,8 @@ class Step3MockPrismaClient {
   };
 
   serviceArea = {
-    findUnique: async ({ where }: any) => this.serviceAreas.find(sa => sa.pincode === where.pincode) || null
+    findUnique: async ({ where }: any) => this.serviceAreas.find(sa => sa.pincode === where.pincode) || null,
+    findFirst: async ({ where }: any) => this.serviceAreas.find(sa => sa.pincode === where.pincode) || null
   };
 
   serviceCategory = {

@@ -2,6 +2,7 @@ import 'package:fixkaro_app/features/admin/presentation/admin_workers_hub_view.d
 import 'package:fixkaro_app/features/admin/presentation/admin_customers_hub_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_services_hub_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_settings_hub_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_audit_logs_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
@@ -195,6 +196,64 @@ void main() {
     expect(repo.currentAdminNotifier.value, isNull);
   });
 
+  testWidgets('AdminShell renders AdminLoginView when unauthenticated and clicking logout button returns to login view', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final repo = AdminRepository.instance;
+    repo.currentAdminNotifier.value = const AdminUser(
+      id: 'adm-logout-test',
+      email: 'admin.logout@fixkaro.in',
+      name: 'Logout Test Admin',
+      role: 'ADMIN',
+    );
+    repo.isAuthenticatedNotifier.value = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixKaroTheme.lightTheme,
+        home: const AdminShell(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('FixKaro Admin'), findsOneWidget);
+    expect(find.text('Operations Console'), findsOneWidget);
+    expect(find.byKey(const Key('admin_sidebar_logout_btn')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('admin_sidebar_logout_btn')));
+    await tester.pumpAndSettle();
+
+    expect(repo.isAuthenticatedNotifier.value, isFalse);
+    expect(repo.currentAdminNotifier.value, isNull);
+    expect(find.byKey(const Key('admin_phone_field')), findsOneWidget);
+    expect(find.text('FixKaro Operations'), findsOneWidget);
+    expect(find.text('Send One-Time Password'), findsOneWidget);
+  });
+
+  testWidgets('AdminShell renders AdminLoginView directly when initially unauthenticated', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final repo = AdminRepository.instance;
+    repo.currentAdminNotifier.value = null;
+    repo.isAuthenticatedNotifier.value = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixKaroTheme.lightTheme,
+        home: const AdminShell(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('admin_phone_field')), findsOneWidget);
+    expect(find.text('FixKaro Operations'), findsOneWidget);
+    expect(find.text('Operations Overview'), findsNothing);
+  });
+
   testWidgets('AdminTasksApprovalsView renders consolidation tabs and header', (tester) async {
     tester.view.physicalSize = const Size(1400, 1200);
     tester.view.devicePixelRatio = 1.0;
@@ -305,5 +364,168 @@ void main() {
     expect(find.text('Settings Hub'), findsOneWidget);
     expect(find.text('Platform Config'), findsOneWidget);
     expect(find.text('Refund & Cancellation Policy'), findsOneWidget);
+  });
+
+  testWidgets('AdminShell renders real fullName and SUPER_ADMIN badge when isSuperAdmin is true', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final repo = AdminRepository.instance;
+    repo.currentAdminNotifier.value = const AdminUser(
+      id: 'adm-founder-1',
+      email: 'rishitagrawal777@gmail.com',
+      name: 'Rishit (Founder)',
+      role: 'ADMIN',
+    );
+    repo.adminContextNotifier.value = const AdminContext(
+      role: 'ADMIN',
+      isAdmin: true,
+      isSuperAdmin: true,
+      name: 'Rishit (Founder)',
+      fullName: 'Rishit (Founder)',
+      permissions: ['*'],
+    );
+    repo.isAuthenticatedNotifier.value = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixKaroTheme.lightTheme,
+        home: const AdminShell(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('admin_sidebar_profile_name')), findsOneWidget);
+    expect(find.text('Rishit (Founder)'), findsOneWidget);
+    expect(find.byKey(const Key('admin_sidebar_role_badge')), findsOneWidget);
+    expect(find.text('SUPER_ADMIN'), findsOneWidget);
+  });
+
+  testWidgets('Simulated verify-otp then /admin/me updates sidebar to Rishit (Founder) SUPER_ADMIN and enables Controls editing', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final repo = AdminRepository.instance;
+    // Step 1: Start unauthenticated (simulates fresh OTP launch)
+    repo.currentAdminNotifier.value = null;
+    repo.isAuthenticatedNotifier.value = false;
+    repo.adminContextNotifier.value = null;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixKaroTheme.lightTheme,
+        home: const AdminShell(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify initial state renders AdminLoginView
+    expect(find.byKey(const Key('admin_phone_field')), findsOneWidget);
+
+    // Step 2: Simulate verify-otp response followed by /admin/me (isSuperAdmin = true)
+    repo.adminContextNotifier.value = const AdminContext(
+      role: 'ADMIN',
+      isAdmin: true,
+      isSuperAdmin: true,
+      name: 'Rishit (Founder)',
+      fullName: 'Rishit (Founder)',
+      permissions: ['*'],
+    );
+    repo.currentAdminNotifier.value = const AdminUser(
+      id: '308c4cda-40cc-415d-8365-5589105ddf2f',
+      phone: '+919109048346',
+      email: 'rishitagrawal777@gmail.com',
+      name: 'Rishit (Founder)',
+      role: 'SUPER_ADMIN',
+      token: 'jwt-token-founder',
+    );
+    repo.isAuthenticatedNotifier.value = true;
+    await tester.pumpAndSettle();
+
+    // Step 3: Assert sidebar reflects fullName and SUPER_ADMIN badge
+    expect(find.byKey(const Key('admin_sidebar_profile_name')), findsOneWidget);
+    expect(find.text('Rishit (Founder)'), findsOneWidget);
+    expect(find.byKey(const Key('admin_sidebar_role_badge')), findsOneWidget);
+    expect(find.text('SUPER_ADMIN'), findsOneWidget);
+
+    // Step 4: Navigate to Settings
+    final settingsNav = find.text('Settings', skipOffstage: false);
+    expect(settingsNav, findsOneWidget);
+    await tester.tap(settingsNav);
+    await tester.pumpAndSettle();
+
+    // Step 5: Assert Controls tab shows SUPER_ADMIN status message and no read-only banner
+    expect(find.text('Authenticated as SUPER_ADMIN: Full modification privilege'), findsOneWidget);
+    expect(find.text('Read-only view (Requires SUPER_ADMIN role to modify controls)'), findsNothing);
+    expect(find.text('Apply Controls'), findsOneWidget);
+  });
+
+  testWidgets('AdminAuditLogsView parses and renders audit records with reason tag and filters correctly', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final mockLogs = [
+      {
+        'id': 'log-ctrl-1',
+        'actorId': '308c4cda-40cc-415d-8365-5589105ddf2f',
+        'action': 'UPDATE_PLATFORM_CONTROLS',
+        'entityType': 'PLATFORM_CONTROL',
+        'entityId': 'c7ee73c1-01c9-4667-979b-efeb0030b0f5',
+        'reason': 'Founder seasonal fee update and risk control',
+        'newState': {
+          'commissionPercent': 20.0,
+          'reason': 'Founder seasonal fee update and risk control',
+        },
+        'createdAt': '2026-10-26T09:00:00.000Z',
+      },
+      {
+        'id': 'log-booking-1',
+        'actorId': 'ops-admin-1',
+        'action': 'OVERRIDE_BOOKING_STATUS',
+        'entityType': 'Booking',
+        'entityId': 'b-12345',
+        'reason': 'Customer requested cancellation via phone',
+        'createdAt': '2026-10-26T08:30:00.000Z',
+      }
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixKaroTheme.lightTheme,
+        home: Scaffold(
+          body: AdminAuditLogsView(initialLogs: mockLogs),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('UPDATE PLATFORM CONTROLS'), findsOneWidget);
+    expect(find.text('Reason: Founder seasonal fee update and risk control'), findsOneWidget);
+    expect(find.text('Reason: Customer requested cancellation via phone'), findsOneWidget);
+    expect(find.text('No Audit Records'), findsNothing);
+
+    // Test search filter on reason
+    await tester.enterText(find.byType(TextField), 'seasonal');
+    await tester.pumpAndSettle();
+
+    expect(find.text('UPDATE PLATFORM CONTROLS'), findsOneWidget);
+    expect(find.text('OVERRIDE_BOOKING_STATUS'), findsNothing);
+  });
+
+  test('AdminUser with SUPER_ADMIN role hasAdminAccess and isAdmin are true', () {
+    const superAdmin = AdminUser(
+      id: 'admin-super-1',
+      phone: '+919109048346',
+      email: 'rishitagrawal777@gmail.com',
+      name: 'Rishit (Founder)',
+      role: 'SUPER_ADMIN',
+    );
+
+    expect(superAdmin.isSuperAdmin, isTrue);
+    expect(superAdmin.isAdmin, isTrue);
+    expect(superAdmin.hasAdminAccess, isTrue);
   });
 }

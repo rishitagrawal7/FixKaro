@@ -45,8 +45,10 @@ class _WorkerInsuranceClaimsScreenState extends State<WorkerInsuranceClaimsScree
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _FileClaimModal(
+      builder: (modalCtx) => _FileClaimModal(
         onSubmit: (type, amount, desc, hospital) async {
+          final messenger = ScaffoldMessenger.of(context);
+          Navigator.of(modalCtx).pop();
           final ok = await _repository.createInsuranceClaim(
             claimType: type,
             incidentDate: DateTime.now().toIso8601String(),
@@ -55,9 +57,8 @@ class _WorkerInsuranceClaimsScreenState extends State<WorkerInsuranceClaimsScree
             requestedAmountRupees: amount,
           );
           if (mounted) {
-            Navigator.pop(context);
             if (ok) {
-              ScaffoldMessenger.of(context).showSnackBar(
+              messenger.showSnackBar(
                 const SnackBar(
                   content: Text('Insurance claim submitted successfully! TPA officer assigned.'),
                   backgroundColor: FixKaroDesignSystem.successGreen,

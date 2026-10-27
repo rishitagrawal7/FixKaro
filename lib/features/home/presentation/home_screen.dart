@@ -30,6 +30,39 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static Widget _buildCategoryIcon(String icon) {
+    final isUrl = icon.startsWith('http://') || icon.startsWith('https://');
+    if (isUrl) {
+      return Image.network(
+        icon,
+        width: 26,
+        height: 26,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) => const Icon(
+          Icons.category_rounded,
+          size: 24,
+          color: Color(0xFF64748B),
+        ),
+        loadingBuilder: (context, child, loadingProgress) {
+          if (loadingProgress == null) return child;
+          return const SizedBox(
+            width: 24,
+            height: 24,
+            child: Center(
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        },
+      );
+    }
+    return Text(
+      icon,
+      style: const TextStyle(
+        fontSize: 22,
+      ),
+    );
+  }
+
   final HomeRepository _repository = const HomeRepository();
   final FixKaroLocationService _locationService =
       const FixKaroLocationService();
@@ -67,11 +100,15 @@ class _HomeScreenState extends State<HomeScreen> {
       ]);
       final cats = results[0] as List<ServiceCategory>;
       final servs = results[1] as List<PopularService>;
+      final seenServiceNames = <String>{};
+      final uniqueServs = servs
+          .where((s) => seenServiceNames.add(s.name.trim().toLowerCase()))
+          .toList();
 
       if (mounted) {
         setState(() {
           _categories = cats;
-          _services = servs;
+          _services = uniqueServs;
           _isLoadingCatalog = false;
           _catalogError = null;
           if (_categories.isNotEmpty &&
@@ -85,7 +122,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         setState(() {
           _categories = _repository.getCategories();
-          _services = _repository.getPopularServices();
+          final seenFallback = <String>{};
+          _services = _repository
+              .getPopularServices()
+              .where((s) => seenFallback.add(s.name.trim().toLowerCase()))
+              .toList();
           _isLoadingCatalog = false;
           _catalogError = null;
           if (_categories.isNotEmpty &&
@@ -220,15 +261,19 @@ class _HomeScreenState extends State<HomeScreen> {
                           ? 3
                           : (constraints.maxWidth >= 600 ? 2 : 1);
                       final childAspectRatio = constraints.maxWidth >= 900
-                          ? 1.2
-                          : (constraints.maxWidth >= 600 ? 1.3 : 1.0);
+                          ? 1.05
+                          : (constraints.maxWidth >= 600 ? 1.05 : 1.15);
+                      final whyCrossAxisCount = constraints.maxWidth >= 900 ? 4 : 2;
+                      final whyChildAspectRatio = constraints.maxWidth >= 900
+                          ? 1.85
+                          : (constraints.maxWidth >= 600 ? 2.8 : 1.35);
 
                       return SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(
                           FixKaroDesignSystem.spacingMd,
                           FixKaroDesignSystem.spacingMd,
                           FixKaroDesignSystem.spacingMd,
-                          FixKaroDesignSystem.spacingXl,
+                          56.0,
                         ),
                         child: Center(
                           child: ConstrainedBox(
@@ -443,12 +488,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                               mainAxisAlignment:
                                                   MainAxisAlignment.center,
                                               children: [
-                                                Text(
-                                                  category.icon,
-                                                  style: const TextStyle(
-                                                    fontSize: 22,
-                                                  ),
-                                                ),
+                                                _buildCategoryIcon(category.icon),
                                                 const SizedBox(height: 5),
                                                 Flexible(
                                                   child: Text(
@@ -789,10 +829,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                         ),
                                       const SizedBox(height: 12),
                                       GridView.count(
-                                        crossAxisCount: 2,
+                                        crossAxisCount: whyCrossAxisCount,
                                         crossAxisSpacing: 10,
                                         mainAxisSpacing: 10,
-                                        childAspectRatio: 1.05,
+                                        childAspectRatio: whyChildAspectRatio,
                                         shrinkWrap: true,
                                         physics: const NeverScrollableScrollPhysics(),
                                         children: [
@@ -822,32 +862,34 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 16),
-                                      FixKaroSectionCard(
-                                        padding: const EdgeInsets.all(16),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              FixKaroLocalization.tr(
-                                                'fixkaro_promise',
-                                              ),
-                                              style: Theme.of(
-                                                context,
-                                              ).textTheme.titleLarge,
-                                            ),
-                                            const SizedBox(height: 8),
-                                            Text(
-                                              FixKaroLocalization.tr(
-                                                'fixkaro_promise_desc',
-                                              ),
-                                              style: Theme.of(
-                                                context,
-                                              ).textTheme.bodyMedium,
-                                            ),
-                                          ],
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(
+                                  height: FixKaroDesignSystem.spacingLg,
+                                ),
+                                FixKaroSectionCard(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        FixKaroLocalization.tr(
+                                          'fixkaro_promise',
                                         ),
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleLarge,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        FixKaroLocalization.tr(
+                                          'fixkaro_promise_desc',
+                                        ),
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodyMedium,
                                       ),
                                     ],
                                   ),
@@ -1697,35 +1739,80 @@ class _ServiceTile extends StatefulWidget {
 class _ServiceTileState extends State<_ServiceTile> {
   bool _hovered = false;
 
-  static IconData _iconForCategory(String categoryId) {
-    switch (categoryId) {
-      case 'electrician':
-      case 'electrical':
-        return Icons.bolt_rounded;
-      case 'plumber':
-      case 'plumbing':
-        return Icons.water_drop_rounded;
-      case 'ac_repair':
-      case 'ac':
-        return Icons.ac_unit_rounded;
-      case 'carpenter':
-      case 'carpentry':
-        return Icons.handyman_rounded;
-      case 'cleaning':
-      case 'cleaning_pest':
-        return Icons.cleaning_services_rounded;
-      case 'appliance':
-      case 'appliance_repair':
-        return Icons.kitchen_rounded;
-      default:
-        return Icons.build_rounded;
+  static IconData _iconForCategory(String categoryId, String serviceName) {
+    final lowerCat = categoryId.toLowerCase();
+    final lowerName = serviceName.toLowerCase();
+
+    if (lowerCat.contains('elec') ||
+        lowerName.contains('electric') ||
+        lowerName.contains('switch') ||
+        lowerName.contains('wire') ||
+        lowerName.contains('fan') ||
+        lowerName.contains('mcb')) {
+      return Icons.bolt_rounded;
     }
+    if (lowerCat.contains('plumb') ||
+        lowerName.contains('plumb') ||
+        lowerName.contains('tap') ||
+        lowerName.contains('pipe') ||
+        lowerName.contains('drain') ||
+        lowerName.contains('toilet') ||
+        lowerName.contains('leak') ||
+        lowerName.contains('washbasin')) {
+      return Icons.water_drop_rounded;
+    }
+    if (lowerCat.contains('ac') ||
+        lowerName.contains('ac ') ||
+        lowerName.contains('air conditioner') ||
+        lowerName.contains('cooling') ||
+        lowerName.contains('foam jet')) {
+      return Icons.ac_unit_rounded;
+    }
+    if (lowerCat.contains('carpenter') ||
+        lowerCat.contains('carpent') ||
+        lowerName.contains('carpenter') ||
+        lowerName.contains('wood') ||
+        lowerName.contains('furniture') ||
+        lowerName.contains('door') ||
+        lowerName.contains('lock') ||
+        lowerName.contains('cabinet')) {
+      return Icons.handyman_rounded;
+    }
+    if (lowerCat.contains('clean') ||
+        lowerName.contains('clean') ||
+        lowerName.contains('scrub') ||
+        lowerName.contains('wash') ||
+        lowerName.contains('shampoo') ||
+        lowerName.contains('sanitiz')) {
+      return Icons.cleaning_services_rounded;
+    }
+    if (lowerCat.contains('appliance') ||
+        lowerName.contains('refrigerator') ||
+        lowerName.contains('microwave') ||
+        lowerName.contains('washing machine') ||
+        lowerName.contains('geyser')) {
+      return Icons.kitchen_rounded;
+    }
+    if (lowerCat.contains('pest') ||
+        lowerName.contains('pest') ||
+        lowerName.contains('termite') ||
+        lowerName.contains('cockroach') ||
+        lowerName.contains('bed bug')) {
+      return Icons.pest_control_rounded;
+    }
+    if (lowerCat.contains('paint') ||
+        lowerName.contains('paint') ||
+        lowerName.contains('wall') ||
+        lowerName.contains('waterproof')) {
+      return Icons.format_paint_rounded;
+    }
+    return Icons.build_rounded;
   }
 
   @override
   Widget build(BuildContext context) {
     final service = widget.service;
-    final iconData = _iconForCategory(service.categoryId);
+    final iconData = _iconForCategory(service.categoryId, service.name);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -1780,37 +1867,38 @@ class _ServiceTileState extends State<_ServiceTile> {
                   ),
                 ),
                 const Spacer(),
-                // Refined rating chip
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.3),
+                if (service.rating > 0) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.star_rounded,
+                          color: FixKaroDesignSystem.warningAmber,
+                          size: 13,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          service.rating.toStringAsFixed(1),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: FixKaroDesignSystem.warningAmber,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.star_rounded,
-                        color: FixKaroDesignSystem.warningAmber,
-                        size: 13,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        service.rating.toStringAsFixed(1),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: FixKaroDesignSystem.warningAmber,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
+                  const SizedBox(width: 4),
+                ],
                 ValueListenableBuilder<Set<String>>(
                   valueListenable:
                       SavedServicesRepository.instance.savedServiceIdsNotifier,

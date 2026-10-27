@@ -110,13 +110,22 @@ export async function getServicesHandler(request: FastifyRequest, reply: Fastify
       basePricePaise: basePricePaiseNum,
       basePriceRupees: Number((basePricePaiseNum / 100).toFixed(2)),
       taxRatePercent: Number((s.taxRateBasisPoints / 100).toFixed(2)),
-      durationMinutes: s.durationMinutes
+      durationMinutes: s.durationMinutes,
+      rating: null
     };
+  });
+
+  const seenKeys = new Set<string>();
+  const uniqueServices = formattedServices.filter(s => {
+    const key = `${s.categoryId}_${s.title.trim().toLowerCase()}`;
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    return true;
   });
 
   const responseBody = {
     success: true,
-    data: formattedServices
+    data: uniqueServices
   };
 
   // HTTP Caching & ETag (Task 3)

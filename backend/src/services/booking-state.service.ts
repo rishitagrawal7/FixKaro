@@ -27,7 +27,8 @@ export async function transitionBookingStatus(
   bookingId: string,
   targetStatus: BookingStatus,
   actorUserId?: string,
-  reason?: string
+  reason?: string,
+  postTransitionTx?: (tx: any) => Promise<void>
 ) {
   const result = await prisma.$transaction(async (tx) => {
     const booking = await tx.booking.findUnique({
@@ -68,6 +69,11 @@ export async function transitionBookingStatus(
         newState: { status: targetStatus, reason: reason || null }
       }
     });
+
+    // Run atomic post-transition callback inside same database transaction
+    if (postTransitionTx) {
+      await postTransitionTx(tx);
+    }
 
     return updatedBooking;
   });

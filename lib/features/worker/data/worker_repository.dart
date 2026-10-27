@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
@@ -101,10 +102,15 @@ class WorkerRepository {
 
   bool _canUseMockFallback(ApiException error) {
     if (kReleaseMode) return false;
-    // 0/408 = offline/timeout; 400 = Flutter test harness blocking HTTP.
-    return error.statusCode == 0 ||
-        error.statusCode == 408 ||
-        error.statusCode == 400;
+    final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
+        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
+    if (isFlutterTest && error.statusCode == 400) {
+      // In Flutter test harness without custom MockClient, TestWidgetsFlutterBinding forces HTTP 400.
+      return true;
+    }
+    // On real device/emulator, 400 is an authoritative rejection from the server.
+    // Only genuine network failures (offline 0 or timeout 408) use fallback.
+    return error.statusCode == 0 || error.statusCode == 408;
   }
 
   String _deriveWorkerCode(String id) {
@@ -364,6 +370,11 @@ class WorkerRepository {
       (_) {},
       onError: (Object e) {
         debugPrint('WorkerRepository: toggleAvailability sync failed: $e');
+        WorkerOfflineSyncService.instance.enqueueAction(
+          actionType: 'UPDATE_AVAILABILITY',
+          targetId: 'availability',
+          payload: {'isOnline': isOnline},
+        );
       },
     );
   }
@@ -1104,13 +1115,21 @@ class WorkerRepository {
     }
   }
 
+  String? _lastPayoutError;
+  String? get lastPayoutError => _lastPayoutError;
+
   Future<bool> requestPayout({required double amountInRupees}) async {
-    if (!isLoggedInNotifier.value || amountInRupees <= 0) return false;
+    _lastPayoutError = null;
+    if (!isLoggedInNotifier.value || amountInRupees <= 0) {
+      _lastPayoutError = 'Invalid amount or not logged in.';
+      return false;
+    }
     try {
-      final amountPaise = (amountInRupees * 100).toInt();
+      final amountPaise = (amountInRupees * 100).round();
       await _api.requestPayout(amountPaise: amountPaise);
       return true;
     } catch (e) {
+      _lastPayoutError = e is ApiException ? e.message : 'Payout request failed.';
       debugPrint('WorkerRepository: requestPayout failed: $e');
       return false;
     }
@@ -1204,7 +1223,7 @@ class WorkerRepository {
   }) async {
     if (!isLoggedInNotifier.value || amountInRupees <= 0) return false;
     try {
-      final amountPaise = (amountInRupees * 100).toInt();
+      final amountPaise = (amountInRupees * 100).round();
       await _api.createPaymentPayout(amountPaise: amountPaise, payoutMethodId: payoutMethodId);
       return true;
     } catch (e) {
@@ -1232,7 +1251,7 @@ class WorkerRepository {
   }) async {
     if (!isLoggedInNotifier.value || amountInRupees <= 0) return false;
     try {
-      final amountPaise = (amountInRupees * 100).toInt();
+      final amountPaise = (amountInRupees * 100).round();
       await _api.createJobExpense(
         jobId,
         amountPaise: amountPaise,

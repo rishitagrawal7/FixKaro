@@ -103,8 +103,8 @@ class _WorkerEarningsPayoutScreenState
         _loadFinancialData();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Payout request failed.'),
+          SnackBar(
+            content: Text(_repository.lastPayoutError ?? 'Payout request failed.'),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );

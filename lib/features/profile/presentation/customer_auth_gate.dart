@@ -12,7 +12,7 @@ import 'customer_login_screen.dart';
 // DEV BYPASS — Only active in debug builds.
 // In release / production builds, this evaluates to false and real login is enforced.
 // ═══════════════════════════════════════════════════════════════════════════
-const bool _kDevBypassAuthFlag = true;
+const bool _kDevBypassAuthFlag = bool.fromEnvironment('DEV_BYPASS_AUTH', defaultValue: false);
 bool get kDevBypassAuth => kDebugMode && _kDevBypassAuthFlag;
 
 

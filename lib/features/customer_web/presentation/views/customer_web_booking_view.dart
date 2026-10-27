@@ -656,7 +656,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             'serviceId': configuredService.id,
             'name': configuredService.name,
             'quantity': _quantity,
-            'unitPricePaise': (_computeUnitPrice() * 100).toInt(),
+            'unitPricePaise': (_computeUnitPrice() * 100).round(),
           }
         ];
         final scheduledStart = _isCustomSlot && _customSlotDateTime != null

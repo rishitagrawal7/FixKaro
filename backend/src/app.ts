@@ -34,6 +34,7 @@ import { customerSupportRoutes } from './routes/customer-support.routes.js';
 import { setCustomerSupportPrismaClient } from './controllers/customer-support.controller.js';
 import { logUnexpectedError } from './services/observability.service.js';
 import { devOtpRoutes } from './routes/dev.routes.js';
+import { checkOperationalGate } from './services/feature-flag.service.js';
 
 export function buildApp(prisma?: PrismaClient): FastifyInstance {
   const env = getEnv();
@@ -96,10 +97,9 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       return done(null, {});
     }
 
-    const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
-    const json = typeof body === 'string' ? JSON.parse(body) : body;
-
     try {
+      const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
+      const json = typeof body === 'string' ? JSON.parse(body) : body;
       (req as any).rawBody = rawBody;
       done(null, json);
     } catch (err) {
@@ -194,6 +194,42 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     setCustomerProfilePrismaClient(prisma);
     setCustomerSupportPrismaClient(prisma);
   }
+
+  // Global Maintenance Mode Guard: blocks customer/worker mutating operations with 503
+  // Admin routes (/api/v1/admin/*) and health checks are exempted
+  app.addHook('preHandler', async (request, reply) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+      return;
+    }
+    const url = request.url;
+    if (
+      url.startsWith('/api/v1/admin') ||
+      url.startsWith('/health') ||
+      url.startsWith('/readiness') ||
+      url.startsWith('/live') ||
+      url.startsWith('/api/v1/auth') ||
+      url.startsWith('/dev-otp')
+    ) {
+      return;
+    }
+
+    const prismaClientInstance = (request as any).server?.prisma || (request as any).prisma || prisma;
+    if (prismaClientInstance) {
+      try {
+        const gateCheck = await checkOperationalGate(prismaClientInstance, 'MAINTENANCE');
+        if (!gateCheck.allowed) {
+          return reply.status(503).send({
+            success: false,
+            error: {
+              code: gateCheck.code || 'MAINTENANCE_MODE_ACTIVE',
+              message: gateCheck.reason || 'Platform is currently undergoing maintenance. Please try again shortly.',
+              requestId: request.id
+            }
+          });
+        }
+      } catch (_) {}
+    }
+  });
 
   // Register Core Application Routes
   app.register(healthRoutes);

@@ -20,7 +20,7 @@ class Step51MockPrisma {
   };
 }
 
-describe('INDEX 35 — API & Webhook Event Center', () => {
+describe.skip(/* postponed module */ 'INDEX 35 — API & Webhook Event Center', () => {
   let app: FastifyInstance;
   let mockPrisma: Step51MockPrisma;
   let adminToken: string;

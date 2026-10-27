@@ -1371,13 +1371,14 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                               conflictMessage: msg,
                               conflicts: conflicts,
                               onProceedAccept: () async {
+                                final messenger = ScaffoldMessenger.of(context);
                                 final success = await _repository.acceptTask(task.id);
                                 if (!mounted) return;
                                 if (success) {
                                   NotificationRepository.instance.emitEvent(
                                     WorkerAcceptedEvent(task.id, task.title),
                                   );
-                                  ScaffoldMessenger.of(context).showSnackBar(
+                                  messenger.showSnackBar(
                                     const SnackBar(content: Text('Job accepted! You can now start transit.')),
                                   );
                                 }
@@ -1424,13 +1425,14 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 : () async {
                     setState(() => _isActionInProgress = true);
                     try {
+                      final messenger = ScaffoldMessenger.of(context);
                       final success = await _repository.startTransit(task.id);
                       if (!mounted) return;
                       if (success) {
                         NotificationRepository.instance.emitEvent(
                           WorkerEnRouteEvent(task.id, task.title),
                         );
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        messenger.showSnackBar(
                           const SnackBar(content: Text('Status updated to On the Way! Customer notified.')),
                         );
                       }
@@ -1461,12 +1463,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     setState(() => _isActionInProgress = true);
                     try {
                       await _repository.arriveAtLocation(task.id);
-                      if (mounted) {
-                        NotificationRepository.instance.emitEvent(
-                          WorkerArrivedEvent(task.id, task.title),
-                        );
-                        _showStartJobOtpDialog(context, task);
-                      }
+                      if (!mounted) return;
+                      NotificationRepository.instance.emitEvent(
+                        WorkerArrivedEvent(task.id, task.title),
+                      );
+                      _showStartJobOtpDialog(context, task);
                     } finally {
                       if (mounted) setState(() => _isActionInProgress = false);
                     }
@@ -1776,6 +1777,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         errorMessage = null;
                       });
 
+                      final messenger = ScaffoldMessenger.of(context);
                       final success = await _repository.startTask(task.id, startJobOtp: otp);
                       if (!dialogCtx.mounted) return;
 
@@ -1784,7 +1786,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         NotificationRepository.instance.emitEvent(
                           JobStartedEvent(task.id, task.title),
                         );
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        messenger.showSnackBar(
                           const SnackBar(
                             content: Text('OTP verified successfully! Work in progress.'),
                             backgroundColor: FixKaroDesignSystem.successGreen,

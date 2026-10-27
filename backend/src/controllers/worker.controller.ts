@@ -7,6 +7,7 @@ import { getSmsProvider } from '../services/sms.service.js';
 import { normalizeIndianPhone } from './auth.controller.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { getBusinessConfig } from '../config/businessRules.config.js';
+import { checkOperationalGate } from '../services/feature-flag.service.js';
 
 let prismaClient: PrismaClient | null = null;
 const claimedJobIds = new Set<string>();
@@ -372,6 +373,19 @@ export async function completeWorkerOnboardingHandler(request: FastifyRequest, r
 
   const prisma = getPrisma();
   const userId = request.user.userId;
+
+  // Enforce server-authoritative operational gates (Emergency killswitches & Feature flags)
+  const signupGate = await checkOperationalGate(prisma, 'WORKER_SIGNUP');
+  if (!signupGate.allowed) {
+    return reply.status(503).send({
+      success: false,
+      error: {
+        code: signupGate.code || 'WORKER_SIGNUP_SUSPENDED',
+        message: signupGate.reason || 'New partner worker registration is temporarily closed.',
+        requestId: request.id
+      }
+    });
+  }
 
   // Optional: Update user email if provided
   if (email) {
@@ -1166,63 +1180,69 @@ export async function updateWorkerJobStatusHandler(request: FastifyRequest, repl
 
   try {
     const isAlreadyCompleted = (booking.status as string) === BookingStatus.COMPLETED;
+    const workerUserId = request.user!.userId;
+    let netWorkerEarningPaise = 0;
+    const isJobCompletion = targetStatus === BookingStatus.COMPLETED && !isAlreadyCompleted;
 
     const updatedBooking = await transitionBookingStatus(
       prisma,
       bookingId,
       targetStatus,
-      request.user.userId,
-      undefined
-    );
+      workerUserId,
+      undefined,
+      isJobCompletion ? async (tx: any) => {
+        // Atomic single DB transaction for worker earnings and status transition
+        const workerProfile = await tx.workerProfile.findUnique({
+          where: { userId: workerUserId }
+        });
+        if (workerProfile) {
+          await tx.workerProfile.update({
+            where: { id: workerProfile.id },
+            data: { totalJobs: (workerProfile.totalJobs || 0) + 1 }
+          }).catch(() => {});
+        }
 
-    if (targetStatus === BookingStatus.COMPLETED && !isAlreadyCompleted) {
-      const workerProfile = await prisma.workerProfile.findUnique({
-        where: { userId: request.user.userId }
-      });
-      if (workerProfile) {
-        await prisma.workerProfile.update({
-          where: { id: workerProfile.id },
-          data: { totalJobs: (workerProfile.totalJobs || 0) + 1 }
-        }).catch(() => {});
-      }
-
-      // Check if earning has already been credited for this booking to prevent double-crediting
-      let alreadyCredited = false;
-      if ((prisma as any).financialLedger?.findFirst) {
-        try {
-          const existingEntry = await (prisma as any).financialLedger.findFirst({
+        let alreadyCredited = false;
+        if (tx.financialLedger?.findFirst) {
+          const existingEntry = await tx.financialLedger.findFirst({
             where: {
-              actorId: request.user.userId,
+              actorId: workerUserId,
               bookingId: bookingId,
               accountType: 'WORKER_EARNING'
             }
-          });
+          }).catch(() => null);
           if (existingEntry) alreadyCredited = true;
-        } catch (_) {}
-      }
-
-      if (!alreadyCredited) {
-        const inMemLedger = workerLedgerStore.get(request.user.userId) || [];
-        if (inMemLedger.some(l => l.bookingId === bookingId && l.type === 'JOB_COMPLETION')) {
-          alreadyCredited = true;
         }
-      }
 
-      if (!alreadyCredited) {
-        const config = await getBusinessConfig();
-        const basePricePaise = Number(booking.totalPaise || 45000);
-        // Worker payout calculation: base price minus platform commission plus travel allowance
-        const commissionRate = (config.workerCommissionPercent ?? 20) / 100;
-        const platformFeePaise = Math.round(basePricePaise * commissionRate);
-        const travelPaise = config.travelAllowancePerKmPaise ? Math.round(6.2 * config.travelAllowancePerKmPaise) : 0;
-        const netWorkerEarningPaise = Math.max(0, basePricePaise - platformFeePaise + travelPaise);
+        if (!alreadyCredited) {
+          const inMemLedger = workerLedgerStore.get(workerUserId) || [];
+          if (inMemLedger.some(l => l.bookingId === bookingId && l.type === 'JOB_COMPLETION')) {
+            alreadyCredited = true;
+          }
+        }
 
-        // 1. Persist to FinancialLedger
-        if ((prisma as any).financialLedger?.create) {
-          try {
-            await (prisma as any).financialLedger.create({
+        if (!alreadyCredited) {
+          const config = await getBusinessConfig();
+          const { getPlatformControls } = await import('../services/platform-control.service.js');
+          const controls = await getPlatformControls(tx);
+
+          const subtotalPaise = Number(booking.subtotalPaise);
+          if (!subtotalPaise || isNaN(subtotalPaise) || subtotalPaise <= 0) {
+            request.log.error({ bookingId, subtotalPaise: booking.subtotalPaise }, 'Missing or invalid booking subtotalPaise for worker earnings calculation');
+            throw new Error(`Cannot compute worker earnings: booking ${bookingId} has missing or invalid subtotalPaise (${booking.subtotalPaise}).`);
+          }
+
+          // Worker payout calculation: pre-discount pre-tax subtotal minus platform commission (coupon discount, express fee, tax remain with platform)
+          const commissionRate = Number(controls.commissionPercent) / 100;
+          const platformFeePaise = Math.round(subtotalPaise * commissionRate);
+          const travelPaise = config.travelAllowancePerKmPaise ? Math.round(6.2 * config.travelAllowancePerKmPaise) : 0;
+          netWorkerEarningPaise = Math.max(0, subtotalPaise - platformFeePaise + travelPaise);
+
+          // 1. Atomic write to FinancialLedger inside transaction
+          if (tx.financialLedger?.create) {
+            await tx.financialLedger.create({
               data: {
-                actorId: request.user.userId,
+                actorId: workerUserId,
                 bookingId: bookingId,
                 entryType: 'CREDIT',
                 accountType: 'WORKER_EARNING',
@@ -1230,34 +1250,35 @@ export async function updateWorkerJobStatusHandler(request: FastifyRequest, repl
                 description: `Earnings for completed job ${booking.bookingReference || bookingId}`
               }
             });
-          } catch (_) {}
-        }
+          }
 
-        // 2. Persist to in-memory store
-        const inMemLedger = workerLedgerStore.get(request.user.userId) || [];
-        inMemLedger.push({
-          id: `ledger_job_${bookingId}_${Date.now()}`,
-          workerId: request.user.userId,
-          bookingId: bookingId,
-          type: 'JOB_COMPLETION',
-          amountPaise: netWorkerEarningPaise,
-          createdAt: new Date().toISOString()
-        });
-        workerLedgerStore.set(request.user.userId, inMemLedger);
-
-        // 3. Update worker earnings in profile
-        if (workerProfile) {
-          const earningRupees = netWorkerEarningPaise / 100;
-          await prisma.workerProfile.update({
-            where: { id: workerProfile.id },
-            data: {
-              todayEarnings: ((workerProfile as any).todayEarnings || 0) + earningRupees,
-              weeklyEarnings: ((workerProfile as any).weeklyEarnings || 0) + earningRupees,
-              totalEarnings: ((workerProfile as any).totalEarnings || 0) + earningRupees
-            } as any
-          }).catch(() => {});
+          // 2. Atomic worker profile earnings update inside transaction
+          if (workerProfile) {
+            const earningRupees = netWorkerEarningPaise / 100;
+            await tx.workerProfile.update({
+              where: { id: workerProfile.id },
+              data: {
+                todayEarnings: ((workerProfile as any).todayEarnings || 0) + earningRupees,
+                weeklyEarnings: ((workerProfile as any).weeklyEarnings || 0) + earningRupees,
+                totalEarnings: ((workerProfile as any).totalEarnings || 0) + earningRupees
+              } as any
+            }).catch(() => {});
+          }
         }
-      }
+      } : undefined
+    );
+
+    if (isJobCompletion && netWorkerEarningPaise > 0) {
+      const inMemLedger = workerLedgerStore.get(workerUserId) || [];
+      inMemLedger.push({
+        id: `ledger_job_${bookingId}_${Date.now()}`,
+        workerId: workerUserId,
+        bookingId: bookingId,
+        type: 'JOB_COMPLETION',
+        amountPaise: netWorkerEarningPaise,
+        createdAt: new Date().toISOString()
+      });
+      workerLedgerStore.set(workerUserId, inMemLedger);
     }
 
     return reply.status(200).send({
@@ -8829,11 +8850,19 @@ export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply:
   }
 
   const config = await getBusinessConfig();
-  const totalPricePaise = Number(booking.totalPaise || 45000);
-  const commissionRate = (config.workerCommissionPercent ?? 20) / 100;
-  const platformFeePaise = Math.round(totalPricePaise * commissionRate);
+  const { getPlatformControls } = await import('../services/platform-control.service.js');
+  const controls = await getPlatformControls(prisma);
+
+  const subtotalPaise = Number(booking.subtotalPaise);
+  if (!subtotalPaise || isNaN(subtotalPaise) || subtotalPaise <= 0) {
+    request.log.error({ bookingId, subtotalPaise: booking.subtotalPaise }, 'Missing or invalid booking subtotalPaise for worker job receipt');
+    throw new Error(`Cannot generate receipt: booking ${bookingId} has missing or invalid subtotalPaise (${booking.subtotalPaise}).`);
+  }
+
+  const commissionRate = Number(controls.commissionPercent) / 100;
+  const platformFeePaise = Math.round(subtotalPaise * commissionRate);
   const travelAllowancePaise = config.travelAllowancePerKmPaise ? Math.round(6.2 * config.travelAllowancePerKmPaise) : 5000;
-  const netWorkerEarningPaise = Math.max(0, totalPricePaise - platformFeePaise + travelAllowancePaise);
+  const netWorkerEarningPaise = Math.max(0, subtotalPaise - platformFeePaise + travelAllowancePaise);
 
   // Customer Privacy Protection: Mask phone and precise house number
   const maskedPhone = '+91 ••••• ••421';
@@ -8853,7 +8882,7 @@ export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply:
     customerLocationSummary: locationSummary,
     customerMaskedPhone: maskedPhone,
     pricing: {
-      serviceTotalRupees: totalPricePaise / 100,
+      serviceTotalRupees: subtotalPaise / 100,
       platformCommissionRupees: platformFeePaise / 100,
       travelAllowanceRupees: travelAllowancePaise / 100,
       netWorkerEarningRupees: netWorkerEarningPaise / 100,

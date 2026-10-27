@@ -89,6 +89,8 @@ import 'admin_audit_logs_view.dart';
 import 'admin_automation_view.dart';
 import 'admin_bookings_view.dart';
 import 'admin_customer_crm_view.dart';
+import 'admin_coupons_view.dart';
+import 'admin_cash_collection_view.dart';
 import 'admin_dashboard_view.dart';
 import 'admin_disputes_incidents_view.dart';
 import 'admin_inventory_ops_view.dart';
@@ -1472,9 +1474,9 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.issuesEscalations:
         return const AdminIssuesEscalationsView();
       case AdminNavSection.cashCollection:
-        return _buildComingSoonView('Cash Collection', 'Per-worker cash in hand, settlements and ledger tracking. Arriving in Phase 3.');
+        return const AdminCashCollectionView();
       case AdminNavSection.coupons:
-        return _buildComingSoonView('Coupons & Promos', 'Discount codes, usage limits and promotional campaigns. Arriving in Phase 3.');
+        return const AdminCouponsView();
       case AdminNavSection.reviews:
         return _buildComingSoonView('Reviews & Ratings', 'Customer feedback, star ratings, and worker performance scores. Arriving in Phase 3.');
       case AdminNavSection.notifications:
