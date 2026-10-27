@@ -218,7 +218,7 @@ void main() {
       expect(overTenDigits.text, equals('9876543210'));
     });
 
-    testWidgets('Edit Profile displays +91 prefix and saves canonical phone number',
+    testWidgets('Edit Profile displays +91 prefix and keeps phone read-only',
         (tester) async {
       final profileRepo = ProfileRepository.instance;
       profileRepo.isLoggedInNotifier.value = true;
@@ -249,17 +249,19 @@ void main() {
       // Counter shows 10/10
       expect(find.text('10/10'), findsOneWidget);
 
-      // Enter valid 10-digit number
-      final phoneField = find.widgetWithText(TextField, '9876543210');
-      await tester.enterText(phoneField, '9109048346');
-      await tester.pumpAndSettle();
+      // Verify phone field is read-only / disabled per Requirement 1.3
+      final phoneFieldFinder = find.widgetWithText(TextField, '9876543210');
+      expect(phoneFieldFinder, findsOneWidget);
+      final phoneTextField = tester.widget<TextField>(phoneFieldFinder);
+      expect(phoneTextField.readOnly || !phoneTextField.enabled!, isTrue);
+      expect(find.text('Mobile number is verified and linked to your account.'), findsOneWidget);
 
       // Save
       await tester.tap(find.text('Save Changes'));
       await tester.pumpAndSettle();
 
-      // Verify canonical storage format
-      expect(profileRepo.currentProfile.phone, equals('+91 91090 48346'));
+      // Verify canonical storage format preserved
+      expect(profileRepo.currentProfile.phone, equals('+91 98765 43210'));
     });
   });
 
