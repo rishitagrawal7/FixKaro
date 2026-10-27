@@ -269,6 +269,16 @@ export async function registerCustomerFcmTokenHandler(request: FastifyRequest, r
   });
 }
 
+export async function deregisterCustomerFcmTokenHandler(request: FastifyRequest, reply: FastifyReply) {
+  const customerUserId = request.user!.userId;
+  customerFcmTokenStore.delete(customerUserId);
+  const prisma = getPrisma(request);
+  try {
+    await (prisma as any).deviceFcmToken.deleteMany({ where: { userId: customerUserId } }).catch(() => {});
+  } catch (_) {}
+  return reply.status(200).send({ success: true, message: 'FCM token deregistered.' });
+}
+
 export async function requestCustomerAccountDeletionHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = getPrisma(request);
   const userId = request.user!.userId;

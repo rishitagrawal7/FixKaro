@@ -18,9 +18,13 @@ class ActiveBookingTrackingScreen extends StatefulWidget {
   const ActiveBookingTrackingScreen({
     super.key,
     required this.bookingId,
+    this.initialStartJobOtp,
+    this.initialCompletionPin,
   });
 
   final String bookingId;
+  final String? initialStartJobOtp;
+  final String? initialCompletionPin;
 
   @override
   State<ActiveBookingTrackingScreen> createState() =>
@@ -33,10 +37,14 @@ class _ActiveBookingTrackingScreenState
   final WorkerTrackingRepository _trackingRepo =
       WorkerTrackingRepository.instance;
   Timer? _pollingTimer;
+  String? _startJobOtp;
+  String? _completionPin;
 
   @override
   void initState() {
     super.initState();
+    _startJobOtp = widget.initialStartJobOtp;
+    _completionPin = widget.initialCompletionPin;
 
     // Resolve the real assigned professional ID from the booking — never use a hardcoded stub.
     final booking = _bookingRepo.bookingsNotifier.value
@@ -77,6 +85,17 @@ class _ActiveBookingTrackingScreenState
         final res = rawRes['data'] is Map<String, dynamic>
             ? rawRes['data'] as Map<String, dynamic>
             : rawRes;
+
+        if (res['startJobOtp'] != null && res['startJobOtp'].toString().isNotEmpty) {
+          setState(() {
+            _startJobOtp = res['startJobOtp'].toString();
+          });
+        }
+        if (res['completionPin'] != null && res['completionPin'].toString().isNotEmpty) {
+          setState(() {
+            _completionPin = res['completionPin'].toString();
+          });
+        }
 
         // Auto-stop tracking if job reached completed or cancelled state
         final serverStatusStr = res['bookingStatus'] as String?;
@@ -275,6 +294,122 @@ class _ActiveBookingTrackingScreenState
                         ),
                       ),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
+
+                      // Customer Security Verification Card (Start OTP & Completion PIN from server only)
+                      if (_startJobOtp != null || _completionPin != null) ...[
+                        FixKaroSectionCard(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.verified_user_rounded,
+                                    color: FixKaroDesignSystem.successGreen,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Security Verification Codes',
+                                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  if (_startJobOtp != null)
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: FixKaroDesignSystem.cardSurface,
+                                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                                          border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Start Job OTP',
+                                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                                    color: FixKaroTheme.mutedText,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              _startJobOtp!,
+                                              style: const TextStyle(
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 4,
+                                                color: FixKaroTheme.carbonBlack,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Share upon worker arrival',
+                                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                                    fontSize: 11,
+                                                    color: FixKaroTheme.mutedText,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  if (_startJobOtp != null && _completionPin != null)
+                                    const SizedBox(width: 12),
+                                  if (_completionPin != null)
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: FixKaroDesignSystem.cardSurface,
+                                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                                          border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Completion PIN',
+                                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                                    color: FixKaroTheme.mutedText,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              _completionPin!,
+                                              style: const TextStyle(
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 4,
+                                                color: FixKaroTheme.carbonBlack,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Share only after service completion',
+                                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                                    fontSize: 11,
+                                                    color: FixKaroTheme.mutedText,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                      ],
 
                       // Real Tracking Stream & ETA Status Card
                       ValueListenableBuilder<TrackingStatusState>(

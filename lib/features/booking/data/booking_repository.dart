@@ -687,16 +687,24 @@ class BookingRepository {
   Future<BookingQuote> fetchBookingQuoteFromApi({
     required List<Map<String, dynamic>> items,
     required String addressId,
+    String? couponCode,
+    bool isExpress = false,
     ApiClient? apiClient,
   }) async {
     final client = apiClient ?? ApiClient();
-    final data = await client.post(
+    final body = <String, dynamic>{
+      'items': items,
+      'addressId': addressId,
+      'isExpress': isExpress,
+    };
+    if (couponCode != null && couponCode.isNotEmpty) {
+      body['couponCode'] = couponCode;
+    }
+    final res = await client.post(
       ApiConfig.bookingQuote,
-      body: {
-        'items': items,
-        'addressId': addressId,
-      },
+      body: body,
     );
+    final data = (res is Map<String, dynamic> && res.containsKey('data')) ? res['data'] : res;
     return BookingQuote.fromJson(data as Map<String, dynamic>);
   }
 
@@ -1773,6 +1781,10 @@ class BookingQuote {
   final double taxRupees;
   final int discountPaise;
   final double discountRupees;
+  final int expressFeePaise;
+  final double expressFeeRupees;
+  final bool isExpress;
+  final bool isExpressSupported;
   final int totalPaise;
   final double totalRupees;
   final List<dynamic> items;
@@ -1785,6 +1797,10 @@ class BookingQuote {
     required this.taxRupees,
     required this.discountPaise,
     required this.discountRupees,
+    this.expressFeePaise = 0,
+    this.expressFeeRupees = 0.0,
+    this.isExpress = false,
+    this.isExpressSupported = false,
     required this.totalPaise,
     required this.totalRupees,
     required this.items,
@@ -1799,6 +1815,10 @@ class BookingQuote {
       taxRupees: (json['taxRupees'] as num?)?.toDouble() ?? 0.0,
       discountPaise: (json['discountPaise'] as num?)?.toInt() ?? 0,
       discountRupees: (json['discountRupees'] as num?)?.toDouble() ?? 0.0,
+      expressFeePaise: (json['expressFeePaise'] as num?)?.toInt() ?? 0,
+      expressFeeRupees: (json['expressFeePaiseRupees'] as num?)?.toDouble() ?? (json['expressFeeRupees'] as num?)?.toDouble() ?? 0.0,
+      isExpress: json['isExpress'] == true,
+      isExpressSupported: json['isExpressSupported'] == true || (json['address'] is Map && (json['address'] as Map)['isExpressSupported'] == true),
       totalPaise: (json['totalPaise'] as num?)?.toInt() ?? 0,
       totalRupees: (json['totalRupees'] as num?)?.toDouble() ?? 0.0,
       items: (json['items'] as List<dynamic>?) ?? [],

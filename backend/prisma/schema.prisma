@@ -305,6 +305,7 @@ model ServiceArea {
   areaName             String   @default("") @map("area_name") @db.VarChar(100)
   isEnabled            Boolean  @default(true) @map("is_enabled")
   isServiceable        Boolean  @default(true) @map("is_serviceable")
+  isExpressSupported   Boolean  @default(false) @map("is_express_supported")
   supportedCategoryIds String?  @map("supported_category_ids") @db.Text
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz

@@ -44,6 +44,7 @@ export interface WorkerArrivalInfo {
 
 export interface BookingWorkerLocationStatusResult {
   bookingId: string;
+  bookingReference: string;
   bookingStatus: BookingStatus;
   isAssigned: boolean;
   worker: {
@@ -453,6 +454,7 @@ export async function getBookingWorkerLocationAndEta(
   if (!assignedWorkerUserId || booking.status === BookingStatus.CANCELLED || booking.status === BookingStatus.COMPLETED) {
     return {
       bookingId: booking.id,
+      bookingReference: booking.bookingReference,
       bookingStatus: booking.status,
       isAssigned: false,
       worker: null,
@@ -474,6 +476,7 @@ export async function getBookingWorkerLocationAndEta(
   if (!workerProfile) {
     return {
       bookingId: booking.id,
+      bookingReference: booking.bookingReference,
       bookingStatus: booking.status,
       isAssigned: true,
       worker: null,
@@ -527,6 +530,7 @@ export async function getBookingWorkerLocationAndEta(
 
   return {
     bookingId: booking.id,
+    bookingReference: booking.bookingReference,
     bookingStatus: booking.status,
     isAssigned: true,
     worker: {

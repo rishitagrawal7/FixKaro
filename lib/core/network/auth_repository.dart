@@ -1,10 +1,11 @@
-import 'package:flutter/foundation.dart';
+﻿import 'package:flutter/foundation.dart';
 import '../../features/booking/data/booking_repository.dart';
 import '../../features/booking/data/payment_repository.dart';
 import '../../features/cart/data/cart_repository.dart';
 import '../../features/home/data/saved_services_repository.dart';
 import '../../features/profile/data/notification_repository.dart';
 import '../../features/profile/data/profile_repository.dart';
+import '../../features/profile/services/customer_fcm_service.dart';
 import '../services/storage_service.dart';
 import 'api_client.dart';
 import 'api_config.dart';
@@ -123,6 +124,9 @@ class AuthRepository {
 
   Future<void> logout() async {
     final refreshToken = _storage.getRefreshToken();
+    try {
+      await CustomerFcmService.instance.deregisterTokenWithBackend();
+    } catch (_) {}
     try {
       if (refreshToken != null && refreshToken.isNotEmpty) {
         await _apiClient.post(

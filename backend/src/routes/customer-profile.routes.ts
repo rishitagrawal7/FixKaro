@@ -4,6 +4,7 @@ import {
   getProfileHandler,
   updateProfileHandler,
   registerCustomerFcmTokenHandler,
+  deregisterCustomerFcmTokenHandler,
   requestCustomerAccountDeletionHandler,
   getCustomerMaintenanceCalendarHandler,
   toggleMaintenanceReminderHandler,
@@ -21,6 +22,7 @@ export async function customerProfileRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/profile', { preHandler: [requireAuth] }, getProfileHandler);
   fastify.patch('/api/v1/profile', { preHandler: [requireAuth] }, updateProfileHandler);
   fastify.post('/api/v1/customer/notifications/fcm-token', { preHandler: [requireAuth] }, registerCustomerFcmTokenHandler);
+  fastify.delete('/api/v1/customer/notifications/fcm-token', { preHandler: [requireAuth] }, deregisterCustomerFcmTokenHandler);
   fastify.delete('/api/v1/profile', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, requestCustomerAccountDeletionHandler);
   fastify.post('/api/v1/profile/account/delete', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, requestCustomerAccountDeletionHandler);
 

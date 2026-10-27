@@ -52,6 +52,7 @@ export interface PricingQuoteResponse {
     streetArea: string;
     pincode: string;
     city: string;
+    isExpressSupported: boolean;
   };
 }
 
@@ -169,9 +170,13 @@ export async function calculateAuthoritativeQuote(
 
   // 5. Server-authoritative Express fee — client cannot supply this amount.
   //    Derived dynamically from PlatformControlConfig, or 0 if disabled/killswitch active.
+  //    Also gated by zone-level isExpressSupported flag on the ServiceArea record.
   let expressFeePaise = BigInt(0);
   let isExpressEffective = false;
   if (isExpress) {
+    if (!serviceArea.isExpressSupported) {
+      throw new Error('EXPRESS_NOT_SUPPORTED: Express service is not available in your area.');
+    }
     const expressGate = await checkOperationalGate(prisma, 'EXPRESS_FEE');
     if (expressGate.allowed) {
       const controls = await getPlatformControls(prisma);
@@ -210,7 +215,8 @@ export async function calculateAuthoritativeQuote(
       houseFlat: address.houseFlat,
       streetArea: address.streetArea,
       pincode: address.pincode,
-      city: address.city
+      city: address.city,
+      isExpressSupported: (serviceArea as any).isExpressSupported === true
     }
   };
 }

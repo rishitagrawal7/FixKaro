@@ -29,7 +29,12 @@ class ReviewOrderScreen extends StatefulWidget {
     this.couponCode,
     this.discountAmount = 0.0,
     this.paymentMethod = PaymentMethodType.payOnCompletion,
+    this.initialQuote,
+    this.initialIsServiceable = true,
   });
+
+  final BookingQuote? initialQuote;
+  final bool initialIsServiceable;
 
   final List<CartItem> cartItems;
   final UserAddress address;
@@ -54,12 +59,70 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
   String? _submissionError;
   late final String _idempotencyKey;
 
+  BookingQuote? _serverQuote;
+  bool _quoteLoading = true;
+  String? _quoteError;
+  bool _isServiceable = true;
+
   @override
   void initState() {
     super.initState();
     _selectedPaymentMethod = widget.paymentMethod;
     _idempotencyKey =
         'idemp_cart_${DateTime.now().millisecondsSinceEpoch}_${widget.cartItems.length}';
+    if (!widget.initialIsServiceable) {
+      _isServiceable = false;
+      _quoteLoading = false;
+      _quoteError =
+          'Location PIN code ${widget.address.pincode} is currently not serviceable. Please choose a different address to proceed.';
+    } else if (widget.initialQuote != null) {
+      _serverQuote = widget.initialQuote;
+      _quoteLoading = false;
+      _isServiceable = true;
+    } else {
+      _fetchQuote();
+    }
+  }
+
+  Future<void> _fetchQuote() async {
+    setState(() {
+      _quoteLoading = true;
+      _quoteError = null;
+    });
+    try {
+      final items = widget.cartItems
+          .map((ci) => {
+                'serviceId': ci.service.id,
+                'quantity': ci.quantity,
+              })
+          .toList();
+      final quote = await _bookingRepository.fetchBookingQuoteFromApi(
+        items: items,
+        addressId: widget.address.id,
+        couponCode: widget.couponCode,
+      );
+      if (mounted) {
+        setState(() {
+          _serverQuote = quote;
+          _quoteLoading = false;
+          _isServiceable = true;
+        });
+      }
+    } catch (e) {
+      final msg = e.toString();
+      final notServiceable = msg.contains('not serviceable') ||
+          msg.contains('AREA_NOT_SERVICEABLE') ||
+          msg.contains('not currently serviceable');
+      if (mounted) {
+        setState(() {
+          _quoteLoading = false;
+          _isServiceable = !notServiceable;
+          _quoteError = notServiceable
+              ? 'This address (PIN: ${widget.address.pincode}) is not currently serviceable. Please choose a different address.'
+              : 'Unable to load pricing. Please try again.';
+        });
+      }
+    }
   }
 
   DateTime _buildScheduledStart(DateTime date, String timeSlot) {
@@ -90,13 +153,8 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
     });
 
     try {
-      final rawSubtotal =
-          widget.cartItems.fold(0.0, (sum, item) => sum + item.itemTotal);
-      final pricing = PricingEngine.calculate(
-        basePrice: rawSubtotal,
-        discountAmount: widget.discountAmount,
-        couponCode: widget.couponCode,
-      );
+      final quote = _serverQuote;
+      final totalAmount = quote != null ? quote.totalRupees : widget.cartItems.fold(0.0, (sum, item) => sum + item.itemTotal);
 
       final paymentStatus =
           _selectedPaymentMethod == PaymentMethodType.payOnCompletion
@@ -109,7 +167,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                 'serviceId': ci.service.id,
                 'name': ci.service.name,
                 'quantity': ci.quantity,
-                'unitPricePaise': PricingEngine.toPaise(ci.unitPrice),
               })
           .toList();
 
@@ -195,7 +252,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
       final paymentResult = await PaymentRepository.instance.processPayment(
         bookingId: bookingId,
         method: _selectedPaymentMethod,
-        amount: pricing.totalAmount,
+        amount: totalAmount,
       );
 
       if (!paymentResult.isSuccess) {
@@ -257,13 +314,18 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final rawSubtotal =
-        widget.cartItems.fold(0.0, (sum, item) => sum + item.itemTotal);
-    final pricing = PricingEngine.calculate(
-      basePrice: rawSubtotal,
+    final quote = _serverQuote;
+    final fallbackPricing = PricingEngine.calculate(
+      basePrice: widget.cartItems.fold(0.0, (sum, item) => sum + item.itemTotal),
       discountAmount: widget.discountAmount,
       couponCode: widget.couponCode,
     );
+    final displayedSubtotal = quote?.subtotalRupees ?? fallbackPricing.basePrice;
+    final displayedServiceFee = fallbackPricing.serviceFee;
+    final displayedTax = quote?.taxRupees ?? fallbackPricing.tax;
+    final displayedDiscount = quote != null ? quote.discountRupees : widget.discountAmount;
+    final displayedExpressFee = quote?.expressFeeRupees ?? 0.0;
+    final displayedTotal = quote?.totalRupees ?? fallbackPricing.totalAmount;
 
     final months = [
       'Jan',
@@ -334,6 +396,40 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                         ),
                         const SizedBox(height: FixKaroDesignSystem.spacingMd),
 
+                        if (!_isServiceable) ...[
+                          const SizedBox(height: FixKaroDesignSystem.spacingMd),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                              border: Border.all(
+                                color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.location_off_rounded,
+                                  color: FixKaroDesignSystem.errorRose,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _quoteError ?? 'Location PIN code ${widget.address.pincode} is currently not serviceable. Please choose a different address to proceed.',
+                                    style: const TextStyle(
+                                      color: FixKaroDesignSystem.errorRose,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         if (_submissionError != null) ...[
                           Container(
                             padding: const EdgeInsets.all(12),
@@ -647,7 +743,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '₹${pricing.basePrice.toStringAsFixed(2)}',
+                                    '₹${displayedSubtotal.toStringAsFixed(2)}',
                                     style: Theme.of(context).textTheme.bodyMedium,
                                   ),
                                 ],
@@ -662,7 +758,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '₹${pricing.serviceFee.toStringAsFixed(2)}',
+                                    '₹${displayedServiceFee.toStringAsFixed(2)}',
                                     style: Theme.of(context).textTheme.bodyMedium,
                                   ),
                                 ],
@@ -677,7 +773,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '₹${pricing.tax.toStringAsFixed(2)}',
+                                    '₹${displayedTax.toStringAsFixed(2)}',
                                     style: Theme.of(context).textTheme.bodyMedium,
                                   ),
                                 ],
@@ -725,7 +821,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '₹${pricing.totalAmount.toStringAsFixed(2)}',
+                                    '₹${displayedTotal.toStringAsFixed(2)}',
                                     style: Theme.of(context)
                                         .textTheme
                                         .headlineMedium
@@ -860,7 +956,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: _isSubmitting ? null : _confirmAndBook,
+                      onPressed: (_isSubmitting || !_isServiceable) ? null : _confirmAndBook,
                       icon: _isSubmitting
                           ? const SizedBox(
                               width: 18,
@@ -874,7 +970,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                       label: Text(
                         _isSubmitting
                             ? 'Creating Booking...'
-                            : 'Confirm & Book (₹${pricing.totalAmount.toStringAsFixed(2)})',
+                            : (!_isServiceable ? 'Area Not Serviceable' : 'Confirm & Book (₹${displayedTotal.toStringAsFixed(2)})'),
                       ),
                     ),
                   ),

@@ -225,6 +225,7 @@ export async function getBookingQuoteHandler(request: FastifyRequest, reply: Fas
         expressFeePaise: Number(quote.expressFeePaise),
         expressFeePaiseRupees: quote.expressFeePaiseRupees,
         isExpress: quote.isExpress,
+        isExpressSupported: quote.address.isExpressSupported ?? false,
         totalPaise: Number(quote.totalPaise),
         totalRupees: quote.totalRupees,
         items: quote.items.map(i => ({
@@ -237,11 +238,14 @@ export async function getBookingQuoteHandler(request: FastifyRequest, reply: Fas
       }
     });
   } catch (err) {
+    const errMsg = (err as Error).message;
+    const isExpressError = errMsg.startsWith('EXPRESS_NOT_SUPPORTED');
+    const isAreaError = errMsg.includes('not serviceable');
     return reply.status(400).send({
       success: false,
       error: {
-        code: 'PRICING_CALCULATION_ERROR',
-        message: (err as Error).message,
+        code: isExpressError ? 'EXPRESS_NOT_SUPPORTED' : isAreaError ? 'AREA_NOT_SERVICEABLE' : 'PRICING_CALCULATION_ERROR',
+        message: errMsg,
         requestId: request.id
       }
     });
@@ -536,11 +540,14 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       }
     });
   } catch (err) {
+    const errMsg = (err as Error).message;
+    const isExpressErr = errMsg.startsWith('EXPRESS_NOT_SUPPORTED');
+    const isAreaErr = errMsg.includes('not serviceable');
     return reply.status(400).send({
       success: false,
       error: {
-        code: 'BOOKING_CREATION_FAILED',
-        message: (err as Error).message,
+        code: isExpressErr ? 'EXPRESS_NOT_SUPPORTED' : isAreaErr ? 'AREA_NOT_SERVICEABLE' : 'BOOKING_CREATION_FAILED',
+        message: errMsg,
         requestId: request.id
       }
     });
@@ -608,6 +615,10 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
       startJobOtp: (() => {
         const rawRef = booking.bookingReference.replaceAll(/\D/g, '');
         return (rawRef.length >= 4 ? rawRef.slice(-4) : booking.id.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
+      })(),
+      completionPin: (() => {
+        const rawRef = booking.bookingReference.replaceAll(/\D/g, '');
+        return (rawRef.length >= 4 ? rawRef.slice(0, 4) : booking.id.replaceAll(/\D/g, '').slice(0, 4)).padEnd(4, '7').slice(0, 4);
       })(),
       scheduledStartTime: booking.scheduledStartTime,
       scheduledEndTime: booking.scheduledEndTime,
@@ -974,9 +985,17 @@ export async function getBookingTrackingHandler(request: FastifyRequest, reply: 
       request.user!.role
     );
 
+    const rawRef = (tracking.bookingReference ?? '').replaceAll(/\D/g, '');
+    const startJobOtp = (rawRef.length >= 4 ? rawRef.slice(-4) : tracking.bookingId.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
+    const completionPin = (rawRef.length >= 4 ? rawRef.slice(0, 4) : tracking.bookingId.replaceAll(/\D/g, '').slice(0, 4)).padEnd(4, '7').slice(0, 4);
+
     return reply.status(200).send({
       success: true,
-      data: tracking
+      data: {
+        ...tracking,
+        startJobOtp,
+        completionPin
+      }
     });
   } catch (error: any) {
     if (error.message === 'BOOKING_NOT_FOUND') {
