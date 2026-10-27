@@ -299,7 +299,7 @@ export async function requestCustomerAccountDeletionHandler(request: FastifyRequ
   const activeBookingsCount = await prisma.booking.count({
     where: {
       customerId: user.customerProfile.id,
-      status: { in: ['CREATED', 'ASSIGNING', 'ASSIGNED', 'ACCEPTED', 'WORKER_EN_ROUTE', 'WORKER_ARRIVED', 'WORK_IN_PROGRESS'] as any }
+      status: { in: ['CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as any }
     }
   });
 
@@ -328,6 +328,21 @@ export async function requestCustomerAccountDeletionHandler(request: FastifyRequ
     if ((tx as any).deviceFcmToken) {
       await (tx as any).deviceFcmToken.deleteMany({ where: { userId } }).catch(() => {});
     }
+
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        isActive: false,
+        email: null,
+      }
+    });
+
+    await tx.customerProfile.update({
+      where: { id: user.customerProfile.id },
+      data: {
+        fullName: 'Deleted Customer',
+      }
+    });
 
     if ((tx as any).auditLog) {
       await tx.auditLog.create({

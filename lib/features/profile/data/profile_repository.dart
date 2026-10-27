@@ -157,6 +157,32 @@ class ProfileRepository {
 
   bool _isLoggingOut = false;
 
+  Future<Map<String, dynamic>> deleteAccount() async {
+    try {
+      final res = await ApiClient().delete(ApiConfig.customerProfile);
+      if (res is Map<String, dynamic>) {
+        if (res['success'] == true) {
+          logout();
+          return {
+            'success': true,
+            'message': res['message'] as String? ?? 'Account deletion request processed successfully.',
+          };
+        } else {
+          final err = res['error'];
+          final msg = err is Map ? (err['message']?.toString() ?? 'Failed to delete account') : 'Failed to delete account';
+          return {
+            'success': false,
+            'message': msg,
+          };
+        }
+      }
+      return {'success': false, 'message': 'Unexpected response from server'};
+    } catch (e) {
+      debugPrint('ProfileRepository: deleteAccount error: $e');
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
   void logout() {
     if (_isLoggingOut) return;
     _isLoggingOut = true;

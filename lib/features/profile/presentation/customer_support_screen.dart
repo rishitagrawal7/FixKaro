@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../core/config/support_config.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
 import '../../booking/presentation/report_issue_sheet.dart';
+import 'refund_policy_screen.dart';
 
 class CustomerSupportScreen extends StatelessWidget {
   const CustomerSupportScreen({super.key});
@@ -106,6 +108,18 @@ class CustomerSupportScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+
+                // Issue Category 5: Cancellation & Refund Policy
+                _buildCategoryTile(
+                  context,
+                  icon: Icons.policy_outlined,
+                  title: 'Cancellation & Refund Policy',
+                  subtitle: 'Read our transparent cancellation tiers, fees, and refund timelines',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RefundPolicyScreen()),
+                  ),
+                ),
                 const SizedBox(height: FixKaroDesignSystem.spacingXl),
 
                 // Contact Support Section
@@ -118,23 +132,35 @@ class CustomerSupportScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
-                      const ListTile(
-                        leading: Icon(Icons.phone_in_talk_rounded, color: FixKaroTheme.softFawn),
-                        title: Text('+91 1800-123-FIXKARO (1800-123-3495)'),
-                        subtitle: Text('Toll-Free Customer Support (8:00 AM - 9:00 PM IST)'),
-                      ),
-                      const Divider(),
-                      const ListTile(
-                        leading: Icon(Icons.email_outlined, color: FixKaroTheme.softFawn),
-                        title: Text('support@fixkaro.in'),
-                        subtitle: Text('Guaranteed response within 4 hours'),
-                      ),
-                      const Divider(),
-                      const ListTile(
-                        leading: Icon(Icons.chat_bubble_outline_rounded, color: FixKaroTheme.softFawn),
-                        title: Text('In-App Support Chat'),
-                        subtitle: Text('Active chat assistance available for active bookings'),
-                      ),
+                      if (SupportConfig.supportPhone.isNotEmpty) ...[
+                        ListTile(
+                          leading: const Icon(Icons.phone_in_talk_rounded, color: FixKaroTheme.softFawn),
+                          title: Text(SupportConfig.supportPhoneDisplay),
+                          subtitle: Text(SupportConfig.is24x7 ? '24x7 Customer Support' : 'Customer Support (${SupportConfig.supportHours})'),
+                          trailing: const Icon(Icons.call, size: 20),
+                          onTap: () => SupportService.launchCall(),
+                        ),
+                        const Divider(),
+                      ],
+                      if (SupportConfig.supportWhatsapp.isNotEmpty) ...[
+                        ListTile(
+                          leading: const Icon(Icons.chat_bubble_rounded, color: FixKaroTheme.softFawn),
+                          title: Text('WhatsApp: ${SupportConfig.supportWhatsappDisplay}'),
+                          subtitle: const Text('Direct messaging support'),
+                          trailing: const Icon(Icons.open_in_new, size: 20),
+                          onTap: () => SupportService.launchWhatsapp(),
+                        ),
+                        const Divider(),
+                      ],
+                      if (SupportConfig.supportEmail.isNotEmpty) ...[
+                        ListTile(
+                          leading: const Icon(Icons.email_outlined, color: FixKaroTheme.softFawn),
+                          title: Text(SupportConfig.supportEmail),
+                          subtitle: const Text('Email response within 4 hours'),
+                          trailing: const Icon(Icons.mail_outline, size: 20),
+                          onTap: () => SupportService.launchEmail(subject: 'FixKaro Support Request'),
+                        ),
+                      ],
                     ],
                   ),
                 ),

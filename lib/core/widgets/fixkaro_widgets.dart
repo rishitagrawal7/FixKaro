@@ -280,6 +280,8 @@ class FixKaroInputField extends StatelessWidget {
     this.suffixIcon,
     this.validator,
     this.onChanged,
+    this.enabled = true,
+    this.readOnly = false,
   });
 
   final String label;
@@ -295,6 +297,8 @@ class FixKaroInputField extends StatelessWidget {
   final Widget? suffixIcon;
   final String? Function(String?)? validator;
   final ValueChanged<String>? onChanged;
+  final bool enabled;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -311,6 +315,8 @@ class FixKaroInputField extends StatelessWidget {
           obscureText: obscureText,
           validator: validator,
           onChanged: onChanged,
+          enabled: enabled,
+          readOnly: readOnly,
           decoration: InputDecoration(
             hintText: hintText,
             prefixIcon: prefixIcon != null
