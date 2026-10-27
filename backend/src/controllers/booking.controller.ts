@@ -1713,7 +1713,12 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
           });
 
           const totalReservedRefundedPaise = activeRefunds.reduce((sum: bigint, r: any) => sum + BigInt(r.amountPaise), 0n);
-          const calculatedRefundPaise = BigInt(capturedPayment.amountPaise) - totalReservedRefundedPaise;
+          let feePaise = 0n;
+          if (booking.status === BookingStatus.WORKER_EN_ROUTE) {
+            feePaise = BigInt((booking as any).cancellationFeePaise ?? 9900);
+          }
+          const availableRefundPaise = BigInt(capturedPayment.amountPaise) - totalReservedRefundedPaise;
+          const calculatedRefundPaise = availableRefundPaise > feePaise ? availableRefundPaise - feePaise : 0n;
 
           if (calculatedRefundPaise <= 0n) {
             return null; // Already fully refunded
