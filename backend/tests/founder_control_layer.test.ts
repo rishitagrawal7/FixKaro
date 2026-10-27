@@ -291,6 +291,7 @@ describe('Phase 2.5: Founder Control Layer & Security Guards', () => {
         id: 'sa-1',
         pincode: '474001',
         isServiceable: true,
+        isExpressSupported: true,
         city: 'Gwalior'
       }
     ];
