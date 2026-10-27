@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/pdf_receipt_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../booking/domain/booking_model.dart';
 
@@ -9,7 +10,16 @@ class CustomerInvoiceView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Invoice / Receipt')),
+      appBar: AppBar(
+        title: const Text('Invoice / Receipt'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.share_rounded),
+            tooltip: 'Download / Share Receipt PDF',
+            onPressed: () => PdfReceiptService.shareReceipt(context, booking),
+          ),
+        ],
+      ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('FixKaro', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroTheme.softFawn)),

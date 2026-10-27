@@ -763,18 +763,76 @@ class BookingRepository {
     return data as Map<String, dynamic>;
   }
 
+  int _currentBookingsPage = 1;
+  bool _hasMoreBookings = true;
+  bool _isLoadingMoreBookings = false;
+
+  int get currentBookingsPage => _currentBookingsPage;
+  bool get hasMoreBookings => _hasMoreBookings;
+  bool get isLoadingMoreBookings => _isLoadingMoreBookings;
+
   Future<List<dynamic>> fetchCustomerBookingsFromApi({
     ApiClient? apiClient,
+    int page = 1,
+    int limit = 20,
+    String? status,
   }) async {
     final client = apiClient ?? ApiClient();
-    final data = await client.get(ApiConfig.bookings);
-    return data as List<dynamic>;
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+    };
+    if (status != null && status.isNotEmpty) {
+      queryParams['status'] = status;
+    }
+    final uri = Uri.parse(ApiConfig.bookings).replace(queryParameters: queryParams);
+    final data = await client.get(uri.toString());
+    if (data is List) return data;
+    if (data is Map && data['data'] is List) return data['data'] as List<dynamic>;
+    return [];
+  }
+
+  Future<List<BookingModel>> fetchNextBookingsPage() async {
+    if (_isLoadingMoreBookings || !_hasMoreBookings) return bookingsNotifier.value;
+    _isLoadingMoreBookings = true;
+    try {
+      final nextPage = _currentBookingsPage + 1;
+      final list = await fetchCustomerBookingsFromApi(page: nextPage, limit: 20);
+      final newBookings = <BookingModel>[];
+      for (final item in list) {
+        if (item is Map<String, dynamic>) {
+          try {
+            newBookings.add(BookingModel.fromJson(item));
+          } catch (_) {}
+        }
+      }
+
+      if (newBookings.isEmpty) {
+        _hasMoreBookings = false;
+      } else {
+        _currentBookingsPage = nextPage;
+        final existingIds = bookingsNotifier.value.map((b) => b.id).toSet();
+        final filteredNew = newBookings.where((b) => !existingIds.contains(b.id)).toList();
+        if (filteredNew.isEmpty) {
+          _hasMoreBookings = false;
+        } else {
+          bookingsNotifier.value = [...bookingsNotifier.value, ...filteredNew];
+        }
+      }
+      return bookingsNotifier.value;
+    } catch (e) {
+      debugPrint('BookingRepository: fetchNextBookingsPage failed: $e');
+      return bookingsNotifier.value;
+    } finally {
+      _isLoadingMoreBookings = false;
+    }
   }
 
   Future<List<BookingModel>> syncBookingsFromBackend() async {
-
+    _currentBookingsPage = 1;
+    _hasMoreBookings = true;
     try {
-      final list = await fetchCustomerBookingsFromApi();
+      final list = await fetchCustomerBookingsFromApi(page: 1, limit: 20);
       final fetchedBookings = <BookingModel>[];
       for (final item in list) {
         if (item is Map<String, dynamic>) {

@@ -645,6 +645,7 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
 
 export async function getCustomerBookingsHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = getPrisma();
+  const query = (request.query as any) || {};
 
   const customerProfile = await prisma.customerProfile.findUnique({
     where: { userId: request.user!.userId }
@@ -653,20 +654,50 @@ export async function getCustomerBookingsHandler(request: FastifyRequest, reply:
   if (!customerProfile) {
     return reply.status(200).send({
       success: true,
-      data: []
+      data: [],
+      pagination: {
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+        hasMore: false
+      }
     });
   }
 
-  const bookings = await prisma.booking.findMany({
-    where: { customerId: customerProfile.id },
-    orderBy: { createdAt: 'desc' },
-    include: {
-      address: true,
-      bookingItems: {
-        include: { service: true }
-      }
+  const page = Math.max(1, parseInt(query.page || '1', 10));
+  const limit = Math.min(50, Math.max(1, parseInt(query.limit || '20', 10)));
+  const skip = (page - 1) * limit;
+
+  const where: any = { customerId: customerProfile.id };
+  if (query.status && typeof query.status === 'string') {
+    const statusUpper = query.status.trim().toUpperCase();
+    if (statusUpper === 'UPCOMING') {
+      where.status = { in: ['CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE'] };
+    } else if (statusUpper === 'ONGOING' || statusUpper === 'IN_PROGRESS') {
+      where.status = { in: ['WORK_IN_PROGRESS'] };
+    } else if (statusUpper === 'COMPLETED') {
+      where.status = 'COMPLETED';
+    } else if (statusUpper === 'CANCELLED') {
+      where.status = { in: ['CANCELLED', 'PAYMENT_FAILED'] };
     }
-  });
+  }
+
+  const [total, bookings] = await Promise.all([
+    prisma.booking.count({ where }),
+    prisma.booking.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+      include: {
+        address: true,
+        bookingItems: {
+          include: { service: true }
+        }
+      }
+    })
+  ]);
 
   const formatted = bookings.map(b => {
     const totalNum = Number(b.totalPaise);
@@ -684,7 +715,14 @@ export async function getCustomerBookingsHandler(request: FastifyRequest, reply:
 
   return reply.status(200).send({
     success: true,
-    data: formatted
+    data: formatted,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      hasMore: skip + bookings.length < total
+    }
   });
 }
 
