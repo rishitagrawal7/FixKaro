@@ -7,6 +7,7 @@ import '../../../core/services/storage_service.dart';
 import '../../admin/data/admin_repository.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
+import '../../home/data/saved_services_repository.dart';
 import '../domain/user_profile_model.dart';
 import '../services/customer_fcm_service.dart';
 
@@ -36,6 +37,9 @@ class ProfileRepository {
     } catch (_) {}
     try {
       CustomerFcmService.instance.initialize().catchError((_) {});
+    } catch (_) {}
+    try {
+      SavedServicesRepository.instance.syncOnLogin().catchError((_) {});
     } catch (_) {}
     // Silently check admin context — fire-and-forget, never blocks the customer flow.
     AdminRepository.instance.fetchMyAdminContext().catchError((_) => null);

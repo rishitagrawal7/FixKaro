@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
 import '../../../core/services/storage_service.dart';
 import 'home_repository.dart';
 
@@ -39,29 +41,78 @@ class SavedServicesRepository {
     return savedServiceIdsNotifier.value.contains(serviceId);
   }
 
-  void toggleSave(PopularService service) {
+  Future<void> toggleSave(PopularService service, {ApiClient? apiClient}) async {
     final current = Set<String>.from(savedServiceIdsNotifier.value);
-    if (current.contains(service.id)) {
+    final wasSaved = current.contains(service.id);
+    if (wasSaved) {
       current.remove(service.id);
     } else {
       current.add(service.id);
     }
     savedServiceIdsNotifier.value = current;
     _persist();
+
+    final client = apiClient ?? ApiClient();
+    try {
+      if (wasSaved) {
+        await client.delete(ApiConfig.customerFavoriteById(service.id));
+      } else {
+        await client.post(ApiConfig.customerFavoriteById(service.id), body: const {});
+      }
+    } catch (_) {}
   }
 
-  void saveService(PopularService service) {
+  Future<void> saveService(PopularService service, {ApiClient? apiClient}) async {
     final current = Set<String>.from(savedServiceIdsNotifier.value);
-    current.add(service.id);
-    savedServiceIdsNotifier.value = current;
-    _persist();
+    if (current.add(service.id)) {
+      savedServiceIdsNotifier.value = current;
+      _persist();
+      try {
+        final client = apiClient ?? ApiClient();
+        await client.post(ApiConfig.customerFavoriteById(service.id), body: const {});
+      } catch (_) {}
+    }
   }
 
-  void unsaveService(PopularService service) {
+  Future<void> unsaveService(PopularService service, {ApiClient? apiClient}) async {
     final current = Set<String>.from(savedServiceIdsNotifier.value);
-    current.remove(service.id);
-    savedServiceIdsNotifier.value = current;
-    _persist();
+    if (current.remove(service.id)) {
+      savedServiceIdsNotifier.value = current;
+      _persist();
+      try {
+        final client = apiClient ?? ApiClient();
+        await client.delete(ApiConfig.customerFavoriteById(service.id));
+      } catch (_) {}
+    }
+  }
+
+  Future<void> syncOnLogin({ApiClient? apiClient}) async {
+    try {
+      final client = apiClient ?? ApiClient();
+      final res = await client.get(ApiConfig.customerFavorites);
+      final serverIds = <String>{};
+      if (res is List) {
+        for (final item in res) {
+          if (item is Map && item['serviceId'] != null) {
+            serverIds.add(item['serviceId'].toString());
+          }
+        }
+      }
+
+      final localIds = Set<String>.from(savedServiceIdsNotifier.value);
+
+      for (final localId in localIds) {
+        if (!serverIds.contains(localId)) {
+          try {
+            await client.post(ApiConfig.customerFavoriteById(localId), body: const {});
+          } catch (_) {}
+        }
+      }
+
+      final merged = {...localIds, ...serverIds};
+      savedServiceIdsNotifier.value = merged;
+      _persist();
+    } catch (_) {}
   }
 
   void clearSaved() {

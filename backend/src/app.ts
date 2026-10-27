@@ -30,6 +30,7 @@ import { setServiceAreaPrismaClient } from './controllers/service-area.controlle
 import { customerProfileRoutes } from './routes/customer-profile.routes.js';
 import { couponRoutes } from './routes/coupon.routes.js';
 import { setCustomerProfilePrismaClient } from './controllers/customer-profile.controller.js';
+import { setCustomerFavoritesPrismaClient } from './controllers/customer-favorites.controller.js';
 import { customerSupportRoutes } from './routes/customer-support.routes.js';
 import { setCustomerSupportPrismaClient } from './controllers/customer-support.controller.js';
 import { logUnexpectedError } from './services/observability.service.js';
@@ -192,6 +193,7 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     setWarrantyPrismaClient(prisma);
     setServiceAreaPrismaClient(prisma);
     setCustomerProfilePrismaClient(prisma);
+    setCustomerFavoritesPrismaClient(prisma);
     setCustomerSupportPrismaClient(prisma);
   }
 

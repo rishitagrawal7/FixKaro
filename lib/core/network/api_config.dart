@@ -77,6 +77,8 @@ class ApiConfig {
   // Customer Profile & Notification endpoints
   static String get customerProfile => '$baseUrl/api/v1/profile';
   static String get customerFcmToken => '$baseUrl/api/v1/customer/notifications/fcm-token';
+  static String get customerFavorites => '$baseUrl/api/v1/customer/favorites';
+  static String customerFavoriteById(String serviceId) => '$baseUrl/api/v1/customer/favorites/$serviceId';
   static String bookingReview(String id) => '$baseUrl/api/v1/bookings/$id/review';
   static String get customerSupportTickets => '$baseUrl/api/v1/customer/support/tickets';
   static String customerSupportTicketById(String id) => '$baseUrl/api/v1/customer/support/tickets/$id';

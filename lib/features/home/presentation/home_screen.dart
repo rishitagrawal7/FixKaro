@@ -96,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final results = await Future.wait([
         _repository.fetchCategoriesFromApi(),
-        _repository.fetchServicesFromApi(),
+        _repository.fetchServicesFromApi(pincode: _locationState.pincode),
       ]);
       final cats = results[0] as List<ServiceCategory>;
       final servs = results[1] as List<PopularService>;
@@ -1087,6 +1087,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _locationState = resultState;
       });
+      _loadCatalog();
     }
   }
 

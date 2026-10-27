@@ -25,6 +25,11 @@ class PopularService {
     required this.categoryId,
     this.keywords = const [],
     this.tags = const [],
+    this.inclusions = const [],
+    this.exclusions = const [],
+    this.visitingPolicy,
+    this.faqs = const [],
+    this.reviews = const [],
   });
 
   final String id;
@@ -36,6 +41,11 @@ class PopularService {
   final String categoryId;
   final List<String> keywords;
   final List<String> tags;
+  final List<String> inclusions;
+  final List<String> exclusions;
+  final String? visitingPolicy;
+  final List<Map<String, dynamic>> faqs;
+  final List<Map<String, dynamic>> reviews;
 
   PopularService copyWith({
     String? id,
@@ -47,6 +57,11 @@ class PopularService {
     String? categoryId,
     List<String>? keywords,
     List<String>? tags,
+    List<String>? inclusions,
+    List<String>? exclusions,
+    String? visitingPolicy,
+    List<Map<String, dynamic>>? faqs,
+    List<Map<String, dynamic>>? reviews,
   }) {
     return PopularService(
       id: id ?? this.id,
@@ -58,6 +73,11 @@ class PopularService {
       categoryId: categoryId ?? this.categoryId,
       keywords: keywords ?? this.keywords,
       tags: tags ?? this.tags,
+      inclusions: inclusions ?? this.inclusions,
+      exclusions: exclusions ?? this.exclusions,
+      visitingPolicy: visitingPolicy ?? this.visitingPolicy,
+      faqs: faqs ?? this.faqs,
+      reviews: reviews ?? this.reviews,
     );
   }
 
@@ -72,6 +92,11 @@ class PopularService {
       'categoryId': categoryId,
       'keywords': keywords,
       'tags': tags,
+      'inclusions': inclusions,
+      'exclusions': exclusions,
+      'visitingPolicy': visitingPolicy,
+      'faqs': faqs,
+      'reviews': reviews,
     };
   }
 
@@ -90,6 +115,23 @@ class PopularService {
           const [],
       tags: (json['tags'] as List<dynamic>?)
               ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      inclusions: (json['inclusions'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      exclusions: (json['exclusions'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      visitingPolicy: json['visitingPolicy'] as String?,
+      faqs: (json['faqs'] as List<dynamic>?)
+              ?.map((e) => Map<String, dynamic>.from(e as Map))
+              .toList() ??
+          const [],
+      reviews: (json['reviews'] as List<dynamic>?)
+              ?.map((e) => Map<String, dynamic>.from(e as Map))
               .toList() ??
           const [],
     );
@@ -504,11 +546,12 @@ class HomeRepository {
     }).toList();
   }
 
-  Future<List<PopularService>> fetchServicesFromApi({String? categoryId, ApiClient? apiClient}) async {
+    Future<List<PopularService>> fetchServicesFromApi({String? categoryId, String? pincode, ApiClient? apiClient}) async {
     final client = apiClient ?? ApiClient();
-    final url = categoryId != null && categoryId.isNotEmpty
-        ? '${ApiConfig.services}?categoryId=$categoryId'
-        : ApiConfig.services;
+    final params = <String>[];
+    if (categoryId != null && categoryId.isNotEmpty) params.add('categoryId=$categoryId');
+    if (pincode != null && pincode.isNotEmpty) params.add('pincode=$pincode');
+    final url = params.isNotEmpty ? '${ApiConfig.services}?${params.join('&')}' : ApiConfig.services;
     final data = await client.get(url);
     final list = data as List<dynamic>;
     return list.map((item) {
@@ -519,7 +562,7 @@ class HomeRepository {
         id: map['id'] as String? ?? '',
         name: map['title'] as String? ?? map['name'] as String? ?? '',
         description: map['description'] as String? ?? '',
-        price: 'Starting ₹$basePriceRupees',
+        price: 'Starting \u20b9$basePriceRupees',
         rating: (map['rating'] as num?)?.toDouble() ??
             (map['averageRating'] as num?)?.toDouble() ??
             0.0,

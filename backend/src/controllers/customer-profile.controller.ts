@@ -337,12 +337,14 @@ export async function requestCustomerAccountDeletionHandler(request: FastifyRequ
       }
     });
 
-    await tx.customerProfile.update({
-      where: { id: user.customerProfile.id },
-      data: {
-        fullName: 'Deleted Customer',
-      }
-    });
+    if (user.customerProfile) {
+      await tx.customerProfile.update({
+        where: { id: user.customerProfile.id },
+        data: {
+          fullName: 'Deleted Customer',
+        }
+      });
+    }
 
     if ((tx as any).auditLog) {
       await tx.auditLog.create({

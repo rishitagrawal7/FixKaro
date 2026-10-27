@@ -107,6 +107,7 @@ model User {
   workerBlockedDates   WorkerBlockedDate[]
   workerCustomAvailabilities WorkerCustomAvailability[]
   bookingChatMessages  BookingChatMessage[] @relation("BookingMessageSender")
+  customerFavorites    CustomerFavorite[]   @relation("CustomerFavorites")
 
   @@index([phone])
   @@index([role])
@@ -288,6 +289,10 @@ model Service {
   isActive            Boolean  @default(true) @map("is_active")
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  inclusions          String?  @db.Text
+  exclusions          String?  @db.Text
+  visitingPolicy      String?  @map("visiting_policy") @db.Text
+  faqsJson            String?  @map("faqs_json") @db.Text
 
   category     ServiceCategory @relation(fields: [categoryId], references: [id])
   bookingItems BookingItem[]
@@ -2334,4 +2339,17 @@ model PlatformControlHistory {
   
   @@index([createdAt])
   @@map("platform_control_histories")
+}
+
+model CustomerFavorite {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  serviceId  String   @map("service_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  customer User @relation("CustomerFavorites", fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, serviceId])
+  @@index([customerId])
+  @@map("customer_favorites")
 }

@@ -18,7 +18,8 @@ function getPrisma(): PrismaClient {
 }
 
 const getServicesQuerySchema = z.object({
-  categoryId: z.string().uuid('Invalid categoryId format').optional()
+  categoryId: z.string().uuid('Invalid categoryId format').optional(),
+  pincode: z.string().regex(/^\d{6}$/, 'PIN code must be a valid 6-digit Indian postal code').optional()
 });
 
 const pincodeParamSchema = z.object({
@@ -79,13 +80,31 @@ export async function getServicesHandler(request: FastifyRequest, reply: Fastify
     });
   }
 
-  const { categoryId } = parseResult.data;
+  const { categoryId, pincode } = parseResult.data;
   const prisma = getPrisma();
+
+  let zoneFiltered = false;
+  let zoneCategoryIds: string[] | null = null;
+
+  if (pincode) {
+    const area = await (prisma as any).serviceArea.findUnique({ where: { pincode } });
+    if (area && area.isServiceable && area.supportedCategoryIds) {
+      const ids = (area.supportedCategoryIds as string)
+        .split(',')
+        .map((s: string) => s.trim())
+        .filter(Boolean);
+      if (ids.length > 0) {
+        zoneCategoryIds = ids;
+        zoneFiltered = true;
+      }
+    }
+  }
 
   const services = await prisma.service.findMany({
     where: {
       isActive: true,
-      ...(categoryId ? { categoryId } : {})
+      ...(categoryId ? { categoryId } : {}),
+      ...(zoneCategoryIds ? { categoryId: { in: zoneCategoryIds } } : {}),
     },
     include: {
       category: {
@@ -125,7 +144,8 @@ export async function getServicesHandler(request: FastifyRequest, reply: Fastify
 
   const responseBody = {
     success: true,
-    data: uniqueServices
+    data: uniqueServices,
+    zoneFiltered
   };
 
   // HTTP Caching & ETag (Task 3)
@@ -183,6 +203,26 @@ export async function getServiceByIdHandler(request: FastifyRequest, reply: Fast
 
   const basePricePaiseNum = Number(service.basePricePaise);
 
+  const inclusions: string[] = service.inclusions
+    ? service.inclusions.split('\n').map((l: string) => l.trim()).filter(Boolean)
+    : [];
+  const exclusions: string[] = service.exclusions
+    ? service.exclusions.split('\n').map((l: string) => l.trim()).filter(Boolean)
+    : [];
+  const visitingPolicy: string | null = service.visitingPolicy ?? null;
+
+  let faqs: { question: string; answer: string }[] = [];
+  if (service.faqsJson) {
+    try {
+      const parsed = JSON.parse(service.faqsJson);
+      if (Array.isArray(parsed)) {
+        faqs = parsed.filter(
+          (item: any) => item && typeof item.question === 'string' && typeof item.answer === 'string'
+        );
+      }
+    } catch (_) {}
+  }
+
   return reply.status(200).send({
     success: true,
     data: {
@@ -194,7 +234,12 @@ export async function getServiceByIdHandler(request: FastifyRequest, reply: Fast
       basePricePaise: basePricePaiseNum,
       basePriceRupees: Number((basePricePaiseNum / 100).toFixed(2)),
       taxRatePercent: Number((service.taxRateBasisPoints / 100).toFixed(2)),
-      durationMinutes: service.durationMinutes
+      durationMinutes: service.durationMinutes,
+      inclusions,
+      exclusions,
+      visitingPolicy,
+      faqs,
+      reviews: []
     }
   });
 }
