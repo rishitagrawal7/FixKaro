@@ -181,3 +181,30 @@ export function decryptData(ciphertext: string, secretKey: string): string | nul
     return null;
   }
 }
+
+export function maskPhone(phone: string): string {
+  if (!phone || phone.length < 4) return '***';
+  const clean = phone.trim();
+  const visible = clean.slice(-4);
+  const prefix = clean.startsWith('+91') ? '+91' : clean.startsWith('+') ? clean.slice(0, 3) : '';
+  const digitsToMask = clean.slice(prefix.length, clean.length - 4);
+  return `${prefix}${'X'.repeat(digitsToMask.length)}${visible}`;
+}
+
+export function maskAadhaar(aadhaar: string): string {
+  const digits = aadhaar.replace(/\D/g, '');
+  if (digits.length !== 12) return 'XXXX-XXXX-XXXX';
+  return `XXXX-XXXX-${digits.slice(-4)}`;
+}
+
+export function maskPan(pan: string): string {
+  const clean = pan.trim().toUpperCase();
+  if (clean.length !== 10) return 'XXXXXXXXXX';
+  return `${clean.slice(0, 2)}XXXXX${clean.slice(-3)}`;
+}
+
+export function maskBankAccount(account: string): string {
+  const clean = account.trim();
+  if (clean.length < 4) return '****';
+  return `${'X'.repeat(Math.max(0, clean.length - 4))}${clean.slice(-4)}`;
+}

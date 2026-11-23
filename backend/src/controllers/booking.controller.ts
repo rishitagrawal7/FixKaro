@@ -1,11 +1,9 @@
 let _supportsPlatformFeeCols: boolean | null = null;
 async function checkPlatformFeeColumnsSupport(prisma: any): Promise<boolean> {
   if (_supportsPlatformFeeCols !== null) return _supportsPlatformFeeCols;
-  if (typeof prisma?.$queryRawUnsafe !== 'function') return false;
+  if (typeof prisma?.$queryRaw !== 'function') return false;
   try {
-    const result = await prisma.$queryRawUnsafe(
-      "SELECT column_name FROM information_schema.columns WHERE table_name = 'bookings' AND column_name = 'platform_fee_paise' LIMIT 1;"
-    );
+    const result = await prisma.$queryRaw`SELECT column_name FROM information_schema.columns WHERE table_name = ${'bookings'} AND column_name = ${'platform_fee_paise'} LIMIT 1;`;
     _supportsPlatformFeeCols = Array.isArray(result) && result.length > 0;
   } catch (_) {
     _supportsPlatformFeeCols = false;

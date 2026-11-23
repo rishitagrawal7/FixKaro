@@ -2,6 +2,7 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { getEnv } from '../config/env.js';
+import { maskPhone } from '../utils/crypto.js';
 
 let prismaClient: PrismaClient | null = null;
 export const customerFcmTokenStore = new Map<string, string>();
@@ -353,7 +354,7 @@ export async function requestCustomerAccountDeletionHandler(request: FastifyRequ
           action: 'CUSTOMER_ACCOUNT_DELETION_REQUESTED',
           entityType: 'User',
           entityId: userId,
-          newState: { deletedAt: now.toISOString(), phone: user.phone }
+          newState: { deletedAt: now.toISOString(), phone: maskPhone(user.phone) }
         }
       });
     }
