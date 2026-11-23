@@ -1570,8 +1570,8 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
         newState: log.newState
       })),
       address: booking.address ? {
-        houseFlat: booking.address.houseFlat,
-        streetArea: booking.address.streetArea,
+        houseFlat: isAssignedToThisWorker ? booking.address.houseFlat : null,
+        streetArea: isAssignedToThisWorker ? booking.address.streetArea : null,
         city: booking.address.city,
         pincode: booking.address.pincode
       } : null,

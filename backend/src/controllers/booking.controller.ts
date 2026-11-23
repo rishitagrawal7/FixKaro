@@ -1065,12 +1065,13 @@ export async function getBookingTrackingHandler(request: FastifyRequest, reply: 
     const startJobOtp = (rawRef.length >= 4 ? rawRef.slice(-4) : tracking.bookingId.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
     const completionPin = (rawRef.length >= 4 ? rawRef.slice(0, 4) : tracking.bookingId.replaceAll(/\D/g, '').slice(0, 4)).padEnd(4, '7').slice(0, 4);
 
+    const isOwnerOrAdmin = request.user?.role === 'CUSTOMER' || request.user?.role === 'ADMIN' || request.user?.role === 'STAFF';
+
     return reply.status(200).send({
       success: true,
       data: {
         ...tracking,
-        startJobOtp,
-        completionPin
+        ...(isOwnerOrAdmin ? { startJobOtp, completionPin } : {})
       }
     });
   } catch (error: any) {
