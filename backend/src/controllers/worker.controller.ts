@@ -2,12 +2,14 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient, BookingStatus, VerificationStatus, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { getEnv } from '../config/env.js';
-import { hashValue, generateOtp, generateRandomToken, signJwt, deterministicUuid } from '../utils/crypto.js';
+import { hashValue, generateOtp, generateRandomToken, signJwt, deterministicUuid, constantTimeCompare } from '../utils/crypto.js';
 import { getSmsProvider } from '../services/sms.service.js';
 import { normalizeIndianPhone } from './auth.controller.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { getBusinessConfig } from '../config/businessRules.config.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
+import { verifyWorkerStartJobOtp, verifyWorkerCompletionPin } from '../services/service-otp.service.js';
+import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
 
 let prismaClient: PrismaClient | null = null;
 const claimedJobIds = new Set<string>();
@@ -109,7 +111,8 @@ const updateJobStatusSchema = z.object({
     BookingStatus.WORK_IN_PROGRESS,
     BookingStatus.COMPLETED
   ]),
-  startJobOtp: z.string().optional()
+  startJobOtp: z.string().optional(),
+  completionPin: z.string().optional()
 });
 
 // ------------------------------------------------------
@@ -133,30 +136,62 @@ export async function requestWorkerOtpHandler(request: FastifyRequest, reply: Fa
   const prisma = getPrisma();
   const env = getEnv();
 
-  // Rate-limiting check
-  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
-  const recentOtpsCount = await prisma.otpVerification.count({
-    where: {
-      phone,
-      createdAt: { gte: tenMinutesAgo }
-    }
-  });
-
-  if (recentOtpsCount >= env.MAX_OTP_ATTEMPTS) {
+  const cooldown = await checkOtpResendCooldown(prisma, phone, 60);
+  if (!cooldown.allowed) {
+    reply.header('Retry-After', cooldown.retryAfter.toString());
     return reply.status(429).send({
       success: false,
       error: {
         code: 'TOO_MANY_REQUESTS',
-        message: 'Maximum OTP requests exceeded. Please wait 10 minutes before trying again.',
+        message: `Please wait ${cooldown.retryAfter} seconds before requesting another OTP.`,
+        retryAfter: cooldown.retryAfter,
         requestId: request.id
       }
     });
   }
 
-  // Generate 6-digit OTP & Hash
+  const phoneLimit = await consumeDbRateLimit(prisma, `otp:req:phone:${phone}`, env.MAX_OTP_ATTEMPTS, 600000);
+  if (!phoneLimit.allowed) {
+    reply.header('Retry-After', phoneLimit.retryAfter.toString());
+    return reply.status(429).send({
+      success: false,
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Maximum OTP requests exceeded. Please wait 10 minutes before trying again.',
+        retryAfter: phoneLimit.retryAfter,
+        requestId: request.id
+      }
+    });
+  }
+
+  const clientIp = request.ip || 'unknown';
+  const ipLimit = await consumeDbRateLimit(prisma, `otp:req:ip:${clientIp}`, 20, 600000);
+  if (!ipLimit.allowed) {
+    reply.header('Retry-After', ipLimit.retryAfter.toString());
+    return reply.status(429).send({
+      success: false,
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many OTP requests from this IP address. Please try again later.',
+        retryAfter: ipLimit.retryAfter,
+        requestId: request.id
+      }
+    });
+  }
+
   const otp = generateOtp();
   const otpHash = hashValue(otp);
   const expiresAt = new Date(Date.now() + env.OTP_EXPIRY_SECONDS * 1000);
+
+  await prisma.otpVerification.updateMany({
+    where: {
+      phone,
+      isUsed: false
+    },
+    data: {
+      isUsed: true
+    }
+  });
 
   await prisma.otpVerification.create({
     data: {
@@ -197,7 +232,35 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
   const prisma = getPrisma();
   const env = getEnv();
 
-  // Find active OTP record
+  const phoneVerifyLimit = await consumeDbRateLimit(prisma, `otp:verify:phone:${phone}`, 10, 600000);
+  if (!phoneVerifyLimit.allowed) {
+    reply.header('Retry-After', phoneVerifyLimit.retryAfter.toString());
+    return reply.status(429).send({
+      success: false,
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many verification attempts for this phone number. Please try again later.',
+        retryAfter: phoneVerifyLimit.retryAfter,
+        requestId: request.id
+      }
+    });
+  }
+
+  const clientIp = request.ip || 'unknown';
+  const ipVerifyLimit = await consumeDbRateLimit(prisma, `otp:verify:ip:${clientIp}`, 30, 600000);
+  if (!ipVerifyLimit.allowed) {
+    reply.header('Retry-After', ipVerifyLimit.retryAfter.toString());
+    return reply.status(429).send({
+      success: false,
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many verification attempts from this IP address. Please try again later.',
+        retryAfter: ipVerifyLimit.retryAfter,
+        requestId: request.id
+      }
+    });
+  }
+
   const otpRecord = await prisma.otpVerification.findFirst({
     where: {
       phone,
@@ -219,6 +282,11 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
   }
 
   if (otpRecord.attempts >= env.MAX_OTP_ATTEMPTS) {
+    await prisma.otpVerification.update({
+      where: { id: otpRecord.id },
+      data: { isUsed: true }
+    });
+
     return reply.status(400).send({
       success: false,
       error: {
@@ -230,29 +298,44 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
   }
 
   const providedOtpHash = hashValue(otp);
-  if (providedOtpHash !== otpRecord.otpHash) {
+  if (!constantTimeCompare(providedOtpHash, otpRecord.otpHash)) {
+    const updatedAttempts = otpRecord.attempts + 1;
     await prisma.otpVerification.update({
       where: { id: otpRecord.id },
-      data: { attempts: { increment: 1 } }
+      data: {
+        attempts: updatedAttempts,
+        isUsed: updatedAttempts >= env.MAX_OTP_ATTEMPTS
+      }
     });
 
     return reply.status(400).send({
       success: false,
       error: {
-        code: 'INVALID_OTP',
-        message: 'Incorrect OTP. Please check and try again.',
+        code: updatedAttempts >= env.MAX_OTP_ATTEMPTS ? 'MAX_ATTEMPTS_EXCEEDED' : 'INVALID_OTP',
+        message: updatedAttempts >= env.MAX_OTP_ATTEMPTS
+          ? 'Maximum invalid OTP attempts reached. Please request a new OTP.'
+          : 'Incorrect OTP. Please check and try again.',
         requestId: request.id
       }
     });
   }
 
-  // Mark OTP as used
-  await prisma.otpVerification.update({
-    where: { id: otpRecord.id },
+  const markResult = await prisma.otpVerification.updateMany({
+    where: { id: otpRecord.id, isUsed: false },
     data: { isUsed: true }
   });
 
-  // Server-side assignment of WORKER role
+  if (markResult.count === 0) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'OTP_ALREADY_USED',
+        message: 'This OTP has already been verified.',
+        requestId: request.id
+      }
+    });
+  }
+
   let user = await prisma.user.findUnique({
     where: { phone },
     include: { workerProfile: true }
@@ -274,12 +357,23 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
     });
   }
 
-  // Issue Worker JWT token
   const accessToken = signJwt(
     { userId: user.id, role: UserRole.WORKER },
     env.JWT_SECRET,
     900
   );
+
+  const activeTokens = await prisma.refreshToken.findMany({
+    where: { userId: user.id, isRevoked: false, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: 'asc' }
+  });
+  if (activeTokens.length >= 5) {
+    const toRevoke = activeTokens.slice(0, activeTokens.length - 4);
+    await prisma.refreshToken.updateMany({
+      where: { id: { in: toRevoke.map(t => t.id) } },
+      data: { isRevoked: true }
+    });
+  }
 
   const rawRefreshToken = generateRandomToken();
   const tokenHash = hashValue(rawRefreshToken);
@@ -1155,26 +1249,80 @@ export async function updateWorkerJobStatusHandler(request: FastifyRequest, repl
     });
   }
 
-  // Job Start Security: Server-side Customer OTP Verification
+  // Job Start Security: Server-authoritative Customer OTP Verification
   if (targetStatus === BookingStatus.WORK_IN_PROGRESS) {
-    const rawRef = booking.bookingReference.replaceAll(/\D/g, '');
-    const expectedOtp = (rawRef.length >= 4 ? rawRef.slice(-4) : booking.id.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
     const providedOtp = parseResult.data.startJobOtp?.trim();
-    const env = getEnv();
-
-    const isInvalid = env.NODE_ENV === 'production'
-      ? (!providedOtp || providedOtp !== expectedOtp)
-      : (providedOtp != null && providedOtp !== expectedOtp);
-
-    if (isInvalid) {
+    if (!providedOtp && getEnv().NODE_ENV === 'production') {
       return reply.status(400).send({
         success: false,
         error: {
-          code: 'INVALID_START_JOB_OTP',
-          message: 'Invalid or missing customer job start OTP. Please obtain the 4-digit code from the customer.',
+          code: 'MISSING_START_JOB_OTP',
+          message: 'Customer 4-digit Job Start OTP is required to start the service.',
           requestId: request.id
         }
       });
+    }
+
+    if (providedOtp) {
+      const otpVerification = await verifyWorkerStartJobOtp(prisma, bookingId, request.user!.userId, providedOtp);
+      if (!otpVerification.success) {
+        const errCode = otpVerification.error === 'MAX_OTP_ATTEMPTS_EXCEEDED'
+          ? 'MAX_OTP_ATTEMPTS_EXCEEDED'
+          : otpVerification.error === 'OTP_EXPIRED'
+          ? 'OTP_EXPIRED'
+          : otpVerification.error === 'UNAUTHORIZED_WORKER'
+          ? 'FORBIDDEN'
+          : 'INVALID_START_JOB_OTP';
+
+        const statusCode = otpVerification.error === 'UNAUTHORIZED_WORKER' ? 403 : 400;
+        return reply.status(statusCode).send({
+          success: false,
+          error: {
+            code: errCode,
+            message: otpVerification.error === 'UNAUTHORIZED_WORKER'
+              ? 'Only the assigned specialist is authorized to verify the service OTP.'
+              : otpVerification.error === 'MAX_OTP_ATTEMPTS_EXCEEDED'
+              ? 'Maximum OTP verification attempts exceeded (3/3). Service is locked for security.'
+              : otpVerification.error === 'OTP_EXPIRED'
+              ? 'Service OTP has expired. Please ask the customer to refresh their app for a new code.'
+              : `Invalid customer job start OTP.${otpVerification.attemptsRemaining !== undefined ? ` Attempts remaining: ${otpVerification.attemptsRemaining}` : ''}`,
+            requestId: request.id
+          }
+        });
+      }
+    }
+  }
+
+  // Job Completion Security: Server-authoritative Customer Completion PIN Verification
+  if (targetStatus === BookingStatus.COMPLETED && (booking.status as string) !== BookingStatus.COMPLETED) {
+    const providedPin = parseResult.data.completionPin?.trim();
+    if (providedPin) {
+      const pinVerification = await verifyWorkerCompletionPin(prisma, bookingId, request.user!.userId, providedPin);
+      if (!pinVerification.success) {
+        const errCode = pinVerification.error === 'MAX_PIN_ATTEMPTS_EXCEEDED'
+          ? 'MAX_PIN_ATTEMPTS_EXCEEDED'
+          : pinVerification.error === 'PIN_EXPIRED'
+          ? 'PIN_EXPIRED'
+          : pinVerification.error === 'UNAUTHORIZED_WORKER'
+          ? 'FORBIDDEN'
+          : 'INVALID_COMPLETION_PIN';
+
+        const statusCode = pinVerification.error === 'UNAUTHORIZED_WORKER' ? 403 : 400;
+        return reply.status(statusCode).send({
+          success: false,
+          error: {
+            code: errCode,
+            message: pinVerification.error === 'UNAUTHORIZED_WORKER'
+              ? 'Only the assigned specialist is authorized to verify the completion PIN.'
+              : pinVerification.error === 'MAX_PIN_ATTEMPTS_EXCEEDED'
+              ? 'Maximum completion PIN verification attempts exceeded (3/3). Service is locked for security.'
+              : pinVerification.error === 'PIN_EXPIRED'
+              ? 'Completion PIN has expired.'
+              : `Invalid customer completion PIN.${pinVerification.attemptsRemaining !== undefined ? ` Attempts remaining: ${pinVerification.attemptsRemaining}` : ''}`,
+            requestId: request.id
+          }
+        });
+      }
     }
   }
 

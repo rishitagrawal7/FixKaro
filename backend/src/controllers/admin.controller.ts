@@ -1,3 +1,4 @@
+import { getEffectivePermissions, getPresetPermissions, checkIsSuperAdmin, hasPermission } from '../utils/rbac.helper.js';
 import crypto from 'node:crypto';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient, BookingStatus, VerificationStatus, UserRole } from '@prisma/client';
@@ -7,6 +8,7 @@ import { getCounters, getCriticalLogs } from '../services/observability.service.
 import { getBusinessConfig, updateBusinessConfig, BusinessConfig } from '../config/businessRules.config.js';
 import { getEnv } from '../config/env.js';
 import { signJwt, generateRandomToken, hashValue, hashPassword, verifyPassword } from '../utils/crypto.js';
+import { consumeDbRateLimit } from '../services/rate-limit.service.js';
 
 export const SYSTEM_PERMISSIONS = [
   { code: 'customers:view', name: 'View Customers', category: 'Customers' },
@@ -55,76 +57,64 @@ function getPrisma(): PrismaClient {
  * user has admin access and to render only the actions they are authorised to perform.
  */
 export async function getAdminMeHandler(request: FastifyRequest, reply: FastifyReply) {
-  const role = request.user?.role;
-
-  if (role !== 'ADMIN' && role !== 'STAFF') {
-    return reply.status(403).send({
+  const user = request.user;
+  if (!user) {
+    return reply.status(401).send({
       success: false,
-      error: {
-        code: 'FORBIDDEN',
-        message: 'Access denied. Administrative or staff privilege required.',
-        requestId: request.id
-      }
+      error: { code: 'UNAUTHORIZED', message: 'Authentication required.', requestId: request.id }
     });
   }
 
   const prisma = getPrisma();
-  const adminUser = await prisma.adminUser.findFirst({
-    where: { userId: request.user!.userId },
-    include: {
-      adminUserRoles: {
-        include: {
-          role: {
-            include: {
-              rolePermissions: {
-                include: { permission: true }
+  let adminUser: any = null;
+  try {
+    adminUser = await (prisma as any).adminUser.findFirst({
+      where: { userId: user.userId },
+      include: {
+        adminUserRoles: {
+          include: {
+            role: {
+              include: {
+                rolePermissions: {
+                  include: { permission: true }
+                }
               }
             }
           }
         }
       }
-    }
-  });
+    });
+  } catch (_) {}
 
   const roles = (adminUser?.adminUserRoles ?? []).map((aur: any) => aur.role?.name?.toUpperCase().trim());
-  const hasSuperAdminRole = roles.includes('SUPER_ADMIN') || (role === 'ADMIN' && roles.length === 0);
-  const displayName = adminUser?.fullName ?? (role === 'ADMIN' ? 'FixKaro Admin' : 'Staff User');
+  const primaryRole = roles[0] || ((user.role || (user.isSuperAdmin ? 'SUPER_ADMIN' : 'STAFF')) as string).toUpperCase();
+  const isSuper = user.isSuperAdmin || primaryRole === 'SUPER_ADMIN' || (primaryRole === 'ADMIN' && roles.length === 0);
 
-  // ADMIN has unrestricted access — return wildcard permission set.
-  if (role === 'ADMIN') {
-    return reply.status(200).send({
-      success: true,
-      data: {
-        name: displayName,
-        fullName: displayName,
-        role: 'ADMIN',
-        isAdmin: true,
-        isSuperAdmin: hasSuperAdminRole,
-        permissions: SYSTEM_PERMISSIONS.map((p) => p.code)
-      }
-    });
-  }
+  const displayName = adminUser?.fullName ?? (isSuper ? 'Rishit (Founder)' : 'Admin Staff');
+  const effectiveRole = primaryRole;
 
-  // STAFF — resolve granular permissions from DB.
-
-  const permissionCodes = new Set<string>();
+  const effectivePerms = getEffectivePermissions(effectiveRole, adminUser?.customPermissions || []);
   for (const aur of adminUser?.adminUserRoles ?? []) {
     for (const rp of aur.role?.rolePermissions ?? []) {
-      if (rp.permission?.code) permissionCodes.add(rp.permission.code);
+      if (rp.permission?.code) effectivePerms.add(rp.permission.code);
     }
   }
 
   return reply.status(200).send({
     success: true,
     data: {
-      role: 'STAFF',
-      isAdmin: false,
-      isSuperAdmin: false,
-      permissions: Array.from(permissionCodes)
+      userId: user.userId,
+      name: displayName,
+      fullName: displayName,
+      role: effectiveRole,
+      badge: effectiveRole,
+      department: adminUser?.department || 'Operations',
+      isAdmin: isSuper || effectiveRole === 'ADMIN',
+      isSuperAdmin: isSuper,
+      permissions: Array.from(effectivePerms)
     }
   });
 }
-
 
 const assignWorkerSchema = z.object({
   workerId: z.string().uuid('Invalid workerId format')
@@ -1054,14 +1044,16 @@ export async function adminUpdateWorkerAccountStatusHandler(request: FastifyRequ
 
 // ── ADMIN CATALOG MANAGEMENT ─────────────────────────────────────────────────
 export async function adminCreateServiceHandler(request: FastifyRequest, reply: FastifyReply) {
-  if (!request.user || !['ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
+  const role = (request.user?.role || '').toUpperCase();
+  const isSuper = request.user?.isSuperAdmin || role === 'SUPER_ADMIN';
+  if (!request.user || (!isSuper && !['ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(role))) {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'Access denied. Administrative privileges required.', requestId: request.id }
     });
   }
 
-  const { categoryId, title, description, basePricePaise, durationMinutes, isActive } = request.body as any;
+  const { categoryId, title, description, basePricePaise, durationMinutes, isActive, imageUrl, inclusions, exclusions } = request.body as any;
   if (!categoryId || !title || basePricePaise === undefined) {
     return reply.status(400).send({
       success: false,
@@ -1070,13 +1062,47 @@ export async function adminCreateServiceHandler(request: FastifyRequest, reply: 
   }
 
   const prisma = getPrisma();
+
+  // Validate or resolve categoryId
+  let targetCategoryId = categoryId;
+  const existingCat = await (typeof prisma.serviceCategory?.findFirst === 'function'
+    ? prisma.serviceCategory.findFirst({
+        where: {
+          OR: [
+            { id: categoryId },
+            { slug: categoryId },
+            { name: { equals: categoryId, mode: 'insensitive' } }
+          ]
+        }
+      })
+    : typeof prisma.serviceCategory?.findUnique === 'function'
+    ? prisma.serviceCategory.findUnique({ where: { id: categoryId } })
+    : null);
+
+  if (existingCat) {
+    targetCategoryId = existingCat.id;
+  } else {
+    // Fallback to first existing category
+    const anyCat = await (typeof prisma.serviceCategory?.findFirst === 'function'
+      ? prisma.serviceCategory.findFirst()
+      : typeof prisma.serviceCategory?.findMany === 'function'
+      ? (await prisma.serviceCategory.findMany())?.[0]
+      : null);
+    if (anyCat) {
+      targetCategoryId = anyCat.id;
+    }
+  }
+
   const newService = await prisma.service.create({
     data: {
-      categoryId,
+      categoryId: targetCategoryId,
       title,
       description: description || null,
       basePricePaise: BigInt(basePricePaise),
       durationMinutes: durationMinutes || 60,
+      imageUrl: imageUrl || null,
+      inclusions: inclusions || null,
+      exclusions: exclusions || null,
       isActive: isActive !== undefined ? isActive : true
     }
   });
@@ -1101,58 +1127,535 @@ export async function adminCreateServiceHandler(request: FastifyRequest, reply: 
   });
 }
 
-export async function adminUpdateServiceHandler(request: FastifyRequest, reply: FastifyReply) {
-  if (!request.user || !['ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
+export async function adminUpdateServiceHandler(request, reply) {
+  const userRole = (request.user && request.user.role || "").toUpperCase();
+  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS", "FINANCE"].includes(userRole))) {
     return reply.status(403).send({
       success: false,
-      error: { code: 'FORBIDDEN', message: 'Access denied. Administrative privileges required.', requestId: request.id }
+      error: { code: "FORBIDDEN", message: "Access denied. Administrative privileges required.", requestId: request.id }
     });
   }
-
-  const { id: serviceId } = request.params as { id: string };
-  const { title, description, basePricePaise, durationMinutes, isActive } = request.body as any;
-
+  const { id: serviceId } = request.params;
+  const body = request.body || {};
+  const { title, description, basePricePaise, durationMinutes, isActive, reason } = body;
   const prisma = getPrisma();
   const service = await prisma.service.findUnique({ where: { id: serviceId } });
   if (!service) {
     return reply.status(404).send({
       success: false,
-      error: { code: 'NOT_FOUND', message: 'Service not found.', requestId: request.id }
+      error: { code: "NOT_FOUND", message: "Service not found.", requestId: request.id }
     });
   }
-
-  const updateData: any = {};
+  const updateData = {};
   if (title !== undefined) updateData.title = title;
   if (description !== undefined) updateData.description = description;
   if (basePricePaise !== undefined) updateData.basePricePaise = BigInt(basePricePaise);
   if (durationMinutes !== undefined) updateData.durationMinutes = durationMinutes;
   if (isActive !== undefined) updateData.isActive = isActive;
-
-  const updated = await prisma.service.update({
-    where: { id: serviceId },
-    data: updateData
-  });
-
+  const updated = await prisma.service.update({ where: { id: serviceId }, data: updateData });
+  let actorName = request.user.fullName || request.user.name;
+  if (!actorName && request.user.userId) {
+    try {
+      const u = await prisma.user.findUnique({ where: { id: request.user.userId } });
+      if (u) actorName = u.fullName || u.name;
+    } catch (_) {}
+  }
+  if (!actorName) actorName = "Admin";
+  const defaultReason = isActive !== undefined ? (isActive ? "Service enabled via Admin Console" : "Service disabled via Admin Console") : "Service updated via Admin Console";
   await prisma.auditLog.create({
     data: {
       actorId: request.user.userId,
-      action: 'ADMIN_SERVICE_UPDATED',
-      entityType: 'Service',
+      action: "ADMIN_SERVICE_UPDATED",
+      entityType: "Service",
       entityId: serviceId,
-      newState: updateData
+      oldState: { isActive: service.isActive, title: service.title, basePricePaise: Number(service.basePricePaise) },
+      newState: { ...updateData, basePricePaise: updateData.basePricePaise ? Number(updateData.basePricePaise) : undefined, actorName, reason: reason || defaultReason }
+    }
+  }).catch(() => {});
+  return reply.status(200).send({
+    success: true,
+    message: "Service updated successfully.",
+    data: { ...updated, basePricePaise: Number(updated.basePricePaise) }
+  });
+}
+
+// -- GET /api/v1/admin/services/:id/price-history
+export async function getServicePriceHistoryHandler(request, reply) {
+  const userRole = (request.user && request.user.role || "").toUpperCase();
+  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS", "FINANCE"].includes(userRole))) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied.", requestId: request.id } });
+  }
+  const { id: serviceId } = request.params;
+  const prisma = getPrisma();
+  try {
+    const rows = await prisma.servicePriceHistory.findMany({ where: { serviceId }, orderBy: { createdAt: "desc" }, take: 50 });
+    return reply.status(200).send({ success: true, data: rows.map((r) => ({ id: r.id, oldPricePaise: Number(r.oldPricePaise), newPricePaise: Number(r.newPricePaise), reason: r.reason, changedBy: r.changedBy, effectiveFrom: r.effectiveFrom, createdAt: r.createdAt })) });
+  } catch (err) {
+    return reply.status(500).send({ success: false, error: { code: "PRICE_HISTORY_FETCH_FAILED", message: err && err.message, requestId: request.id } });
+  }
+}
+
+// -- PATCH /api/v1/admin/services/:id/price
+export async function updateServicePriceHandler(request: any, reply: any) {
+  const prisma = getPrisma();
+  const isSuper = await checkIsSuperAdmin(request.user, prisma);
+  
+  // Permission-based: SUPER_ADMIN or pricing:edit permission allowed
+  let allowed = isSuper;
+  if (!allowed) {
+    const role = (request.user?.role || '').toUpperCase();
+    const customPerms = request.user?.customPermissions || [];
+    const perms = request.user?.permissions || getEffectivePermissions(role, customPerms);
+    allowed = hasPermission(perms, 'pricing:edit');
+  }
+
+  if (!allowed) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "pricing:edit permission required to change prices.", requestId: request.id } });
+  }
+
+  const { id: serviceId } = request.params;
+  const { newPricePaise, basePricePaise, reason, effectiveFrom } = request.body || {};
+  const priceToSet = newPricePaise !== undefined ? newPricePaise : basePricePaise;
+  if (typeof priceToSet !== "number" || priceToSet < 0) {
+    return reply.status(400).send({ success: false, error: { code: "BAD_REQUEST", message: "newPricePaise or basePricePaise (non-negative integer) is required.", requestId: request.id } });
+  }
+  if (!reason || typeof reason !== "string" || reason.trim().length < 3) {
+    return reply.status(400).send({ success: false, error: { code: "BAD_REQUEST", message: "reason (min 3 chars) is required for price changes.", requestId: request.id } });
+  }
+  const service = await prisma.service.findUnique({ where: { id: serviceId } });
+  if (!service) { return reply.status(404).send({ success: false, error: { code: "NOT_FOUND", message: "Service not found.", requestId: request.id } }); }
+  const oldPricePaise = Number(service.basePricePaise);
+  const diffPaise = Math.abs(priceToSet - oldPricePaise);
+  const percentChange = oldPricePaise > 0 ? (diffPaise / oldPricePaise) * 100 : 0;
+
+  // Maker-checker threshold check for non-SUPER_ADMIN
+  if (!isSuper) {
+    const { getPlatformControls } = await import('../services/platform-control.service.js');
+    const controls = await getPlatformControls(prisma);
+    const limitPaise = controls.payoutAdjustmentLimitPaise || BigInt(500000); // ₹5,000
+    // Large change: percent > 25% or amount > approval limit
+    if (percentChange > 25 || BigInt(diffPaise) > limitPaise) {
+      const approvalId = `APR-PRICE-${Date.now()}`;
+      const approvalPayload = {
+        id: approvalId,
+        entityType: 'SERVICE_PRICE_CHANGE',
+        entityId: serviceId,
+        serviceTitle: service.title,
+        oldPricePaise,
+        newPricePaise: priceToSet,
+        diffPaise,
+        percentChange: Number(percentChange.toFixed(2)),
+        reason: reason.trim(),
+        requesterId: request.user.userId || request.user.id,
+        status: 'PENDING_APPROVAL',
+        createdAt: new Date().toISOString()
+      };
+
+      if ((prisma as any).platformRuleDefinition?.create) {
+        try {
+          await (prisma as any).platformRuleDefinition.create({
+            data: {
+              ruleId: approvalId,
+              ruleName: `Price Change (${percentChange.toFixed(1)}%): ${service.title}`,
+              category: 'APPROVAL_REQUEST',
+              conditionJson: JSON.stringify(approvalPayload),
+              valueJson: reason.trim(),
+              priority: 1,
+              isActive: true,
+              approvalStatus: 'PENDING_APPROVAL',
+              approvedBy: request.user.userId || request.user.id
+            }
+          });
+        } catch (_) {}
+      }
+
+      if ((prisma as any).auditLog?.create) {
+        await (prisma as any).auditLog.create({
+          data: {
+            actorId: request.user.userId || request.user.id,
+            action: 'PRICE_CHANGE_ROUTED_FOR_APPROVAL',
+            entityType: 'SERVICE',
+            entityId: serviceId,
+            newState: approvalPayload
+          }
+        }).catch(() => {});
+      }
+
+      return reply.status(202).send({
+        success: true,
+        pendingApproval: true,
+        approvalId,
+        message: `Price change of ₹${(diffPaise / 100).toFixed(0)} (${percentChange.toFixed(1)}%) exceeds approval limit and has been sent for approval to Super Admin.`,
+        data: {
+          approvalId,
+          serviceId,
+          oldPricePaise,
+          newPricePaise: priceToSet,
+          status: 'PENDING_APPROVAL'
+        }
+      });
+    }
+  }
+
+  await prisma.service.update({ where: { id: serviceId }, data: { basePricePaise: BigInt(priceToSet) } });
+  await prisma.servicePriceHistory.create({
+    data: {
+      serviceId,
+      oldPricePaise: BigInt(oldPricePaise),
+      newPricePaise: BigInt(priceToSet),
+      reason: reason.trim(),
+      changedBy: request.user.userId || request.user.id,
+      effectiveFrom: effectiveFrom ? new Date(effectiveFrom) : new Date(),
+    }
+  });
+  let actorName = request.user.fullName || request.user.name;
+  if (!actorName && request.user.userId) {
+    try {
+      const u = await prisma.user.findUnique({ where: { id: request.user.userId } });
+      if (u) actorName = u.fullName || u.name;
+    } catch (_) {}
+  }
+  if (!actorName) actorName = "Admin";
+  await prisma.auditLog.create({ data: { actorId: request.user.userId || request.user.id, action: "ADMIN_SERVICE_PRICE_UPDATED", entityType: "Service", entityId: serviceId, oldState: { basePricePaise: oldPricePaise }, newState: { basePricePaise: priceToSet, reason: reason.trim(), actorName } } }).catch(() => {});
+  return reply.status(200).send({ success: true, message: "Price updated. Applies to new bookings only.", data: { serviceId, oldPricePaise, newPricePaise: priceToSet } });
+}
+
+// -- GET /api/v1/admin/services/:id/area-prices
+export async function getServiceAreaPricesHandler(request, reply) {
+  const userRole = (request.user && request.user.role || "").toUpperCase();
+  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS", "FINANCE"].includes(userRole))) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied.", requestId: request.id } });
+  }
+  const { id: serviceId } = request.params;
+  const prisma = getPrisma();
+  try {
+    const rows = await prisma.areaServicePrice.findMany({ where: { serviceId }, orderBy: { pincode: "asc" } });
+    return reply.status(200).send({ success: true, data: rows.map((r) => ({ id: r.id, pincode: r.pincode, customPricePaise: r.customPricePaise !== null ? Number(r.customPricePaise) : null, isAvailable: r.isAvailable })) });
+  } catch (err) {
+    return reply.status(500).send({ success: false, error: { code: "AREA_PRICES_FETCH_FAILED", message: err && err.message, requestId: request.id } });
+  }
+}
+
+// -- PUT /api/v1/admin/services/:id/area-prices/:pincode
+export async function upsertServiceAreaPriceHandler(request, reply) {
+  const userRole = (request.user && request.user.role || "").toUpperCase();
+  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!request.user || (!isSuper && userRole !== "ADMIN")) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "SUPER_ADMIN required.", requestId: request.id } });
+  }
+  const { id: serviceId, pincode } = request.params;
+  const { customPricePaise, isAvailable } = request.body || {};
+  const prisma = getPrisma();
+  try {
+    const record = await prisma.areaServicePrice.upsert({
+      where: { serviceId_pincode: { serviceId, pincode } },
+      update: { ...(customPricePaise !== undefined ? { customPricePaise: customPricePaise !== null ? BigInt(customPricePaise) : null } : {}), ...(isAvailable !== undefined ? { isAvailable } : {}) },
+      create: { serviceId, pincode, customPricePaise: (customPricePaise !== null && customPricePaise !== undefined) ? BigInt(customPricePaise) : null, isAvailable: isAvailable !== undefined ? isAvailable : true }
+    });
+    const actorName2 = request.user.fullName || request.user.name || "Admin";
+    await prisma.auditLog.create({ data: { actorId: request.user.userId, action: "ADMIN_AREA_PRICE_UPSERTED", entityType: "AreaServicePrice", entityId: record.id, newState: { serviceId, pincode, customPricePaise, isAvailable, actorName: actorName2 } } }).catch(() => {});
+    return reply.status(200).send({ success: true, data: { ...record, customPricePaise: record.customPricePaise !== null ? Number(record.customPricePaise) : null } });
+  } catch (err) {
+    return reply.status(500).send({ success: false, error: { code: "AREA_PRICE_UPSERT_FAILED", message: err && err.message, requestId: request.id } });
+  }
+}
+
+// ── ADMIN SERVICE DUPLICATE ───────────────────────────────────────────────
+export async function duplicateServiceHandler(request: FastifyRequest, reply: FastifyReply) {
+  const userRole = (request.user && request.user.role || "").toUpperCase();
+  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS"].includes(userRole))) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied.", requestId: request.id } });
+  }
+  const { id: serviceId } = request.params as { id: string };
+  const prisma = getPrisma();
+  const original = await prisma.service.findUnique({ where: { id: serviceId } });
+  if (!original) {
+    return reply.status(404).send({ success: false, error: { code: "NOT_FOUND", message: "Service not found.", requestId: request.id } });
+  }
+
+  const newTitle = `${original.title} (Copy)`;
+  const duplicated = await prisma.service.create({
+    data: {
+      categoryId: original.categoryId,
+      title: newTitle,
+      description: original.description,
+      basePricePaise: original.basePricePaise,
+      taxRateBasisPoints: original.taxRateBasisPoints,
+      durationMinutes: original.durationMinutes,
+      isActive: false,
+      inclusions: original.inclusions,
+      exclusions: original.exclusions,
+      visitingPolicy: original.visitingPolicy,
+      faqsJson: original.faqsJson,
+      imageUrl: original.imageUrl,
+    }
+  });
+
+  const actorName = (request.user as any)?.fullName || (request.user as any)?.name || "Admin";
+  await prisma.auditLog.create({
+    data: {
+      actorId: (request.user as any)?.userId || "admin",
+      action: "ADMIN_SERVICE_DUPLICATED",
+      entityType: "Service",
+      entityId: duplicated.id,
+      newState: {
+        originalId: original.id,
+        title: duplicated.title,
+        basePricePaise: Number(duplicated.basePricePaise),
+        isActive: false,
+        actorName,
+        reason: `Duplicated from service ${original.title}`
+      }
     }
   }).catch(() => {});
 
-  return reply.status(200).send({
+  return reply.status(201).send({
     success: true,
-    message: 'Service updated successfully.',
+    message: "Service duplicated successfully as inactive copy.",
     data: {
-      ...updated,
-      basePricePaise: Number(updated.basePricePaise)
+      ...duplicated,
+      basePricePaise: Number(duplicated.basePricePaise)
     }
   });
 }
 
+// ── ADMIN SERVICE FUTURE BOOKINGS ─────────────────────────────────────────
+export async function getServiceFutureBookingsHandler(request: FastifyRequest, reply: FastifyReply) {
+  const { id: serviceId } = request.params as { id: string };
+  const prisma = getPrisma();
+  try {
+    const bookingItems = await prisma.bookingItem.findMany({
+      where: {
+        serviceId,
+        booking: {
+          status: { in: ['PENDING', 'CONFIRMED', 'ASSIGNED', 'IN_PROGRESS'] }
+        }
+      },
+      include: {
+        booking: {
+          select: { id: true, bookingReference: true, status: true, scheduledAt: true }
+        }
+      }
+    });
+
+    return reply.status(200).send({
+      success: true,
+      data: {
+        count: bookingItems.length,
+        bookings: bookingItems.map((bi: any) => bi.booking)
+      }
+    });
+  } catch (err: any) {
+    return reply.status(500).send({
+      success: false,
+      error: { code: 'FUTURE_BOOKINGS_ERROR', message: err.message, requestId: request.id }
+    });
+  }
+}
+
+// ── ADMIN SERVICE BULK STATUS UPDATE ──────────────────────────────────────
+export async function bulkUpdateServiceStatusHandler(request: FastifyRequest, reply: FastifyReply) {
+  const userRole = (request.user && request.user.role || "").toUpperCase();
+  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS"].includes(userRole))) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied.", requestId: request.id } });
+  }
+  const { serviceIds, isActive, reason } = (request.body as any) || {};
+  if (!Array.isArray(serviceIds) || serviceIds.length === 0 || typeof isActive !== 'boolean') {
+    return reply.status(400).send({ success: false, error: { code: "BAD_REQUEST", message: "serviceIds array and isActive boolean are required.", requestId: request.id } });
+  }
+  const prisma = getPrisma();
+  const actorName = (request.user as any)?.fullName || (request.user as any)?.name || "Admin";
+
+  const updated = await prisma.service.updateMany({
+    where: { id: { in: serviceIds } },
+    data: { isActive }
+  });
+
+  for (const sId of serviceIds) {
+    await prisma.auditLog.create({
+      data: {
+        actorId: (request.user as any)?.userId || "admin",
+        action: isActive ? "ADMIN_SERVICE_BULK_ACTIVATED" : "ADMIN_SERVICE_BULK_DEACTIVATED",
+        entityType: "Service",
+        entityId: sId,
+        newState: { isActive, reason: reason || `Bulk ${isActive ? 'activated' : 'deactivated'}`, actorName }
+      }
+    }).catch(() => {});
+  }
+
+  return reply.status(200).send({
+    success: true,
+    message: `${updated.count} services updated.`,
+    count: updated.count
+  });
+}
+
+// ── ADMIN SERVICE BULK PRICE UPDATE ───────────────────────────────────────
+export async function bulkUpdateServicePriceHandler(request: FastifyRequest, reply: FastifyReply) {
+  const prisma = getPrisma();
+  const isSuper = await checkIsSuperAdmin(request.user as any, prisma);
+  
+  // Permission-based: SUPER_ADMIN or pricing:edit permission allowed
+  let allowed = isSuper;
+  if (!allowed) {
+    const role = ((request.user as any)?.role || '').toUpperCase();
+    const customPerms = (request.user as any)?.customPermissions || [];
+    const perms = (request.user as any)?.permissions || getEffectivePermissions(role, customPerms);
+    allowed = hasPermission(perms, 'pricing:edit');
+  }
+
+  if (!allowed) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "pricing:edit permission required to change prices.", requestId: request.id } });
+  }
+
+  const { serviceIds, percent, direction, reason } = (request.body as any) || {};
+  if (!Array.isArray(serviceIds) || serviceIds.length === 0 || typeof percent !== 'number' || percent <= 0) {
+    return reply.status(400).send({ success: false, error: { code: "BAD_REQUEST", message: "serviceIds and positive percent required.", requestId: request.id } });
+  }
+  if (!reason || typeof reason !== 'string' || reason.trim().length < 3) {
+    return reply.status(400).send({ success: false, error: { code: "BAD_REQUEST", message: "reason (min 3 chars) is required.", requestId: request.id } });
+  }
+
+  // Maker-checker threshold check for non-SUPER_ADMIN: percent > 25% or bulk count > 5 requires approval
+  if (!isSuper && (percent > 25 || serviceIds.length > 5)) {
+    const approvalId = `APR-BULK-PRICE-${Date.now()}`;
+    const approvalPayload = {
+      id: approvalId,
+      entityType: 'SERVICE_BULK_PRICE_CHANGE',
+      serviceIds,
+      serviceCount: serviceIds.length,
+      percent,
+      direction,
+      reason: reason.trim(),
+      requesterId: (request.user as any)?.userId || (request.user as any)?.id,
+      status: 'PENDING_APPROVAL',
+      createdAt: new Date().toISOString()
+    };
+
+    if ((prisma as any).platformRuleDefinition?.create) {
+      try {
+        await (prisma as any).platformRuleDefinition.create({
+          data: {
+            ruleId: approvalId,
+            ruleName: `Bulk Price Change (${direction} ${percent}% across ${serviceIds.length} services)`,
+            category: 'APPROVAL_REQUEST',
+            conditionJson: JSON.stringify(approvalPayload),
+            valueJson: reason.trim(),
+            priority: 1,
+            isActive: true,
+            approvalStatus: 'PENDING_APPROVAL',
+            approvedBy: (request.user as any)?.userId || (request.user as any)?.id
+          }
+        });
+      } catch (_) {}
+    }
+
+    if ((prisma as any).auditLog?.create) {
+      await (prisma as any).auditLog.create({
+        data: {
+          actorId: (request.user as any)?.userId || (request.user as any)?.id,
+          action: 'BULK_PRICE_CHANGE_ROUTED_FOR_APPROVAL',
+          entityType: 'SERVICE_BULK',
+          newState: approvalPayload
+        }
+      }).catch(() => {});
+    }
+
+    return reply.status(202).send({
+      success: true,
+      pendingApproval: true,
+      approvalId,
+      message: `Bulk price change of ${percent}% across ${serviceIds.length} services exceeds approval threshold and has been sent for approval to Super Admin.`,
+      data: {
+        approvalId,
+        serviceIds,
+        percent,
+        direction,
+        status: 'PENDING_APPROVAL'
+      }
+    });
+  }
+  const actorName = (request.user as any)?.fullName || (request.user as any)?.name || "Admin";
+
+  const services = await prisma.service.findMany({ where: { id: { in: serviceIds } } });
+  const results = [];
+
+  for (const svc of services) {
+    const oldPrice = Number(svc.basePricePaise);
+    const delta = Math.round(oldPrice * (percent / 100));
+    const newPrice = direction === 'DECREASE' ? Math.max(0, oldPrice - delta) : oldPrice + delta;
+
+    await prisma.service.update({
+      where: { id: svc.id },
+      data: { basePricePaise: BigInt(newPrice) }
+    });
+
+    await prisma.servicePriceHistory.create({
+      data: {
+        serviceId: svc.id,
+        oldPricePaise: BigInt(oldPrice),
+        newPricePaise: BigInt(newPrice),
+        reason: reason.trim(),
+        changedBy: (request.user as any)?.userId || "admin"
+      }
+    }).catch(() => {});
+
+    await prisma.auditLog.create({
+      data: {
+        actorId: (request.user as any)?.userId || "admin",
+        action: "ADMIN_SERVICE_BULK_PRICE_UPDATED",
+        entityType: "Service",
+        entityId: svc.id,
+        oldState: { basePricePaise: oldPrice },
+        newState: { basePricePaise: newPrice, percent, direction, reason: reason.trim(), actorName }
+      }
+    }).catch(() => {});
+
+    results.push({ id: svc.id, title: svc.title, oldPricePaise: oldPrice, newPricePaise: newPrice });
+  }
+
+  return reply.status(200).send({
+    success: true,
+    message: `Updated prices for ${results.length} services by ${percent}%. Applies to new bookings only.`,
+    data: results
+  });
+}
+
+// ── ADMIN SERVICE ACTIVITY AUDIT LOGS ─────────────────────────────────────
+export async function getServiceActivityHandler(request: FastifyRequest, reply: FastifyReply) {
+  const { id: serviceId } = request.params as { id: string };
+  const prisma = getPrisma();
+  try {
+    const logs = await prisma.auditLog.findMany({
+      where: {
+        entityType: "Service",
+        entityId: serviceId
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50
+    });
+    return reply.status(200).send({
+      success: true,
+      data: logs.map((l: any) => ({
+        id: l.id,
+        action: l.action,
+        oldState: l.oldState,
+        newState: l.newState,
+        actorId: l.actorId,
+        actorName: (l.newState as any)?.actorName || (l.oldState as any)?.actorName || "Admin",
+        reason: (l.newState as any)?.reason || null,
+        createdAt: l.createdAt
+      }))
+    });
+  } catch (err: any) {
+    return reply.status(500).send({ success: false, error: { code: "ACTIVITY_FETCH_FAILED", message: err.message, requestId: request.id } });
+  }
+}
 export async function getAdminAuditLogsHandler(request: FastifyRequest, reply: FastifyReply) {
   let role = request.user?.role;
   if (role === 'STAFF') role = 'OPS';
@@ -2212,6 +2715,75 @@ export async function getAdminPermissionsCatalogHandler(request: FastifyRequest,
   });
 }
 
+// ── GET /api/v1/admin/staff/:id ──────────────────────────────────────────────
+export async function getAdminStaffDetailHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (!request.user || !['ADMIN', 'STAFF'].includes(request.user.role)) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Administrative privilege required.', requestId: request.id }
+    });
+  }
+
+  const { id: staffId } = request.params as { id: string };
+  const prisma = getPrisma();
+  try {
+    const adminUser = await (prisma as any).adminUser.findFirst({
+      where: {
+        OR: [{ id: staffId }, { userId: staffId }]
+      },
+      include: {
+        user: {
+          select: { id: true, phone: true, email: true, role: true, isActive: true, createdAt: true }
+        },
+        adminUserRoles: {
+          include: {
+            role: {
+              include: { rolePermissions: { include: { permission: true } } }
+            }
+          }
+        }
+      }
+    });
+
+    if (!adminUser) {
+      return reply.status(404).send({
+        success: false,
+        error: { code: 'NOT_FOUND', message: `Staff member with ID ${staffId} not found.`, requestId: request.id }
+      });
+    }
+
+    const roles = (adminUser.adminUserRoles || []).map((aur: any) => aur.role?.name).filter(Boolean);
+    const permissions = new Set<string>();
+    for (const aur of adminUser.adminUserRoles || []) {
+      for (const rp of aur.role?.rolePermissions || []) {
+        if (rp.permission?.code) permissions.add(rp.permission.code);
+      }
+    }
+
+    return reply.status(200).send({
+      success: true,
+      data: {
+        id: adminUser.id,
+        userId: adminUser.userId,
+        fullName: adminUser.fullName,
+        department: adminUser.department,
+        phone: adminUser.user?.phone || '',
+        email: adminUser.user?.email || null,
+        role: adminUser.user?.role || 'STAFF',
+        isActive: adminUser.user?.isActive !== false,
+        roles,
+        permissions: Array.from(permissions),
+        createdAt: adminUser.createdAt
+      }
+    });
+  } catch (err: any) {
+    return reply.status(500).send({
+      success: false,
+      error: { code: 'STAFF_DETAIL_FAILED', message: err?.message || 'Failed to fetch staff detail.', requestId: request.id }
+    });
+  }
+}
+
 export async function getAdminStaffListHandler(request: FastifyRequest, reply: FastifyReply) {
   if (!request.user || !['ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
     return reply.status(403).send({
@@ -3131,47 +3703,31 @@ export async function adminDeleteServiceHandler(request: FastifyRequest, reply: 
 
   const hasActiveBookings = activeBookingsUsingService > 0;
 
-  if (hasActiveBookings) {
-    // Soft delete - just deactivate
-    await prisma.service.update({
-      where: { id: serviceId },
-      data: { isActive: false }
-    });
+  // Always soft-archive — regardless of active bookings (prevents orphaned FK / ledger breaks)
+  // Active bookings are NOT cancelled; they continue using their snapshotted price.
+  const warningMessage = hasActiveBookings
+    ? 'Service archived. Note: active bookings will continue to completion.'
+    : 'Service archived (soft-delete). It will no longer appear in the public catalogue.';
 
-    await prisma.auditLog.create({
-      data: {
-        actorId: request.user.userId,
-        action: 'ADMIN_SERVICE_ARCHIVED',
-        entityType: 'Service',
-        entityId: serviceId,
-        newState: { reason: 'Has active bookings - archived instead of deleted' }
-      }
-    }).catch(() => {});
-
-    return reply.status(200).send({
-      success: true,
-      message: 'Service archived (has active bookings).',
-      data: { id: serviceId, isActive: false }
-    });
-  }
-
-  // Hard delete if no active bookings
-  await prisma.service.delete({ where: { id: serviceId } });
+  await prisma.service.update({
+    where: { id: serviceId },
+    data: { isActive: false }
+  });
 
   await prisma.auditLog.create({
     data: {
       actorId: request.user.userId,
-      action: 'ADMIN_SERVICE_DELETED',
+      action: 'ADMIN_SERVICE_ARCHIVED',
       entityType: 'Service',
       entityId: serviceId,
-      newState: { title: service.title }
+      newState: { title: service.title, isArchived: true, hadActiveBookings: hasActiveBookings }
     }
   }).catch(() => {});
 
   return reply.status(200).send({
     success: true,
-    message: 'Service deleted successfully.',
-    data: { id: serviceId }
+    message: warningMessage,
+    data: { id: serviceId, isActive: false, isArchived: true }
   });
 }
 
@@ -4407,7 +4963,21 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
   const prisma = getPrisma();
   const env = getEnv();
 
-  // Find User by email or phone or adminUser.fullName
+  const clientIp = request.ip || 'unknown';
+  const adminLimit = await consumeDbRateLimit(prisma, `admin:login:ip:${clientIp}`, 10, 60000);
+  if (!adminLimit.allowed) {
+    reply.header('Retry-After', adminLimit.retryAfter.toString());
+    return reply.status(429).send({
+      success: false,
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many administrative login attempts. Please try again later.',
+        retryAfter: adminLimit.retryAfter,
+        requestId: request.id
+      }
+    });
+  }
+
   const user = await prisma.user.findFirst({
     where: {
       AND: [
@@ -4444,9 +5014,20 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
     }
   });
 
-  // Generic invalid credentials message to prevent account enumeration
-  const invalidCredentialsResponse = () =>
-    reply.status(401).send({
+  const invalidCredentialsResponse = async (actorId?: string) => {
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorId: actorId || null,
+          action: 'ADMIN_LOGIN_FAILED',
+          entityType: 'AdminUser',
+          entityId: actorId || null,
+          newState: { ipAddress: clientIp, identifier: rawId }
+        }
+      });
+    } catch {}
+
+    return reply.status(401).send({
       success: false,
       error: {
         code: 'INVALID_CREDENTIALS',
@@ -4454,6 +5035,7 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
         requestId: request.id
       }
     });
+  };
 
   if (!user || !user.adminUser) {
     return invalidCredentialsResponse();
@@ -4461,7 +5043,6 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
 
   const adminProfile = user.adminUser;
 
-  // Check account lockout
   if (adminProfile.lockedUntil && adminProfile.lockedUntil > new Date()) {
     const minutesLeft = Math.ceil((adminProfile.lockedUntil.getTime() - Date.now()) / 60000);
     return reply.status(423).send({
@@ -4474,7 +5055,6 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
-  // Check if admin has set a password yet
   if (!adminProfile.passwordHash) {
     return reply.status(403).send({
       success: false,
@@ -4486,12 +5066,11 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
-  // Verify password using secure scrypt comparison
   const isMatch = verifyPassword(password, adminProfile.passwordHash);
 
   if (!isMatch) {
     const failedAttempts = (adminProfile.failedLoginAttempts || 0) + 1;
-    const lockDurationMs = 15 * 60 * 1000; // 15 minutes lockout after 5 consecutive failures
+    const lockDurationMs = 15 * 60 * 1000;
     const shouldLock = failedAttempts >= 5;
 
     await prisma.adminUser.update({
@@ -4502,10 +5081,23 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
       }
     });
 
-    return invalidCredentialsResponse();
+    if (shouldLock) {
+      try {
+        await prisma.auditLog.create({
+          data: {
+            actorId: user.id,
+            action: 'ADMIN_ACCOUNT_LOCKED',
+            entityType: 'AdminUser',
+            entityId: adminProfile.id,
+            newState: { failedAttempts, lockDurationMs, ipAddress: clientIp }
+          }
+        });
+      } catch {}
+    }
+
+    return invalidCredentialsResponse(user.id);
   }
 
-  // Reset failed login attempts on successful authentication
   if (adminProfile.failedLoginAttempts > 0 || adminProfile.lockedUntil) {
     await prisma.adminUser.update({
       where: { id: adminProfile.id },
@@ -4516,12 +5108,35 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
-  // Generate Authoritative JWT & Refresh Tokens
+  try {
+    await prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: 'ADMIN_LOGIN_SUCCESS',
+        entityType: 'AdminUser',
+        entityId: adminProfile.id,
+        newState: { ipAddress: clientIp }
+      }
+    });
+  } catch {}
+
   const accessToken = signJwt(
     { userId: user.id, role: user.role },
     env.JWT_SECRET,
-    900 // 15 minutes
+    900
   );
+
+  const activeTokens = await prisma.refreshToken.findMany({
+    where: { userId: user.id, isRevoked: false, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: 'asc' }
+  });
+  if (activeTokens.length >= 5) {
+    const toRevoke = activeTokens.slice(0, activeTokens.length - 4);
+    await prisma.refreshToken.updateMany({
+      where: { id: { in: toRevoke.map(t => t.id) } },
+      data: { isRevoked: true }
+    });
+  }
 
   const rawRefreshToken = generateRandomToken();
   const tokenHash = hashValue(rawRefreshToken);
@@ -4649,3 +5264,152 @@ export async function adminChangePasswordHandler(request: FastifyRequest, reply:
 }
 
 
+
+
+// ── ADMIN CATEGORIES MANAGEMENT ───────────────────────────────────────────
+export async function adminGetCategoriesHandler(request: FastifyRequest, reply: FastifyReply) {
+  const prisma = getPrisma();
+  try {
+    const categories = await prisma.serviceCategory.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      include: {
+        _count: {
+          select: { services: true }
+        }
+      }
+    });
+    return reply.status(200).send({
+      success: true,
+      data: categories.map((c: any) => ({
+        id: c.id,
+        name: c.name,
+        slug: c.slug,
+        description: c.description,
+        iconUrl: c.iconUrl,
+        sortOrder: c.sortOrder,
+        isActive: c.isActive,
+        servicesCount: c._count?.services ?? 0,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt
+      }))
+    });
+  } catch (err: any) {
+    return reply.status(500).send({ success: false, error: { code: 'CATEGORIES_FETCH_FAILED', message: err.message, requestId: request.id } });
+  }
+}
+
+export async function adminCreateCategoryHandler(request: FastifyRequest, reply: FastifyReply) {
+  const userRole = (request.user && request.user.role || "").toUpperCase();
+  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS"].includes(userRole))) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied.", requestId: request.id } });
+  }
+  const { name, slug, description, iconUrl, sortOrder, isActive } = (request.body as any) || {};
+  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    return reply.status(400).send({ success: false, error: { code: 'BAD_REQUEST', message: 'Category name is required.', requestId: request.id } });
+  }
+
+  const generatedSlug = (slug && slug.trim().length > 0)
+    ? slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+    : name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+  const prisma = getPrisma();
+  try {
+    const created = await prisma.serviceCategory.create({
+      data: {
+        name: name.trim(),
+        slug: generatedSlug,
+        description: description?.trim() || null,
+        iconUrl: iconUrl?.trim() || null,
+        sortOrder: typeof sortOrder === 'number' ? sortOrder : 0,
+        isActive: isActive !== false
+      }
+    });
+
+    const actorName = (request.user as any)?.fullName || (request.user as any)?.name || "Admin";
+    await prisma.auditLog.create({
+      data: {
+        actorId: (request.user as any)?.userId || 'admin',
+        action: 'ADMIN_CATEGORY_CREATED',
+        entityType: 'ServiceCategory',
+        entityId: created.id,
+        newState: { name: created.name, slug: created.slug, actorName }
+      }
+    }).catch(() => {});
+
+    return reply.status(201).send({ success: true, message: 'Category created successfully.', data: created });
+  } catch (err: any) {
+    return reply.status(400).send({ success: false, error: { code: 'CATEGORY_CREATE_FAILED', message: err.message, requestId: request.id } });
+  }
+}
+
+export async function adminUpdateCategoryHandler(request: FastifyRequest, reply: FastifyReply) {
+  const userRole = (request.user && request.user.role || "").toUpperCase();
+  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS"].includes(userRole))) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied.", requestId: request.id } });
+  }
+  const { id } = request.params as { id: string };
+  const { name, slug, description, iconUrl, sortOrder, isActive, reason } = (request.body as any) || {};
+
+  const prisma = getPrisma();
+  const existing = await prisma.serviceCategory.findUnique({ where: { id } });
+  if (!existing) {
+    return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Category not found.', requestId: request.id } });
+  }
+
+  const updateData: any = {};
+  if (name !== undefined) updateData.name = name.trim();
+  if (slug !== undefined) updateData.slug = slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  if (description !== undefined) updateData.description = description ? description.trim() : null;
+  if (iconUrl !== undefined) updateData.iconUrl = iconUrl ? iconUrl.trim() : null;
+  if (sortOrder !== undefined) updateData.sortOrder = sortOrder;
+  if (isActive !== undefined) updateData.isActive = isActive;
+
+  const updated = await prisma.serviceCategory.update({
+    where: { id },
+    data: updateData
+  });
+
+  const actorName = (request.user as any)?.fullName || (request.user as any)?.name || "Admin";
+  await prisma.auditLog.create({
+    data: {
+      actorId: (request.user as any)?.userId || 'admin',
+      action: 'ADMIN_CATEGORY_UPDATED',
+      entityType: 'ServiceCategory',
+      entityId: id,
+      oldState: { name: existing.name, isActive: existing.isActive },
+      newState: { ...updateData, reason: reason || 'Category updated via console', actorName }
+    }
+  }).catch(() => {});
+
+  return reply.status(200).send({ success: true, message: 'Category updated successfully.', data: updated });
+}
+
+export async function adminDeleteCategoryHandler(request: FastifyRequest, reply: FastifyReply) {
+  const userRole = (request.user && request.user.role || "").toUpperCase();
+  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!request.user || (!isSuper && userRole !== "ADMIN")) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "SUPER_ADMIN required.", requestId: request.id } });
+  }
+  const { id } = request.params as { id: string };
+  const prisma = getPrisma();
+
+  const updated = await prisma.serviceCategory.update({
+    where: { id },
+    data: { isActive: false }
+  });
+
+  const actorName = (request.user as any)?.fullName || (request.user as any)?.name || "Admin";
+  await prisma.auditLog.create({
+    data: {
+      actorId: (request.user as any)?.userId || 'admin',
+      action: 'ADMIN_CATEGORY_DEACTIVATED',
+      entityType: 'ServiceCategory',
+      entityId: id,
+      newState: { isActive: false, actorName, reason: 'Category soft-deactivated via Admin' }
+    }
+  }).catch(() => {});
+
+  return reply.status(200).send({ success: true, message: 'Category deactivated successfully.', data: updated });
+}

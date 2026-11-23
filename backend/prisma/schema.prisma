@@ -149,6 +149,11 @@ model CustomerProfile {
   fullName         String   @map("full_name") @db.VarChar(100)
   defaultAddressId String?  @map("default_address_id") @db.Uuid
   referralCode     String   @unique @map("referral_code") @db.VarChar(20)
+  walletBalancePaise BigInt   @default(0) @map("wallet_balance_paise")
+  isBlocked          Boolean  @default(false) @map("is_blocked")
+  blockReason        String?  @map("block_reason") @db.Text
+  tags               String[] @default([])
+  segment            String   @default("REGULAR") @db.VarChar(50)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -179,6 +184,12 @@ model WorkerProfile {
   currentLng         Float?             @map("current_lng")
   ratingAvg          Decimal            @default(0.00) @map("rating_avg") @db.Decimal(3, 2)
   totalJobs          Int                @default(0) @map("total_jobs")
+  tier               String             @default("BRONZE") @db.VarChar(20)
+  accountStatus      String             @default("ACTIVE") @map("account_status") @db.VarChar(20)
+  statusReason       String?            @map("status_reason") @db.Text
+  cashInHandPaise    BigInt             @default(0) @map("cash_in_hand_paise")
+  maxConcurrentJobs  Int                @default(1) @map("max_concurrent_jobs")
+  dispatchRadiusKm   Float              @default(10.0) @map("dispatch_radius_km")
   // Professional Profile Extension
   headline           String?            @db.VarChar(150)
   bio                String?            @db.Text
@@ -190,6 +201,7 @@ model WorkerProfile {
   updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedBookings Booking[] @relation("AssignedBookings")
 
   @@index([isOnline, verificationStatus])
   @@map("worker_profiles")
@@ -205,6 +217,9 @@ model AdminUser {
   passwordResetRequired Boolean @default(true) @map("password_reset_required")
   failedLoginAttempts   Int     @default(0) @map("failed_login_attempts")
   lockedUntil          DateTime? @map("locked_until") @db.Timestamptz
+  customPermissions    String[]  @default([]) @map("custom_permissions")
+  lastActiveAt         DateTime? @map("last_active_at") @db.Timestamptz
+  invitedAt            DateTime? @map("invited_at") @db.Timestamptz
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -269,6 +284,7 @@ model ServiceCategory {
   slug        String   @unique @db.VarChar(100)
   description String?  @db.Text
   iconUrl     String?  @map("icon_url") @db.VarChar(255)
+  sortOrder   Int      @default(0) @map("sort_order")
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -283,7 +299,7 @@ model Service {
   categoryId          String   @map("category_id") @db.Uuid
   title               String   @db.VarChar(150)
   description         String?  @db.Text
-  basePricePaise      BigInt   @map("base_price_paise") // Integer minor units (Paise: ₹100 = 10000)
+  basePricePaise      BigInt   @map("base_price_paise") // Integer minor units (Paise: â‚¹100 = 10000)
   taxRateBasisPoints Int      @default(1800) @map("tax_rate_basis_points") // 1800 = 18.00% GST
   durationMinutes     Int      @default(60) @map("duration_minutes")
   isActive            Boolean  @default(true) @map("is_active")
@@ -294,8 +310,15 @@ model Service {
   visitingPolicy      String?  @map("visiting_policy") @db.Text
   faqsJson            String?  @map("faqs_json") @db.Text
 
-  category     ServiceCategory @relation(fields: [categoryId], references: [id])
-  bookingItems BookingItem[]
+  sortOrder           Int      @default(0) @map("sort_order")
+  imageUrl            String?  @map("image_url") @db.VarChar(255)
+  isArchived          Boolean  @default(false) @map("is_archived")
+
+  category            ServiceCategory       @relation(fields: [categoryId], references: [id])
+  bookingItems        BookingItem[]
+  addons              ServiceAddon[]
+  areaPrices          AreaServicePrice[]
+  priceHistories      ServicePriceHistory[]
 
   @@index([categoryId])
   @@index([isActive])
@@ -379,6 +402,24 @@ model Booking {
   payments       Payment[]
   ledgerEntries  FinancialLedger[]
   customerSupportTickets CustomerSupportTicket[] @relation("CustomerSupportTickets")
+  workerId           String?                 @map("worker_id") @db.Uuid
+  couponCode         String?                 @map("coupon_code") @db.VarChar(50)
+  assignedWorker     WorkerProfile?          @relation("AssignedBookings", fields: [workerId], references: [id])
+  internalNotes      BookingInternalNote[]
+  timelineEntries    BookingTimeline[]
+  priceAdjustments   BookingPriceAdjustment[]
+
+  // Authoritative OTP & Completion PIN Security (Server-authoritative, persistent)
+  startJobOtpEnc     String?                 @map("start_job_otp_enc") @db.VarChar(255)
+  startJobOtpHash    String?                 @map("start_job_otp_hash") @db.VarChar(64)
+  startOtpExpiresAt  DateTime?               @map("start_otp_expires_at") @db.Timestamptz
+  startOtpAttempts   Int                     @default(0) @map("start_otp_attempts")
+  startOtpVerified   Boolean                 @default(false) @map("start_otp_verified")
+  completionPinEnc   String?                 @map("completion_pin_enc") @db.VarChar(255)
+  completionPinHash  String?                 @map("completion_pin_hash") @db.VarChar(64)
+  endOtpExpiresAt    DateTime?               @map("end_otp_expires_at") @db.Timestamptz
+  endOtpAttempts     Int                     @default(0) @map("end_otp_attempts")
+  endOtpVerified     Boolean                 @default(false) @map("end_otp_verified")
 
   @@index([customerId])
   @@index([status])
@@ -448,6 +489,12 @@ model PaymentRefund {
   gatewayRefundId String?  @map("gateway_refund_id") @db.VarChar(100)
   status          String   @default("PENDING") @db.VarChar(20)
   failureReason   String?  @map("failure_reason") @db.Text
+  approvedBy      String?  @map("approved_by") @db.VarChar(100)
+  approvedByName  String?  @map("approved_by_name") @db.VarChar(150)
+  requesterId     String?  @map("requester_id") @db.VarChar(100)
+  requesterName   String?  @map("requester_name") @db.VarChar(150)
+  idempotencyKey  String?  @unique @map("idempotency_key") @db.VarChar(200)
+  refundMethod    String?  @default("ORIGINAL") @map("refund_method") @db.VarChar(30)
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -527,7 +574,7 @@ model Referral {
 }
 
 // ------------------------------------------------------
-// WORKER OPERATIONS — EXPENSE / CHECKLIST / PROOF
+// WORKER OPERATIONS â€” EXPENSE / CHECKLIST / PROOF
 // ------------------------------------------------------
 
 enum ExpenseStatus {
@@ -598,7 +645,7 @@ model WorkerJobProof {
 }
 
 // ------------------------------------------------------
-// WORKER TRUST — KYC DOCUMENTS
+// WORKER TRUST â€” KYC DOCUMENTS
 // ------------------------------------------------------
 
 enum KycDocumentType {
@@ -641,7 +688,7 @@ model WorkerKycDocument {
 }
 
 // ------------------------------------------------------
-// WORKER OPERATIONS — PERSISTENT SERVICE AREAS
+// WORKER OPERATIONS â€” PERSISTENT SERVICE AREAS
 // ------------------------------------------------------
 
 model WorkerServiceAreaRecord {
@@ -754,6 +801,10 @@ model CustomerSupportTicket {
   priority       String    @default("MEDIUM") @db.VarChar(50)
   idempotencyKey String?   @unique @map("idempotency_key") @db.VarChar(255)
   agentNotes     String?   @map("agent_notes") @db.Text
+  assignedTo     String?   @map("assigned_to") @db.VarChar(100)
+  assignedToName String?   @map("assigned_to_name") @db.VarChar(150)
+  slaDeadline    DateTime? @map("sla_deadline") @db.Timestamptz
+  isEscalated    Boolean   @default(false) @map("is_escalated")
   resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
@@ -963,6 +1014,9 @@ model BookingChatMessage {
   attachmentUrl String?   @map("attachment_url") @db.VarChar(500)
   isRead        Boolean   @default(false) @map("is_read")
   readAt        DateTime? @map("read_at") @db.Timestamptz
+  isFlagged     Boolean   @default(false) @map("is_flagged")
+  flagReason    String?   @map("flag_reason") @db.VarChar(255)
+  moderatedBy   String?   @map("moderated_by") @db.VarChar(150)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   sender User @relation("BookingMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
@@ -1770,6 +1824,7 @@ model ServiceBundlePackage {
 model NotificationDeliveryAttempt {
   id             String   @id @default(uuid()) @db.Uuid
   notificationId String   @map("notification_id") @db.VarChar(100)
+  campaignId     String?  @map("campaign_id") @db.VarChar(100)
   channel        String   @db.VarChar(30) // SMS, WHATSAPP, EMAIL, PUSH
   recipient      String   @db.VarChar(200)
   provider       String   @db.VarChar(50) // TWILIO, PLIVO, FCM, SES
@@ -1922,6 +1977,10 @@ model CommunicationProviderConfig {
   healthStatus String   @default("HEALTHY") @map("health_status") @db.VarChar(30) // HEALTHY, DEGRADED, DOWN
   priorityRank Int      @default(1) @map("priority_rank")
   isPrimary    Boolean  @default(true) @map("is_primary")
+  apiKeyMasked    String?  @map("api_key_masked") @db.VarChar(100)
+  apiSecretMasked String?  @map("api_secret_masked") @db.VarChar(100)
+  senderId        String?  @map("sender_id") @db.VarChar(50)
+  isActive        Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -1941,11 +2000,14 @@ model FinancialLedgerEntry {
   amountPaise     Int      @map("amount_paise")
   direction       String   @db.VarChar(10) // CREDIT, DEBIT
   settlementId    String?  @map("settlement_id") @db.VarChar(100)
-  narrative       String   @db.Text
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  narrative          String   @db.Text
+  idempotencyKey     String?  @unique @map("idempotency_key") @db.VarChar(200)
+  transactionGroupId String?  @map("transaction_group_id") @db.VarChar(100)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([entityId])
   @@index([bookingId])
+  @@index([transactionGroupId])
   @@map("financial_ledger_entries")
 }
 
@@ -2135,6 +2197,7 @@ model WorkerPaymentMethod {
   accountHolderName String?  @map("account_holder_name") @db.VarChar(255)
   ifsc              String?  @db.VarChar(50)
   isDefault         Boolean  @default(false) @map("is_default")
+  isVerified        Boolean  @default(false) @map("is_verified")
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
@@ -2211,15 +2274,15 @@ model PlatformControlConfig {
   
   // Fee & Commission Configuration (Stored in Paise/Percent)
   commissionPercent         Float     @default(20.0) @map("commission_percent")
-  expressFeePaise           BigInt    @default(10000) @map("express_fee_paise") // ₹100
-  platformFeePaise          BigInt    @default(4900) @map("platform_fee_paise") // ₹49
-  cancellationFeePaise      BigInt    @default(9900) @map("cancellation_fee_paise") // ₹99
-  cashInHandRiskLimitPaise  BigInt    @default(500000) @map("cash_in_hand_risk_limit_paise") // ₹5,000
+  expressFeePaise           BigInt    @default(10000) @map("express_fee_paise") // â‚¹100
+  platformFeePaise          BigInt    @default(4900) @map("platform_fee_paise") // â‚¹49
+  cancellationFeePaise      BigInt    @default(9900) @map("cancellation_fee_paise") // â‚¹99
+  cashInHandRiskLimitPaise  BigInt    @default(500000) @map("cash_in_hand_risk_limit_paise") // â‚¹5,000
   
   // Approval Limits (Above threshold -> requires Admin/SuperAdmin approval)
-  refundApprovalLimitPaise  BigInt    @default(200000) @map("refund_approval_limit_paise") // ₹2,000
-  payoutAdjustmentLimitPaise BigInt   @default(500000) @map("payout_adjustment_limit_paise") // ₹5,000
-  couponDiscountLimitPaise  BigInt    @default(100000) @map("coupon_discount_limit_paise") // ₹1,000
+  refundApprovalLimitPaise  BigInt    @default(200000) @map("refund_approval_limit_paise") // â‚¹2,000
+  payoutAdjustmentLimitPaise BigInt   @default(500000) @map("payout_adjustment_limit_paise") // â‚¹5,000
+  couponDiscountLimitPaise  BigInt    @default(100000) @map("coupon_discount_limit_paise") // â‚¹1,000
   
   updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   updatedBy                 String?   @map("updated_by") @db.VarChar(100)
@@ -2303,6 +2366,7 @@ model CashCollection {
   bookingId    String   @unique @map("booking_id") @db.VarChar(255)
   workerId     String   @map("worker_id") @db.Uuid
   amountPaise  Int      @map("amount_paise")
+  status       String   @default("PENDING_CONFIRMATION") @db.VarChar(50)
   collectedAt  DateTime @default(now()) @map("collected_at") @db.Timestamptz
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 
@@ -2353,3 +2417,641 @@ model CustomerFavorite {
   @@index([customerId])
   @@map("customer_favorites")
 }
+
+
+// ==========================================
+// BATCH 0: VERSIONED SETTINGS STORE
+// ==========================================
+
+model AdminSetting {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  namespace       String    @db.VarChar(50)
+  key             String    @db.VarChar(100)
+  draftValue      Json?     @map("draft_value") @db.JsonB
+  publishedValue  Json?     @map("published_value") @db.JsonB
+  version         Int       @default(1)
+  description     String?   @db.Text
+  updatedById     String?   @map("updated_by_id") @db.Uuid
+  publishedById   String?   @map("published_by_id") @db.Uuid
+  publishedAt     DateTime? @map("published_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  histories       AdminSettingHistory[]
+
+  @@unique([namespace, key])
+  @@index([namespace])
+  @@map("admin_settings")
+}
+
+model AdminSettingHistory {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  settingId   String       @map("setting_id") @db.Uuid
+  action      String       @db.VarChar(50) // DRAFT, PUBLISH, ROLLBACK
+  value       Json         @db.JsonB
+  version     Int
+  reason      String?      @db.Text
+  actorId     String?      @map("actor_id") @db.Uuid
+  actorName   String?      @map("actor_name") @db.VarChar(150)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  setting     AdminSetting @relation(fields: [settingId], references: [id], onDelete: Cascade)
+
+  @@index([settingId])
+  @@map("admin_setting_histories")
+}
+
+// ==========================================
+// BATCH 1: APP CONTROL PLANE
+// ==========================================
+
+enum AppTarget {
+  CUSTOMER_APP
+  CUSTOMER_WEB
+  WORKER_APP
+}
+
+model AppConfig {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  app             AppTarget    @unique
+  draftConfig     Json         @map("draft_config") @db.JsonB
+  publishedConfig Json         @map("published_config") @db.JsonB
+  version         Int          @default(1)
+  publishedAt     DateTime?    @map("published_at") @db.Timestamptz
+  publishedById   String?      @map("published_by_id") @db.Uuid
+  updatedById     String?      @map("updated_by_id") @db.Uuid
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  histories       AppConfigHistory[]
+
+  @@map("app_configs")
+}
+
+model AppConfigHistory {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appConfigId String       @map("app_config_id") @db.Uuid
+  action      String       @db.VarChar(50) // DRAFT, PUBLISH, ROLLBACK
+  config      Json         @db.JsonB
+  version     Int
+  reason      String?      @db.Text
+  actorId     String?      @map("actor_id") @db.Uuid
+  actorName   String?      @map("actor_name") @db.VarChar(150)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  appConfig   AppConfig    @relation(fields: [appConfigId], references: [id], onDelete: Cascade)
+
+  @@index([appConfigId])
+  @@map("app_config_histories")
+}
+
+// ==========================================
+// BATCH 2: CATALOG & PRICING
+// ==========================================
+
+model ServiceAddon {
+  id              String   @id @default(uuid()) @db.Uuid
+  serviceId       String?  @map("service_id") @db.Uuid
+  name            String   @db.VarChar(150)
+  description     String?  @db.Text
+  pricePaise      BigInt   @map("price_paise")
+  durationMinutes Int      @default(30) @map("duration_minutes")
+  sortOrder       Int      @default(0) @map("sort_order")
+  imageUrl        String?  @map("image_url") @db.VarChar(255)
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  service         Service? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId])
+  @@index([isActive])
+  @@map("service_addons")
+}
+
+model AreaServicePrice {
+  id               String   @id @default(uuid()) @db.Uuid
+  serviceId        String   @map("service_id") @db.Uuid
+  pincode          String   @db.VarChar(10)
+  customPricePaise BigInt?  @map("custom_price_paise")
+  isAvailable      Boolean  @default(true) @map("is_available")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  service          Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, pincode])
+  @@index([pincode])
+  @@map("area_service_prices")
+}
+
+model PricingSurgeRule {
+  id                    String    @id @default(uuid()) @db.Uuid
+  name                  String    @db.VarChar(100)
+  ruleType              String    @map("rule_type") @db.VarChar(30) // PEAK, NIGHT, WEEKEND, CUSTOM
+  multiplierBasisPoints Int       @default(10000) @map("multiplier_basis_points") // 10000 = 1.0x, 12000 = 1.2x
+  flatSurgePaise        BigInt    @default(0) @map("flat_surge_paise")
+  startTime             String?   @map("start_time") @db.VarChar(10) // "20:00"
+  endTime               String?   @map("end_time") @db.VarChar(10)   // "06:00"
+  daysOfWeek            String?   @map("days_of_week") @db.VarChar(50) // "0,6" (Sunday, Saturday)
+  city                  String?   @db.VarChar(100)
+  effectiveFrom         DateTime? @map("effective_from") @db.Timestamptz
+  isActive              Boolean   @default(true) @map("is_active")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([ruleType])
+  @@index([isActive])
+  @@map("pricing_surge_rules")
+}
+
+model ServicePriceHistory {
+  id            String   @id @default(uuid()) @db.Uuid
+  serviceId     String   @map("service_id") @db.Uuid
+  oldPricePaise BigInt   @map("old_price_paise")
+  newPricePaise BigInt   @map("new_price_paise")
+  effectiveFrom DateTime @default(now()) @map("effective_from") @db.Timestamptz
+  reason        String   @db.VarChar(255)
+  changedBy     String   @map("changed_by") @db.VarChar(100)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  service       Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId])
+  @@map("service_price_histories")
+}
+
+// ==========================================
+// BATCH 3: BOOKINGS COMMAND CENTER
+// ==========================================
+
+model BookingTimeline {
+  id         String   @id @default(uuid()) @db.Uuid
+  bookingId  String   @map("booking_id") @db.Uuid
+  status     String   @db.VarChar(50)
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorName  String   @map("actor_name") @db.VarChar(150)
+  action     String   @db.VarChar(100)
+  notes      String?  @db.Text
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("booking_timelines")
+}
+
+model BookingInternalNote {
+  id         String   @id @default(uuid()) @db.Uuid
+  bookingId  String   @map("booking_id") @db.Uuid
+  authorId   String?  @map("author_id") @db.Uuid
+  authorName String   @map("author_name") @db.VarChar(150)
+  note       String   @db.Text
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("booking_internal_notes")
+}
+
+model BookingPriceAdjustment {
+  id                  String   @id @default(uuid()) @db.Uuid
+  bookingId           String   @map("booking_id") @db.Uuid
+  originalTotalPaise  BigInt   @map("original_total_paise")
+  adjustedTotalPaise  BigInt   @map("adjusted_total_paise")
+  differencePaise     BigInt   @map("difference_paise")
+  reason              String   @db.VarChar(255)
+  status              String   @default("PENDING") @db.VarChar(30) // PENDING, APPROVED, REJECTED
+  requestedById       String?  @map("requested_by_id") @db.Uuid
+  requestedByName     String   @map("requested_by_name") @db.VarChar(150)
+  approvedById        String?  @map("approved_by_id") @db.Uuid
+  approvedByName      String?  @map("approved_by_name") @db.VarChar(150)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  booking             Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([status])
+  @@map("booking_price_adjustments")
+}
+
+// ==========================================
+// BATCH 4: WORKERS 360 & CONTROLS
+// ==========================================
+
+model WorkerPenaltyBonus {
+  id          String   @id @default(uuid()) @db.Uuid
+  workerId    String   @map("worker_id") @db.Uuid
+  type        String   @db.VarChar(20) // PENALTY, BONUS
+  amountPaise BigInt   @map("amount_paise")
+  reason      String   @db.VarChar(255)
+  actorId     String?  @map("actor_id") @db.Uuid
+  actorName   String   @map("actor_name") @db.VarChar(150)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([workerId])
+  @@index([type])
+  @@map("worker_penalties_bonuses")
+}
+
+
+// ==========================================
+// BATCH 5: CUSTOMERS 360
+// ==========================================
+
+model CustomerInternalNote {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  note       String   @db.Text
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorName  String   @map("actor_name") @db.VarChar(150)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([customerId])
+  @@map("customer_internal_notes")
+}
+
+model CustomerWalletAdjustment {
+  id              String   @id @default(uuid()) @db.Uuid
+  customerId      String   @map("customer_id") @db.Uuid
+  type            String   @db.VarChar(20) // CREDIT, DEBIT
+  amountPaise     BigInt   @map("amount_paise")
+  reason          String   @db.VarChar(255)
+  status          String   @default("APPROVED") @db.VarChar(30) // PENDING_APPROVAL, APPROVED, REJECTED
+  requestedBy     String?  @map("requested_by") @db.Uuid
+  requestedByName String   @map("requested_by_name") @db.VarChar(150)
+  approvedBy      String?  @map("approved_by") @db.Uuid
+  approvedByName  String?  @map("approved_by_name") @db.VarChar(150)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([customerId])
+  @@index([status])
+  @@map("customer_wallet_adjustments")
+}
+
+
+// ==========================================
+// BATCH 6: MONEY HUB
+// ==========================================
+
+model CommissionRule {
+  id            String    @id @default(uuid()) @db.Uuid
+  scope         String    @db.VarChar(20) // GLOBAL, SERVICE, TIER
+  serviceId     String?   @map("service_id") @db.Uuid
+  workerTier    String?   @map("worker_tier") @db.VarChar(20)
+  ratePercent   Float     @map("rate_percent")
+  effectiveFrom DateTime  @default(now()) @map("effective_from") @db.Timestamptz
+  isActive      Boolean   @default(true) @map("is_active")
+  notes         String?   @db.VarChar(255)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([scope])
+  @@index([isActive])
+  @@map("commission_rules")
+}
+
+model PayoutBatch {
+  id               String            @id @default(uuid()) @db.Uuid
+  batchNumber      String            @unique @map("batch_number") @db.VarChar(50)
+  totalAmountPaise BigInt            @map("total_amount_paise")
+  workerCount      Int               @map("worker_count")
+  status           String            @default("DRAFT") @db.VarChar(30) // DRAFT, PENDING_APPROVAL, APPROVED, DISBURSED
+  approvedBy       String?           @map("approved_by") @db.Uuid
+  approvedByName   String?           @map("approved_by_name") @db.VarChar(150)
+  utrNumber        String?           @map("utr_number") @db.VarChar(100)
+  disbursedAt      DateTime?         @map("disbursed_at") @db.Timestamptz
+  requesterId      String?           @map("requester_id") @db.VarChar(100)
+  requesterName    String?           @map("requester_name") @db.VarChar(150)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  items            PayoutBatchItem[]
+
+  @@index([status])
+  @@map("payout_batches")
+}
+
+model PayoutBatchItem {
+  id          String      @id @default(uuid()) @db.Uuid
+  batchId     String      @map("batch_id") @db.Uuid
+  workerId    String      @map("worker_id") @db.Uuid
+  workerName  String      @map("worker_name") @db.VarChar(150)
+  amountPaise BigInt      @map("amount_paise")
+  bankAccount String?     @map("bank_account") @db.VarChar(50)
+  ifscCode    String?     @map("ifsc_code") @db.VarChar(20)
+  status      String      @default("PENDING") @db.VarChar(30) // PENDING, PAID, FAILED
+  utrNumber   String?     @map("utr_number") @db.VarChar(100)
+
+  batch       PayoutBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId])
+  @@index([workerId])
+  @@map("payout_batch_items")
+}
+
+
+// ==========================================
+// BATCH 7: SUPPORT & SAFETY
+// ==========================================
+
+model CannedReply {
+  id        String   @id @default(uuid()) @db.Uuid
+  title     String   @db.VarChar(150)
+  category  String   @db.VarChar(50) // GENERAL, BILLING, DELAY, SAFETY, TECHNICAL
+  content   String   @db.Text
+  shortcut  String?  @db.VarChar(50)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([category])
+  @@index([isActive])
+  @@map("canned_replies")
+}
+
+model SupportDispute {
+  id                String    @id @default(uuid()) @db.Uuid
+  disputeNumber     String    @unique @map("dispute_number") @db.VarChar(50)
+  bookingId         String    @map("booking_id") @db.VarChar(100)
+  customerId        String?   @map("customer_id") @db.Uuid
+  workerId          String?   @map("worker_id") @db.Uuid
+  reason            String    @db.VarChar(255)
+  status            String    @default("OPEN") @db.VarChar(30) // OPEN, UNDER_REVIEW, RESOLVED_COMPENSATED, RESOLVED_DISMISSED
+  resolutionNotes   String?   @map("resolution_notes") @db.Text
+  compensationPaise BigInt    @default(0) @map("compensation_paise")
+  resolvedBy        String?   @map("resolved_by") @db.Uuid
+  resolvedByName    String?   @map("resolved_by_name") @db.VarChar(150)
+  resolvedAt        DateTime? @map("resolved_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([bookingId])
+  @@index([status])
+  @@map("support_disputes")
+}
+
+
+// ==========================================
+// BATCH 8: COMMUNICATIONS & BROADCAST CAMPAIGNS
+// ==========================================
+
+model BroadcastCampaign {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String    @db.VarChar(150)
+  targetAudience  String    @map("target_audience") @db.VarChar(30) // CUSTOMERS, WORKERS
+  channels        String[]  @default(["SMS"])
+  segmentFilter   Json?     @map("segment_filter") @db.JsonB
+  title           String    @db.VarChar(200)
+  messageBody     String    @map("message_body") @db.Text
+  scheduledAt     DateTime? @map("scheduled_at") @db.Timestamptz
+  rateLimitPerSec Int       @default(50) @map("rate_limit_per_sec")
+  status          String    @default("DRAFT") @db.VarChar(30) // DRAFT, SCHEDULED, RUNNING, COMPLETED, CANCELLED
+  targetCount     Int       @default(0) @map("target_count")
+  sentCount       Int       @default(0) @map("sent_count")
+  deliveredCount  Int       @default(0) @map("delivered_count")
+  failedCount     Int       @default(0) @map("failed_count")
+  optOutCount     Int       @default(0) @map("opt_out_count")
+  createdById     String?   @map("created_by_id") @db.Uuid
+  createdByName   String    @map("created_by_name") @db.VarChar(150)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([status])
+  @@index([targetAudience])
+  @@map("broadcast_campaigns")
+}
+
+// ==========================================
+// BATCH 9: GOVERNANCE & SECURITY
+// ==========================================
+
+model AdminSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  adminUserId String    @map("admin_user_id") @db.VarChar(255)
+  adminName   String    @map("admin_name") @db.VarChar(150)
+  adminRole   String    @map("admin_role") @db.VarChar(50)
+  ipAddress   String    @map("ip_address") @db.VarChar(50)
+  userAgent   String?   @map("user_agent") @db.VarChar(500)
+  isActive    Boolean   @default(true) @map("is_active")
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz
+
+  @@index([adminUserId, isActive])
+  @@index([isActive])
+  @@map("admin_sessions")
+}
+
+model AdminLoginHistory {
+  id          String    @id @default(uuid()) @db.Uuid
+  adminUserId String    @map("admin_user_id") @db.VarChar(255)
+  adminName   String    @map("admin_name") @db.VarChar(150)
+  ipAddress   String    @map("ip_address") @db.VarChar(50)
+  userAgent   String?   @map("user_agent") @db.VarChar(500)
+  success     Boolean
+  failReason  String?   @map("fail_reason") @db.VarChar(200)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([adminUserId])
+  @@index([createdAt])
+  @@map("admin_login_history")
+}
+
+model AdminIpAllowlist {
+  id          String    @id @default(uuid()) @db.Uuid
+  cidr        String    @db.VarChar(50)
+  label       String    @db.VarChar(100)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdById String?   @map("created_by_id") @db.VarChar(255)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([isActive])
+  @@map("admin_ip_allowlist")
+}
+
+model ApprovalRequest {
+  id              String    @id @default(uuid()) @db.Uuid
+  module          String    @db.VarChar(80)           // e.g. refund, payout, catalog_price
+  action          String    @db.VarChar(80)           // e.g. approve_refund
+  entityId        String?   @map("entity_id") @db.VarChar(255)
+  payload         Json      @db.JsonB
+  requestedById   String    @map("requested_by_id") @db.VarChar(255)
+  requestedByName String    @map("requested_by_name") @db.VarChar(150)
+  status          String    @default("PENDING") @db.VarChar(30) // PENDING, APPROVED, REJECTED
+  reviewedById    String?   @map("reviewed_by_id") @db.VarChar(255)
+  reviewedByName  String?   @map("reviewed_by_name") @db.VarChar(150)
+  reviewNote      String?   @map("review_note") @db.Text
+  reviewedAt      DateTime? @map("reviewed_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([status])
+  @@index([module, status])
+  @@map("approval_requests")
+}
+
+model PiiRevealLog {
+  id            String    @id @default(uuid()) @db.Uuid
+  adminUserId   String    @map("admin_user_id") @db.VarChar(255)
+  adminName     String    @map("admin_name") @db.VarChar(150)
+  targetUserId  String    @map("target_user_id") @db.VarChar(255)
+  fields        String[]
+  reason        String    @db.Text
+  ipAddress     String    @map("ip_address") @db.VarChar(50)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([adminUserId])
+  @@index([targetUserId])
+  @@map("pii_reveal_logs")
+}
+
+model AdminTotp {
+  id          String    @id @default(uuid()) @db.Uuid
+  adminUserId String    @unique @map("admin_user_id") @db.VarChar(255)
+  secret      String    @db.VarChar(500)         // base32 encrypted
+  isEnabled   Boolean   @default(false) @map("is_enabled")
+  lastUsedCounter Int?     @map("last_used_counter")
+  verifiedAt  DateTime? @map("verified_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("admin_totp")
+}
+
+// ==========================================
+// BATCH 10: ANALYTICS & SAVED REPORTS
+// ==========================================
+
+model SavedReport {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String   @db.VarChar(150)
+  type          String   @db.VarChar(50) // KPI, FUNNEL, CANCELLATIONS, UTILIZATION, MARGIN, REPEAT_RATE
+  filters       Json?    @db.JsonB
+  schedule      String?  @db.VarChar(50) // DAILY, WEEKLY, MONTHLY, ON_DEMAND
+  createdById   String?  @map("created_by_id") @db.VarChar(255)
+  createdByName String?  @map("created_by_name") @db.VarChar(150)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([type])
+  @@map("saved_reports")
+}
+
+
+// ==========================================
+// BATCH 11: MONEY HUB PERSISTENCE
+// ==========================================
+
+model MoneyIdempotencyKey {
+  id             String   @id @default(uuid()) @db.Uuid
+  idempotencyKey String   @unique @map("idempotency_key") @db.VarChar(200)
+  entityType     String   @map("entity_type") @db.VarChar(50)
+  entityId       String?  @map("entity_id") @db.VarChar(100)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("money_idempotency_keys")
+}
+
+model WorkerAdjustment {
+  id              String   @id @default(uuid()) @db.Uuid
+  workerId        String   @map("worker_id") @db.VarChar(100)
+  workerName      String   @map("worker_name") @db.VarChar(150)
+  type            String   @db.VarChar(20)
+  amountPaise     BigInt   @map("amount_paise")
+  reasonCode      String   @map("reason_code") @db.VarChar(100)
+  reason          String   @db.Text
+  status          String   @default("APPROVED") @db.VarChar(30)
+  approvedById    String?  @map("approved_by_id") @db.VarChar(100)
+  approvedByName  String?  @map("approved_by_name") @db.VarChar(150)
+  requesterId     String?  @map("requester_id") @db.VarChar(100)
+  requesterName   String?  @map("requester_name") @db.VarChar(150)
+  idempotencyKey  String?  @unique @map("idempotency_key") @db.VarChar(200)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([workerId])
+  @@index([type])
+  @@map("worker_adjustments")
+}
+
+model InvoiceCreditNote {
+  id               String   @id @default(uuid()) @db.Uuid
+  creditNoteNumber String   @unique @map("credit_note_number") @db.VarChar(100)
+  invoiceId        String   @map("invoice_id") @db.VarChar(100)
+  amountPaise      BigInt   @map("amount_paise")
+  reason           String   @db.Text
+  issuedById       String?  @map("issued_by_id") @db.VarChar(100)
+  issuedByName     String?  @map("issued_by_name") @db.VarChar(150)
+  isImmutable      Boolean  @default(true) @map("is_immutable")
+  caNote           String?  @map("ca_note") @db.Text
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([invoiceId])
+  @@map("invoice_credit_notes")
+}
+
+model NumberSequence {
+  id            String   @id @default(uuid()) @db.Uuid
+  sequenceName  String   @map("sequence_name") @db.VarChar(100)
+  currentValue  BigInt   @default(0) @map("current_value")
+  prefix        String?  @db.VarChar(50)
+  year          Int?
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([sequenceName, year])
+  @@map("number_sequences")
+}
+
+model MoneyHubSetting {
+  id            String   @id @default(uuid()) @db.Uuid
+  settingKey    String   @unique @map("setting_key") @db.VarChar(100)
+  settingValue  String   @map("setting_value") @db.Text
+  updatedById   String?  @map("updated_by_id") @db.VarChar(100)
+  updatedByName String?  @map("updated_by_name") @db.VarChar(150)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("money_hub_settings")
+}
+
+model GatewaySettlementUpload {
+  id                 String   @id @default(uuid()) @db.Uuid
+  filename           String   @db.VarChar(255)
+  uploadDate         DateTime @default(now()) @map("upload_date") @db.Date
+  totalAmountPaise   BigInt   @default(0) @map("total_amount_paise")
+  matchedCount       Int      @default(0) @map("matched_count")
+  unmatchedCount     Int      @default(0) @map("unmatched_count")
+  status             String   @default("PROCESSING") @db.VarChar(30)
+  uploadedById       String?  @map("uploaded_by_id") @db.VarChar(100)
+  uploadedByName     String?  @map("uploaded_by_name") @db.VarChar(150)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([status])
+  @@map("gateway_settlement_uploads")
+}
+
+model ReconciliationManualMatch {
+  id             String   @id @default(uuid()) @db.Uuid
+  paymentId      String?  @map("payment_id") @db.VarChar(100)
+  gatewayOrderId String?  @map("gateway_order_id") @db.VarChar(100)
+  matchReason    String   @map("match_reason") @db.Text
+  matchedById    String?  @map("matched_by_id") @db.VarChar(100)
+  matchedByName  String?  @map("matched_by_name") @db.VarChar(150)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("reconciliation_manual_matches")
+}
+
+model RateLimitRecord {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique @db.VarChar(255)
+  points    Int      @default(1)
+  expireAt  DateTime @map("expire_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([key])
+  @@index([expireAt])
+  @@map("rate_limit_records")
+}
+
+

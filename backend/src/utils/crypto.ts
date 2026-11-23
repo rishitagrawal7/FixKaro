@@ -1,6 +1,14 @@
 import crypto from 'node:crypto';
 
+export function constantTimeCompare(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 export function hashValue(value: string): string {
+
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
@@ -29,6 +37,7 @@ export interface JwtPayload {
   role: string;
   iat: number;
   exp: number;
+  [key: string]: any;
 }
 
 function base64UrlEncode(str: string): string {
@@ -47,10 +56,13 @@ function base64UrlDecode(str: string): string {
   return Buffer.from(base64, 'base64').toString('utf8');
 }
 
-export function signJwt(payload: { userId: string; role: string }, secret: string, expiresInSeconds = 900): string {
+export function signJwt(payload: { userId: string; role: string; [key: string]: any }, secret: string, expiresInSeconds = 900): string {
   const header = { alg: 'HS256', typ: 'JWT' };
   const now = Math.floor(Date.now() / 1000);
   const fullPayload: JwtPayload = {
+    iss: 'fixkaro-auth',
+    aud: 'fixkaro-api',
+    ...payload,
     sub: payload.userId,
     role: payload.role,
     iat: now,
@@ -76,13 +88,25 @@ export function verifyJwt(token: string, secret: string): JwtPayload {
   }
 
   const [encodedHeader, encodedPayload, signature] = parts;
+
+  let header: { alg?: string; typ?: string };
+  try {
+    header = JSON.parse(base64UrlDecode(encodedHeader));
+  } catch {
+    throw new Error('Invalid JWT header');
+  }
+
+  if (!header || header.alg !== 'HS256' || header.typ !== 'JWT') {
+    throw new Error('Invalid or unpinned JWT algorithm');
+  }
+
   const signatureInput = `${encodedHeader}.${encodedPayload}`;
   const expectedSignature = crypto
     .createHmac('sha256', secret)
     .update(signatureInput)
     .digest('base64url');
 
-  if (signature !== expectedSignature) {
+  if (!constantTimeCompare(signature, expectedSignature)) {
     throw new Error('Invalid JWT signature');
   }
 
@@ -91,6 +115,14 @@ export function verifyJwt(token: string, secret: string): JwtPayload {
 
   if (payload.exp && payload.exp < now) {
     throw new Error('JWT token expired');
+  }
+
+  if (payload.iss && payload.iss !== 'fixkaro-auth') {
+    throw new Error('Invalid JWT issuer');
+  }
+
+  if (payload.aud && payload.aud !== 'fixkaro-api') {
+    throw new Error('Invalid JWT audience');
   }
 
   return payload;
@@ -111,5 +143,41 @@ export function verifyPassword(password: string, storedHash: string): boolean {
     return crypto.timingSafeEqual(keyBuffer, derivedKey);
   } catch {
     return false;
+  }
+}
+
+/**
+ * Authenticated AES-256-GCM Encryption with random 12-byte IV and 16-byte auth tag.
+ * Key derived via SHA-256 from environment secret.
+ */
+export function encryptData(plaintext: string, secretKey: string): string {
+  const iv = crypto.randomBytes(12);
+  const key = crypto.createHash('sha256').update(secretKey).digest();
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  let encrypted = cipher.update(plaintext, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  const authTag = cipher.getAuthTag().toString('hex');
+  return `${iv.toString('hex')}:${authTag}:${encrypted}`;
+}
+
+/**
+ * Authenticated AES-256-GCM Decryption.
+ * Verifies auth tag and returns null if ciphertext was tampered with or invalid.
+ */
+export function decryptData(ciphertext: string, secretKey: string): string | null {
+  try {
+    const parts = ciphertext.split(':');
+    if (parts.length !== 3) return null;
+    const [ivHex, authTagHex, encryptedHex] = parts;
+    const iv = Buffer.from(ivHex, 'hex');
+    const authTag = Buffer.from(authTagHex, 'hex');
+    const key = crypto.createHash('sha256').update(secretKey).digest();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(authTag);
+    let decrypted = decipher.update(encryptedHex, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+  } catch {
+    return null;
   }
 }
