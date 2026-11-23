@@ -284,6 +284,15 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
       }
     });
 
+    if (updatedAttempts >= env.MAX_OTP_ATTEMPTS) {
+      request.log.warn({
+        alert: 'SECURITY_ALERT_OTP_ABUSE',
+        ip: request.ip,
+        phone: otpRecord.phone ? `${otpRecord.phone.slice(-4)}` : undefined,
+        attempts: updatedAttempts
+      }, 'SECURITY_ALERT: Maximum invalid OTP attempts reached; record invalidated');
+    }
+
     return reply.status(400).send({
       success: false,
       error: {

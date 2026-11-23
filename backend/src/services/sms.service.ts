@@ -75,28 +75,32 @@ export class ProductionSmsProvider implements SmsProvider {
       throw new Error('[SMS_PROVIDER_ERROR] Production SMS gateway URL or API key is not configured.');
     }
 
-    try {
-      const response = await fetch(gatewayUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
-          'X-Api-Key': apiKey
-        },
-        body: JSON.stringify({
-          to: phone,
-          sender: senderId,
-          message: `Your FixKaro verification code is ${otp}. Valid for 5 minutes. Do not share it with anyone.`
-        })
-      });
+    const maxRetries = 2;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const response = await fetch(gatewayUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`,
+            'X-Api-Key': apiKey
+          },
+          body: JSON.stringify({
+            to: phone,
+            sender: senderId,
+            message: `Your FixKaro verification code is ${otp}. Valid for 5 minutes. Do not share it with anyone.`
+          }),
+          signal: AbortSignal.timeout(5000)
+        });
 
-      if (!response.ok) {
-        return false;
+        if (response.ok) {
+          return true;
+        }
+      } catch {
+        if (attempt === maxRetries) return false;
       }
-      return true;
-    } catch {
-      return false;
     }
+    return false;
   }
 }
 

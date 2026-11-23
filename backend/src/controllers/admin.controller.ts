@@ -5093,6 +5093,14 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
           }
         });
       } catch {}
+
+      request.log.warn({
+        alert: 'SECURITY_ALERT_BRUTE_FORCE_LOCKOUT',
+        targetUserId: user.id,
+        adminProfileId: adminProfile.id,
+        ip: clientIp,
+        failedAttempts
+      }, 'SECURITY_ALERT: Admin account locked due to repeated failed login attempts');
     }
 
     return invalidCredentialsResponse(user.id);
