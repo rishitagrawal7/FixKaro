@@ -13,6 +13,7 @@ import {
   logWebhookFailure,
   logRefundFailure
 } from '../services/observability.service.js';
+import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 
 let prismaClient: PrismaClient | null = null;
 
@@ -54,6 +55,14 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
   const { bookingId } = parseResult.data;
   const prisma = getPrisma(request);
   const env = getEnv();
+
+  const idempotencyKey = extractIdempotencyKey(request);
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) {
+      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
+    }
+  }
 
   // Enforce server-authoritative operational gates (Emergency killswitches & Feature flags)
   const paymentMethod = parseResult.data.paymentMethod || (request.body as any)?.method;
@@ -155,7 +164,7 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
 
   await transitionBookingStatus(prisma, booking.id, BookingStatus.PENDING_PAYMENT, request.user!.userId);
 
-  return reply.status(200).send({
+  const responsePayload = {
     success: true,
     data: {
       bookingId: booking.id,
@@ -165,7 +174,13 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
       amountPaise: Number(booking.totalPaise),
       currency: 'INR'
     }
-  });
+  };
+
+  if (idempotencyKey) {
+    await saveIdempotencyRecord(prisma, idempotencyKey, '/api/v1/payments/razorpay/create-order', 200, responsePayload, request.user?.userId);
+  }
+
+  return reply.status(200).send(responsePayload);
 }
 
 const verifyPaymentSchema = z.object({
@@ -191,6 +206,14 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
   const prisma = getPrisma(request);
   const env = getEnv();
 
+  const idempotencyKey = extractIdempotencyKey(request);
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) {
+      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
+    }
+  }
+
   const paymentRecord = await prisma.payment.findFirst({
     where: { gatewayOrderId: razorpayOrderId },
     include: { booking: { include: { customer: true } } }
@@ -202,6 +225,17 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
       error: {
         code: 'NOT_FOUND',
         message: 'Payment record not found for this gateway order',
+        requestId: request.id
+      }
+    });
+  }
+
+  if (paymentRecord.booking.status === BookingStatus.CANCELLED) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'BOOKING_ALREADY_CANCELLED',
+        message: 'Cannot verify payment for a cancelled booking.',
         requestId: request.id
       }
     });
@@ -255,28 +289,50 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
     });
   }
 
-  // Transactional update: Mark payment CAPTURED, add ledger entry, transition booking
-  await prisma.$transaction(async (tx) => {
-    await tx.payment.update({
-      where: { id: paymentRecord.id },
-      data: {
-        status: PaymentStatus.CAPTURED,
-        gatewayPaymentId: razorpayPaymentId
-      }
-    });
+  try {
+    await prisma.$transaction(async (tx) => {
+      try {
+        await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${paymentRecord.bookingId}::uuid FOR UPDATE`;
+      } catch (_) {}
 
-    const ledgerId = deterministicUuid('payment_capture', paymentRecord.id);
-    await tx.financialLedger.create({
-      data: {
-        id: ledgerId,
-        bookingId: paymentRecord.bookingId,
-        accountType: LedgerAccountType.CUSTOMER_PAYMENT,
-        entryType: LedgerEntryType.CREDIT,
-        amountPaise: paymentRecord.amountPaise,
-        description: `Verified Payment Captured via Razorpay (Order: ${razorpayOrderId}, Payment: ${razorpayPaymentId})`
+      const liveBooking = await tx.booking.findUnique({ where: { id: paymentRecord.bookingId } });
+      if (liveBooking?.status === BookingStatus.CANCELLED) {
+        throw new Error('BOOKING_ALREADY_CANCELLED');
       }
+
+      await tx.payment.update({
+        where: { id: paymentRecord.id },
+        data: {
+          status: PaymentStatus.CAPTURED,
+          gatewayPaymentId: razorpayPaymentId
+        }
+      });
+
+      const ledgerId = deterministicUuid('payment_capture', paymentRecord.id);
+      await tx.financialLedger.create({
+        data: {
+          id: ledgerId,
+          bookingId: paymentRecord.bookingId,
+          accountType: LedgerAccountType.CUSTOMER_PAYMENT,
+          entryType: LedgerEntryType.CREDIT,
+          amountPaise: paymentRecord.amountPaise,
+          description: `Verified Payment Captured via Razorpay (Order: ${razorpayOrderId}, Payment: ${razorpayPaymentId})`
+        }
+      });
     });
-  });
+  } catch (txErr: any) {
+    if (txErr.message === 'BOOKING_ALREADY_CANCELLED') {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'BOOKING_ALREADY_CANCELLED',
+          message: 'Cannot verify payment for a cancelled booking.',
+          requestId: request.id
+        }
+      });
+    }
+    throw txErr;
+  }
 
   logPaymentSuccess({
     entityRef: paymentRecord.id,
@@ -295,7 +351,7 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
     }
   }).catch(() => {});
 
-  return reply.status(200).send({
+  const verifyPayload = {
     success: true,
     message: 'Payment verified and captured successfully.',
     data: {
@@ -303,7 +359,13 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
       bookingId: paymentRecord.bookingId,
       status: PaymentStatus.CAPTURED
     }
-  });
+  };
+
+  if (idempotencyKey) {
+    await saveIdempotencyRecord(prisma, idempotencyKey, '/api/v1/payments/razorpay/verify', 200, verifyPayload, request.user?.userId);
+  }
+
+  return reply.status(200).send(verifyPayload);
 }
 
 export async function retryPaymentOrderHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -318,6 +380,14 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
   const { bookingId } = parseResult.data;
   const prisma = getPrisma(request);
   const env = getEnv();
+
+  const idempotencyKey = extractIdempotencyKey(request);
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) {
+      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
+    }
+  }
 
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
@@ -366,7 +436,7 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
     }
   });
 
-  return reply.status(200).send({
+  const responsePayload = {
     success: true,
     data: {
       bookingId: booking.id,
@@ -376,7 +446,13 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
       amountPaise: Number(booking.totalPaise),
       currency: 'INR'
     }
-  });
+  };
+
+  if (idempotencyKey) {
+    await saveIdempotencyRecord(prisma, idempotencyKey, '/api/v1/payments/razorpay/create-order', 200, responsePayload, request.user?.userId);
+  }
+
+  return reply.status(200).send(responsePayload);
 }
 
 const refundSchema = z.object({
@@ -396,6 +472,14 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
 
   const { bookingId, amountPaise, reason } = parseResult.data;
   const prisma = getPrisma(request);
+
+  const idempotencyKey = extractIdempotencyKey(request);
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) {
+      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
+    }
+  }
 
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
@@ -539,7 +623,7 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
       return finalized;
     });
 
-    return reply.status(200).send({
+    const refundPayload = {
       success: true,
       message: 'Refund processed successfully.',
       data: {
@@ -548,7 +632,13 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
         gatewayRefundId,
         status: 'PROCESSED'
       }
-    });
+    };
+
+    if (idempotencyKey) {
+      await saveIdempotencyRecord(prisma, idempotencyKey, '/api/v1/payments/refund', 200, refundPayload, request.user?.userId);
+    }
+
+    return reply.status(200).send(refundPayload);
   } finally {
     activeRefundLocks.delete(refundLockKey);
   }
@@ -736,6 +826,16 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
       });
 
       if (['payment.captured', 'order.paid'].includes(eventType)) {
+        const capturedAmount = paymentEntity?.amount != null ? BigInt(paymentEntity.amount) : null;
+        if (capturedAmount != null && capturedAmount !== BigInt(paymentRecord.amountPaise)) {
+          request.log.error({
+            expected: paymentRecord.amountPaise.toString(),
+            received: capturedAmount.toString(),
+            paymentId: paymentRecord.id
+          }, 'Payment amount mismatch detected in webhook');
+          throw new Error('AMOUNT_MISMATCH');
+        }
+
         const paymentUpdate = {
           status: PaymentStatus.CAPTURED,
           gatewayPaymentId: gatewayPaymentId || paymentRecord.gatewayPaymentId
@@ -777,6 +877,30 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
           where: { id: paymentRecord.id },
           data: { status: PaymentStatus.FAILED }
         });
+      } else if (['payment.refunded', 'refund.processed'].includes(eventType)) {
+        await tx.payment.update({
+          where: { id: paymentRecord.id },
+          data: { status: PaymentStatus.REFUNDED }
+        });
+        const refundEntity = payload.payload?.refund?.entity;
+        const refundAmountPaise = refundEntity?.amount != null ? BigInt(refundEntity.amount) : paymentRecord.amountPaise;
+        const gwRefundId = refundEntity?.id || `ref_${eventId}`;
+
+        if ((tx as any).paymentRefund?.upsert) {
+          await (tx as any).paymentRefund.upsert({
+            where: { gatewayRefundId: gwRefundId },
+            update: { status: 'PROCESSED' },
+            create: {
+              paymentId: paymentRecord.id,
+              bookingId: paymentRecord.bookingId,
+              customerId: paymentRecord.booking?.customerId || paymentRecord.id,
+              amountPaise: refundAmountPaise,
+              gatewayRefundId: gwRefundId,
+              status: 'PROCESSED',
+              reason: 'Gateway Webhook Refund Event'
+            }
+          });
+        }
       }
     });
 
@@ -790,6 +914,22 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
       }
     }
   } catch (err: any) {
+    if (err.message === 'AMOUNT_MISMATCH') {
+      logWebhookFailure({
+        entityRef: eventId,
+        correlationId: request.id,
+        errorCode: 'AMOUNT_MISMATCH'
+      });
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'AMOUNT_MISMATCH',
+          message: 'Captured payment amount does not match recorded booking total',
+          requestId: request.id
+        }
+      });
+    }
+
     // Unique constraint violation (P2002) means this event was already processed! Return 200 OK safely.
     if (err.code === 'P2002' || err.message?.includes('Unique constraint')) {
       request.log.info({ eventId }, 'Duplicate webhook event safely ignored (Idempotent response)');

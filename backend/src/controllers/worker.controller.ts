@@ -1015,7 +1015,10 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
 
   try {
     const updatedBooking = await prisma.$transaction(async (tx) => {
-      // Atomic conditional update check at database level
+      try {
+        await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+      } catch (_) {}
+
       const currentBooking = await tx.booking.findUnique({
         where: { id: bookingId },
         include: { customer: true }

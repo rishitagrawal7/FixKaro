@@ -305,6 +305,7 @@ model Service {
   isActive            Boolean  @default(true) @map("is_active")
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  idempotencyKey      String?  @unique @map("idempotency_key") @db.VarChar(255)
   inclusions          String?  @db.Text
   exclusions          String?  @db.Text
   visitingPolicy      String?  @map("visiting_policy") @db.Text
@@ -420,6 +421,7 @@ model Booking {
   endOtpExpiresAt    DateTime?               @map("end_otp_expires_at") @db.Timestamptz
   endOtpAttempts     Int                     @default(0) @map("end_otp_attempts")
   endOtpVerified     Boolean                 @default(false) @map("end_otp_verified")
+  idempotencyKey     String?                 @unique @map("idempotency_key") @db.VarChar(255)
 
   @@index([customerId])
   @@index([status])
@@ -1211,6 +1213,7 @@ model WarrantyClaim {
   resolutionNotes     String?  @map("resolution_notes") @db.Text
   originalCompletedAt DateTime @map("original_completed_at") @db.Timestamptz
   warrantyExpiresAt   DateTime @map("warranty_expires_at") @db.Timestamptz
+  idempotencyKey      String?  @unique @map("idempotency_key") @db.VarChar(255)
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -3055,3 +3058,18 @@ model RateLimitRecord {
 }
 
 
+
+model IdempotencyRecord {
+  id           String   @id @default(uuid()) @db.Uuid
+  key          String   @unique @db.VarChar(255)
+  userId       String?  @map("user_id") @db.Uuid
+  endpoint     String   @db.VarChar(255)
+  statusCode   Int      @map("status_code")
+  responseBody String   @map("response_body") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  expireAt     DateTime @map("expire_at") @db.Timestamptz
+
+  @@index([key])
+  @@index([expireAt])
+  @@map("idempotency_records")
+}

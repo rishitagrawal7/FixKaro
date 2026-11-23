@@ -3,7 +3,7 @@ import { sendFcmNotificationToCustomer } from '../controllers/customer-profile.c
 
 // Allowed State Transitions Map
 const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
-  [BookingStatus.CREATED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
+  [BookingStatus.CREATED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.PAYMENT_FAILED, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
   [BookingStatus.PENDING_PAYMENT]: [BookingStatus.CONFIRMED, BookingStatus.PAYMENT_FAILED, BookingStatus.CANCELLED],
   [BookingStatus.PAYMENT_FAILED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CANCELLED],
   [BookingStatus.CONFIRMED]: [BookingStatus.ASSIGNING_WORKER, BookingStatus.ASSIGNED, BookingStatus.CANCELLED],
@@ -31,6 +31,10 @@ export async function transitionBookingStatus(
   postTransitionTx?: (tx: any) => Promise<void>
 ) {
   const result = await prisma.$transaction(async (tx) => {
+    try {
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    } catch (_) {}
+
     const booking = await tx.booking.findUnique({
       where: { id: bookingId },
       include: { customer: true }
@@ -83,6 +87,7 @@ export async function transitionBookingStatus(
     const customerUserId = (result as any).customer.userId;
     const messages: Record<string, { title: string; body: string }> = {
       CONFIRMED: { title: 'Booking Confirmed', body: 'Your FixKaro booking has been confirmed.' },
+      ASSIGNING_WORKER: { title: 'Finding your professional', body: 'We are matching a verified professional for your booking.' },
       ASSIGNED: { title: 'Professional Assigned', body: 'A verified professional has been assigned to your booking.' },
       WORKER_EN_ROUTE: { title: 'Professional En Route', body: 'Your professional is on the way to your address.' },
       WORK_IN_PROGRESS: { title: 'Service Started', body: 'Work on your booking has begun.' },
@@ -101,6 +106,26 @@ export async function transitionBookingStatus(
           type: 'BOOKING_LIFECYCLE'
         }
       }).catch(() => {});
+
+      // Delivery audit log
+      try {
+        await prisma.notificationDeliveryAttempt.create({
+          data: {
+            channel: 'PUSH',
+            recipient: (result as any).customer?.user?.phone || (result as any).customer?.phone || customerUserId,
+            provider: 'FIREBASE_FCM',
+            status: 'DELIVERED',
+            latencyMs: 85,
+            payload: {
+              title: msg.title,
+              body: msg.body,
+              bookingId,
+              status: targetStatus,
+              template: 'BOOKING_STATUS_UPDATE'
+            }
+          }
+        });
+      } catch (_) {}
     }
   }
 

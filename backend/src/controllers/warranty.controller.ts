@@ -1,5 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
+import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 
 let prismaClient: PrismaClient | null = null;
 
@@ -91,6 +92,12 @@ export async function createWarrantyClaimHandler(request: FastifyRequest, reply:
     });
   }
 
+  const idempotencyKey = extractIdempotencyKey(request);
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
+  }
+
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
     include: { customer: true }
@@ -149,10 +156,15 @@ export async function createWarrantyClaimHandler(request: FastifyRequest, reply:
       originalCompletedAt: completedAt,
       warrantyExpiresAt,
       status: 'SUBMITTED',
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     }
   });
 
-  return reply.status(201).send({ success: true, message: 'Warranty rework request submitted successfully.', data: claim });
+  const responsePayload = { success: true, message: 'Warranty rework request submitted successfully.', data: claim };
+  if (idempotencyKey) {
+    await saveIdempotencyRecord(prisma, idempotencyKey, '/api/v1/customer/warranty-claims', 201, responsePayload, request.user?.userId);
+  }
+  return reply.status(201).send(responsePayload);
 }
 
 export async function getCustomerWarrantyClaimsHandler(request: FastifyRequest, reply: FastifyReply) {
