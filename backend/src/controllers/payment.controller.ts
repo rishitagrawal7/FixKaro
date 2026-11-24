@@ -17,9 +17,6 @@ import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } fr
 
 let prismaClient: PrismaClient | null = null;
 
-// Concurrency mutex lock for in-flight refund requests to prevent TOCTOU race conditions
-export const activeRefundLocks = new Set<string>();
-
 export function setPaymentPrismaClient(client: PrismaClient) {
   prismaClient = client;
 }
@@ -508,147 +505,135 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
     });
   }
 
-  // Mutex lock to prevent concurrent in-flight refund requests for the same payment
-  const refundLockKey = `refund:${capturedPayment.id}`;
-  if (activeRefundLocks.has(refundLockKey)) {
-    return reply.status(409).send({
-      success: false,
-      error: {
-        code: 'CONCURRENT_REFUND_IN_PROGRESS',
-        message: 'A refund operation for this payment is already in progress.',
-        requestId: request.id
-      }
-    });
-  }
-
-  activeRefundLocks.add(refundLockKey);
+  let pendingRefundRecord: any;
   try {
-    // Atomic reservation to prevent concurrent double-refunds (TOCTOU)
-    let pendingRefundRecord: any;
-    try {
-      pendingRefundRecord = await prisma.$transaction(async (tx) => {
-        // Enforce DB row-level locking so separate connections cannot race
-        if (typeof (tx as any).$executeRaw === 'function') {
-          try {
-            await (tx as any).$executeRaw`SELECT 1 FROM payments WHERE id = ${capturedPayment.id}::uuid FOR UPDATE;`;
-          } catch (_) {}
+    pendingRefundRecord = await prisma.$transaction(async (tx) => {
+      const activeRefunds = await tx.paymentRefund.findMany({
+        where: {
+          paymentId: capturedPayment.id,
+          status: { in: ['PROCESSED', 'PENDING'] }
         }
-
-        const activeRefunds = await tx.paymentRefund.findMany({
-          where: {
-            paymentId: capturedPayment.id,
-            status: { in: ['PROCESSED', 'PENDING'] }
-          }
-        });
-
-        const totalReservedRefundedPaise = activeRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
-        const calculatedRefundPaise = amountPaise ? BigInt(amountPaise) : (capturedPayment.amountPaise - totalReservedRefundedPaise);
-
-        if (calculatedRefundPaise <= 0n || (totalReservedRefundedPaise + calculatedRefundPaise) > capturedPayment.amountPaise) {
-          throw new Error('INSUFFICIENT_REFUND_BALANCE');
-        }
-
-        return await tx.paymentRefund.create({
-          data: {
-            paymentId: capturedPayment.id,
-            bookingId: booking.id,
-            customerId: booking.customerId,
-            amountPaise: calculatedRefundPaise,
-            reason: reason || 'Customer Requested Refund',
-            status: 'PENDING'
-          }
-        });
       });
-    } catch (err: any) {
-      if (err.message === 'INSUFFICIENT_REFUND_BALANCE') {
-        return reply.status(400).send({
-          success: false,
-          error: { code: 'INVALID_REFUND_AMOUNT', message: 'Refund amount exceeds captured amount available or a refund is already pending.', requestId: request.id }
-        });
+
+      const totalReservedRefundedPaise = activeRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
+      const calculatedRefundPaise = amountPaise ? BigInt(amountPaise) : (capturedPayment.amountPaise - totalReservedRefundedPaise);
+
+      if (calculatedRefundPaise <= 0n || (totalReservedRefundedPaise + calculatedRefundPaise) > capturedPayment.amountPaise) {
+        throw new Error('INSUFFICIENT_REFUND_BALANCE');
       }
-      throw err;
-    }
 
-    const refundPaise = pendingRefundRecord.amountPaise;
-
-    let gatewayRefundId: string;
-    try {
-      const gateway = getPaymentGateway();
-      const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason);
-      gatewayRefundId = gwRes.gatewayRefundId;
-    } catch (gwErr: any) {
-      logRefundFailure({
-        entityRef: capturedPayment.id,
-        correlationId: request.id,
-        errorCode: 'GATEWAY_ERROR'
-      });
-      // Mark pending refund as failed if gateway rejected
-      await prisma.paymentRefund.update({
-        where: { id: pendingRefundRecord.id },
-        data: { status: 'FAILED', failureReason: gwErr?.message || 'Gateway refund invocation failed' }
-      }).catch(() => {});
-      return reply.status(502).send({
-        success: false,
-        error: { code: 'GATEWAY_ERROR', message: gwErr?.message || 'Payment gateway refund failed.', requestId: request.id }
-      });
-    }
-
-    // Finalize refund in DB
-    const refundRecord = await prisma.$transaction(async (tx) => {
-      const allProcessedRefunds = await tx.paymentRefund.findMany({
-        where: { paymentId: capturedPayment.id, status: 'PROCESSED' }
-      });
-      const alreadyProcessedPaise = allProcessedRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
-      const isFullRefund = (alreadyProcessedPaise + refundPaise) >= capturedPayment.amountPaise;
-      const newPaymentStatus = isFullRefund ? PaymentStatus.REFUNDED : PaymentStatus.CAPTURED;
-
-      const finalized = await tx.paymentRefund.update({
-        where: { id: pendingRefundRecord.id },
+      return tx.paymentRefund.create({
         data: {
-          status: 'PROCESSED',
-          gatewayRefundId
-        }
-      });
-
-      await tx.payment.update({
-        where: { id: capturedPayment.id },
-        data: { status: newPaymentStatus }
-      });
-
-      const ledgerId = deterministicUuid('refund', gatewayRefundId);
-      await tx.financialLedger.create({
-        data: {
-          id: ledgerId,
+          paymentId: capturedPayment.id,
           bookingId: booking.id,
-          accountType: LedgerAccountType.CUSTOMER_PAYMENT,
-          entryType: LedgerEntryType.DEBIT,
-          amountPaise: refundPaise,
-          description: `Refund Processed via Razorpay (Refund ID: ${gatewayRefundId})`
+          customerId: booking.customerId,
+          amountPaise: calculatedRefundPaise,
+          reason: reason || 'Customer Requested Refund',
+          status: 'PENDING'
         }
       });
+    });
+  } catch (err: any) {
+    if (err.message === 'INSUFFICIENT_REFUND_BALANCE') {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'INVALID_REFUND_AMOUNT', message: 'Refund amount exceeds captured amount available or a refund is already pending.', requestId: request.id }
+      });
+    }
+    const uniqueTarget = err.meta?.target;
+    const isPendingRefundConflict = err.code === 'P2002' && (
+      uniqueTarget === 'payment_id' ||
+      (Array.isArray(uniqueTarget) && uniqueTarget.includes('payment_id')) ||
+      (typeof uniqueTarget === 'string' && uniqueTarget.includes('payment_refunds_one_pending_per_payment'))
+    );
+    if (isPendingRefundConflict) {
+      return reply.status(409).send({
+        success: false,
+        error: {
+          code: 'CONCURRENT_REFUND_IN_PROGRESS',
+          message: 'A refund operation for this payment is already in progress.',
+          requestId: request.id
+        }
+      });
+    }
+    throw err;
+  }
 
-      return finalized;
+  const refundPaise = pendingRefundRecord.amountPaise;
+
+  let gatewayRefundId: string;
+  try {
+    const gateway = getPaymentGateway();
+    const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason);
+    gatewayRefundId = gwRes.gatewayRefundId;
+  } catch (gwErr: any) {
+    logRefundFailure({
+      entityRef: capturedPayment.id,
+      correlationId: request.id,
+      errorCode: 'GATEWAY_ERROR'
+    });
+    await prisma.paymentRefund.update({
+      where: { id: pendingRefundRecord.id },
+      data: { status: 'FAILED', failureReason: gwErr?.message || 'Payment gateway refund failed' }
+    }).catch(() => {});
+    return reply.status(502).send({
+      success: false,
+      error: { code: 'GATEWAY_ERROR', message: gwErr?.message || 'Payment gateway refund failed.', requestId: request.id }
+    });
+  }
+
+  const refundRecord = await prisma.$transaction(async (tx) => {
+    const allProcessedRefunds = await tx.paymentRefund.findMany({
+      where: { paymentId: capturedPayment.id, status: 'PROCESSED' }
+    });
+    const alreadyProcessedPaise = allProcessedRefunds.reduce((sum, r) => sum + r.amountPaise, 0n);
+    const isFullRefund = (alreadyProcessedPaise + refundPaise) >= capturedPayment.amountPaise;
+    const newPaymentStatus = isFullRefund ? PaymentStatus.REFUNDED : PaymentStatus.CAPTURED;
+
+    const finalized = await tx.paymentRefund.update({
+      where: { id: pendingRefundRecord.id },
+      data: {
+        status: 'PROCESSED',
+        gatewayRefundId
+      }
     });
 
-    const refundPayload = {
-      success: true,
-      message: 'Refund processed successfully.',
+    await tx.payment.update({
+      where: { id: capturedPayment.id },
+      data: { status: newPaymentStatus }
+    });
+
+    const ledgerId = deterministicUuid('refund', gatewayRefundId);
+    await tx.financialLedger.create({
       data: {
-        refundId: refundRecord.id,
-        amountPaise: Number(refundRecord.amountPaise),
-        gatewayRefundId,
-        status: 'PROCESSED'
+        id: ledgerId,
+        bookingId: booking.id,
+        accountType: LedgerAccountType.CUSTOMER_PAYMENT,
+        entryType: LedgerEntryType.DEBIT,
+        amountPaise: refundPaise,
+        description: `Refund Processed via Razorpay (Refund ID: ${gatewayRefundId})`
       }
-    };
+    });
 
-    if (idempotencyKey) {
-      await saveIdempotencyRecord(prisma, idempotencyKey, '/api/v1/payments/refund', 200, refundPayload, request.user?.userId);
+    return finalized;
+  });
+
+  const refundPayload = {
+    success: true,
+    message: 'Refund processed successfully.',
+    data: {
+      refundId: refundRecord.id,
+      amountPaise: Number(refundRecord.amountPaise),
+      gatewayRefundId,
+      status: 'PROCESSED'
     }
+  };
 
-    return reply.status(200).send(refundPayload);
-  } finally {
-    activeRefundLocks.delete(refundLockKey);
+  if (idempotencyKey) {
+    await saveIdempotencyRecord(prisma, idempotencyKey, '/api/v1/payments/refund', 200, refundPayload, request.user?.userId);
   }
+
+  return reply.status(200).send(refundPayload);
 }
 
 export async function getPaymentHistoryHandler(request: FastifyRequest, reply: FastifyReply) {
