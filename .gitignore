@@ -84,6 +84,7 @@ yarn-debug.log*
 
 # Local tooling
 .kilo/
+/scratch/
 
 # OS
 .DS_Store
