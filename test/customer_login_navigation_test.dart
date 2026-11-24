@@ -52,7 +52,7 @@ void main() {
     // 4. Verify CustomerLoginScreen is opened
     expect(find.byType(CustomerLoginScreen), findsOneWidget);
     expect(find.text('Customer Login'), findsOneWidget);
-    expect(find.text('Verify & Log In'), findsOneWidget);
+    expect(find.text('Send OTP'), findsOneWidget);
 
     // 5. Back navigation pops login screen cleanly
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
@@ -90,7 +90,7 @@ void main() {
     // 4. Verify CustomerLoginScreen is opened
     expect(find.byType(CustomerLoginScreen), findsOneWidget);
     expect(find.text('Customer Login'), findsOneWidget);
-    expect(find.text('Verify & Log In'), findsOneWidget);
+    expect(find.text('Send OTP'), findsOneWidget);
 
     // 5. Back navigation pops login screen cleanly
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));

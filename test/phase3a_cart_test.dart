@@ -1,3 +1,5 @@
+import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_cart_modal.dart';
+import 'package:fixkaro_app/features/cart/domain/cart_item.dart';
 import 'package:fixkaro_app/app.dart';
 import 'package:fixkaro_app/features/cart/data/cart_repository.dart';
 import 'package:fixkaro_app/features/home/data/home_repository.dart';
@@ -213,6 +215,41 @@ void main() {
 
       // Cart persisted across navigation
       expect(CartRepository.instance.totalItemCount, equals(2));
+    });
+
+    testWidgets('CustomerWebCartModal multi-item checkout triggers onProceedToBooking with all items', (tester) async {
+      final repo = CartRepository.instance;
+      repo.clearCart();
+      repo.addToCart(service1, quantity: 1);
+      repo.addToCart(service2, quantity: 2);
+
+      PopularService? bookedService;
+      List<CartItem>? bookedItems;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CustomerWebCartModal(
+              onProceedToBooking: (service, [items]) {
+                bookedService = service;
+                bookedItems = items;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Book 2 Services'), findsOneWidget);
+      await tester.tap(find.text('Book 2 Services'));
+      await tester.pumpAndSettle();
+
+      expect(bookedService, isNotNull);
+      expect(bookedService!.id, equals(service1.id));
+      expect(bookedItems, isNotNull);
+      expect(bookedItems!.length, equals(2));
+      expect(bookedItems!.first.service.id, equals(service1.id));
+      expect(bookedItems!.last.service.id, equals(service2.id));
     });
   });
 }

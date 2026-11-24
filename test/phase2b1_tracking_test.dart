@@ -238,5 +238,105 @@ void main() {
         findsOneWidget,
       );
     });
+
+    test('BookingModel exposes 4-digit start and end OTP matching backend handshake convention', () {
+      final booking = BookingModel.fromJson({
+        'id': 'FK-20261115-456789',
+        'status': 'WORK_IN_PROGRESS',
+        'service': sampleService.toJson(),
+        'address': sampleAddress.toJson(),
+        'date': DateTime.now().toIso8601String(),
+        'timeSlot': '10:00 AM - 12:00 PM',
+        'basePrice': 299.0,
+        'serviceFee': 49.0,
+        'tax': 17.4,
+        'totalPrice': 365.4,
+        'startJobOtp': '6789',
+        'completionPin': '4567',
+      });
+
+      expect(booking.startJobOtp, equals('6789'));
+      expect(booking.endJobOtp, equals('4567'));
+      expect(booking.effectiveStartOtp, equals('6789'));
+      expect(booking.effectiveEndOtp, equals('4567'));
+      expect(booking.effectiveStartOtp.length, equals(4));
+      expect(booking.effectiveEndOtp.length, equals(4));
+    });
+
+    testWidgets('ActiveBookingTrackingScreen renders 4-digit security verification OTP and PIN', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final repo = BookingRepository.instance;
+      final booking = repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '09:00 AM - 11:00 AM',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActiveBookingTrackingScreen(bookingId: booking.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Security Verification Codes'), findsOneWidget);
+      expect(find.text('Start Job OTP'), findsOneWidget);
+      expect(find.text('Completion PIN'), findsOneWidget);
+      expect(find.text(booking.effectiveStartOtp), findsOneWidget);
+      expect(find.text(booking.effectiveEndOtp), findsOneWidget);
+     });
+
+    testWidgets('ActiveBookingTrackingScreen renders post-service settlement and handles cash settlement', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final repo = BookingRepository.instance;
+      final booking = repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '09:00 AM - 11:00 AM',
+      );
+      repo.updateBookingStatus(booking.id, BookingStatus.searchingForProfessional);
+      repo.updateBookingStatus(booking.id, BookingStatus.professionalAssigned);
+      repo.updateBookingStatus(booking.id, BookingStatus.professionalAccepted);
+      repo.updateBookingStatus(booking.id, BookingStatus.onTheWay);
+      repo.updateBookingStatus(booking.id, BookingStatus.arrived);
+      repo.updateBookingStatus(booking.id, BookingStatus.serviceStarted);
+      repo.updateBookingStatus(booking.id, BookingStatus.serviceCompleted);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActiveBookingTrackingScreen(bookingId: booking.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Post-Service Payment Due'), findsOneWidget);
+      expect(find.text('Pay via UPI QR'), findsOneWidget);
+      expect(find.text('Paid in Cash'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Paid in Cash'));
+      await tester.tap(find.text('Paid in Cash'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm Cash Settlement'), findsOneWidget);
+      await tester.tap(find.text('Confirm Cash Paid'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Payment Settled'), findsOneWidget);
+      expect(find.text('Invoice'), findsOneWidget);
+    });
   });
 }
