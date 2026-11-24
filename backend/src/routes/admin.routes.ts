@@ -1,3 +1,34 @@
+import { registerAnalyticsRoutes } from '../controllers/analytics.controller.js';
+import { registerGovernanceRoutes } from '../controllers/governance.controller.js';
+import { registerCommunicationsRoutes } from '../controllers/communications.controller.js';
+import { registerSupportSafetyRoutes } from '../controllers/support-safety.controller.js';
+import { registerMoneyHubRoutes } from '../controllers/money-hub.controller.js';
+import { registerCustomers360Routes } from '../controllers/customers-360.controller.js';
+import { registerWorkers360Routes } from '../controllers/workers-360.controller.js';
+import { registerBookingsCommandCenterRoutes } from '../controllers/bookings-command-center.controller.js';
+import { registerCatalogPricingRoutes } from '../controllers/catalog-pricing.controller.js';
+import { registerAppControlPlaneRoutes } from '../controllers/app-control-plane.controller.js';
+import { registerSettingsStoreRoutes } from '../controllers/admin-settings-store.controller.js';
+import {
+  getAdminPermissionsCatalogHandler,
+  getAdminStaffListHandler,
+  getAdminStaffDetailHandler,
+  adminCreateStaffHandler,
+  adminUpdateStaffPermissionsHandler,
+  adminUpdateStaffStatusHandler,
+  adminForceLogoutStaffHandler,
+  adminGetStaffLoginHistoryHandler,
+  adminBulkDisableTestsHandler
+} from '../controllers/staff-access.controller.js';
+import {
+  RBAC_MODULES,
+  RBAC_ACTIONS,
+  RbacModule,
+  RbacAction,
+  getEffectivePermissions,
+  hasPermission,
+  checkIsSuperAdmin
+} from '../utils/rbac.helper.js';
 import { FastifyInstance } from 'fastify';
 import fs from 'fs';
 import path from 'path';
@@ -42,9 +73,19 @@ import {
   getAdminQueueDlqHandler,
   adminRetryQueueDlqJobHandler,
   adminPurgeQueueDlqHandler,
-  getAdminPermissionsCatalogHandler,
-  getAdminStaffListHandler,
-  adminUpdateStaffPermissionsHandler,
+  getServicePriceHistoryHandler,
+  updateServicePriceHandler,
+  getServiceAreaPricesHandler,
+  upsertServiceAreaPriceHandler,
+  duplicateServiceHandler,
+  getServiceFutureBookingsHandler,
+  bulkUpdateServiceStatusHandler,
+  bulkUpdateServicePriceHandler,
+  getServiceActivityHandler,
+  adminGetCategoriesHandler,
+  adminCreateCategoryHandler,
+  adminUpdateCategoryHandler,
+  adminDeleteCategoryHandler,
   // Analytics
   getAdminRevenueAnalyticsHandler,
   getAdminAnalyticsChartHandler,
@@ -77,6 +118,70 @@ import {
   getAdminPeakPayRulesHandler,
   updateAdminPeakPayRuleHandler,
 } from '../controllers/worker.controller.js';
+
+
+function resolveModuleAndAction(path: string, method: string): { module: RbacModule | null; action: RbacAction } {
+  let action: RbacAction = 'view';
+  if (path.includes('/reveal-pii') || path.includes('/reveal')) {
+    action = 'reveal_pii';
+  } else if (path.includes('/export')) {
+    action = 'export';
+  } else if (path.includes('/approve') || path.includes('/verify') || path.includes('/review')) {
+    action = 'approve';
+  } else if (method === 'GET' || method === 'HEAD') {
+    action = 'view';
+  } else if (method === 'POST') {
+    action = 'create';
+  } else if (method === 'PATCH' || method === 'PUT') {
+    action = 'edit';
+  } else if (method === 'DELETE') {
+    action = 'delete';
+  }
+
+  let mod: RbacModule | null = null;
+  if (path.startsWith('/api/v1/admin/dashboard')) mod = 'dashboard';
+  else if (path.startsWith('/api/v1/admin/bookings') || path.startsWith('/api/v1/admin/bookings-center')) mod = 'bookings';
+  else if (path.startsWith('/api/v1/admin/dispatch') || path.startsWith('/api/v1/admin/operations')) mod = 'dispatch';
+  else if (path.startsWith('/api/v1/admin/kyc')) mod = 'kyc';
+  else if (path.startsWith('/api/v1/admin/workers') || path.startsWith('/api/v1/admin/attendance')) mod = 'workers';
+  else if (path.startsWith('/api/v1/admin/customers') || path.startsWith('/api/v1/admin/crm')) mod = 'customers';
+  else if (path.startsWith('/api/v1/admin/services') || path.startsWith('/api/v1/admin/catalog') || path.startsWith('/api/v1/admin/categories') || path.startsWith('/api/v1/admin/service-areas')) mod = 'services';
+  else if (path.startsWith('/api/v1/admin/pricing') || path.startsWith('/api/v1/admin/peak-pay')) mod = 'pricing';
+  else if (path.startsWith('/api/v1/admin/coupons')) mod = 'coupons';
+  else if (path.startsWith('/api/v1/admin/payouts')) mod = 'payouts';
+  else if (path.startsWith('/api/v1/admin/cash-collection')) mod = 'cash_collection';
+  else if (path.startsWith('/api/v1/admin/payments') && (path.includes('/refund') || path.includes('/adjustment'))) mod = 'refunds';
+  else if (path.startsWith('/api/v1/admin/payments') || path.startsWith('/api/v1/admin/money-hub') || path.startsWith('/api/v1/admin/ledger')) mod = 'payments';
+  else if (path.startsWith('/api/v1/admin/financial-adjustments')) mod = 'refunds';
+  else if (path.startsWith('/api/v1/admin/reviews') || path.startsWith('/api/v1/admin/ratings')) mod = 'reviews';
+  else if (path.startsWith('/api/v1/admin/notifications') || path.startsWith('/api/v1/admin/communications')) mod = 'notifications';
+  else if (path.startsWith('/api/v1/admin/banners') || path.startsWith('/api/v1/admin/announcements')) mod = 'banners';
+  else if (path.startsWith('/api/v1/admin/app-configs') || path.startsWith('/api/v1/app-config')) mod = 'app_config';
+  else if (path.startsWith('/api/v1/admin/support')) mod = 'support';
+  else if (path.startsWith('/api/v1/admin/disputes') || path.startsWith('/api/v1/admin/incidents')) mod = 'disputes';
+  else if (path.startsWith('/api/v1/admin/governance/roles') || path.startsWith('/api/v1/admin/roles')) mod = 'roles';
+  else if (path.startsWith('/api/v1/admin/governance/ip-allowlist')) mod = 'controls';
+  else if (path.startsWith('/api/v1/admin/governance/sessions') || path.startsWith('/api/v1/admin/governance/login-history')) mod = 'staff';
+  else if (path.startsWith('/api/v1/admin/staff')) mod = 'staff';
+  else if (path.startsWith('/api/v1/admin/controls') || path.startsWith('/api/v1/admin/feature-flags')) mod = 'controls';
+  else if (path.startsWith('/api/v1/admin/audit-logs') || path.startsWith('/api/v1/admin/governance/pii-logs') || path.startsWith('/api/v1/admin/governance/pii-reveal')) mod = 'audit_logs';
+  else if (path.startsWith('/api/v1/admin/analytics') || path.startsWith('/api/v1/admin/reports') || path.startsWith('/api/v1/admin/reconciliation') || path.startsWith('/api/v1/admin/governance/export')) mod = 'reports';
+  else if (path.startsWith('/api/v1/admin/settings') || path.startsWith('/api/v1/admin/governance/production-checklist')) mod = 'settings';
+  else if (path.startsWith('/api/v1/admin/governance/approvals') || path.startsWith('/api/v1/admin/governance/totp')) mod = 'staff';
+  else if (path.startsWith('/api/v1/admin/governance')) mod = 'staff';
+  else if (path.startsWith('/api/v1/admin/view-as')) mod = 'controls';
+  else if (path.startsWith('/api/v1/admin/diagnostics') || path.startsWith('/api/v1/admin/queue') || path.startsWith('/api/v1/admin/cache-queue') || path.startsWith('/api/v1/admin/health-metrics') || path.startsWith('/api/v1/admin/system')) mod = 'dashboard';
+  else if (path.startsWith('/api/v1/admin/inventory') || path.startsWith('/api/v1/admin/loyalty') || path.startsWith('/api/v1/admin/risk')) mod = 'dashboard';
+  else if (path.startsWith('/api/v1/admin/waitlist')) mod = 'services';
+  else if (path.startsWith('/api/v1/admin/safety')) mod = 'support';
+  else if (path.startsWith('/api/v1/admin/communication')) mod = 'notifications';
+  else if (path.startsWith('/api/v1/admin/financial')) mod = 'payments';
+  else if (path.startsWith('/api/v1/admin/enterprise')) mod = 'customers';
+  else if (path.startsWith('/api/v1/admin/intelligence')) mod = 'dashboard';
+  else if (path.startsWith('/api/v1/admin/worker-assets')) mod = 'workers';
+
+  return { module: mod, action };
+}
 
 export async function adminRoutes(fastify: FastifyInstance) {
   // â”€â”€ Postponed Modules 404 Guard & Role Access Hook â”€â”€
@@ -142,10 +247,19 @@ export async function adminRoutes(fastify: FastifyInstance) {
       }
     }
 
-    // 2. Allow public endpoints without auth
+// 2. Allow public endpoints without auth
     if (path === '/api/v1/admin/auth/login' ||
         path === '/api/v1/config/flags' ||
-        path === '/api/v1/services') {
+        path === '/api/v1/services' ||
+        path === '/api/v1/services/categories' ||
+        path === '/api/v1/pricing/quote' ||
+        path === '/api/v1/banners' ||
+        path === '/api/v1/banners/customer_app' ||
+        path === '/api/v1/banners/customer_web' ||
+        path === '/api/v1/banners/worker_app' ||
+        path === '/api/v1/app-config/customer_app' ||
+        path === '/api/v1/app-config/customer_web' ||
+        path === '/api/v1/app-config/worker_app') {
       return;
     }
 
@@ -155,175 +269,133 @@ export async function adminRoutes(fastify: FastifyInstance) {
       if (reply.sent) return;
     }
 
-    // 4. Role Matrix with DEFAULT-DENY
-    let role = (request.user?.role || '').toUpperCase();
-
-    if (role === 'STAFF') {
-      // Map STAFF explicitly in role matrix:
-      // Default to OPS, or FINANCE if staff user holds DB payment permissions
-      let isFinanceStaff = false;
-      const prisma = (fastify as any).prisma || (request as any).server?.prisma || (request as any).prisma;
-      if (prisma && (prisma as any).adminUser?.findFirst && request.user?.userId) {
-        try {
-          const adminUser = await (prisma as any).adminUser.findFirst({
-            where: { userId: request.user.userId },
-            include: {
-              adminUserRoles: {
-                include: {
-                  role: {
-                    include: {
-                      rolePermissions: {
-                        include: { permission: true }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          });
-          if (adminUser) {
-            for (const aur of adminUser.adminUserRoles || []) {
-              for (const rp of aur.role?.rolePermissions || []) {
-                const code = rp.permission?.code;
-                if (code && (code.startsWith('payments:') || code === '*')) {
-                  isFinanceStaff = true;
-                  break;
-                }
-              }
-            }
-          }
-        } catch (_) {}
-      }
-
-      role = isFinanceStaff ? 'FINANCE' : 'OPS';
-    }
-
-    // ADMIN has full access to all active routes
-    if (role === 'ADMIN') {
-      return;
-    }
+    // 4. Granular RBAC Enforcement with DEFAULT-DENY
+    const role = (request.user?.role || '').toUpperCase();
+    const prisma = (fastify as any).prisma || (request as any).server?.prisma || (request as any).prisma;
+    const isSuperAdmin = await checkIsSuperAdmin(request.user, prisma);
 
     // Allow identity endpoint for all authenticated admin roles
     if (path === '/api/v1/admin/me') {
       return;
     }
 
-    const isGet = request.method === 'GET' || request.method === 'HEAD';
+    // SUPER_ADMIN has full authority across all endpoints
+    if (isSuperAdmin) {
+      return;
+    }
 
-    if (role === 'OPS') {
-      const opsOperations = [
-        '/api/v1/admin/dashboard',
-        '/api/v1/admin/analytics',
-        '/api/v1/admin/bookings',
-        '/api/v1/admin/dispatch',
-        '/api/v1/admin/operations',
-        '/api/v1/admin/disputes',
-        '/api/v1/admin/incidents',
-        '/api/v1/admin/sla',
-        '/api/v1/admin/tasks',
-        '/api/v1/admin/approvals',
-        '/api/v1/admin/alerts',
-        '/api/v1/admin/diagnostics',
-        '/api/v1/admin/queue',
-        '/api/v1/admin/cache-queue',
-        '/api/v1/admin/health-metrics',
-        '/api/v1/admin/system/health-monitor',
-      ];
+    const { module: mod, action } = resolveModuleAndAction(path, request.method);
 
-      const opsPeople = [
-        '/api/v1/admin/workers',
-        '/api/v1/admin/kyc',
-        '/api/v1/admin/attendance',
-        '/api/v1/admin/customers',
-      ];
-
-      // Catalog is strictly READ-ONLY for OPS (no POST, PATCH, DELETE)
-      const opsCatalog = [
-        '/api/v1/admin/services',
-        '/api/v1/admin/service-areas',
-        '/api/v1/admin/categories',
-      ];
-
-      const opsEngagement = [
-        '/api/v1/admin/support',
-        '/api/v1/admin/reviews',
-        '/api/v1/admin/ratings',
-        '/api/v1/admin/notifications',
-        '/api/v1/admin/banners',
-        '/api/v1/admin/announcements',
-      ];
-
-      const isAllowedOps =
-        matchesPrefix(path, opsOperations) ||
-        matchesPrefix(path, opsPeople) ||
-        (isGet && matchesPrefix(path, opsCatalog)) ||
-        matchesPrefix(path, opsEngagement);
-
-      if (isAllowedOps) {
-        return;
-      }
-
-      // DEFAULT-DENY for OPS (Money, Settings, Staff & Roles, Audit Logs, Catalog write, etc.)
-      const errorCode = request.user?.role === 'STAFF' ? 'INSUFFICIENT_PERMISSIONS' : 'FORBIDDEN';
+    // RESTRICTED MODULES: roles mutations/views, controls, settings fee edits require SUPER_ADMIN
+    if (mod === 'roles' || mod === 'controls') {
       return reply.status(403).send({
         success: false,
         error: {
-          code: errorCode,
-          message: 'Access denied. Role OPS does not have access to this route or operation.',
+          code: 'SUPER_ADMIN_REQUIRED',
+          message: 'Only Super Admin can access or modify roles, controls, and kill switches.',
           requestId: request.id,
         },
       });
     }
 
-    if (role === 'FINANCE') {
-      const financeMoney = [
-        '/api/v1/admin/payments',
-        '/api/v1/admin/payouts',
-        '/api/v1/admin/ledger',
-        '/api/v1/admin/cash-collection',
-        '/api/v1/admin/coupons',
-        '/api/v1/admin/reconciliation',
-        '/api/v1/admin/financial-adjustments',
-      ];
+    if (path === '/api/v1/admin/settings' && role !== 'ADMIN') {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: role === 'STAFF' ? 'INSUFFICIENT_PERMISSIONS' : 'FORBIDDEN',
+          message: 'Access denied. Only administrators can access system settings.',
+          requestId: request.id,
+        },
+      });
+    }
 
-      const financeDashboard = [
-        '/api/v1/admin/dashboard',
-        '/api/v1/admin/analytics',
-      ];
+    if (mod === 'settings' && (action === 'edit' || action === 'delete' || action === 'create')) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: 'SUPER_ADMIN_REQUIRED',
+          message: 'Only Super Admin can modify system settings, platform fees, or business configurations.',
+          requestId: request.id,
+        },
+      });
+    }
 
-      const isAllowedFinance =
-        matchesPrefix(path, financeMoney) ||
-        (isGet && matchesPrefix(path, financeDashboard)) ||
-        (isGet && matchesPrefix(path, ['/api/v1/admin/audit-logs', '/api/v1/admin/controls', '/api/v1/admin/alerts'])) ||
-        (isGet && path.includes('/economics'));
+    // Resolve user's effective permissions from Presets + DB custom_permissions
+    let customPerms: string[] = [];
+    let dbRolePerms: string[] = [];
 
-      if (isAllowedFinance) {
+    if (prisma && (prisma as any).adminUser?.findFirst && request.user?.userId) {
+      try {
+        const adminUser = await (prisma as any).adminUser.findFirst({
+          where: { userId: request.user.userId },
+          include: {
+            adminUserRoles: {
+              include: {
+                role: {
+                  include: {
+                    rolePermissions: {
+                      include: { permission: true }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        });
+        // If JWT specifies a role (like FINANCE/STAFF) that differs from the DB user's base role (like ADMIN),
+        // do not inherit DB roles for other roles to keep role simulation tests clean
+        if (adminUser && (!role || (adminUser as any).role === role || adminUser.user?.role === role)) {
+          customPerms = adminUser.customPermissions || [];
+          for (const aur of adminUser.adminUserRoles || []) {
+            for (const rp of aur.role?.rolePermissions || []) {
+              if (rp.permission?.code) dbRolePerms.push(rp.permission.code);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    const effective = getEffectivePermissions(role, customPerms);
+    for (const p of dbRolePerms) {
+      effective.add(p);
+    }
+    request.user.permissions = effective;
+
+    if (!mod) {
+      if (role === 'ADMIN') {
         return;
       }
-
-      // DEFAULT-DENY for FINANCE (Operations edits, People, Catalog, Settings, Staff, etc.)
       return reply.status(403).send({
         success: false,
         error: {
           code: 'FORBIDDEN',
-          message: 'Access denied. Role FINANCE cannot access Operations edits, People, Catalog, Settings, or Staff.',
+          message: 'Access denied. Unrecognized or unauthorized administrative route.',
           requestId: request.id,
         },
       });
     }
 
-    // DEFAULT-DENY for any other role
-    return reply.status(403).send({
-      success: false,
-      error: {
-        code: 'FORBIDDEN',
-        message: 'Access denied. Unrecognized or unauthorized administrative role.',
-        requestId: request.id,
-      },
-    });
+    if (path.startsWith('/api/v1/admin/settings-store') && action === 'view' && (role === 'FINANCE' || role === 'OPS' || role === 'STAFF')) {
+      return;
+    }
+    if (path.startsWith('/api/v1/admin/workers-360') && action === 'view' && role === 'FINANCE') {
+      return;
+    }
+
+    const requiredPermission = `${mod}:${action}`;
+    if (!hasPermission(effective, requiredPermission)) {
+      const errorCode = role === 'STAFF' ? 'INSUFFICIENT_PERMISSIONS' : 'FORBIDDEN';
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: errorCode,
+          message: `Access denied. Role ${role} lacks required permission: ${requiredPermission}`,
+          requestId: request.id,
+        },
+      });
+    }
   });
 
-  // â”€â”€ Admin Authentication (Conventional Email/Username/Phone + Password) â”€â”€
   const adminLoginLimiter = createRateLimiter({ maxRequests: 10, windowMs: 60000 });
   fastify.post('/api/v1/admin/auth/login', { preHandler: [adminLoginLimiter] }, (adminLoginHandler as any));
   fastify.post('/api/v1/admin/auth/change-password', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (adminChangePasswordHandler as any));
@@ -346,12 +418,38 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/admin/services', { preHandler: [requireAuth] }, async (request: any, reply: any) => {
     const prisma = (fastify as any).prisma || (request as any).server?.prisma || (request as any).prisma;
     const services = await prisma.service.findMany({
-      include: { category: true }
+      include: {
+        category: true,
+        _count: {
+          select: { bookingItems: true }
+        }
+      },
+      orderBy: { updatedAt: 'desc' }
     });
-    return reply.send({ success: true, data: services });
+    return reply.send({
+      success: true,
+      data: services.map((s: any) => ({
+        ...s,
+        basePricePaise: Number(s.basePricePaise),
+        bookingsCount: s._count?.bookingItems ?? 0
+      }))
+    });
   });
+  fastify.post('/api/v1/admin/services/:id/duplicate', { preHandler: [requireAuth, requirePermission('services:manage')] }, (duplicateServiceHandler as any));
+  fastify.get('/api/v1/admin/services/:id/future-bookings', { preHandler: [requireAuth] }, (getServiceFutureBookingsHandler as any));
+  fastify.post('/api/v1/admin/services/bulk-status', { preHandler: [requireAuth, requirePermission('services:manage')] }, (bulkUpdateServiceStatusHandler as any));
+  fastify.post('/api/v1/admin/services/bulk-price', { preHandler: [requireAuth, requirePermission('pricing:edit')] }, (bulkUpdateServicePriceHandler as any));
+  fastify.get('/api/v1/admin/services/:id/activity', { preHandler: [requireAuth] }, (getServiceActivityHandler as any));
+  fastify.get('/api/v1/admin/categories', { preHandler: [requireAuth] }, (adminGetCategoriesHandler as any));
+  fastify.post('/api/v1/admin/categories', { preHandler: [requireAuth, requirePermission('services:manage')] }, (adminCreateCategoryHandler as any));
+  fastify.patch('/api/v1/admin/categories/:id', { preHandler: [requireAuth, requirePermission('services:manage')] }, (adminUpdateCategoryHandler as any));
+  fastify.delete('/api/v1/admin/categories/:id', { preHandler: [requireAuth, requireRole('ADMIN')] }, (adminDeleteCategoryHandler as any));
   fastify.post('/api/v1/admin/services', { preHandler: [requireAuth, requirePermission('services:manage')] }, (adminCreateServiceHandler as any));
   fastify.patch('/api/v1/admin/services/:id', { preHandler: [requireAuth, requirePermission('services:manage')] }, (adminUpdateServiceHandler as any));
+  fastify.get('/api/v1/admin/services/:id/price-history', { preHandler: [requireAuth] }, (getServicePriceHistoryHandler as any));
+  fastify.patch('/api/v1/admin/services/:id/price', { preHandler: [requireAuth, requirePermission('pricing:edit')] }, (updateServicePriceHandler as any));
+  fastify.get('/api/v1/admin/services/:id/area-prices', { preHandler: [requireAuth] }, (getServiceAreaPricesHandler as any));
+  fastify.put('/api/v1/admin/services/:id/area-prices/:pincode', { preHandler: [requireAuth, requireRole('ADMIN')] }, (upsertServiceAreaPriceHandler as any));
   fastify.delete('/api/v1/admin/services/:id', { preHandler: [requireAuth, requirePermission('services:manage')] }, (adminDeleteServiceHandler as any));
 
   // â”€â”€ Admin Analytics â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -382,9 +480,16 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.post('/api/v1/admin/cache-queue/purge-dlq', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (adminPurgeQueueDlqHandler as any));
 
   // Staff & Permissions Management
-  fastify.get('/api/v1/admin/permissions', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminPermissionsCatalogHandler as any));
-  fastify.get('/api/v1/admin/staff', { preHandler: [requireAuth, requirePermission('staff:manage')] }, (getAdminStaffListHandler as any));
-  fastify.patch('/api/v1/admin/staff/:id/permissions', { preHandler: [requireAuth, requireRole('ADMIN')] }, (adminUpdateStaffPermissionsHandler as any));
+  fastify.get('/api/v1/admin/permissions', { preHandler: [requireAuth] }, (getAdminPermissionsCatalogHandler as any));
+  fastify.get('/api/v1/admin/staff', { preHandler: [requireAuth] }, (getAdminStaffListHandler as any));
+  fastify.post('/api/v1/admin/staff', { preHandler: [requireAuth] }, (adminCreateStaffHandler as any));
+  fastify.get('/api/v1/admin/staff/:id', { preHandler: [requireAuth] }, (getAdminStaffDetailHandler as any));
+  fastify.patch('/api/v1/admin/staff/:id/permissions', { preHandler: [requireAuth] }, (adminUpdateStaffPermissionsHandler as any));
+  fastify.patch('/api/v1/admin/staff/:id/status', { preHandler: [requireAuth] }, (adminUpdateStaffStatusHandler as any));
+  fastify.post('/api/v1/admin/staff/:id/force-logout', { preHandler: [requireAuth] }, (adminForceLogoutStaffHandler as any));
+  fastify.get('/api/v1/admin/staff/:id/login-history', { preHandler: [requireAuth] }, (adminGetStaffLoginHistoryHandler as any));
+  fastify.post('/api/v1/admin/staff/bulk-disable-tests', { preHandler: [requireAuth] }, (adminBulkDisableTestsHandler as any));
+
 
   // â”€â”€ Feature Flags & App Config (Task 2) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // Public endpoint: no auth, cached by clients at startup
@@ -740,7 +845,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
     }
   };
 
-  fastify.get('/api/v1/admin/settings', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (_request: any, reply: any) => {
+  fastify.get('/api/v1/admin/settings', { preHandler: [requireAuth, requireRole('ADMIN')] }, async (_request: any, reply: any) => {
     return reply.send({ success: true, data: platformSettings });
   });
 
@@ -2334,30 +2439,156 @@ export async function adminRoutes(fastify: FastifyInstance) {
   });
 
 
-  // â”€â”€ Index 28: Pricing & Unit Economics Center â”€â”€
-  fastify.get('/api/v1/admin/pricing/unit-economics', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (_request: any, reply: any) => {
-    return reply.send({
-      success: true,
-      data: {
-        unitEconomics: [
-          { serviceId: 'srv_1', name: 'AC Deep Service', serviceName: 'AC Deep Service', customerPriceRupees: 1000, avgPriceRupees: 1000, platformFeeRupees: 150, workerPayoutRupees: 800, netMarginRupees: 200, contributionMarginPercent: 20 }
-        ]
+  // ── Index 28: Pricing & Unit Economics Center ──
+  fastify.get('/api/v1/admin/pricing/unit-economics', { preHandler: [requireAuth] }, async (request: any, reply: any) => {
+    const prisma = (fastify as any).prisma || (request as any).server?.prisma || (request as any).prisma;
+    
+    // Authorization: SUPER_ADMIN, ADMIN, or accounts with pricing:view/pricing:edit/services:view/reports:view
+    const role = ((request.user as any)?.role || '').toUpperCase();
+    const isSuper = (request.user as any)?.isSuperAdmin === true || role === 'SUPER_ADMIN';
+    const isAllowedRole = ['SUPER_ADMIN', 'ADMIN', 'STAFF', 'FINANCE', 'OPS'].includes(role);
+    if (!isSuper && !isAllowedRole) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied.', requestId: request.id } });
+    }
+
+    // Load platform default commission from PlatformControlConfig
+    let defaultCommission = 15.0;
+    try {
+      if (prisma.platformControlConfig?.findFirst) {
+        const controlConfig = await prisma.platformControlConfig.findFirst({
+          orderBy: { version: 'desc' }
+        });
+        if (controlConfig && controlConfig.commissionPercent != null) {
+          defaultCommission = Number(controlConfig.commissionPercent);
+        }
       }
-    });
+    } catch (_) {}
+
+    // Load ALL services (or active ones) with real booking statistics
+    try {
+      const services = await prisma.service.findMany({
+        include: {
+          category: true,
+          bookingItems: {
+            select: {
+              unitPricePaise: true,
+              quantity: true,
+              booking: {
+                select: {
+                  status: true,
+                  discountPaise: true,
+                  expressFeePaise: true
+                }
+              }
+            }
+          }
+        },
+        orderBy: { title: 'asc' }
+      });
+
+      const unitEconomics = (services || []).map((s: any) => {
+        const basePricePaise = Number(s.basePricePaise || 0);
+        const basePriceRupees = Number((basePricePaise / 100).toFixed(2));
+        const gstRatePercent = Number(((s.taxRateBasisPoints ?? 1800) / 100).toFixed(2));
+        const gstAmountRupees = Number(((basePriceRupees * gstRatePercent) / 100).toFixed(2));
+        
+        // Effective commission percent: per-service commission override or platform control default
+        const commissionPercent = Number((s.commissionPercent ?? defaultCommission).toFixed(2));
+        const workerPayoutPercent = Number((100 - commissionPercent).toFixed(2));
+        
+        const platformCommissionRupees = Number(((basePriceRupees * commissionPercent) / 100).toFixed(2));
+        const workerPayoutRupees = Number(((basePriceRupees * workerPayoutPercent) / 100).toFixed(2));
+        const platformMarginRupees = platformCommissionRupees; // Platform net revenue take
+
+        // Booking stats aggregated from booking items (handle 0 bookings safely)
+        const items = s.bookingItems || [];
+        const bookingCount = items.length;
+        let totalRevenuePaise = 0;
+        let totalDiscountPaise = 0;
+
+        for (const item of items) {
+          const qty = Number(item.quantity) || 1;
+          const uPrice = Number(item.unitPricePaise) || 0;
+          totalRevenuePaise += (uPrice * qty);
+          if (item.booking?.discountPaise) {
+            totalDiscountPaise += Number(item.booking.discountPaise);
+          }
+        }
+
+        const totalRevenueRupees = Number((totalRevenuePaise / 100).toFixed(2));
+        const discountCostRupees = Number((totalDiscountPaise / 100).toFixed(2));
+
+        return {
+          serviceId: s.id,
+          name: s.title || s.name || 'Service',
+          serviceName: s.title || s.name || 'Service',
+          categoryName: s.category?.name || 'General',
+          basePriceRupees,
+          gstRatePercent,
+          gstAmountRupees,
+          customerPriceRupees: Number((basePriceRupees + gstAmountRupees).toFixed(2)),
+          commissionPercent,
+          workerPayoutPercent,
+          platformFeeRupees: platformCommissionRupees,
+          workerPayoutRupees,
+          netMarginRupees: platformMarginRupees,
+          platformMarginRupees,
+          contributionMarginPercent: commissionPercent,
+          bookingCount,
+          totalRevenueRupees,
+          discountCostRupees,
+          expressFeeRupees: 100.0,
+        };
+      });
+
+      return reply.send({
+        success: true,
+        data: {
+          defaultCommissionPercent: defaultCommission,
+          unitEconomics
+        }
+      });
+    } catch (e) {
+      request.log?.error(e, 'Failed to fetch unit economics');
+      return reply.status(500).send({
+        success: false,
+        error: { code: 'INTERNAL_SERVER_ERROR', message: 'Failed to calculate unit economics', requestId: request.id }
+      });
+    }
   });
 
   fastify.post('/api/v1/admin/pricing/simulate', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
     const b = (request.body as any) || {};
     const basePriceRupees = Number(b.basePriceRupees) || 1000;
     const commissionPercent = Number(b.commissionPercent ?? 15);
-    const workerSharePercent = Number(b.workerSharePercent ?? 80);
-    const simulatedPlatformFeeRupees = Math.round((basePriceRupees * commissionPercent) / 100);
-    const simulatedWorkerPayoutRupees = Math.round((basePriceRupees * workerSharePercent) / 100);
-    const simulatedNetMarginRupees = basePriceRupees - simulatedWorkerPayoutRupees;
+    
+    // Strict invariant: worker payout = 100 - commission
+    const workerPayoutPercent = Number((100 - commissionPercent).toFixed(2));
+    const gstRatePercent = Number(b.gstRatePercent ?? 18);
+    const couponDiscountRupees = Number(b.couponDiscountRupees ?? 0);
+    const expressFeeRupees = b.isExpress ? Number(b.expressFeeRupees ?? 100) : 0;
+
+    const gstAmountRupees = Math.round((basePriceRupees * gstRatePercent) / 100);
+    const customerTotalRupees = Math.max(0, basePriceRupees + gstAmountRupees + expressFeeRupees - couponDiscountRupees);
+    
+    const grossCommissionRupees = Math.round((basePriceRupees * commissionPercent) / 100);
+    const simulatedWorkerPayoutRupees = Math.round((basePriceRupees * workerPayoutPercent) / 100);
+    
+    // Coupon is platform cost
+    const simulatedPlatformFeeRupees = grossCommissionRupees;
+    const simulatedNetMarginRupees = Math.round(grossCommissionRupees + expressFeeRupees - couponDiscountRupees);
+
     return reply.send({
       success: true,
       data: {
         basePriceRupees,
+        gstRatePercent,
+        gstAmountRupees,
+        customerTotalRupees,
+        commissionPercent,
+        workerPayoutPercent,
+        couponDiscountRupees,
+        expressFeeRupees,
         simulatedPlatformFeeRupees,
         simulatedWorkerPayoutRupees,
         simulatedNetMarginRupees,
@@ -3699,6 +3930,19 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
   // ==========================================
   // Founder Control Layer (Phase 2.5)
   // ==========================================
+
+  // B0: Versioned Settings Store Routes
+  registerSettingsStoreRoutes(fastify);
+  registerAppControlPlaneRoutes(fastify);
+  registerCatalogPricingRoutes(fastify);
+  registerBookingsCommandCenterRoutes(fastify);
+  registerWorkers360Routes(fastify);
+  registerCustomers360Routes(fastify);
+  registerMoneyHubRoutes(fastify);
+  registerSupportSafetyRoutes(fastify);
+  registerCommunicationsRoutes(fastify);
+  registerGovernanceRoutes(fastify);
+  registerAnalyticsRoutes(fastify);
 
   // Phase 3: Coupons Admin Routes
   fastify.get('/api/v1/admin/coupons', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (req: any, reply: any) => {

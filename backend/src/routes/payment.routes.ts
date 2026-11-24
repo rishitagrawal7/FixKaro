@@ -15,6 +15,10 @@ import {
   deleteSavedPaymentMethodHandler,
   reconcilePaymentHandler
 } from '../controllers/payment.controller.js';
+import {
+  customerRequestCashCollectionHandler,
+  workerConfirmCashCollectionHandler
+} from '../controllers/cash-collection.controller.js';
 import { createRateLimiter } from '../middleware/rate-limit.middleware.js';
 
 export async function paymentRoutes(fastify: FastifyInstance) {
@@ -88,5 +92,18 @@ export async function paymentRoutes(fastify: FastifyInstance) {
     reconcilePaymentHandler
   );
 
+  // Cash Collection Request (Customer) and Confirmation (Worker/Admin)
+  fastify.post(
+    '/api/v1/cash-collections/request',
+    { preHandler: [requireAuth, requireRole('CUSTOMER', 'ADMIN')] },
+    customerRequestCashCollectionHandler
+  );
+  fastify.post(
+    '/api/v1/cash-collections/confirm',
+    { preHandler: [requireAuth, requireRole('WORKER', 'ADMIN', 'STAFF')] },
+    workerConfirmCashCollectionHandler
+  );
+
   fastify.post('/api/v1/payments/razorpay/webhook', razorpayWebhookHandler);
+  fastify.post('/api/v1/payments/webhook', razorpayWebhookHandler);
 }

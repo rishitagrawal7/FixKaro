@@ -109,32 +109,51 @@ export async function calculateAuthoritativeQuote(
 
       service = await (prisma.service as any).findFirst({
         where: {
-          isActive: true,
           OR: [
+            { id: item.serviceId },
+            { title: { equals: item.serviceId, mode: 'insensitive' } },
             { title: { contains: cleanSlug, mode: 'insensitive' } },
-            { title: { contains: firstToken, mode: 'insensitive' } },
-            { description: { contains: cleanSlug, mode: 'insensitive' } },
-            { category: { slug: { contains: item.serviceId, mode: 'insensitive' } } },
-            { category: { name: { contains: firstToken, mode: 'insensitive' } } }
+            { title: { contains: firstToken, mode: 'insensitive' } }
           ]
         }
       });
-      if (!service) {
-        service = await (prisma.service as any).findFirst({ where: { isActive: true } });
-      }
     } else if (!service && typeof prisma.service?.findMany === 'function') {
-      const all = await prisma.service.findMany({ where: { isActive: true } });
+      const all = await prisma.service.findMany();
       service = all.find((s: any) =>
         s.id === item.serviceId ||
-        (s.title && s.title.toLowerCase().includes(item.serviceId.toLowerCase()))
-      ) || all[0] || null;
+        (s.title && s.title.toLowerCase().trim() === item.serviceId.toLowerCase().trim())
+      ) || null;
     }
 
     if (!service || !service.isActive) {
-      throw new Error(`Service ${item.serviceId} does not exist or is currently inactive`);
+      throw new Error(`Service ${service?.title || item.serviceId} does not exist or is currently inactive`);
     }
 
-    const unitPricePaise = service.basePricePaise;
+    // Authoritative Area Price Override (Area override > base price)
+    let unitPricePaise = service.basePricePaise;
+    if ((prisma as any).areaServicePrice) {
+      try {
+        const areaPrice = await (prisma as any).areaServicePrice.findFirst({
+          where: {
+            serviceId: service.id,
+            pincode: address.pincode
+          }
+        });
+        if (areaPrice) {
+          if (areaPrice.isAvailable === false) {
+            throw new Error(`Service "${service.title}" is not available in PIN code ${address.pincode}`);
+          }
+          if (areaPrice.customPricePaise !== null && areaPrice.customPricePaise !== undefined) {
+            unitPricePaise = BigInt(areaPrice.customPricePaise);
+          }
+        }
+      } catch (err: any) {
+        if (err.message && err.message.includes('not available in PIN code')) {
+          throw err;
+        }
+      }
+    }
+
     const itemSubtotalPaise = unitPricePaise * BigInt(item.quantity);
     const itemTaxPaise = (itemSubtotalPaise * BigInt(service.taxRateBasisPoints)) / BigInt(10000);
 

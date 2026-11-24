@@ -2,6 +2,7 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { UserRole, PrismaClient } from '@prisma/client';
 import { getEnv } from '../config/env.js';
 import { verifyJwt } from '../utils/crypto.js';
+import { getEffectivePermissions, hasPermission, ALL_ROLES, checkIsSuperAdmin } from '../utils/rbac.helper.js';
 
 let fallbackPrisma: PrismaClient | null = null;
 function getFallbackPrisma(): PrismaClient {
@@ -16,6 +17,9 @@ declare module 'fastify' {
     user?: {
       userId: string;
       role: UserRole | string;
+      isSuperAdmin?: boolean;
+      fullName?: string;
+      permissions?: Set<string>;
     };
   }
 }
@@ -37,8 +41,8 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
   const env = getEnv();
 
   // Authoritative admin console direct session token — dev/test only
-  if (token === 'adm_console_direct_session') {
-    if (env.NODE_ENV === 'production') {
+  if (token === 'adm_console_direct_session' || token === 'ADMIN_DEV_SESSION') {
+    if (env.NODE_ENV === 'production' || process.env.NODE_ENV === 'production') {
       return reply.status(401).send({
         success: false,
         error: {
@@ -58,13 +62,17 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
     if (adminUser) {
       request.user = {
         userId: adminUser.id,
-        role: UserRole.ADMIN
+        role: 'SUPER_ADMIN',
+        isSuperAdmin: true,
+        fullName: 'Super Admin (Direct)'
       };
       return;
     }
     request.user = {
       userId: '00000000-0000-0000-0000-000000000000',
-      role: UserRole.ADMIN
+      role: 'SUPER_ADMIN',
+      isSuperAdmin: true,
+      fullName: 'Super Admin (Default)'
     };
     return;
   }
@@ -101,8 +109,11 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
   try {
     const payload = verifyJwt(token, env.JWT_SECRET);
     const userId = payload.sub || (payload as any).userId;
-    const role = (payload.role as string) || '';
-    const validRoles: string[] = [...Object.values(UserRole), 'OPS', 'FINANCE'];
+    const role = ((payload.role as string) || '').toUpperCase();
+    const validRoles: string[] = [
+      ...Object.values(UserRole),
+      ...ALL_ROLES
+    ];
     if (typeof userId !== 'string' || userId.trim().length === 0 || !validRoles.includes(role)) {
       return reply.status(401).send({
         success: false,
@@ -113,9 +124,15 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
         }
       });
     }
+    const prisma = (request as any).server?.prisma || (request as any).prisma || getFallbackPrisma();
+    const isSuper = (payload as any).isSuperAdmin === true ||
+      ((payload as any).isSuperAdmin !== false && (role === 'SUPER_ADMIN' || await checkIsSuperAdmin({ userId, role }, prisma)));
+
     request.user = {
       userId,
-      role: role as any
+      role: role as any,
+      isSuperAdmin: isSuper,
+      fullName: (payload as any).name || (payload as any).fullName || undefined,
     };
   } catch (err) {
     return reply.status(401).send({
@@ -143,21 +160,20 @@ export function requireRole(...allowedRoles: (UserRole | string)[]) {
       });
     }
 
-    const userRole = request.user.role;
-    if (userRole === 'ADMIN') return;
-    if ((userRole === 'OPS' || userRole === 'STAFF') && allowedRoles.includes('STAFF')) return;
-    if (userRole === 'FINANCE' && (allowedRoles.includes('STAFF') || allowedRoles.includes('FINANCE'))) return;
+    const userRole = (request.user.role || '').toUpperCase();
+    if (userRole === 'SUPER_ADMIN' || request.user.isSuperAdmin) return;
+    if (userRole === 'ADMIN' && (allowedRoles.includes('ADMIN') || allowedRoles.includes('STAFF'))) return;
+    if (allowedRoles.map(r => r.toUpperCase()).includes(userRole)) return;
+    if ((userRole === 'OPS' || userRole === 'FINANCE' || userRole === 'SUPPORT' || userRole === 'CONTENT') && allowedRoles.includes('STAFF')) return;
 
-    if (!allowedRoles.includes(userRole)) {
-      return reply.status(403).send({
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: `Access denied. Requires one of roles: ${allowedRoles.join(', ')}`,
-          requestId: request.id
-        }
-      });
-    }
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'FORBIDDEN',
+        message: `Access denied. Requires one of roles: ${allowedRoles.join(', ')}`,
+        requestId: request.id
+      }
+    });
   };
 }
 
@@ -174,84 +190,64 @@ export function requirePermission(permissionCode: string) {
       });
     }
 
+    const role = (request.user.role || '').toUpperCase();
     // Super Admin role bypasses permission checks
-    if (request.user.role === 'ADMIN') {
+    if (role === 'SUPER_ADMIN' || request.user.isSuperAdmin) {
       return;
-    }
-
-    // Authorized OPS and FINANCE users bypass legacy staff permission check
-    if (request.user.role === 'OPS' || request.user.role === 'FINANCE') {
-      return;
-    }
-
-    if (request.user.role !== 'STAFF') {
-      return reply.status(403).send({
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: 'Access denied. Administrative or staff privilege required.',
-          requestId: request.id
-        }
-      });
     }
 
     const prisma = (request as any).server?.prisma || (request as any).prisma || getFallbackPrisma();
+    let customPerms: string[] = [];
+    let dbRolePerms: string[] = [];
+
     if (prisma && (prisma as any).adminUser?.findFirst) {
-      const adminUser = await (prisma as any).adminUser.findFirst({
-        where: { userId: request.user.userId },
-        include: {
-          adminUserRoles: {
-            include: {
-              role: {
-                include: {
-                  rolePermissions: {
-                    include: { permission: true }
+      try {
+        const adminUser = await (prisma as any).adminUser.findFirst({
+          where: { userId: request.user.userId },
+          include: {
+            adminUserRoles: {
+              include: {
+                role: {
+                  include: {
+                    rolePermissions: {
+                      include: { permission: true }
+                    }
                   }
                 }
               }
             }
           }
-        }
-      });
-
-      if (adminUser) {
-        const userPermissions = new Set<string>();
-        for (const aur of adminUser.adminUserRoles || []) {
-          for (const rp of aur.role?.rolePermissions || []) {
-            if (rp.permission?.code) userPermissions.add(rp.permission.code);
-          }
-        }
-
-        if (userPermissions.has(permissionCode) || userPermissions.has('*')) {
-          return;
-        }
-
-        return reply.status(403).send({
-          success: false,
-          error: {
-            code: 'INSUFFICIENT_PERMISSIONS',
-            message: `Access denied. Staff account lacks required permission: ${permissionCode}`,
-            requestId: request.id
-          }
         });
-      }
+
+        if (adminUser) {
+          customPerms = adminUser.customPermissions || [];
+          for (const aur of adminUser.adminUserRoles || []) {
+            for (const rp of aur.role?.rolePermissions || []) {
+              if (rp.permission?.code) dbRolePerms.push(rp.permission.code);
+            }
+          }
+        }
+      } catch (_) {}
     }
 
-    // In production, always deny STAFF with no adminUser DB record.
-    // In dev/test environments, fall through to allow (simplifies local development).
-    const env = getEnv();
-    if (env.NODE_ENV === 'production') {
-      return reply.status(403).send({
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: `Access denied. Staff account has no assigned roles for permission: ${permissionCode}`,
-          requestId: request.id
-        }
-      });
+    const effective = getEffectivePermissions(role, customPerms);
+    for (const p of dbRolePerms) {
+      effective.add(p);
     }
-    // Non-production: allow through for dev/test convenience.
-    return;
+    request.user.permissions = effective;
+
+    if (hasPermission(effective, permissionCode)) {
+      return;
+    }
+
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: `Access denied. Account lacks required permission: ${permissionCode}`,
+        requestId: request.id
+      }
+    });
   };
 }
 
@@ -279,115 +275,3 @@ export async function requireAdvancedModules(request: FastifyRequest, reply: Fas
     });
   }
 }
-
-export function requireAdminGroup(group: AdminModuleGroup) {
-  return async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!request.user) {
-      return reply.status(401).send({
-        success: false,
-        error: {
-          code: 'UNAUTHORIZED',
-          message: 'Authentication required before checking permissions.',
-          requestId: request.id,
-        },
-      });
-    }
-
-    let effectiveRole = request.user.role;
-
-    if (effectiveRole === 'STAFF') {
-      const prisma = (request as any).server?.prisma || (request as any).prisma || getFallbackPrisma();
-      try {
-        const adminUser = await (prisma as any).adminUser?.findFirst({
-          where: { userId: request.user.userId },
-          include: { adminUserRoles: { include: { role: true } } },
-        });
-        if (adminUser) {
-          const dept = (adminUser.department || '').toUpperCase();
-          const roleNames = (adminUser.adminUserRoles || []).map((r: any) => (r.role?.name || '').toUpperCase());
-          if (dept.includes('FINAN') || roleNames.includes('FINANCE')) {
-            effectiveRole = 'FINANCE' as any;
-          } else {
-            effectiveRole = 'OPS' as any;
-          }
-        } else {
-          effectiveRole = 'OPS' as any;
-        }
-      } catch {
-        effectiveRole = 'OPS' as any;
-      }
-    }
-
-    // 1. ADMIN has unrestricted access to everything
-    if (effectiveRole === 'ADMIN') {
-      return;
-    }
-
-    const isGet = request.method === 'GET' || request.method === 'HEAD';
-
-    // 2. OPS: Operations, People, Catalog (read-only), Engagement.
-    // NO access to Money, Staff & Roles, Audit Logs, Settings.
-    if (effectiveRole === 'OPS') {
-      if (group === 'MONEY' || group === 'STAFF' || group === 'AUDIT_LOGS' || group === 'SETTINGS') {
-        return reply.status(403).send({
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: `Access denied. Role OPS does not have access to ${group}.`,
-            requestId: request.id,
-          },
-        });
-      }
-      if (group === 'CATALOG' && !isGet) {
-        return reply.status(403).send({
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'Access denied. Role OPS has read-only access to Catalog.',
-            requestId: request.id,
-          },
-        });
-      }
-      return;
-    }
-
-    // 3. FINANCE: Money group, Dashboard (read-only), Audit Logs.
-    // NO access to People/Operations edit or Settings/Staff.
-    if (effectiveRole === 'FINANCE') {
-      if (group === 'MONEY' || group === 'AUDIT_LOGS') {
-        return;
-      }
-      if (group === 'OPERATIONS') {
-        if (isGet && (request.url.includes('/dashboard') || request.url.includes('/analytics'))) {
-          return; // Dashboard read-only
-        }
-        return reply.status(403).send({
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'Access denied. Role FINANCE cannot edit or access operations routes outside the dashboard.',
-            requestId: request.id,
-          },
-        });
-      }
-      return reply.status(403).send({
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: `Access denied. Role FINANCE does not have access to ${group}.`,
-          requestId: request.id,
-        },
-      });
-    }
-
-    return reply.status(403).send({
-      success: false,
-      error: {
-        code: 'FORBIDDEN',
-        message: 'Access denied. Valid administrative role required.',
-        requestId: request.id,
-      },
-    });
-  };
-}
-

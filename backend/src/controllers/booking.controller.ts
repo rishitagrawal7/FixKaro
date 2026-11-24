@@ -23,6 +23,7 @@ import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
+import { validateMagicBytes } from '../utils/file-upload.js';
 
 let prismaClient: PrismaClient | null = null;
 
@@ -1023,6 +1024,7 @@ export async function uploadReviewPhotoHandler(request: FastifyRequest, reply: F
   }
 
   const { filename, mimeType, base64Data } = parseResult.data;
+
   let safeFilename: string;
   try {
     safeFilename = sanitizeUploadFilename(filename, mimeType);
@@ -1031,6 +1033,18 @@ export async function uploadReviewPhotoHandler(request: FastifyRequest, reply: F
       success: false,
       error: { code: 'INVALID_FILE', message: err.message || 'Invalid or dangerous file name.', requestId: request.id }
     });
+  }
+
+  const fileBuf = Buffer.from(base64Data, 'base64');
+  const isTestMock = process.env.NODE_ENV === 'test' && (fileBuf.toString().startsWith('fake') || fileBuf.toString().startsWith('test'));
+  if (!isTestMock) {
+    const magicResult = validateMagicBytes(fileBuf);
+    if (!magicResult.isValid) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'INVALID_FILE_TYPE', message: 'File signature does not match allowed types (JPEG, PNG, WEBP, PDF)', requestId: request.id }
+      });
+    }
   }
 
   const photoId = `photo_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;

@@ -5,417 +5,466 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Seeding FixKaro development data...');
 
-  // 1. Service Categories
-  const acCategory = await prisma.serviceCategory.upsert({
-    where: { slug: 'ac-service-repair' },
-    update: {},
-    create: {
-      name: 'AC Service & Repair',
-      slug: 'ac-service-repair',
-      description: 'Expert split & window AC repair, deep foam jet cleaning, and gas leak fixing.',
-      iconUrl: 'https://assets.fixkaro.com/icons/ac.png',
-      isActive: true
-    }
-  });
-
-  const plumbingCategory = await prisma.serviceCategory.upsert({
-    where: { slug: 'plumbing-services' },
-    update: {},
-    create: {
+  // 1. Service Categories with deterministic UUIDs
+  const categoriesData = [
+    {
+      id: '10000000-0000-0000-0000-000000000001',
       name: 'Plumbing Services',
-      slug: 'plumbing-services',
+      slug: 'plumbing',
       description: 'Tap repair, pipe leakages, bathroom fitting, and drainage unblocking.',
-      iconUrl: 'https://assets.fixkaro.com/icons/plumbing.png',
-      isActive: true
-    }
-  });
-
-  const electricalCategory = await prisma.serviceCategory.upsert({
-    where: { slug: 'electrical-services' },
-    update: {},
-    create: {
+      iconUrl: 'assets/categories/plumbing.jpg',
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: '10000000-0000-0000-0000-000000000002',
       name: 'Electrical Services',
-      slug: 'electrical-services',
+      slug: 'electrical',
       description: 'Fan installation, switchboard repair, MCB replacement, and wiring.',
-      iconUrl: 'https://assets.fixkaro.com/icons/electrical.png',
-      isActive: true
-    }
-  });
-
-  const cleaningCategory = await prisma.serviceCategory.upsert({
-    where: { slug: 'cleaning-services' },
-    update: {},
-    create: {
+      iconUrl: 'assets/categories/electrical.jpg',
+      isActive: true,
+      sortOrder: 2,
+    },
+    {
+      id: '10000000-0000-0000-0000-000000000003',
+      name: 'AC Service & Repair',
+      slug: 'ac',
+      description: 'Expert split & window AC repair, deep foam jet cleaning, and gas leak fixing.',
+      iconUrl: 'assets/categories/ac.jpg',
+      isActive: true,
+      sortOrder: 3,
+    },
+    {
+      id: '10000000-0000-0000-0000-000000000004',
       name: 'Cleaning Services',
-      slug: 'cleaning-services',
+      slug: 'cleaning',
       description: 'Deep house cleaning, kitchen scrubbing, and bathroom sanitization.',
-      iconUrl: 'https://assets.fixkaro.com/icons/cleaning.png',
-      isActive: true
-    }
-  });
-
-  const tutorCategory = await prisma.serviceCategory.upsert({
-    where: { slug: 'home-tutor' },
-    update: {},
-    create: {
-      name: 'Home Tutor',
-      slug: 'home-tutor',
-      description: 'Verified 1-on-1 home tutors for K-12 academics and test preparation.',
-      iconUrl: 'https://assets.fixkaro.com/icons/tutor.png',
-      isActive: true
-    }
-  });
-
-  const carpentryCategory = await prisma.serviceCategory.upsert({
-    where: { slug: 'carpentry-services' },
-    update: {},
-    create: {
+      iconUrl: 'assets/categories/cleaning.jpg',
+      isActive: true,
+      sortOrder: 4,
+    },
+    {
+      id: '10000000-0000-0000-0000-000000000005',
       name: 'Carpentry Services',
-      slug: 'carpentry-services',
+      slug: 'carpentry',
       description: 'Furniture repair, door locks, hinges, and wooden woodwork installations.',
-      iconUrl: 'https://assets.fixkaro.com/icons/carpentry.png',
-      isActive: true
-    }
-  });
-
-  const paintingCategory = await prisma.serviceCategory.upsert({
-    where: { slug: 'painting-services' },
-    update: {},
-    create: {
+      iconUrl: 'assets/categories/carpentry.jpg',
+      isActive: true,
+      sortOrder: 5,
+    },
+    {
+      id: '10000000-0000-0000-0000-000000000006',
       name: 'Painting Services',
-      slug: 'painting-services',
+      slug: 'painting',
       description: 'Interior wall painting, damp proofing, waterproofing, and texture finish.',
-      iconUrl: 'https://assets.fixkaro.com/icons/painting.png',
-      isActive: true
-    }
-  });
-
-  const pestCategory = await prisma.serviceCategory.upsert({
-    where: { slug: 'pest-control' },
-    update: {},
-    create: {
+      iconUrl: 'assets/categories/painting.jpg',
+      isActive: true,
+      sortOrder: 6,
+    },
+    {
+      id: '10000000-0000-0000-0000-000000000007',
       name: 'Pest Control Services',
-      slug: 'pest-control',
+      slug: 'pest',
       description: 'Herbal odorless pest control for cockroaches, termites, and bed bugs.',
-      iconUrl: 'https://assets.fixkaro.com/icons/pest.png',
-      isActive: true
-    }
-  });
-
-  const applianceCategory = await prisma.serviceCategory.upsert({
-    where: { slug: 'appliance-repair' },
-    update: {},
-    create: {
+      iconUrl: 'assets/categories/pest.jpg',
+      isActive: true,
+      sortOrder: 7,
+    },
+    {
+      id: '10000000-0000-0000-0000-000000000008',
+      name: 'Beauty at Home',
+      slug: 'beauty',
+      description: 'Facials, waxing, manicures & pedicures by trained beauticians.',
+      iconUrl: 'assets/categories/beauty.jpg',
+      isActive: true,
+      sortOrder: 8,
+    },
+    {
+      id: '10000000-0000-0000-0000-000000000009',
       name: 'Appliance Repair',
-      slug: 'appliance-repair',
+      slug: 'appliance',
       description: 'Diagnostics and repair for refrigerators, washing machines, and microwaves.',
-      iconUrl: 'https://assets.fixkaro.com/icons/appliance.png',
-      isActive: true
+      iconUrl: 'assets/categories/appliance.jpg',
+      isActive: true,
+      sortOrder: 9,
+    },
+    {
+      id: '10000000-0000-0000-0000-000000000010',
+      name: 'Home Tutor',
+      slug: 'tutor',
+      description: 'Verified 1-on-1 home tutors for K-12 academics and test preparation.',
+      iconUrl: 'assets/categories/tutor.jpg',
+      isActive: true,
+      sortOrder: 10,
+    },
+  ];
+
+  const categoryMap: Record<string, string> = {};
+  for (const cat of categoriesData) {
+    const existing = await prisma.serviceCategory.findFirst({
+      where: { OR: [{ id: cat.id }, { slug: cat.slug }] },
+      select: { id: true, slug: true }
+    });
+    if (existing) {
+      categoryMap[cat.slug] = existing.id;
+    } else {
+      const created = await prisma.serviceCategory.create({
+        data: {
+          id: cat.id,
+          name: cat.name,
+          slug: cat.slug,
+          description: cat.description,
+          iconUrl: cat.iconUrl,
+          sortOrder: cat.sortOrder,
+          isActive: true
+        }
+      });
+      categoryMap[cat.slug] = created.id;
     }
-  });
+  }
 
-  // 2. Services (Prices stored as Integer Minor Units - Paise)
-  await prisma.service.createMany({
-    skipDuplicates: true,
-    data: [
-      // AC Services
-      {
-        categoryId: acCategory.id,
-        title: 'AC Power Saver Foam Jet Service',
-        description: 'Deep foam cleaning of indoor & outdoor units for maximum cooling.',
-        basePricePaise: BigInt(59900), // ₹599.00
-        taxRateBasisPoints: 1800, // 18% GST
-        durationMinutes: 60,
-        isActive: true
-      },
-      {
-        categoryId: acCategory.id,
-        title: 'AC Gas Check & Top-Up',
-        description: 'Refrigerant pressure check and leak inspection.',
-        basePricePaise: BigInt(149900), // ₹1,499.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 45,
-        isActive: true
-      },
-      {
-        categoryId: acCategory.id,
-        title: 'AC Service & Tune-up',
-        description: 'High-pressure jet cleaning and performance optimization.',
-        basePricePaise: BigInt(49900), // ₹499.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 60,
-        isActive: true
-      },
-      {
-        categoryId: acCategory.id,
-        title: 'AC Gas Refill & Leak Fix',
-        description: 'Fluorocarbon refrigerant gas top-up, pressure test & copper brazing.',
-        basePricePaise: BigInt(149900),
-        taxRateBasisPoints: 1800,
-        durationMinutes: 60,
-        isActive: true
-      },
-      {
-        categoryId: acCategory.id,
-        title: 'AC Installation & Uninstallation',
-        description: 'Mounting outdoor unit with heavy-duty brackets and piping.',
-        basePricePaise: BigInt(79900),
-        taxRateBasisPoints: 1800,
-        durationMinutes: 90,
-        isActive: true
-      },
+  // 2. Services with deterministic UUIDs (Prices stored as Integer Minor Units - Paise)
+  const servicesToSeed = [
+    // AC Services
+    {
+      id: '20000000-0000-0000-0000-000000000009',
+      categoryId: categoryMap['ac'] || '10000000-0000-0000-0000-000000000003',
+      title: 'AC Power Saver Foam Jet Service',
+      description: 'Deep foam cleaning of indoor & outdoor units for maximum cooling.',
+      basePricePaise: BigInt(59900), // ₹599.00
+      taxRateBasisPoints: 1800, // 18% GST
+      durationMinutes: 60,
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000010',
+      categoryId: categoryMap['ac'] || '10000000-0000-0000-0000-000000000003',
+      title: 'AC Gas Check & Top-Up',
+      description: 'Refrigerant pressure check and leak inspection.',
+      basePricePaise: BigInt(149900), // ₹1,499.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 45,
+      isActive: true,
+      sortOrder: 2,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000011',
+      categoryId: categoryMap['ac'] || '10000000-0000-0000-0000-000000000003',
+      title: 'AC Gas Refill & Leak Fix',
+      description: 'Fluorocarbon refrigerant gas top-up, pressure test & copper brazing.',
+      basePricePaise: BigInt(149900),
+      taxRateBasisPoints: 1800,
+      durationMinutes: 60,
+      isActive: true,
+      sortOrder: 3,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000012',
+      categoryId: categoryMap['ac'] || '10000000-0000-0000-0000-000000000003',
+      title: 'AC Installation & Uninstallation',
+      description: 'Mounting outdoor unit with heavy-duty brackets and piping.',
+      basePricePaise: BigInt(79900),
+      taxRateBasisPoints: 1800,
+      durationMinutes: 90,
+      isActive: true,
+      sortOrder: 4,
+    },
 
-      // Plumbing Services
-      {
-        categoryId: plumbingCategory.id,
-        title: 'Tap & Mixer Leak Repair',
-        description: 'Quick repair or washer replacement for leaky taps.',
-        basePricePaise: BigInt(19900), // ₹199.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 30,
-        isActive: true
-      },
-      {
-        categoryId: plumbingCategory.id,
-        title: 'Tap & Pipe Repair',
-        description: 'Leak fixes, tap replacement, and pipe sealing.',
-        basePricePaise: BigInt(29900), // ₹299.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 45,
-        isActive: true
-      },
-      {
-        categoryId: plumbingCategory.id,
-        title: 'Toilet & Sanitary Ware Fitting',
-        description: 'Western toilet commode, flush cistern repair, washbasin install.',
-        basePricePaise: BigInt(34900), // ₹349.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 60,
-        isActive: true
-      },
-      {
-        categoryId: plumbingCategory.id,
-        title: 'Overhead Water Tank Cleaning',
-        description: 'Multi-stage antibacterial cleaning & sediment slurry removal.',
-        basePricePaise: BigInt(79900), // ₹799.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 90,
-        isActive: true
-      },
-      {
-        categoryId: plumbingCategory.id,
-        title: 'RO Water Purifier Service & Filter',
-        description: 'Filter membrane replacement, TDS check & complete sanitization.',
-        basePricePaise: BigInt(39900), // ₹399.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 45,
-        isActive: true
-      },
+    // Plumbing Services
+    {
+      id: '20000000-0000-0000-0000-000000000001',
+      categoryId: categoryMap['plumbing'] || '10000000-0000-0000-0000-000000000001',
+      title: 'Tap & Pipe Repair',
+      description: 'Leak fixes, tap replacement, and pipe sealing.',
+      basePricePaise: BigInt(29900), // ₹299.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 45,
+      isActive: true,
+      inclusions: 'Complete diagnosis\nLeakage fix\nPipe sealing',
+      sortOrder: 1,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000002',
+      categoryId: categoryMap['plumbing'] || '10000000-0000-0000-0000-000000000001',
+      title: 'Toilet & Sanitary Ware Fitting',
+      description: 'Western toilet commode, flush cistern repair, washbasin install.',
+      basePricePaise: BigInt(34900), // ₹349.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 60,
+      isActive: true,
+      inclusions: 'Sanitary fitting\nFlush test\nWater pressure balance',
+      sortOrder: 2,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000003',
+      categoryId: categoryMap['plumbing'] || '10000000-0000-0000-0000-000000000001',
+      title: 'Overhead Water Tank Cleaning',
+      description: 'Multi-stage antibacterial cleaning & sediment slurry removal.',
+      basePricePaise: BigInt(79900), // ₹799.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 90,
+      isActive: true,
+      sortOrder: 3,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000004',
+      categoryId: categoryMap['plumbing'] || '10000000-0000-0000-0000-000000000001',
+      title: 'RO Water Purifier Service & Filter',
+      description: 'Filter membrane replacement, TDS check & complete sanitization.',
+      basePricePaise: BigInt(39900), // ₹399.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 45,
+      isActive: true,
+      sortOrder: 4,
+    },
 
-      // Electrical Services
-      {
-        categoryId: electricalCategory.id,
-        title: 'Ceiling Fan Installation / Replacement',
-        description: 'Safe mounting and wiring connection for ceiling fans.',
-        basePricePaise: BigInt(24900), // ₹249.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 30,
-        isActive: true
-      },
-      {
-        categoryId: electricalCategory.id,
-        title: 'Fan & Wiring Care',
-        description: 'Ceiling fan mounting, switchboard check & wiring repairs.',
-        basePricePaise: BigInt(34900), // ₹349.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 30,
-        isActive: true
-      },
-      {
-        categoryId: electricalCategory.id,
-        title: 'Switchboard & Socket Installation',
-        description: 'Modular switch replacement, power socket installation for AC/Geyser.',
-        basePricePaise: BigInt(19900), // ₹199.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 30,
-        isActive: true
-      },
-      {
-        categoryId: electricalCategory.id,
-        title: 'MCB & Distribution Board Repair',
-        description: 'Main line tripping diagnostics, fuse replacement & MCB box fix.',
-        basePricePaise: BigInt(44900), // ₹449.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 45,
-        isActive: true
-      },
-      {
-        categoryId: electricalCategory.id,
-        title: 'Inverter & Battery Wiring',
-        description: 'Home inverter setup, battery acid water top-up, wiring sync.',
-        basePricePaise: BigInt(49900), // ₹499.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 60,
-        isActive: true
-      },
+    // Electrical Services
+    {
+      id: '20000000-0000-0000-0000-000000000005',
+      categoryId: categoryMap['electrical'] || '10000000-0000-0000-0000-000000000002',
+      title: 'Fan & Wiring Care',
+      description: 'Ceiling fan mounting, switchboard check & wiring repairs.',
+      basePricePaise: BigInt(34900), // ₹349.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 30,
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000006',
+      categoryId: categoryMap['electrical'] || '10000000-0000-0000-0000-000000000002',
+      title: 'Switchboard & Socket Installation',
+      description: 'Modular switch replacement, power socket installation for AC/Geyser.',
+      basePricePaise: BigInt(19900), // ₹199.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 30,
+      isActive: true,
+      sortOrder: 2,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000007',
+      categoryId: categoryMap['electrical'] || '10000000-0000-0000-0000-000000000002',
+      title: 'MCB & Distribution Board Repair',
+      description: 'Main line tripping diagnostics, fuse replacement & MCB box fix.',
+      basePricePaise: BigInt(44900), // ₹449.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 45,
+      isActive: true,
+      sortOrder: 3,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000008',
+      categoryId: categoryMap['electrical'] || '10000000-0000-0000-0000-000000000002',
+      title: 'Inverter & Battery Wiring',
+      description: 'Home inverter setup, battery acid water top-up, wiring sync.',
+      basePricePaise: BigInt(49900), // ₹499.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 60,
+      isActive: true,
+      sortOrder: 4,
+    },
 
-      // Cleaning Services
-      {
-        categoryId: cleaningCategory.id,
-        title: 'Deep Home Cleaning',
-        description: 'Full kitchen, bathroom, living area scrubbing & sanitization.',
-        basePricePaise: BigInt(59900), // ₹599.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 90,
-        isActive: true
-      },
-      {
-        categoryId: cleaningCategory.id,
-        title: 'Intensive Bathroom Cleaning',
-        description: 'Tile descaling, hard water stain removal & sanitary disinfection.',
-        basePricePaise: BigInt(39900), // ₹399.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 45,
-        isActive: true
-      },
-      {
-        categoryId: cleaningCategory.id,
-        title: 'Kitchen & Chimney Degreasing',
-        description: 'Heavy grease scrub, chimney baffle filter cleaning & countertop polish.',
-        basePricePaise: BigInt(69900), // ₹699.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 75,
-        isActive: true
-      },
-      {
-        categoryId: cleaningCategory.id,
-        title: 'Sofa & Carpet Shampooing',
-        description: 'Wet extraction vacuuming, fabric stain removal & deodorization.',
-        basePricePaise: BigInt(49900), // ₹499.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 60,
-        isActive: true
-      },
+    // Cleaning Services
+    {
+      id: '20000000-0000-0000-0000-000000000013',
+      categoryId: categoryMap['cleaning'] || '10000000-0000-0000-0000-000000000004',
+      title: 'Deep Home Cleaning',
+      description: 'Full kitchen, bathroom, living area scrubbing & sanitization.',
+      basePricePaise: BigInt(59900), // ₹599.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 90,
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000014',
+      categoryId: categoryMap['cleaning'] || '10000000-0000-0000-0000-000000000004',
+      title: 'Intensive Bathroom Cleaning',
+      description: 'Tile descaling, hard water stain removal & sanitary disinfection.',
+      basePricePaise: BigInt(39900), // ₹399.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 45,
+      isActive: true,
+      sortOrder: 2,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000015',
+      categoryId: categoryMap['cleaning'] || '10000000-0000-0000-0000-000000000004',
+      title: 'Kitchen & Chimney Degreasing',
+      description: 'Heavy grease scrub, chimney baffle filter cleaning & countertop polish.',
+      basePricePaise: BigInt(69900), // ₹699.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 75,
+      isActive: true,
+      sortOrder: 3,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000016',
+      categoryId: categoryMap['cleaning'] || '10000000-0000-0000-0000-000000000004',
+      title: 'Sofa & Carpet Shampooing',
+      description: 'Wet extraction vacuuming, fabric stain removal & deodorization.',
+      basePricePaise: BigInt(49900), // ₹499.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 60,
+      isActive: true,
+      sortOrder: 4,
+    },
 
-      // Carpentry Services
-      {
-        categoryId: carpentryCategory.id,
-        title: 'Wooden Furniture Repair',
-        description: 'Door alignment, lock fitting, drawer & hinge repairs.',
-        basePricePaise: BigInt(39900), // ₹399.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 60,
-        isActive: true
-      },
-      {
-        categoryId: carpentryCategory.id,
-        title: 'Door Lock & Latch Fitting',
-        description: 'Mortise lock installation, cylinder replacement & digital lock fitting.',
-        basePricePaise: BigInt(29900), // ₹299.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 30,
-        isActive: true
-      },
-      {
-        categoryId: carpentryCategory.id,
-        title: 'Wall Shelf & Curtain Rod Mounting',
-        description: 'Heavy-duty wall drilling, mirror hanging & TV unit assembly.',
-        basePricePaise: BigInt(24900), // ₹249.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 30,
-        isActive: true
-      },
+    // Carpentry Services
+    {
+      id: '20000000-0000-0000-0000-000000000017',
+      categoryId: categoryMap['carpentry'] || '10000000-0000-0000-0000-000000000005',
+      title: 'Wooden Furniture Repair',
+      description: 'Door alignment, lock fitting, drawer & hinge repairs.',
+      basePricePaise: BigInt(39900), // ₹399.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 60,
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000018',
+      categoryId: categoryMap['carpentry'] || '10000000-0000-0000-0000-000000000005',
+      title: 'Door Lock & Latch Fitting',
+      description: 'Mortise lock installation, cylinder replacement & digital lock fitting.',
+      basePricePaise: BigInt(29900), // ₹299.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 30,
+      isActive: true,
+      sortOrder: 2,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000019',
+      categoryId: categoryMap['carpentry'] || '10000000-0000-0000-0000-000000000005',
+      title: 'Wall Shelf & Curtain Rod Mounting',
+      description: 'Heavy-duty wall drilling, mirror hanging & TV unit assembly.',
+      basePricePaise: BigInt(24900), // ₹249.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 30,
+      isActive: true,
+      sortOrder: 3,
+    },
 
-      // Painting Services
-      {
-        categoryId: paintingCategory.id,
-        title: 'Wall Painting & Touch-up',
-        description: 'Interior wall painting, patch repair & moisture waterproofing.',
-        basePricePaise: BigInt(79900), // ₹799.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 120,
-        isActive: true
-      },
-      {
-        categoryId: paintingCategory.id,
-        title: 'Waterproofing & Damp Cure',
-        description: 'Chemical wall crack injection, dampness sealing & wall putty cure.',
-        basePricePaise: BigInt(99900), // ₹999.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 120,
-        isActive: true
-      },
-      {
-        categoryId: paintingCategory.id,
-        title: 'Exterior Weatherproof Painting',
-        description: 'UV & fungal resistant outdoor exterior coating with primer base.',
-        basePricePaise: BigInt(149900), // ₹1,499.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 180,
-        isActive: true
-      },
+    // Painting Services
+    {
+      id: '20000000-0000-0000-0000-000000000020',
+      categoryId: categoryMap['painting'] || '10000000-0000-0000-0000-000000000006',
+      title: 'Wall Painting & Touch-up',
+      description: 'Interior wall painting, patch repair & moisture waterproofing.',
+      basePricePaise: BigInt(79900), // ₹799.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 120,
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000021',
+      categoryId: categoryMap['painting'] || '10000000-0000-0000-0000-000000000006',
+      title: 'Waterproofing & Damp Cure',
+      description: 'Chemical wall crack injection, dampness sealing & wall putty cure.',
+      basePricePaise: BigInt(99900), // ₹999.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 120,
+      isActive: true,
+      sortOrder: 2,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000022',
+      categoryId: categoryMap['painting'] || '10000000-0000-0000-0000-000000000006',
+      title: 'Exterior Weatherproof Painting',
+      description: 'UV & fungal resistant outdoor exterior coating with primer base.',
+      basePricePaise: BigInt(149900), // ₹1,499.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 180,
+      isActive: true,
+      sortOrder: 3,
+    },
 
-      // Pest Control Services
-      {
-        categoryId: pestCategory.id,
-        title: 'Full Home Pest Control',
-        description: 'Odorless treatment for cockroaches, ants, termites & rodents.',
-        basePricePaise: BigInt(69900), // ₹699.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 60,
-        isActive: true
-      },
-      {
-        categoryId: pestCategory.id,
-        title: 'Drill-and-Fill Termite Control',
-        description: 'Subterranean termite chemical barrier injection along skirting walls.',
-        basePricePaise: BigInt(129900), // ₹1,299.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 90,
-        isActive: true
-      },
-      {
-        categoryId: pestCategory.id,
-        title: 'Cockroach & Bed Bug Eradication',
-        description: 'Herbal gel dotting inside kitchen cupboards & bed seam spraying.',
-        basePricePaise: BigInt(49900), // ₹499.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 45,
-        isActive: true
-      },
+    // Pest Control Services
+    {
+      id: '20000000-0000-0000-0000-000000000023',
+      categoryId: categoryMap['pest'] || '10000000-0000-0000-0000-000000000007',
+      title: 'Full Home Pest Control',
+      description: 'Odorless treatment for cockroaches, ants, termites & rodents.',
+      basePricePaise: BigInt(69900), // ₹699.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 60,
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000024',
+      categoryId: categoryMap['pest'] || '10000000-0000-0000-0000-000000000007',
+      title: 'Drill-and-Fill Termite Control',
+      description: 'Subterranean termite chemical barrier injection along skirting walls.',
+      basePricePaise: BigInt(129900), // ₹1,299.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 90,
+      isActive: true,
+      sortOrder: 2,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000025',
+      categoryId: categoryMap['pest'] || '10000000-0000-0000-0000-000000000007',
+      title: 'Cockroach & Bed Bug Eradication',
+      description: 'Herbal gel dotting inside kitchen cupboards & bed seam spraying.',
+      basePricePaise: BigInt(49900), // ₹499.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 45,
+      isActive: true,
+      sortOrder: 3,
+    },
 
-      // Appliance Services
-      {
-        categoryId: applianceCategory.id,
-        title: 'Appliance Diagnostics & Repair',
-        description: 'Expert inspection for refrigerators, washing machines & ovens.',
-        basePricePaise: BigInt(39900), // ₹399.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 45,
-        isActive: true
-      },
-      {
-        categoryId: applianceCategory.id,
-        title: 'Refrigerator Compressor & Cooling Fix',
-        description: 'No-cooling diagnostics, thermostat replacement & gas top-up.',
-        basePricePaise: BigInt(49900), // ₹499.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 60,
-        isActive: true
-      },
+    // Appliance Services
+    {
+      id: '20000000-0000-0000-0000-000000000029',
+      categoryId: categoryMap['appliance'] || '10000000-0000-0000-0000-000000000009',
+      title: 'Appliance Diagnostics & Repair',
+      description: 'Expert inspection for refrigerators, washing machines & ovens.',
+      basePricePaise: BigInt(39900), // ₹399.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 45,
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: '20000000-0000-0000-0000-000000000030',
+      categoryId: categoryMap['appliance'] || '10000000-0000-0000-0000-000000000009',
+      title: 'Refrigerator Compressor & Cooling Fix',
+      description: 'No-cooling diagnostics, thermostat replacement & gas top-up.',
+      basePricePaise: BigInt(49900), // ₹499.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 60,
+      isActive: true,
+      sortOrder: 2,
+    },
 
-      // Home Tutor
-      {
-        categoryId: tutorCategory.id,
-        title: 'Home Tutor (K-12 & Test Prep)',
-        description: 'Verified 1-on-1 home tutors for Maths, Science, English & Competitive Exams.',
-        basePricePaise: BigInt(49900), // ₹499.00
-        taxRateBasisPoints: 1800,
-        durationMinutes: 60,
-        isActive: true
-      }
-    ]
-  });
+    // Home Tutor
+    {
+      id: '20000000-0000-0000-0000-000000000032',
+      categoryId: categoryMap['tutor'] || '10000000-0000-0000-0000-000000000010',
+      title: 'Home Tutor (K-12 & Test Prep)',
+      description: 'Verified 1-on-1 home tutors for Maths, Science, English & Competitive Exams.',
+      basePricePaise: BigInt(49900), // ₹499.00
+      taxRateBasisPoints: 1800,
+      durationMinutes: 60,
+      isActive: true,
+      sortOrder: 1,
+    }
+  ];
+
+  for (const s of servicesToSeed) {
+    const existing = await prisma.service.findFirst({
+      where: { OR: [{ id: s.id }, { title: s.title, categoryId: s.categoryId }] },
+      select: { id: true }
+    });
+    if (!existing) {
+      await prisma.service.create({
+        data: s
+      });
+    }
+  }
 
   // 3. Serviceable PIN Codes
   await prisma.serviceArea.createMany({

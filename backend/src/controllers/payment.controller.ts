@@ -527,6 +527,13 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
     let pendingRefundRecord: any;
     try {
       pendingRefundRecord = await prisma.$transaction(async (tx) => {
+        // Enforce DB row-level locking so separate connections cannot race
+        if (typeof (tx as any).$executeRaw === 'function') {
+          try {
+            await (tx as any).$executeRaw`SELECT 1 FROM payments WHERE id = ${capturedPayment.id}::uuid FOR UPDATE;`;
+          } catch (_) {}
+        }
+
         const activeRefunds = await tx.paymentRefund.findMany({
           where: {
             paymentId: capturedPayment.id,

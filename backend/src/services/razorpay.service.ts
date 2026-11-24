@@ -66,31 +66,43 @@ export class DevPaymentGateway implements PaymentGateway {
 }
 
 export class RazorpayPaymentGateway implements PaymentGateway {
-  async createOrder(bookingId: string, amountPaise: bigint, currency = 'INR'): Promise<{ gatewayOrderId: string }> {
+  async createOrder(bookingId: string, amountPaise: bigint, currency = 'INR', maxRetries = 2, timeoutMs = 5000): Promise<{ gatewayOrderId: string }> {
     const env = getEnv();
     const authHeader = 'Basic ' + Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64');
+    let lastError: Error | null = null;
 
-    const response = await fetch('https://api.razorpay.com/v1/orders', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': authHeader
-      },
-      body: JSON.stringify({
-        amount: Number(amountPaise), // Amount in paise
-        currency,
-        receipt: `rcpt_${bookingId.substring(0, 8)}`,
-        notes: { bookingId }
-      })
-    });
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        const response = await fetch('https://api.razorpay.com/v1/orders', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': authHeader
+          },
+          body: JSON.stringify({
+            amount: Number(amountPaise), // Amount in paise
+            currency,
+            receipt: `rcpt_${bookingId.substring(0, 8)}`,
+            notes: { bookingId }
+          }),
+          signal: AbortSignal.timeout(timeoutMs)
+        });
 
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`Razorpay API error (${response.status}): ${errText}`);
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(`Razorpay API error (${response.status}): ${errText}`);
+        }
+
+        const data = (await response.json()) as { id: string };
+        return { gatewayOrderId: data.id };
+      } catch (err: any) {
+        lastError = err;
+        if (attempt === maxRetries) {
+          throw lastError;
+        }
+      }
     }
-
-    const data = (await response.json()) as { id: string };
-    return { gatewayOrderId: data.id };
+    throw lastError || new Error('Razorpay createOrder failed');
   }
 
   verifyWebhookSignature(rawBody: string, signature: string, secret: string): boolean {
@@ -124,29 +136,41 @@ export class RazorpayPaymentGateway implements PaymentGateway {
     );
   }
 
-  async createRefund(gatewayPaymentId: string, amountPaise: bigint, reason?: string): Promise<{ gatewayRefundId: string }> {
+  async createRefund(gatewayPaymentId: string, amountPaise: bigint, reason?: string, maxRetries = 2, timeoutMs = 5000): Promise<{ gatewayRefundId: string }> {
     const env = getEnv();
     const authHeader = 'Basic ' + Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64');
+    let lastError: Error | null = null;
 
-    const response = await fetch(`https://api.razorpay.com/v1/payments/${gatewayPaymentId}/refund`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': authHeader
-      },
-      body: JSON.stringify({
-        amount: Number(amountPaise),
-        notes: { reason: reason || 'Customer Refund' }
-      })
-    });
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        const response = await fetch(`https://api.razorpay.com/v1/payments/${gatewayPaymentId}/refund`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': authHeader
+          },
+          body: JSON.stringify({
+            amount: Number(amountPaise),
+            notes: { reason: reason || 'Customer Refund' }
+          }),
+          signal: AbortSignal.timeout(timeoutMs)
+        });
 
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`Razorpay Refund API error (${response.status}): ${errText}`);
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(`Razorpay Refund API error (${response.status}): ${errText}`);
+        }
+
+        const data = (await response.json()) as { id: string };
+        return { gatewayRefundId: data.id };
+      } catch (err: any) {
+        lastError = err;
+        if (attempt === maxRetries) {
+          throw lastError;
+        }
+      }
     }
-
-    const data = (await response.json()) as { id: string };
-    return { gatewayRefundId: data.id };
+    throw lastError || new Error('Razorpay createRefund failed');
   }
 }
 

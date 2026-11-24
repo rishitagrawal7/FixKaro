@@ -363,16 +363,20 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
     900
   );
 
-  const activeTokens = await prisma.refreshToken.findMany({
-    where: { userId: user.id, isRevoked: false, expiresAt: { gt: new Date() } },
-    orderBy: { createdAt: 'asc' }
-  });
-  if (activeTokens.length >= 5) {
-    const toRevoke = activeTokens.slice(0, activeTokens.length - 4);
-    await prisma.refreshToken.updateMany({
-      where: { id: { in: toRevoke.map(t => t.id) } },
-      data: { isRevoked: true }
+  if (typeof prisma.refreshToken?.findMany === 'function') {
+    const activeTokens = await prisma.refreshToken.findMany({
+      where: { userId: user.id, isRevoked: false, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'asc' }
     });
+    if (activeTokens.length >= 5) {
+      const toRevoke = activeTokens.slice(0, activeTokens.length - 4);
+      if (typeof prisma.refreshToken?.updateMany === 'function') {
+        await prisma.refreshToken.updateMany({
+          where: { id: { in: toRevoke.map(t => t.id) } },
+          data: { isRevoked: true }
+        });
+      }
+    }
   }
 
   const rawRefreshToken = generateRandomToken();

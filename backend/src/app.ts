@@ -37,6 +37,13 @@ import { logUnexpectedError } from './services/observability.service.js';
 import { devOtpRoutes } from './routes/dev.routes.js';
 import { checkOperationalGate } from './services/feature-flag.service.js';
 
+// Global BigInt JSON serialization support for Prisma BigInt fields
+if (typeof (BigInt.prototype as any).toJSON !== 'function') {
+  (BigInt.prototype as any).toJSON = function () {
+    return Number(this);
+  };
+}
+
 export function buildApp(prisma?: PrismaClient): FastifyInstance {
   const env = getEnv();
   // trustProxy: Fastify accepts string | boolean | string[].
@@ -116,9 +123,12 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     reply.header('X-XSS-Protection', '1; mode=block');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('X-Permitted-Cross-Domain-Policies', 'none');
+    const isApiRequest = request.url.startsWith('/api/') || request.url === '/health';
     reply.header(
       'Content-Security-Policy',
-      "default-src 'none'; frame-ancestors 'none'"
+      isApiRequest
+        ? "default-src 'none'; frame-ancestors 'none'"
+        : "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' 'unsafe-inline' https://unpkg.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://images.unsplash.com https://*.unsplash.com https://media.fixkaro.in; connect-src 'self' https://api.fixkaro.in http://localhost:* ws://localhost:* https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com https://www.gstatic.com; frame-ancestors 'none'; object-src 'none'"
     );
     reply.header(
       'Permissions-Policy',

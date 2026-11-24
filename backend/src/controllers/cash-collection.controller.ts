@@ -12,7 +12,12 @@ export async function adminGetCashCollectionSummaryHandler(request: FastifyReque
 
     // Aggregate collected and settled
     const [collections, settlements] = await Promise.all([
-      prisma.cashCollection.findMany({ select: { workerId: true, amountPaise: true } }),
+      prisma.cashCollection.findMany({
+        where: {
+          OR: [{ status: 'CONFIRMED' }, { status: null }]
+        },
+        select: { workerId: true, amountPaise: true }
+      }),
       prisma.cashSettlement.findMany({
         where: { voidedAt: null },
         select: { workerId: true, amountPaise: true }
@@ -70,7 +75,11 @@ export async function adminGetCashCollectionWorkersHandler(request: FastifyReque
     const riskLimitPaise = Number(controls.cashInHandRiskLimitPaise || 500000);
 
     const [collections, settlements, workers] = await Promise.all([
-      prisma.cashCollection.findMany(),
+      prisma.cashCollection.findMany({
+        where: {
+          OR: [{ status: 'CONFIRMED' }, { status: null }]
+        }
+      }),
       prisma.cashSettlement.findMany({ where: { voidedAt: null } }),
       prisma.user.findMany({
         where: { role: 'WORKER' },
@@ -353,15 +362,343 @@ export async function adminVoidCashSettlementHandler(request: FastifyRequest, re
 // ─── COD COMPLETION HOOK ────────────────────────────────────────────────────
 export async function recordCodCashCollection(prisma: any, bookingId: string, workerId: string, amountPaise: number) {
   if (!prisma || !bookingId || !workerId || amountPaise <= 0) return;
-  try {
-    await prisma.cashCollection.upsert({
-      where: { bookingId },
-      update: { amountPaise, workerId },
-      create: {
+  await prisma.cashCollection.upsert({
+    where: { bookingId },
+    update: { amountPaise, workerId },
+    create: {
+      bookingId,
+      workerId,
+      amountPaise
+    }
+  });
+}
+
+// ─── CUSTOMER: POST /api/v1/cash-collections/request ─────────────────────────
+const customerCashRequestSchema = z.object({
+  bookingId: z.string().uuid('Invalid bookingId format'),
+  amountPaise: z.number().int().positive().optional()
+});
+
+export async function customerRequestCashCollectionHandler(request: FastifyRequest, reply: FastifyReply) {
+  const prisma = (request as any).server?.prisma || (request as any).prisma;
+  const parseResult = customerCashRequestSchema.safeParse(request.body);
+  if (!parseResult.success) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_INPUT', message: parseResult.error.errors.map(e => e.message).join(', '), requestId: request.id }
+    });
+  }
+
+  const { bookingId } = parseResult.data;
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { customer: true }
+  });
+
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Booking not found', requestId: request.id }
+    });
+  }
+
+  if (booking.customer?.userId !== request.user!.userId && request.user!.role !== 'ADMIN') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You do not own this booking.', requestId: request.id }
+    });
+  }
+
+  if (['CANCELLED', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_ADMIN'].includes(booking.status as string)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_BOOKING_STATE', message: 'Cannot request cash collection for a cancelled booking.', requestId: request.id }
+    });
+  }
+
+  // Security Check 1: Prevent cash collection on already-paid online bookings
+  if (prisma.payment) {
+    const onlinePayment = await prisma.payment.findFirst({
+      where: {
         bookingId,
-        workerId,
-        amountPaise
+        status: { in: ['CAPTURED', 'AUTHORIZED'] }
       }
     });
-  } catch (_) {}
+    if (onlinePayment) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'ALREADY_PAID_ONLINE',
+          message: 'This booking has already been paid online via digital gateway. Cash collection is not permitted.',
+          requestId: request.id
+        }
+      });
+    }
+  }
+
+  const amountPaise = parseResult.data.amountPaise || Number(booking.totalPaise);
+
+  // Security Check 2: Prevent duplicate customer requests
+  if (prisma.cashCollection) {
+    const existingConfirmed = await prisma.cashCollection.findUnique({
+      where: { bookingId }
+    });
+    if (existingConfirmed) {
+      return reply.status(200).send({
+        success: true,
+        message: 'Cash payment has already been confirmed and settled by the specialist.',
+        data: {
+          bookingId,
+          amountPaise: existingConfirmed.amountPaise,
+          status: 'CASH_SETTLED',
+          alreadyConfirmed: true
+        }
+      });
+    }
+  }
+
+  if (prisma.auditLog) {
+    const existingRequest = await prisma.auditLog.findFirst({
+      where: {
+        entityId: bookingId,
+        action: 'CUSTOMER_CASH_HANDOVER_REQUESTED'
+      }
+    });
+    if (existingRequest) {
+      return reply.status(200).send({
+        success: true,
+        message: 'Cash collection request is already pending specialist verification.',
+        data: {
+          bookingId,
+          amountPaise,
+          status: 'CASH_COLLECTION_REQUESTED',
+          alreadyRequested: true
+        }
+      });
+    }
+  }
+
+  // Atomic creation of customer cash handover request in Audit Log
+  await prisma.auditLog.create({
+    data: {
+      actorId: request.user!.userId,
+      action: 'CUSTOMER_CASH_HANDOVER_REQUESTED',
+      entityType: 'Booking',
+      entityId: bookingId,
+      newState: {
+        status: 'CASH_COLLECTION_REQUESTED',
+        amountPaise,
+        requestedAt: new Date()
+      }
+    }
+  });
+
+  // Persist cash collection state as PENDING_CONFIRMATION
+  if (prisma.cashCollection) {
+    try {
+      await prisma.cashCollection.upsert({
+        where: { bookingId },
+        update: { amountPaise, status: 'PENDING_CONFIRMATION' },
+        create: {
+          bookingId,
+          workerId: booking.workerId || '00000000-0000-0000-0000-000000000000',
+          amountPaise,
+          status: 'PENDING_CONFIRMATION'
+        }
+      });
+    } catch (_) {}
+  }
+
+  return reply.status(200).send({
+    success: true,
+    message: 'Cash collection request recorded. Assigned specialist must verify and confirm cash receipt.',
+    data: {
+      bookingId,
+      amountPaise,
+      status: 'CASH_COLLECTION_REQUESTED'
+    }
+  });
+}
+
+// ─── WORKER/ADMIN: POST /api/v1/cash-collections/confirm ─────────────────────
+const workerCashConfirmSchema = z.object({
+  bookingId: z.string().uuid('Invalid bookingId format'),
+  amountPaise: z.number().int().positive().optional()
+});
+
+export async function workerConfirmCashCollectionHandler(request: FastifyRequest, reply: FastifyReply) {
+  const prisma = (request as any).server?.prisma || (request as any).prisma;
+  const parseResult = workerCashConfirmSchema.safeParse(request.body);
+  if (!parseResult.success) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_INPUT', message: parseResult.error.errors.map(e => e.message).join(', '), requestId: request.id }
+    });
+  }
+
+  const { bookingId } = parseResult.data;
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId }
+  });
+
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Booking not found', requestId: request.id }
+    });
+  }
+
+  if (['CANCELLED', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_ADMIN'].includes(booking.status as string)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_BOOKING_STATE', message: 'Cannot confirm cash collection for a cancelled booking.', requestId: request.id }
+    });
+  }
+
+  // Security Check 1: Prevent cash settlement on already-paid online bookings
+  if (prisma.payment) {
+    const onlinePayment = await prisma.payment.findFirst({
+      where: {
+        bookingId,
+        status: { in: ['CAPTURED', 'AUTHORIZED'] }
+      }
+    });
+    if (onlinePayment) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'ALREADY_PAID_ONLINE',
+          message: 'This booking has already been paid online via digital gateway. Cash collection is forbidden.',
+          requestId: request.id
+        }
+      });
+    }
+  }
+
+  // Security Check 2: Idempotency & Duplicate Confirmation Check
+  if (prisma.cashCollection) {
+    const existingConfirmed = await prisma.cashCollection.findUnique({
+      where: { bookingId }
+    });
+    if (existingConfirmed) {
+      return reply.status(200).send({
+        success: true,
+        message: 'Cash payment already confirmed and recorded (Idempotent response).',
+        data: {
+          bookingId,
+          amountPaise: existingConfirmed.amountPaise,
+          paymentStatus: 'Settled in Cash',
+          alreadyConfirmed: true
+        }
+      });
+    }
+  }
+
+  const workerUserId = request.user!.userId;
+  const isSuperAdmin = request.user!.role === 'ADMIN' || (request.user as any)!.isSuperAdmin;
+
+  // Security Check 3: Map workerUserId to WorkerProfile.id relation
+  let workerProfile = null;
+  if (prisma.workerProfile) {
+    workerProfile = await prisma.workerProfile.findUnique({
+      where: { userId: workerUserId }
+    });
+  }
+
+  if (!workerProfile && !isSuperAdmin) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'WORKER_PROFILE_NOT_FOUND', message: 'Worker profile not found for authenticated user.', requestId: request.id }
+    });
+  }
+
+  const workerProfileId = workerProfile ? workerProfile.id : workerUserId;
+
+  // Security Check 4: Enforce assigned worker authorization
+  if (!isSuperAdmin) {
+    const isDirectAssigned = (booking.workerId && workerProfile && booking.workerId === workerProfile.id)
+      || ((booking as any).assignedWorkerId === workerUserId);
+
+    let isAuditAssigned = false;
+    if (!isDirectAssigned && prisma.auditLog) {
+      const assignmentLog = await prisma.auditLog.findFirst({
+        where: {
+          entityId: bookingId,
+          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+        },
+        orderBy: { createdAt: 'desc' }
+      });
+      const assignedId = (assignmentLog?.newState as any)?.workerUserId
+        || (assignmentLog?.action === 'WORKER_ACCEPTED_JOB' ? assignmentLog?.actorId : null)
+        || (assignmentLog?.newState as any)?.workerProfileId
+        || (assignmentLog?.newState as any)?.workerId;
+
+      if (assignedId === workerUserId || (workerProfile && assignedId === workerProfile.id)) {
+        isAuditAssigned = true;
+      }
+    }
+
+    if (!isDirectAssigned && !isAuditAssigned) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Only the assigned specialist or admin can confirm cash receipt.', requestId: request.id }
+      });
+    }
+  }
+
+  const amountPaise = parseResult.data.amountPaise || Number(booking.totalPaise);
+
+  // Security Check 5: Atomic Prisma Transaction for cash record and audit log (No swallowed DB errors)
+  try {
+    const executeTx = async (tx: any) => {
+      await tx.cashCollection.upsert({
+        where: { bookingId },
+        update: { amountPaise, workerId: workerProfileId, status: 'CONFIRMED' },
+        create: {
+          bookingId,
+          workerId: workerProfileId,
+          amountPaise,
+          status: 'CONFIRMED'
+        }
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: workerUserId,
+          action: 'WORKER_CONFIRMED_CASH_COLLECTION',
+          entityType: 'Booking',
+          entityId: bookingId,
+          newState: {
+            paymentStatus: 'Settled in Cash',
+            amountPaise,
+            confirmedAt: new Date(),
+            confirmedBy: workerUserId,
+            workerProfileId
+          }
+        }
+      });
+    };
+
+    if (typeof prisma.$transaction === 'function') {
+      await prisma.$transaction(executeTx);
+    } else {
+      await executeTx(prisma);
+    }
+  } catch (err: any) {
+    request.log.error({ err, bookingId }, 'Failed to record cash collection');
+    return reply.status(500).send({
+      success: false,
+      error: { code: 'DB_ERROR', message: `Database error confirming cash collection: ${err.message}`, requestId: request.id }
+    });
+  }
+
+  return reply.status(200).send({
+    success: true,
+    message: 'Cash payment confirmed and recorded by specialist.',
+    data: {
+      bookingId,
+      amountPaise,
+      paymentStatus: 'Settled in Cash'
+    }
+  });
 }

@@ -21,6 +21,7 @@ import {
   getCustomerDisputesHandler,
   addCustomerDisputeMessageHandler,
   resolveCustomerDisputeHandler,
+  expireUnpaidBookingsHandler,
 } from '../controllers/booking.controller.js';
 
 export async function bookingRoutes(fastify: FastifyInstance) {
@@ -47,4 +48,5 @@ export async function bookingRoutes(fastify: FastifyInstance) {
   fastify.post('/api/v1/bookings/:id/review', { preHandler: customerAuth }, submitBookingReviewHandler);
   fastify.get('/api/v1/bookings/:id/review', { preHandler: [requireAuth] }, getBookingReviewHandler);
   fastify.post('/api/v1/bookings/upload-photo', { preHandler: customerAuth }, uploadReviewPhotoHandler);
+  fastify.post('/api/v1/bookings/expire-unpaid', { preHandler: [requireAuth, requireRole('ADMIN')] }, expireUnpaidBookingsHandler);
 }

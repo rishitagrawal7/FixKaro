@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { checkIsSuperAdmin } from '../utils/rbac.helper.js';
 
 export interface PlatformControlData {
   id: string;
@@ -112,27 +113,6 @@ function getPrismaClient(prisma?: any): any {
 
 export async function isSuperAdmin(userId: string, prisma?: PrismaClient): Promise<boolean> {
   if (!userId) return false;
-  try {
-    const db = getPrismaClient(prisma);
-    const adminUser = await db.adminUser.findFirst({
-      where: { userId },
-      include: {
-        adminUserRoles: {
-          include: { role: true },
-        },
-      },
-    });
-
-    if (!adminUser) return false;
-
-    // Check if any assigned role is SUPER_ADMIN
-    const roles: string[] = (adminUser.adminUserRoles || []).map((aur: any) =>
-      (aur.role?.name || '').toUpperCase().trim()
-    );
-
-    // SUPER_ADMIN must come ONLY from AdminUser -> AdminUserRole -> Role.name === 'SUPER_ADMIN'
-    return roles.includes('SUPER_ADMIN');
-  } catch {
-    return false;
-  }
+  const db = getPrismaClient(prisma);
+  return checkIsSuperAdmin({ userId }, db);
 }

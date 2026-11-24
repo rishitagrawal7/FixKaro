@@ -1,3 +1,4 @@
+import { autoSeedCatalog } from './utils/catalog-autoseed.js';
 import { PrismaClient } from '@prisma/client';
 import { buildApp } from './app.js';
 import { getEnv } from './config/env.js';
@@ -48,6 +49,7 @@ async function start() {
   // Connect Database
   try {
     await prisma.$connect();
+    await autoSeedCatalog(prisma);
     app.log.info('PostgreSQL Database connected successfully via Prisma');
   } catch (err) {
     app.log.error(err, 'Failed to connect to PostgreSQL Database on startup');

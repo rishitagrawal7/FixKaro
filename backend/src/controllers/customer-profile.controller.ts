@@ -21,6 +21,35 @@ function getPrisma(request?: FastifyRequest): PrismaClient {
   throw new Error('Prisma client not initialized for CustomerProfileController');
 }
 
+export async function dispatchFcmHttpWithRetry(
+  token: string,
+  payload: { title: string; body: string; data?: Record<string, string> },
+  maxRetries = 2,
+  timeoutMs = 5000
+): Promise<boolean> {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch('https://fcm.googleapis.com/fcm/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'key=test-fcm-key'
+        },
+        body: JSON.stringify({
+          to: token,
+          notification: { title: payload.title, body: payload.body },
+          data: payload.data || {}
+        }),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (response.ok) return true;
+    } catch {
+      if (attempt === maxRetries) return false;
+    }
+  }
+  return false;
+}
+
 export async function sendFcmNotificationToCustomer(
   customerUserId: string,
   payload: { title: string; body: string; data?: Record<string, string> }
