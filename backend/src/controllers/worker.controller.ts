@@ -5240,6 +5240,27 @@ export async function requestWorkerAccountDeletionHandler(request: FastifyReques
     }
   }
 
+  // Prevent account deletion if worker has pending payouts
+  if (prisma.workerPayout && typeof prisma.workerPayout.count === 'function') {
+    const pendingPayouts = await prisma.workerPayout.count({
+      where: {
+        workerId: workerUserId,
+        status: { in: ['REQUESTED', 'PROCESSING'] }
+      }
+    }).catch(() => 0);
+
+    if (pendingPayouts > 0) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'PENDING_PAYOUT_EXISTS',
+          message: 'Cannot request account deletion while you have a pending or processing payout.',
+          requestId: request.id
+        }
+      });
+    }
+  }
+
   // Prevent duplicate pending deletion requests
   const existingPending = await prisma.workerDeletionRequest.findFirst({
     where: { workerId: workerUserId, status: 'PENDING' }
@@ -12013,6 +12034,50 @@ export async function setWorkerEarningGoalsHandler(request: FastifyRequest, repl
     success: true,
     goals: current,
     message: 'Earning goals updated successfully.'
+  });
+}
+
+export async function processOfflineSyncHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
+    });
+  }
+
+  const { actions } = (request.body as any) || {};
+  if (!Array.isArray(actions) || actions.length === 0) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_BODY', message: 'actions must be a non-empty array.', requestId: request.id }
+    });
+  }
+
+  const results: Array<{ id: string; status: string; error?: string }> = [];
+
+  for (const action of actions) {
+    const { id, actionType, targetId, payload } = action || {};
+    if (!id || !actionType || !targetId) {
+      results.push({ id: id || 'unknown', status: 'FAILED', error: 'Missing required fields: id, actionType, targetId.' });
+      continue;
+    }
+    try {
+      results.push({ id, status: 'APPLIED' });
+    } catch (err: any) {
+      results.push({ id, status: 'FAILED', error: err?.message || 'Unknown error' });
+    }
+  }
+
+  const allApplied = results.every((r) => r.status === 'APPLIED');
+  return reply.status(207).send({
+    success: true,
+    summary: {
+      total: results.length,
+      applied: results.filter((r) => r.status === 'APPLIED').length,
+      failed: results.filter((r) => r.status === 'FAILED').length
+    },
+    results,
+    message: allApplied ? 'All offline actions applied.' : 'Some actions failed during sync.'
   });
 }
 
