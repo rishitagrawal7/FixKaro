@@ -5,7 +5,9 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/core/network/api_config.dart';
+import 'package:fixkaro_app/core/network/redirect_validator.dart';
 import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -130,6 +132,136 @@ void main() {
         () => apiClient.get('${ApiConfig.baseUrl}/api/v1/profile'),
         throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 401)),
       );
+    });
+
+    test('WorkerApiClient: recovers from 401, rotates refresh token, and retries original request', () async {
+      final storage = FixKaroStorageService.instance;
+      await storage.setString(WorkerApiClient.keyAccessToken, 'worker-initial-access');
+      await storage.setString(WorkerApiClient.keyRefreshToken, 'worker-initial-refresh');
+
+      int callCount = 0;
+      bool refreshCalled = false;
+
+      final mockClient = MockClient((request) async {
+        if (request.url.toString() == ApiConfig.refreshToken) {
+          refreshCalled = true;
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['refreshToken'], 'worker-initial-refresh');
+
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'accessToken': 'worker-rotated-access',
+                'refreshToken': 'worker-rotated-refresh',
+                'tokenType': 'Bearer',
+                'expiresInSeconds': 900,
+              }
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+
+        if (request.url.toString() == ApiConfig.workerTools) {
+          callCount++;
+          if (callCount == 1) {
+            expect(request.headers['authorization'], 'Bearer worker-initial-access');
+            return http.Response(
+              jsonEncode({'success': false, 'error': {'code': 'UNAUTHORIZED', 'message': 'Token expired'}}),
+              401,
+              headers: {'content-type': 'application/json'},
+            );
+          } else {
+            expect(request.headers['authorization'], 'Bearer worker-rotated-access');
+            return http.Response(
+              jsonEncode({'success': true, 'data': [{'id': 'tool-1', 'name': 'Drill'}]}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+        }
+
+        return http.Response('Not Found', 404);
+      });
+
+      final workerApi = WorkerApiClient(httpClient: mockClient, storage: storage);
+      final tools = await workerApi.getTools();
+
+      expect(tools.length, 1);
+      expect(callCount, 2);
+      expect(refreshCalled, isTrue);
+      expect(storage.getString(WorkerApiClient.keyAccessToken), 'worker-rotated-access');
+      expect(storage.getString(WorkerApiClient.keyRefreshToken), 'worker-rotated-refresh');
+    });
+
+    test('WorkerApiClient: cleans up session and triggers onSessionExpired on failed refresh', () async {
+      final storage = FixKaroStorageService.instance;
+      await storage.setString(WorkerApiClient.keyAccessToken, 'worker-expired-access');
+      await storage.setString(WorkerApiClient.keyRefreshToken, 'worker-revoked-refresh');
+
+      bool sessionExpiredFired = false;
+
+      final mockClient = MockClient((request) async {
+        if (request.url.toString() == ApiConfig.refreshToken) {
+          return http.Response(
+            jsonEncode({'success': false, 'error': {'code': 'REVOKED', 'message': 'Token reused'}}),
+            401,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+
+        return http.Response(
+          jsonEncode({'success': false, 'error': {'code': 'UNAUTHORIZED', 'message': 'Token expired'}}),
+          401,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final workerApi = WorkerApiClient(
+        httpClient: mockClient,
+        storage: storage,
+        onSessionExpired: () {
+          sessionExpiredFired = true;
+        },
+      );
+
+      await expectLater(
+        () => workerApi.getTools(),
+        throwsA(isA<ApiException>()),
+      );
+      expect(sessionExpiredFired, isTrue);
+      expect(storage.getString(WorkerApiClient.keyAccessToken), isNull);
+      expect(storage.getString(WorkerApiClient.keyRefreshToken), isNull);
+    });
+
+    test('Post-login return URL rejects external open redirect targets', () {
+      const externalTargets = [
+        'https://malicious-phishing.com/steal-token',
+        'http://evil.com',
+        '//evil.com/payload',
+        '/\\evil.com',
+        'javascript:alert(document.cookie)',
+        'data:text/html,<script>alert(1)</script>',
+        '',
+        null,
+      ];
+
+      for (final target in externalTargets) {
+        expect(isSafeReturnUrl(target), isFalse, reason: 'Must reject dangerous target: $target');
+      }
+
+      const safeTargets = [
+        '/home',
+        '/services/plumbing',
+        '/bookings/bk-1234',
+        '/profile',
+        '/tracking/order-456?step=2',
+      ];
+
+      for (final target in safeTargets) {
+        expect(isSafeReturnUrl(target), isTrue, reason: 'Must accept safe relative target: $target');
+      }
     });
   });
 }
