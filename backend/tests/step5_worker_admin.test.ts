@@ -346,6 +346,13 @@ describe('FixKaro Worker & Admin Systems Integration Tests', () => {
     expect(toggleRes.statusCode).toBe(200);
     const tBody = JSON.parse(toggleRes.body);
     expect(tBody.data.isOnline).toBe(false);
+
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/worker/availability',
+      headers: { authorization: `Bearer ${workerToken}` },
+      payload: { isOnline: true }
+    });
   });
 
   it('3. Verified Worker can view eligible dispatch jobs', async () => {
