@@ -30,6 +30,19 @@ beforeAll(async () => {
     RAZORPAY_KEY_SECRET: testKeySecret,
   });
   DevTestSmsProvider.clearStore();
+  await prisma.otpVerification.deleteMany({ where: { phone: testPhone } });
+  await prisma.rateLimitRecord.deleteMany({
+    where: {
+      key: {
+        in: [
+          `otp:req:phone:${testPhone}`,
+          `otp:verify:phone:${testPhone}`,
+          'otp:req:ip:127.0.0.1',
+          'otp:verify:ip:127.0.0.1',
+        ],
+      },
+    },
+  });
 
   app = buildApp(prisma);
   await app.ready();

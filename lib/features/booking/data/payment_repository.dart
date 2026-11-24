@@ -25,6 +25,24 @@ class PaymentRepository {
 
   static final PaymentRepository instance = PaymentRepository._internal();
 
+  @visibleForTesting
+  static String resolveRazorpayKeyId({
+    String? serverKeyId,
+    String? environmentKeyId,
+    required bool isReleaseMode,
+  }) {
+    final serverId = serverKeyId?.trim();
+    if (serverId != null && serverId.isNotEmpty) return serverId;
+
+    final environmentId = environmentKeyId?.trim();
+    if (environmentId != null && environmentId.isNotEmpty) return environmentId;
+
+    if (isReleaseMode) {
+      throw StateError('Razorpay key ID is not configured for this release.');
+    }
+    return 'rzp_test_placeholder';
+  }
+
   final List<PaymentTransaction> _transactions = [];
   Razorpay? _razorpay;
   Completer<PaymentResult>? _activeCompleter;
@@ -211,8 +229,11 @@ class PaymentRepository {
     try {
       final orderRes = await BookingRepository.instance.createPaymentOrder(bookingId);
       final gatewayOrderId = orderRes?['gatewayOrderId'] as String?;
-      final keyId = orderRes?['keyId'] as String? ??
-          const String.fromEnvironment('RAZORPAY_KEY_ID', defaultValue: 'rzp_test_placeholder');
+      final keyId = resolveRazorpayKeyId(
+        serverKeyId: orderRes?['keyId'] as String?,
+        environmentKeyId: const String.fromEnvironment('RAZORPAY_KEY_ID'),
+        isReleaseMode: kReleaseMode,
+      );
       final amountPaise = orderRes?['amountPaise'] as num? ?? (amount * 100).round();
 
       if (gatewayOrderId == null || gatewayOrderId.isEmpty) {

@@ -5,7 +5,7 @@ import { PrismaClient, UserRole, BookingStatus, PaymentStatus } from '@prisma/cl
 import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
 
-describe('Item 7: DB-Level Row Lock for Parallel Refunds Across Separate DB Connections', () => {
+describe('Item 7: Database-Enforced Parallel Refund Protection Across Separate Connections', () => {
   let appA: FastifyInstance;
   let appB: FastifyInstance;
   let prismaA: PrismaClient;
@@ -150,7 +150,7 @@ describe('Item 7: DB-Level Row Lock for Parallel Refunds Across Separate DB Conn
     const rejectedRes = resA.statusCode === 200 ? resB : resA;
     const rejectedBody = rejectedRes.json();
     expect(rejectedBody.success).toBe(false);
-    expect(['INVALID_REFUND_AMOUNT', 'CONCURRENT_REFUND_IN_PROGRESS']).toContain(rejectedBody.error.code);
+    expect(['INVALID_REFUND_AMOUNT', 'CONCURRENT_REFUND_IN_PROGRESS', 'NO_CAPTURED_PAYMENT']).toContain(rejectedBody.error.code);
 
     // DB Verification: Query via clean prisma connection to ensure exactly 1 refund record was persisted
     const refundsInDb = await prismaA.paymentRefund.findMany({

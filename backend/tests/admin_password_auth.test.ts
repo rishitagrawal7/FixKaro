@@ -15,6 +15,9 @@ describe('Admin Conventional Password Authentication API', () => {
   beforeAll(async () => {
     app = await buildApp();
     prisma = new PrismaClient();
+    await prisma.rateLimitRecord.deleteMany({
+      where: { key: 'admin:login:ip:127.0.0.1' }
+    });
 
     // Clean up any existing test user
     await prisma.user.deleteMany({

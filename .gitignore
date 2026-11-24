@@ -62,6 +62,18 @@ backend/.env
 backend/.env.*
 !backend/.env.example
 
+# Dependencies and test caches
+node_modules/
+**/.vitest-cache/
+
+# Local generated artifacts
+backend/exports/export_bookings_EXP-*.csv
+backend/test-run-*.json
+backend/test-results.json
+*.pyc
+/test_screenshots/*.png
+/assets/.3d_cache/
+
 # Logs
 *.log
 npm-debug.log*
@@ -73,6 +85,7 @@ yarn-debug.log*
 
 # Local tooling
 .kilo/
+/scratch/
 
 # OS
 .DS_Store

@@ -122,7 +122,16 @@ describe('Security Compatibility: Customer, Worker & Admin Token Rotation, Iss/A
     // Clear cooldown / rate limit
     await prisma.otpVerification.deleteMany({ where: { phone: workerPhone } });
     await prisma.rateLimitRecord.deleteMany({
-      where: { key: { in: [`otp:req:phone:${workerPhone}`, `otp:verify:phone:${workerPhone}`] } }
+      where: {
+        key: {
+          in: [
+            `otp:req:phone:${workerPhone}`,
+            `otp:verify:phone:${workerPhone}`,
+            'otp:req:ip:127.0.0.1',
+            'otp:verify:ip:127.0.0.1'
+          ]
+        }
+      }
     });
 
     // 1. Worker OTP login
@@ -173,6 +182,10 @@ describe('Security Compatibility: Customer, Worker & Admin Token Rotation, Iss/A
   });
 
   it('Admin password login, role separation and access to admin endpoints', async () => {
+    await prisma.rateLimitRecord.deleteMany({
+      where: { key: 'admin:login:ip:127.0.0.1' }
+    });
+
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/v1/admin/auth/login',
@@ -210,7 +223,16 @@ describe('Security Compatibility: Customer, Worker & Admin Token Rotation, Iss/A
     // Clear cooldown / rate limit
     await prisma.otpVerification.deleteMany({ where: { phone: customerPhone } });
     await prisma.rateLimitRecord.deleteMany({
-      where: { key: { in: [`otp:req:phone:${customerPhone}`, `otp:verify:phone:${customerPhone}`] } }
+      where: {
+        key: {
+          in: [
+            `otp:req:phone:${customerPhone}`,
+            `otp:verify:phone:${customerPhone}`,
+            'otp:req:ip:127.0.0.1',
+            'otp:verify:ip:127.0.0.1'
+          ]
+        }
+      }
     });
 
     await app.inject({
@@ -254,7 +276,16 @@ describe('Security Compatibility: Customer, Worker & Admin Token Rotation, Iss/A
     // Clear cooldown / rate limit
     await prisma.otpVerification.deleteMany({ where: { phone: customerPhone } });
     await prisma.rateLimitRecord.deleteMany({
-      where: { key: { in: [`otp:req:phone:${customerPhone}`, `otp:verify:phone:${customerPhone}`] } }
+      where: {
+        key: {
+          in: [
+            `otp:req:phone:${customerPhone}`,
+            `otp:verify:phone:${customerPhone}`,
+            'otp:req:ip:127.0.0.1',
+            'otp:verify:ip:127.0.0.1'
+          ]
+        }
+      }
     });
 
     await app.inject({

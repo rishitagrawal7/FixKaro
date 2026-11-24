@@ -13,7 +13,6 @@ import {
   logWebhookFailure,
   logRefundFailure
 } from '../src/services/observability.service.js';
-import { activeRefundLocks } from '../src/controllers/payment.controller.js';
 
 describe('Production Mode Security & Defense-In-Depth Verification', () => {
   let app: FastifyInstance;
@@ -336,9 +335,8 @@ describe('Production Mode Security & Defense-In-Depth Verification', () => {
     expect(body.error.code).toBe('INVALID_SIGNATURE');
   });
 
-  it('15. Financial Integrity — concurrent refund requests trigger 409 CONCURRENT_REFUND_IN_PROGRESS', async () => {
+  it('15. Financial Integrity — a pending-refund unique constraint conflict returns 409', async () => {
     const testPaymentId = 'pay-concurrent-test-123';
-    activeRefundLocks.add(`refund:${testPaymentId}`);
 
     const mockPrismaWithCapturedPay: any = {
       booking: {
@@ -348,7 +346,18 @@ describe('Production Mode Security & Defense-In-Depth Verification', () => {
           customer: { userId: 'usr-customer-1' },
           payments: [{ id: testPaymentId, gatewayPaymentId: 'pay_gw_123', amountPaise: 50000n, status: 'CAPTURED' }]
         })
-      }
+      },
+      $transaction: async (callback: (tx: any) => Promise<unknown>) => callback({
+        paymentRefund: {
+          findMany: async () => [],
+          create: async () => {
+            const error: any = new Error('Unique constraint failed');
+            error.code = 'P2002';
+            error.meta = { target: ['payment_id'] };
+            throw error;
+          }
+        }
+      })
     };
 
     const refundApp = await buildApp(mockPrismaWithCapturedPay);
@@ -367,8 +376,49 @@ describe('Production Mode Security & Defense-In-Depth Verification', () => {
 
     expect(res.statusCode).toBe(409);
     expect(JSON.parse(res.payload).error.code).toBe('CONCURRENT_REFUND_IN_PROGRESS');
+    await refundApp.close();
+  });
 
-    activeRefundLocks.delete(`refund:${testPaymentId}`);
+  it('does not classify unrelated unique constraint errors as pending-refund conflicts', async () => {
+    const mockPrisma: any = {
+      booking: {
+        findUnique: async () => ({
+          id: 'b5a32997-6a1a-4f6b-8ff0-60b6bb17f8a1',
+          customerId: 'c5a32997-6a1a-4f6b-8ff0-60b6bb17f8a1',
+          customer: { userId: 'usr-customer-1' },
+          payments: [{ id: 'pay-unrelated-constraint', gatewayPaymentId: 'pay_gw_123', amountPaise: 50000n, status: 'CAPTURED' }]
+        })
+      },
+      $transaction: async (callback: (tx: any) => Promise<unknown>) => callback({
+        paymentRefund: {
+          findMany: async () => [],
+          create: async () => {
+            const error: any = new Error('Unique constraint failed');
+            error.code = 'P2002';
+            error.meta = { target: ['idempotency_key'] };
+            throw error;
+          }
+        }
+      })
+    };
+
+    const refundApp = await buildApp(mockPrisma);
+    await refundApp.ready();
+    const token = signJwt({ userId: 'usr-customer-1', role: 'CUSTOMER' }, getEnv().JWT_SECRET, 3600);
+
+    const res = await refundApp.inject({
+      method: 'POST',
+      url: '/api/v1/payments/refund',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        bookingId: 'b5a32997-6a1a-4f6b-8ff0-60b6bb17f8a1',
+        amountPaise: 50000
+      }
+    });
+
+    expect(res.statusCode).toBe(500);
+    expect(JSON.parse(res.payload).error.code).not.toBe('CONCURRENT_REFUND_IN_PROGRESS');
+
     await refundApp.close();
   });
 });

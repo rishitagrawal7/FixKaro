@@ -431,7 +431,10 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     if (idempotencyKey) {
       const cached = await getIdempotencyRecord(prisma, idempotencyKey);
       if (cached) {
-        return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
+        return reply.status(200).send({
+          ...JSON.parse(cached.responseBody),
+          message: 'Idempotent replay'
+        });
       }
       try {
         const existingBooking = await prisma.booking.findUnique({
@@ -441,6 +444,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
         if (existingBooking) {
           const replayData = {
             success: true,
+            message: 'Idempotent replay',
             data: {
               id: existingBooking.id,
               bookingReference: existingBooking.bookingReference,
@@ -532,6 +536,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
         if (existing) {
           const replayData = {
             success: true,
+            message: 'Idempotent replay',
             data: {
               id: existing.id,
               bookingReference: existing.bookingReference,
