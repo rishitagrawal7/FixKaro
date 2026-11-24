@@ -50,7 +50,10 @@ export async function consumeDbRateLimit(
       remaining: maxRequests - 1,
       retryAfter: Math.ceil(windowMs / 1000)
     };
-  } catch {
+  } catch (err) {
+    if (process.env.NODE_ENV === 'production') {
+      throw err;
+    }
     const item = memoryRateLimit.get(key);
     if (item && item.expireAt > now) {
       if (item.points >= maxRequests) {

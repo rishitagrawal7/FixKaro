@@ -46,6 +46,13 @@ if (typeof (BigInt.prototype as any).toJSON !== 'function') {
 
 export function buildApp(prisma?: PrismaClient): FastifyInstance {
   const env = getEnv();
+  if (env.NODE_ENV === 'production') {
+    const hasDbRateLimitStore = Boolean(prisma && typeof (prisma as any).rateLimitRecord?.findUnique === 'function');
+    const hasRedis = Boolean(env.REDIS_URL && env.REDIS_URL.trim().length > 0);
+    if (!hasDbRateLimitStore && !hasRedis) {
+      throw new Error('[PRODUCTION] Rate limiting requires a DB-backed store (RateLimitRecord) or REDIS_URL. Refusing to start with in-memory fallback.');
+    }
+  }
   // trustProxy: Fastify accepts string | boolean | string[].
   // Numeric hop count (e.g. "2") is passed as a string; Fastify handles it.
   const trustProxyConfig: string | boolean | string[] = env.TRUST_PROXY === 'true'
