@@ -849,6 +849,13 @@ export async function getEligibleJobsHandler(request: FastifyRequest, reply: Fas
     });
   }
 
+  if (!workerProfile.isOnline) {
+    return reply.status(200).send({
+      success: true,
+      data: []
+    });
+  }
+
   const bookings = await prisma.booking.findMany({
     where: {
       status: {
@@ -1792,7 +1799,7 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
 
   // Check which active booking is assigned to this worker
   for (const booking of activeBookings) {
-    let isAssigned = (booking as any).assignedWorkerId === request.user.userId;
+    let isAssigned = (booking as any).assignedWorkerId === request.user.userId || (booking as any).workerId === workerProfile.id;
 
     if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
       const assignmentLog = await prisma.auditLog.findFirst({
@@ -1901,7 +1908,7 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
   const workerHistoryBookings = [];
 
   for (const booking of closedBookings) {
-    let isAssigned = (booking as any).assignedWorkerId === request.user.userId;
+    let isAssigned = (booking as any).assignedWorkerId === request.user.userId || (booking as any).workerId === workerProfile.id;
 
     if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
       const assignmentLog = await prisma.auditLog.findFirst({
@@ -2029,7 +2036,7 @@ export async function cancelWorkerJobHandler(request: FastifyRequest, reply: Fas
   }
 
   // Verify assignment ownership
-  let isAssigned = (booking as any).assignedWorkerId === request.user.userId;
+  let isAssigned = (booking as any).assignedWorkerId === request.user.userId || (booking as any).workerId === workerProfile.id;
   if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
@@ -2076,7 +2083,9 @@ export async function cancelWorkerJobHandler(request: FastifyRequest, reply: Fas
         id: updatedBooking.id,
         bookingReference: updatedBooking.bookingReference,
         status: updatedBooking.status,
-        cancellationReason: reason
+        cancellationReason: reason,
+        penaltyPaise: Number(updatedBooking.cancellationFeePaise || 9900),
+        penaltyWarning: 'Repeated cancellations after acceptance may affect your trust score and result in a penalty deduction.'
       }
     });
   } catch (err: any) {
