@@ -30,7 +30,7 @@ export async function transitionBookingStatus(
   reason?: string,
   postTransitionTx?: (tx: any) => Promise<void>
 ) {
-  const result = await prisma.$transaction(async (tx) => {
+  const executeTransition = async (tx: any) => {
     try {
       await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
     } catch (_) {}
@@ -80,7 +80,11 @@ export async function transitionBookingStatus(
     }
 
     return updatedBooking;
-  });
+  };
+
+  const result = typeof (prisma as any).$transaction === 'function'
+    ? await (prisma as any).$transaction(executeTransition)
+    : await executeTransition(prisma);
 
   // Push notification to customer on lifecycle events
   if (result && (result as any).customer?.userId) {
