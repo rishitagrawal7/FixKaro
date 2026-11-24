@@ -917,6 +917,38 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
     });
   }
 
+  if (workerProfile.verificationStatus !== VerificationStatus.VERIFIED && (workerProfile.verificationStatus as any) !== 'APPROVED' && (workerProfile.verificationStatus as any) !== 'VERIFIED') {
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'WORKER_NOT_APPROVED',
+        message: 'Your KYC verification is pending or rejected. You cannot accept jobs until approved.',
+        requestId: request.id
+      }
+    });
+  }
+
+  if (prisma.cashCollection) {
+    const unremitted = await prisma.cashCollection.findMany({
+      where: {
+        workerId: workerProfile.id,
+        status: { in: ['PENDING', 'UNREMITTED', 'COLLECTED', 'PENDING_CONFIRMATION'] }
+      }
+    });
+    const totalCashPaise = unremitted.reduce((sum: number, c: any) => sum + (c.amountPaise || 0), 0);
+    const cashLimitPaise = 500000;
+    if (totalCashPaise >= cashLimitPaise) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: 'CASH_HOLD_LIMIT_EXCEEDED',
+          message: `Unremitted cash balance (₹${(totalCashPaise / 100).toFixed(2)}) exceeds allowable limit (₹${(cashLimitPaise / 100).toFixed(2)}). Please settle with admin before accepting new jobs.`,
+          requestId: request.id
+        }
+      });
+    }
+  }
+
   // Idempotent check: if job is already ASSIGNED to this worker, return 200 OK
   if (booking.status === BookingStatus.ASSIGNED) {
     if (typeof (prisma.auditLog as any)?.findFirst === 'function') {

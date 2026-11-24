@@ -22,6 +22,8 @@ import {
   addCustomerDisputeMessageHandler,
   resolveCustomerDisputeHandler,
   expireUnpaidBookingsHandler,
+  getCustomerExtraWorkQuotesHandler,
+  customerRespondExtraWorkQuoteHandler,
 } from '../controllers/booking.controller.js';
 
 export async function bookingRoutes(fastify: FastifyInstance) {
@@ -49,4 +51,6 @@ export async function bookingRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/bookings/:id/review', { preHandler: [requireAuth] }, getBookingReviewHandler);
   fastify.post('/api/v1/bookings/upload-photo', { preHandler: customerAuth }, uploadReviewPhotoHandler);
   fastify.post('/api/v1/bookings/expire-unpaid', { preHandler: [requireAuth, requireRole('ADMIN')] }, expireUnpaidBookingsHandler);
+  fastify.get('/api/v1/bookings/:id/extra-work-quotes', { preHandler: [requireAuth] }, getCustomerExtraWorkQuotesHandler);
+  fastify.post('/api/v1/bookings/:id/extra-work-quotes/:quoteId/respond', { preHandler: customerAuth }, customerRespondExtraWorkQuoteHandler);
 }

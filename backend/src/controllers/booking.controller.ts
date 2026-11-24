@@ -2661,3 +2661,96 @@ export async function expireUnpaidBookingsHandler(request: FastifyRequest, reply
 }
 
 
+export async function getCustomerExtraWorkQuotesHandler(request: FastifyRequest, reply: FastifyReply) {
+  const { id: bookingId } = request.params as { id: string };
+  const prisma = getPrisma();
+  let quotes: any[] = [];
+  if ((prisma as any)?.workerExtraWorkQuote?.findMany) {
+    const records = await (prisma as any).workerExtraWorkQuote.findMany({
+      where: { bookingId },
+      orderBy: { createdAt: 'desc' }
+    });
+    quotes = records.map((q: any) => ({
+      id: q.id,
+      bookingId: q.bookingId,
+      workerUserId: q.workerUserId,
+      title: q.title,
+      description: q.description,
+      partsCostPaise: Number(q.partsCostPaise),
+      laborCostPaise: Number(q.laborCostPaise),
+      totalAmountPaise: Number(q.totalAmountPaise),
+      status: q.status,
+      customerApprovedAt: q.customerApprovedAt ? q.customerApprovedAt.toISOString() : null,
+      createdAt: q.createdAt ? q.createdAt.toISOString() : null
+    }));
+  }
+  return reply.status(200).send({ success: true, data: quotes });
+}
+
+export async function customerRespondExtraWorkQuoteHandler(request: FastifyRequest, reply: FastifyReply) {
+  const { id: bookingId, quoteId } = request.params as { id: string; quoteId: string };
+  const { action } = request.body as { action: 'APPROVE' | 'REJECT' };
+  const prisma = getPrisma();
+
+  const quote = await (prisma as any).workerExtraWorkQuote.findUnique({
+    where: { id: quoteId }
+  });
+
+  if (!quote || quote.bookingId !== bookingId) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Extra work quote not found for this booking', requestId: request.id }
+    });
+  }
+
+  if (quote.status !== 'PENDING' && quote.status !== 'PENDING_CUSTOMER_APPROVAL') {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_STATE', message: `Quote is already ${quote.status}`, requestId: request.id }
+    });
+  }
+
+  const updatedStatus = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+  const updatedQuote = await (prisma as any).workerExtraWorkQuote.update({
+    where: { id: quoteId },
+    data: {
+      status: updatedStatus,
+      customerApprovedAt: action === 'APPROVE' ? new Date() : null
+    }
+  });
+
+  if (action === 'APPROVE') {
+    const extraPaise = quote.totalAmountPaise || BigInt(0);
+    await prisma.booking.update({
+      where: { id: bookingId },
+      data: {
+        totalPaise: { increment: extraPaise }
+      }
+    });
+
+    if (prisma.auditLog) {
+      await prisma.auditLog.create({
+        data: {
+          actorId: request.user?.userId || 'customer',
+          action: 'CUSTOMER_APPROVED_EXTRA_WORK',
+          entityType: 'Booking',
+          entityId: bookingId,
+          newState: { quoteId, totalAmountPaise: Number(extraPaise) }
+        }
+      });
+    }
+  }
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      id: updatedQuote.id,
+      bookingId: updatedQuote.bookingId,
+      status: updatedQuote.status,
+      totalAmountPaise: Number(updatedQuote.totalAmountPaise)
+    }
+  });
+}
+
+
+
