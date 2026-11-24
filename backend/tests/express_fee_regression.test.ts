@@ -125,8 +125,8 @@ beforeAll(async () => {
   // Ensure serviceable PIN
   await prisma.serviceArea.upsert({
     where: { pincode: SERVICEABLE_PIN },
-    update: { isServiceable: true },
-    create: { pincode: SERVICEABLE_PIN, cityName: 'Gwalior', isServiceable: true }
+    update: { isServiceable: true, isExpressSupported: true },
+    create: { pincode: SERVICEABLE_PIN, cityName: 'Gwalior', isServiceable: true, isExpressSupported: true }
   });
 
   // Create test address
