@@ -27,7 +27,12 @@
   <!-- Theme Color -->
   <meta name="theme-color" content="#FAF8F5">
 
-  <title>FixKaro - Home Services & Repairs</title>
+  <title>FixKaro Operations Console</title>
+  <script>
+    if (window.location.port !== "8081" && !window.location.pathname.startsWith("/admin")) {
+      document.title = "FixKaro - Home Services & Repairs";
+    }
+  </script>
   <link rel="manifest" href="manifest.json">
 </head>
 <body style="background-color: #FAF8F5; margin: 0; padding: 0; overflow-x: hidden;">
