@@ -81,6 +81,14 @@ class AccountSecurityMockPrisma {
   };
 
   refreshToken = {
+    findMany: async ({ where }: any = {}) => {
+      return this.refreshTokens.filter((r) => {
+        if (where?.userId && r.userId !== where.userId) return false;
+        if (where?.isRevoked !== undefined && r.isRevoked !== where.isRevoked) return false;
+        if (where?.expiresAt?.gt && r.expiresAt <= where.expiresAt.gt) return false;
+        return true;
+      });
+    },
     findFirst: async ({ where, include }: any) => {
       const rec = this.refreshTokens.find((r) => {
         if (r.tokenHash !== where.tokenHash) return false;
@@ -148,7 +156,10 @@ describe('FixKaro — Customer Account Takeover & Authentication Hardening', () 
     expect(mockPrisma.otpVerifications.length).toBe(1);
     expect(mockPrisma.otpVerifications[0].isUsed).toBe(false);
 
-    // Second OTP
+    // Second OTP (simulate cooldown passing)
+    if (mockPrisma.otpVerifications[0]) {
+      mockPrisma.otpVerifications[0].createdAt = new Date(Date.now() - 65000);
+    }
     await app.inject({
       method: 'POST',
       url: '/api/v1/auth/request-otp',

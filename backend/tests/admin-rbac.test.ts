@@ -100,6 +100,11 @@ describe('FixKaro Universal Admin RBAC & Permission Management Security Tests', 
             adminUserRoles: adminUserRolesWithDetails
           };
         });
+      },
+      update: async ({ where, data }: any) => {
+        const au = mockAdminUsers.find(a => a.id === where.id || a.userId === where.userId);
+        if (au) Object.assign(au, data);
+        return au;
       }
     },
     permission: {
