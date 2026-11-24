@@ -423,6 +423,9 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                   final evidence = d['evidenceReference']?.toString();
                                   final assignedStaff = d['assignedAdmin']?.toString() ?? 'Unassigned';
                                   final resolution = d['resolution']?.toString();
+                                  final warrantyClaimId = d['warrantyClaimId']?.toString();
+                                  final ticketId = d['ticketId']?.toString();
+                                  final adminReply = d['adminReply']?.toString();
                                   final timeline = (d['timeline'] as List? ?? []);
 
                                   Color statusColor = FixKaroDesignSystem.errorRose;
@@ -465,6 +468,18 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                                 'Booking: #${bookingId ?? id} • Assigned: $assignedStaff • Timeline: ${timeline.length} events',
                                                 style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
                                               ),
+                                              if (warrantyClaimId != null && warrantyClaimId.isNotEmpty) ...[
+                                                const SizedBox(height: 2),
+                                                Text('Warranty Claim: #$warrantyClaimId', style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.w600)),
+                                              ],
+                                              if (ticketId != null && ticketId.isNotEmpty) ...[
+                                                const SizedBox(height: 2),
+                                                Text('Customer Ticket: #$ticketId', style: const TextStyle(color: Color(0xFF93C5FD), fontSize: 12)),
+                                              ],
+                                              if (adminReply != null && adminReply.isNotEmpty) ...[
+                                                const SizedBox(height: 4),
+                                                Text('Admin Reply (Customer Visible): $adminReply', style: const TextStyle(color: Color(0xFF6EE7B7), fontSize: 12)),
+                                              ],
                                               if (evidence != null && evidence.isNotEmpty) ...[
                                                 const SizedBox(height: 2),
                                                 Text('Evidence Ref: $evidence', style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 12)),
@@ -477,17 +492,35 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                           ),
                                         ),
                                         const SizedBox(width: 16),
-                                        Column(
-                                          crossAxisAlignment: CrossAxisAlignment.end,
-                                          children: [
-                                            Wrap(
-                                              spacing: 8,
-                                              children: [
+                                        Flexible(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.end,
+                                            children: [
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 8,
+                                                alignment: WrapAlignment.end,
+                                                children: [
                                                 OutlinedButton.icon(
                                                   icon: const Icon(Icons.note_add_rounded, size: 14),
                                                   label: const Text('Note'),
                                                   onPressed: () => _handleAddInternalNote(id),
                                                 ),
+                                                OutlinedButton.icon(
+                                                  icon: const Icon(Icons.reply_rounded, size: 14),
+                                                  label: const Text('Reply to Customer'),
+                                                  onPressed: () => _handleAddInternalNote(id),
+                                                ),
+                                                if (bookingId != null && bookingId.isNotEmpty)
+                                                  OutlinedButton.icon(
+                                                    style: OutlinedButton.styleFrom(
+                                                      foregroundColor: FixKaroDesignSystem.errorRose,
+                                                      side: const BorderSide(color: FixKaroDesignSystem.errorRose),
+                                                    ),
+                                                    icon: const Icon(Icons.currency_rupee_rounded, size: 14),
+                                                    label: const Text('Issue Refund'),
+                                                    onPressed: () => _handleDisputeResolution(id, 'RESOLVED'),
+                                                  ),
                                                 if (status != 'RESOLVED' && status != 'CLOSED') ...[
                                                   OutlinedButton(
                                                     onPressed: () => _handleDisputeResolution(id, 'ACTION_REQUIRED'),
@@ -506,6 +539,7 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                               ],
                                             ),
                                           ],
+                                        ),
                                         ),
                                       ],
                                     ),

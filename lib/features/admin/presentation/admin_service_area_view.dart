@@ -5,7 +5,14 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
 class AdminServiceAreaView extends StatefulWidget {
-  const AdminServiceAreaView({super.key});
+  const AdminServiceAreaView({
+    super.key,
+    this.initialCities,
+    this.initialAreas,
+  });
+
+  final List<Map<String, dynamic>>? initialCities;
+  final List<Map<String, dynamic>>? initialAreas;
 
   @override
   State<AdminServiceAreaView> createState() => _AdminServiceAreaViewState();
@@ -24,7 +31,13 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _loadData();
+    if (widget.initialCities != null || widget.initialAreas != null) {
+      _cities = widget.initialCities ?? [];
+      _areas = widget.initialAreas ?? [];
+      _isLoading = false;
+    } else {
+      _loadData();
+    }
   }
 
   @override

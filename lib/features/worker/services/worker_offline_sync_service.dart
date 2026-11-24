@@ -13,38 +13,45 @@ enum WorkerSyncState {
 
 class WorkerQueuedAction {
   final String id;
+  final String idempotencyKey;
   final String actionType; // 'UPDATE_JOB_STATUS', 'CREATE_EXPENSE', 'ATTACH_PROOF', 'UPDATE_CHECKLIST'
   final String targetId; // e.g. bookingId
   final Map<String, dynamic> payload;
   final DateTime createdAt;
   WorkerSyncState syncStatus;
   int retryCount;
+  DateTime? nextRetryAt;
   String? errorMessage;
 
   WorkerQueuedAction({
     required this.id,
+    String? idempotencyKey,
     required this.actionType,
     required this.targetId,
     required this.payload,
     required this.createdAt,
     this.syncStatus = WorkerSyncState.pendingSync,
     this.retryCount = 0,
+    this.nextRetryAt,
     this.errorMessage,
-  });
+  }) : idempotencyKey = idempotencyKey ?? 'idem_$id';
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    'idempotencyKey': idempotencyKey,
     'actionType': actionType,
     'targetId': targetId,
     'payload': payload,
     'createdAt': createdAt.toIso8601String(),
     'syncStatus': syncStatus.name,
     'retryCount': retryCount,
+    'nextRetryAt': nextRetryAt?.toIso8601String(),
     'errorMessage': errorMessage,
   };
 
   factory WorkerQueuedAction.fromJson(Map<String, dynamic> json) => WorkerQueuedAction(
     id: json['id'] as String,
+    idempotencyKey: json['idempotencyKey'] as String?,
     actionType: json['actionType'] as String,
     targetId: json['targetId'] as String,
     payload: Map<String, dynamic>.from(json['payload'] as Map),
@@ -54,6 +61,7 @@ class WorkerQueuedAction {
       orElse: () => WorkerSyncState.pendingSync,
     ),
     retryCount: (json['retryCount'] as num?)?.toInt() ?? 0,
+    nextRetryAt: json['nextRetryAt'] != null ? DateTime.tryParse(json['nextRetryAt'] as String) : null,
     errorMessage: json['errorMessage'] as String?,
   );
 }
@@ -187,12 +195,20 @@ class WorkerOfflineSyncService {
     return action;
   }
 
-  Future<void> processQueue() async {
+  static Duration backoffDurationForRetry(int retryCount) {
+    final seconds = (1 << retryCount.clamp(0, 6)).clamp(1, 60);
+    return Duration(seconds: seconds);
+  }
+
+  Future<void> processQueue({bool ignoreBackoff = false}) async {
     if (_isSyncing) return;
     if (!WorkerConnectivityService.instance.isOnlineNotifier.value) return;
 
+    final now = DateTime.now();
     final pending = queueNotifier.value
-        .where((a) => a.syncStatus == WorkerSyncState.pendingSync)
+        .where((a) =>
+            a.syncStatus == WorkerSyncState.pendingSync &&
+            (ignoreBackoff || a.nextRetryAt == null || !a.nextRetryAt!.isAfter(now)))
         .toList();
 
     if (pending.isEmpty) return;
@@ -208,15 +224,20 @@ class WorkerOfflineSyncService {
         final success = await _executeAction(action);
         if (success) {
           action.syncStatus = WorkerSyncState.synced;
+          action.nextRetryAt = null;
           action.errorMessage = null;
         }
       } on ApiException catch (e) {
         if (e.statusCode == 0 || e.statusCode == 408) {
-          // Still offline or timed out; leave in pendingSync
-          debugPrint('[WorkerOfflineSync] Network error on action ${action.id}, will retry: ${e.message}');
-          break; // Stop loop if network is unreachable
+          final delay = backoffDurationForRetry(action.retryCount);
+          action.nextRetryAt = DateTime.now().add(delay);
+          debugPrint('[WorkerOfflineSync] Network error on action ${action.id}, backoff ${delay.inSeconds}s: ${e.message}');
+          break;
+        } else if (e.statusCode == 409 || e.statusCode == 422) {
+          action.syncStatus = WorkerSyncState.failed;
+          action.errorMessage = 'Conflict: server state wins — ${e.message}';
+          debugPrint('[WorkerOfflineSync] Conflict for action ${action.id}: ${action.errorMessage}');
         } else {
-          // Server rejected with 4xx or 5xx; mark failed with reason
           action.syncStatus = WorkerSyncState.failed;
           action.errorMessage = e.message;
           debugPrint('[WorkerOfflineSync] Fatal rejection for action ${action.id}: ${e.message}');

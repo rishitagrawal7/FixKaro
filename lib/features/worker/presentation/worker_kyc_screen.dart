@@ -9,7 +9,9 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 
 class WorkerKycScreen extends StatefulWidget {
-  const WorkerKycScreen({super.key});
+  const WorkerKycScreen({super.key, this.initialKycStatus});
+
+  final Map<String, dynamic>? initialKycStatus;
 
   @override
   State<WorkerKycScreen> createState() => _WorkerKycScreenState();
@@ -33,7 +35,11 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
   @override
   void initState() {
     super.initState();
-    _loadKycStatus();
+    if (widget.initialKycStatus != null) {
+      _kycStatusData = Map<String, dynamic>.from(widget.initialKycStatus!);
+    } else {
+      _loadKycStatus();
+    }
   }
 
   @override

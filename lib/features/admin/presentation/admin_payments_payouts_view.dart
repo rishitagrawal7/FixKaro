@@ -413,6 +413,23 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
                                             child: const Text('Approve'),
                                           ),
                                         ],
+                                        if (status == 'APPROVED') ...[
+                                          ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: FixKaroDesignSystem.successGreen,
+                                              foregroundColor: Colors.white,
+                                            ),
+                                            onPressed: () => _handlePayoutDecision(poid, 'PAID'),
+                                            child: const Text('Mark Paid'),
+                                          ),
+                                        ],
+                                        if (status == 'FAILED') ...[
+                                          OutlinedButton.icon(
+                                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                                            label: const Text('Retry Payout'),
+                                            onPressed: () => _handlePayoutDecision(poid, 'PROCESSING'),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   );
