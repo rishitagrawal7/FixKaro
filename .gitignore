@@ -66,6 +66,13 @@ backend/.env.*
 node_modules/
 **/.vitest-cache/
 
+# Local generated artifacts
+backend/exports/export_bookings_EXP-*.csv
+backend/test-run-*.json
+backend/test-results.json
+*.pyc
+/test_screenshots/*.png
+
 # Logs
 *.log
 npm-debug.log*
