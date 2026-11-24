@@ -356,6 +356,13 @@ describe('FixKaro Worker & Admin Systems Integration Tests', () => {
   });
 
   it('3. Verified Worker can view eligible dispatch jobs', async () => {
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/worker/availability',
+      headers: { authorization: `Bearer ${workerToken}` },
+      payload: { isOnline: true }
+    });
+
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/worker/jobs/eligible',

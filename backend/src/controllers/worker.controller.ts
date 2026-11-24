@@ -1436,7 +1436,6 @@ export async function updateWorkerJobStatusHandler(request: FastifyRequest, repl
           if (tx.financialLedger?.create) {
             await tx.financialLedger.create({
               data: {
-                actorId: workerUserId,
                 bookingId: bookingId,
                 entryType: 'CREDIT',
                 accountType: 'WORKER_EARNING',
