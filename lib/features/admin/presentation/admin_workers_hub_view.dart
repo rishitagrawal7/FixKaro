@@ -1,13 +1,14 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'admin_workers_view.dart';
 import 'admin_kyc_review_view.dart';
 import 'admin_worker_training_view.dart';
 import 'admin_attendance_view.dart';
 import 'admin_worker_earnings_incentive_view.dart';
+import 'admin_workers_360_view.dart';
 import '../data/admin_repository.dart';
 
-/// Workers Hub — tabbed consolidation of workforce modules.
-/// Tabs: Profiles · KYC Review · Training · Shifts & Attendance · Incentives
+/// Workers Hub â€” tabbed consolidation of workforce modules.
+/// Tabs: Profiles Â· KYC Review Â· Training Â· Shifts & Attendance Â· Incentives
 class AdminWorkersHubView extends StatefulWidget {
   const AdminWorkersHubView({super.key});
 
@@ -25,6 +26,7 @@ class _AdminWorkersHubViewState extends State<AdminWorkersHubView>
     'Training',
     'Shifts & Attendance',
     'Incentives',
+    'Worker 360',
   ];
 
   @override
@@ -119,6 +121,7 @@ class _AdminWorkersHubViewState extends State<AdminWorkersHubView>
                 AdminWorkerEarningsIncentiveView(
                   repository: AdminRepository.instance,
                 ),
+                const AdminWorkers360View(),
               ],
             ),
           ),
@@ -127,3 +130,4 @@ class _AdminWorkersHubViewState extends State<AdminWorkersHubView>
     );
   }
 }
+

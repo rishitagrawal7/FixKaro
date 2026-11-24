@@ -66,10 +66,14 @@ class AuthRepository {
     return input.trim();
   }
 
-  Future<Map<String, dynamic>> requestOtp(String phone) async {
+  Future<Map<String, dynamic>> requestOtp(String phone, {String? consentTimestamp}) async {
+    final body = <String, dynamic>{'phone': _normalizePhone(phone)};
+    if (consentTimestamp != null) {
+      body['consentTimestamp'] = consentTimestamp;
+    }
     final response = await _apiClient.post(
       ApiConfig.requestOtp,
-      body: {'phone': _normalizePhone(phone)},
+      body: body,
     );
     return response as Map<String, dynamic>;
   }

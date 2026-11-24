@@ -94,7 +94,7 @@ class _AdminDataMigrationSeedingViewState extends State<AdminDataMigrationSeedin
               : ListView.separated(
                   shrinkWrap: true,
                   itemCount: batches.length,
-                  separatorBuilder: (_, __) => const Divider(),
+                  separatorBuilder: (_, _) => const Divider(),
                   itemBuilder: (context, idx) {
                     final b = batches[idx];
                     return ListTile(
@@ -279,7 +279,7 @@ class _AdminDataMigrationSeedingViewState extends State<AdminDataMigrationSeedin
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: batches.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, index) {
                       final item = batches[index];
                       final isCompleted = item['status'] == 'COMPLETED';

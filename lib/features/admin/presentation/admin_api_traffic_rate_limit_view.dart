@@ -163,7 +163,7 @@ class _AdminApiTrafficRateLimitViewState extends State<AdminApiTrafficRateLimitV
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: endpoints.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = endpoints[idx];
                       return ListTile(

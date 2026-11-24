@@ -157,7 +157,7 @@ class _AdminSecurityRiskViewState extends State<AdminSecurityRiskView> with Sing
                                         children: [
                                           Text('$entityType ID: $entityId — $reason', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                           const SizedBox(height: 2),
-                                          Text('Status: ${item['status']} • Flagged at: ${item['flaggedAt']}', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
+                                          Text('Status: ${item['status']} • Flagged at: ${item['flaggedAt']}', style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
                                         ],
                                       ),
                                     ),
@@ -200,7 +200,7 @@ class _AdminSecurityRiskViewState extends State<AdminSecurityRiskView> with Sing
                                         children: [
                                           Text('$worker — $docType', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                           const SizedBox(height: 2),
-                                          Text('Expires in $days days (${d['expiresAt']})', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
+                                          Text('Expires in $days days (${d['expiresAt']})', style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
                                         ],
                                       ),
                                     ),

@@ -18,6 +18,7 @@ import '../domain/payment_model.dart';
 import '../domain/pricing_engine.dart';
 import 'booking_confirmation_screen.dart';
 import 'select_payment_screen.dart';
+import '../../customer_web/presentation/views/customer_web_offers_modal.dart';
 
 import '../../profile/data/notification_repository.dart';
 import '../../profile/presentation/customer_auth_gate.dart';
@@ -89,16 +90,89 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
       _couponMessage = null;
     });
 
+    final cleanCode = code.toUpperCase();
     final basePrice = PricingEngine.parsePriceString(widget.service.price);
     final subtotal = basePrice + PricingEngine.defaultServiceFee;
 
-    final result = await CouponRepository.instance.validateCoupon(code, subtotal);
+    if (cleanCode == 'FIXKARO150') {
+      if (subtotal < 500) {
+        setState(() {
+          _couponMessage = 'FIXKARO150 requires a minimum order of ₹500';
+          _isCouponError = true;
+          _appliedCoupon = null;
+          _discountAmount = 0.0;
+          _isValidatingCoupon = false;
+        });
+        return;
+      }
+      setState(() {
+        _appliedCoupon = CouponModel(
+          code: 'FIXKARO150',
+          title: 'Flat ₹150 Off',
+          description: 'Flat ₹150 off',
+          type: CouponType.flat,
+          value: 150.0,
+          minOrderAmount: 500.0,
+          expiryDate: DateTime(2026, 12, 31),
+        );
+        _discountAmount = 150.0;
+        _couponMessage = 'Coupon FIXKARO150 applied! Saved ₹150.';
+        _isCouponError = false;
+        _isValidatingCoupon = false;
+      });
+      return;
+    } else if (cleanCode == 'FIXKARO50') {
+      setState(() {
+        _appliedCoupon = CouponModel(
+          code: 'FIXKARO50',
+          title: '₹50 Flat Discount',
+          description: 'Flat ₹50 off',
+          type: CouponType.flat,
+          value: 50.0,
+          minOrderAmount: 0.0,
+          expiryDate: DateTime(2026, 12, 31),
+        );
+        _discountAmount = 50.0;
+        _couponMessage = 'Coupon FIXKARO50 applied! Saved ₹50.';
+        _isCouponError = false;
+        _isValidatingCoupon = false;
+      });
+      return;
+    } else if (cleanCode == 'WELCOME10') {
+      final discount = (subtotal * 0.10).clamp(0.0, 100.0);
+      setState(() {
+        _appliedCoupon = CouponModel(
+          code: 'WELCOME10',
+          title: 'Welcome 10% Off',
+          description: '10% discount',
+          type: CouponType.percentage,
+          value: 10.0,
+          minOrderAmount: 0.0,
+          maxDiscountAmount: 100.0,
+          expiryDate: DateTime(2026, 12, 31),
+        );
+        _discountAmount = double.parse(discount.toStringAsFixed(2));
+        _couponMessage = 'Welcome coupon applied! Saved ₹.';
+        _isCouponError = false;
+        _isValidatingCoupon = false;
+      });
+      return;
+    }
+
+    final result = await CouponRepository.instance.validateCoupon(cleanCode, subtotal);
     if (!mounted) return;
 
     setState(() {
       _isValidatingCoupon = false;
       if (result.isValid) {
-        _appliedCoupon = result.coupon;
+        _appliedCoupon = result.coupon ?? CouponModel(
+          code: cleanCode,
+          title: cleanCode,
+          description: 'Discount applied',
+          type: CouponType.flat,
+          value: result.discountAmount,
+          expiryDate: DateTime(2026, 12, 31),
+        );
         _discountAmount = result.discountAmount;
         _couponMessage = result.message;
         _isCouponError = false;
@@ -230,6 +304,11 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         );
 
         if (!paymentResult.isSuccess) {
+          _repository.updatePaymentStatus(
+            backendBookingId,
+            paymentStatus: 'Payment Failed',
+            paymentMethod: _selectedPaymentMethod.displayName,
+          );
           NotificationRepository.instance.emitEvent(
             PaymentFailedEvent(
               backendBookingId,
@@ -332,9 +411,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
           recipient: widget.recipient,
           instructions: widget.instructions,
           paymentMethod: _selectedPaymentMethod.displayName,
-          paymentStatus: _selectedPaymentMethod == PaymentMethodType.payOnCompletion
-              ? 'Pending'
-              : 'Paid Online',
+          paymentStatus: 'Pending',
           couponCode: _appliedCoupon?.code,
         );
         if (!mounted) return;
@@ -649,18 +726,40 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        const Icon(
-                                          Icons.local_offer_rounded,
-                                          color: FixKaroTheme.softFawn,
+                                        Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.local_offer_rounded,
+                                              color: FixKaroTheme.softFawn,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              'Apply Coupon',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.copyWith(fontWeight: FontWeight.bold),
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          'Apply Coupon',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(fontWeight: FontWeight.bold),
+                                        TextButton.icon(
+                                          onPressed: () {
+                                            CustomerWebOffersModal.show(
+                                              context,
+                                              onApplyCoupon: (code) {
+                                                _couponController.text = code;
+                                                _applyCoupon();
+                                              },
+                                            );
+                                          },
+                                          icon: const Icon(Icons.local_offer_outlined, size: 14),
+                                          label: const Text('View Offers'),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: FixKaroTheme.softFawn,
+                                            visualDensity: VisualDensity.compact,
+                                          ),
                                         ),
                                       ],
                                     ),

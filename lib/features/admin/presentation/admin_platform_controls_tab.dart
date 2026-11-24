@@ -377,7 +377,7 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
       child: SwitchListTile(
         value: value,
         onChanged: _isSuperAdmin ? onChanged : null,
-        activeColor: const Color(0xFF0EA5E9),
+        activeThumbColor: const Color(0xFF0EA5E9),
         title: Text(label, style: const TextStyle(color: Color(0xFFF1F5F9), fontSize: 14, fontWeight: FontWeight.w600)),
         subtitle: Text(subtitle, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
       ),

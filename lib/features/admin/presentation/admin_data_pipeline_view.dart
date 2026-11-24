@@ -80,11 +80,12 @@ class _AdminDataPipelineViewState extends State<AdminDataPipelineView>
         });
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = e.toString();
           _isLoading = false;
         });
+      }
     }
   }
 
@@ -427,7 +428,7 @@ class _AdminDataPipelineViewState extends State<AdminDataPipelineView>
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _alerts.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (_, i) {
         final alt = _alerts[i];
         return Card(

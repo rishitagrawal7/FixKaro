@@ -57,7 +57,7 @@ class _AdminPrivacyDataSubjectRequestViewState
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 dropdownColor: const Color(0xFF1E293B),
-                value: requestType,
+                initialValue: requestType,
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(labelText: 'Request Type', labelStyle: TextStyle(color: Colors.white70)),
                 items: const [
@@ -117,7 +117,7 @@ class _AdminPrivacyDataSubjectRequestViewState
             children: [
               DropdownButtonFormField<String>(
                 dropdownColor: const Color(0xFF1E293B),
-                value: selectedStatus,
+                initialValue: selectedStatus,
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(labelText: 'Status', labelStyle: TextStyle(color: Colors.white70)),
                 items: const [
@@ -324,7 +324,7 @@ class _AdminPrivacyDataSubjectRequestViewState
                                         Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                           decoration: BoxDecoration(
-                                            color: item['status'] == 'COMPLETED' ? Colors.green.withOpacity(0.2) : Colors.amber.withOpacity(0.2),
+                                            color: item['status'] == 'COMPLETED' ? Colors.green.withValues(alpha: 0.2) : Colors.amber.withValues(alpha: 0.2),
                                             borderRadius: BorderRadius.circular(4),
                                           ),
                                           child: Text(
@@ -341,7 +341,7 @@ class _AdminPrivacyDataSubjectRequestViewState
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                             decoration: BoxDecoration(
-                                              color: Colors.red.withOpacity(0.2),
+                                              color: Colors.red.withValues(alpha: 0.2),
                                               borderRadius: BorderRadius.circular(4),
                                             ),
                                             child: const Text(

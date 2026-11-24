@@ -272,7 +272,7 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                                           width: 180,
                                           height: 120,
                                           fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) => Container(
+                                          errorBuilder: (_, _, _) => Container(
                                             width: 180,
                                             height: 80,
                                             color: Colors.black12,

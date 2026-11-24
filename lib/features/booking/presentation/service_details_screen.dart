@@ -1,6 +1,8 @@
+import '../../../core/services/app_config_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/widgets/fixkaro_service_image.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../cart/data/cart_repository.dart';
@@ -40,9 +42,9 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
 
   late PopularService _currentService;
 
-  final List<String> _availableOptions = const [
+  List<String> get _availableOptions => [
     'Standard Service',
-    'Express Service (+₹100)',
+    'Express Service (+₹${AppConfigService.instance.expressSurcharge.toInt()})',
     'Inspection & Consultation',
   ];
 
@@ -50,7 +52,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   double _computeUnitPrice() {
     final base = PricingEngine.parsePriceString(_currentService.price);
     if (_selectedOption.startsWith('Express Service')) {
-      return base + 100.0;
+      return base + AppConfigService.instance.expressSurcharge;
     }
     return base; // Standard and Inspection use base price
   }
@@ -294,19 +296,15 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                     ),
                                     child: Row(
                                       children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(16),
-                                          decoration: BoxDecoration(
-                                            color:
-                                                FixKaroDesignSystem.cardSurface,
-                                            borderRadius: BorderRadius.circular(
-                                              FixKaroDesignSystem.radiusLg,
-                                            ),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            FixKaroDesignSystem.radiusLg,
                                           ),
-                                          child: const Icon(
-                                            Icons.build_circle_rounded,
-                                            size: 44,
-                                            color: FixKaroTheme.softFawn,
+                                          child: FixKaroServiceImage.forService(
+                                            _currentService,
+                                            width: 76,
+                                            height: 76,
+                                            fit: BoxFit.cover,
                                           ),
                                         ),
                                         const SizedBox(width: 16),

@@ -13,6 +13,7 @@ import 'views/customer_web_auth_modal.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import 'views/customer_web_booking_view.dart';
 import 'views/customer_web_cart_modal.dart';
+import '../../cart/domain/cart_item.dart';
 import 'views/customer_web_saved_services_modal.dart';
 import 'views/customer_web_offers_modal.dart';
 import 'views/customer_web_catalog_view.dart';
@@ -44,7 +45,7 @@ class CustomerWebShell extends StatefulWidget {
     if (clean.startsWith('/tracking') || clean.startsWith('/live-tracking')) return 3;
     if (clean.startsWith('/chat')) return 4;
     if (clean.startsWith('/profile') || clean.startsWith('/account')) return 5;
-    return 0;
+    return -1;
   }
 
   static String pathForIndex(int index) {
@@ -59,6 +60,8 @@ class CustomerWebShell extends StatefulWidget {
         return '/chat';
       case 5:
         return '/profile';
+      case -1:
+        return '/404';
       case 0:
       default:
         return '/';
@@ -73,10 +76,12 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   int _selectedNavIndex = 0;
+  int? _pendingNavIndex;
   String? _selectedCategoryForCatalog;
 
   // Active sub-views
   PopularService? _bookingService;
+  List<CartItem>? _bookingCartItems;
   BookingModel? _activeTrackingBooking;
   BookingModel? _activeChatBooking;
   BookingModel? _activePaymentBooking;
@@ -111,7 +116,10 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
   @override
   Future<bool> didPopRoute() async {
     if (_bookingService != null) {
-      setState(() => _bookingService = null);
+      setState(() {
+        _bookingService = null;
+        _bookingCartItems = null;
+      });
       return true;
     }
     if (_activePaymentBooking != null) {
@@ -143,6 +151,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
         (AuthRepository.instance.currentUserNotifier.value != null && AuthRepository.instance.currentUserNotifier.value?.role == 'CUSTOMER');
 
     if (targetIndex >= 2 && !isAuthenticated) {
+      _pendingNavIndex = targetIndex;
       _navigateToTab(0);
       return;
     }
@@ -151,6 +160,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
       setState(() {
         _selectedNavIndex = targetIndex;
         _bookingService = null;
+        _bookingCartItems = null;
         _activeTrackingBooking = null;
         _activeChatBooking = null;
         _activePaymentBooking = null;
@@ -198,6 +208,9 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
         (AuthRepository.instance.isAuthenticated && AuthRepository.instance.currentUserNotifier.value?.role == 'CUSTOMER') ||
         (AuthRepository.instance.currentUserNotifier.value != null && AuthRepository.instance.currentUserNotifier.value?.role == 'CUSTOMER');
 
+    if (targetIndex >= 2 && !isAuthenticated) {
+      _pendingNavIndex = targetIndex;
+    }
     final newIndex = (targetIndex >= 2 && !isAuthenticated) ? 0 : targetIndex;
 
     if (mounted) {
@@ -232,7 +245,14 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
   }
 
   void _onLoginStateChanged() {
-    if (!ProfileRepository.instance.isLoggedInNotifier.value) {
+    if (ProfileRepository.instance.isLoggedInNotifier.value) {
+      if (_pendingNavIndex != null) {
+        final pending = _pendingNavIndex!;
+        _pendingNavIndex = null;
+        _navigateToTab(pending);
+        return;
+      }
+    } else {
       if (_selectedNavIndex >= 2 ||
           _activeTrackingBooking != null ||
           _activeChatBooking != null ||
@@ -244,8 +264,40 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
     }
   }
 
+  void _updatePageTitle(int index) {
+    String title;
+    switch (index) {
+      case 1:
+        title = 'FixKaro - All Services & Repairs';
+        break;
+      case 2:
+        title = 'FixKaro - My Bookings';
+        break;
+      case 3:
+        title = 'FixKaro - Live Tracking';
+        break;
+      case 4:
+        title = 'FixKaro - Support Chat';
+        break;
+      case 5:
+        title = 'FixKaro - Profile & Settings';
+        break;
+      case -1:
+        title = 'FixKaro - 404 Page Not Found';
+        break;
+      case 0:
+      default:
+        title = 'FixKaro - Home Services at Your Doorstep';
+        break;
+    }
+    SystemChrome.setApplicationSwitcherDescription(
+      ApplicationSwitcherDescription(label: title),
+    );
+  }
+
   void _navigateToTab(int index) async {
     if (index >= 2 && !ProfileRepository.instance.isLoggedInNotifier.value) {
+      _pendingNavIndex = index;
       final loggedIn = await CustomerWebAuthModal.show(context);
       if (loggedIn != true) return;
     }
@@ -260,9 +312,12 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
       } catch (_) {}
     }
 
+    _updatePageTitle(index);
+
     setState(() {
       _selectedNavIndex = index;
       _bookingService = null;
+      _bookingCartItems = null;
       _activeTrackingBooking = null;
       _activeChatBooking = null;
       _activePaymentBooking = null;
@@ -270,9 +325,10 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
     });
   }
 
-  void _startBooking(PopularService service) {
+  void _startBooking(PopularService service, [List<CartItem>? cartItems]) {
     setState(() {
       _bookingService = service;
+      _bookingCartItems = cartItems;
     });
   }
 
@@ -332,16 +388,22 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
     if (_bookingService != null) {
       body = CustomerWebBookingView(
         service: _bookingService!,
-        onCancel: () => setState(() => _bookingService = null),
+        cartItems: _bookingCartItems,
+        onCancel: () => setState(() {
+          _bookingService = null;
+          _bookingCartItems = null;
+        }),
         onBookingConfirmed: (booking) {
           setState(() {
             _bookingService = null;
+            _bookingCartItems = null;
             _selectedNavIndex = 2;
           });
         },
         onTrackBooking: (booking) {
           setState(() {
             _bookingService = null;
+            _bookingCartItems = null;
             _activeTrackingBooking = booking;
             _selectedNavIndex = 3;
           });
@@ -418,8 +480,11 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
             onLoggedOut: () => _navigateToTab(0),
           );
           break;
+        case -1:
         default:
-          body = const SizedBox.shrink();
+          body = _CustomerWeb404View(
+            onGoHome: () => _navigateToTab(0),
+          );
       }
     }
 
@@ -553,6 +618,58 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
         Navigator.of(context).pop();
         _navigateToTab(index);
       },
+    );
+  }
+}
+
+class _CustomerWeb404View extends StatelessWidget {
+  const _CustomerWeb404View({required this.onGoHome});
+
+  final VoidCallback onGoHome;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.search_off_rounded,
+              size: 72,
+              color: FixKaroTheme.softFawn,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '404 - Page Not Found',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: FixKaroTheme.carbonBlack,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'The page you are looking for does not exist or has been moved.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: FixKaroTheme.mutedText,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: onGoHome,
+              icon: const Icon(Icons.home_rounded, size: 18),
+              label: const Text('Back to Home'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: FixKaroTheme.carbonBlack,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

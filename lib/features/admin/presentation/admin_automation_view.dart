@@ -155,7 +155,7 @@ class _AdminAutomationViewState extends State<AdminAutomationView> with SingleTi
                   children: [
                     const Text('Advanced Operations Automation Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    const Text('Automate repetitive operational decisions safely with cooldowns & audit trail.', style: TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                    const Text('Automate repetitive operational decisions safely with cooldowns & audit trail.', style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
@@ -244,7 +244,7 @@ class _AdminAutomationViewState extends State<AdminAutomationView> with SingleTi
                                             children: [
                                               Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                               const SizedBox(height: 4),
-                                              Text('Trigger: $trigger • Action: $action', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                              Text('Trigger: $trigger • Action: $action', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),
@@ -288,7 +288,7 @@ class _AdminAutomationViewState extends State<AdminAutomationView> with SingleTi
                                             children: [
                                               Text('${l['ruleName']} — Event: ${l['triggerEvent']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                               const SizedBox(height: 2),
-                                              Text('Action: ${l['actionTaken']} • Executed: ${l['timestamp']}', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
+                                              Text('Action: ${l['actionTaken']} • Executed: ${l['timestamp']}', style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),

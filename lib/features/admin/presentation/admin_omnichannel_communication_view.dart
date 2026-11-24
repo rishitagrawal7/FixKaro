@@ -148,7 +148,7 @@ class _AdminOmnichannelCommunicationViewState extends State<AdminOmnichannelComm
                           margin: const EdgeInsets.only(right: 8),
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: p['healthy'] == true ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+                            color: p['healthy'] == true ? Colors.green.withValues(alpha: 0.2) : Colors.red.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: p['healthy'] == true ? Colors.green : Colors.red),
                           ),
@@ -203,7 +203,7 @@ class _AdminOmnichannelCommunicationViewState extends State<AdminOmnichannelComm
                             margin: const EdgeInsets.only(bottom: 8),
                             child: ListTile(
                               leading: CircleAvatar(
-                                backgroundColor: const Color(0xFF0EA5E9).withOpacity(0.2),
+                                backgroundColor: const Color(0xFF0EA5E9).withValues(alpha: 0.2),
                                 child: Text(
                                   (item['channel'] as String? ?? 'M').substring(0, 1),
                                   style: const TextStyle(color: Color(0xFF0EA5E9), fontWeight: FontWeight.bold),
@@ -225,8 +225,8 @@ class _AdminOmnichannelCommunicationViewState extends State<AdminOmnichannelComm
                                   style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                                 ),
                                 backgroundColor: item['deliveryStatus'] == 'DELIVERED'
-                                    ? Colors.green.withOpacity(0.4)
-                                    : Colors.blue.withOpacity(0.4),
+                                    ? Colors.green.withValues(alpha: 0.4)
+                                    : Colors.blue.withValues(alpha: 0.4),
                               ),
                             ),
                           );

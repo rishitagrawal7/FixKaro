@@ -172,10 +172,10 @@ class _AdminIntelligentDispatchViewState extends State<AdminIntelligentDispatchV
                                       style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                                     ),
                                     backgroundColor: item['status'] == 'ACCEPTED'
-                                        ? Colors.green.withOpacity(0.4)
+                                        ? Colors.green.withValues(alpha: 0.4)
                                         : item['status'] == 'PENDING'
-                                            ? Colors.amber.withOpacity(0.4)
-                                            : Colors.grey.withOpacity(0.4),
+                                            ? Colors.amber.withValues(alpha: 0.4)
+                                            : Colors.grey.withValues(alpha: 0.4),
                                   ),
                                   if (item['status'] == 'PENDING') ...[
                                     const SizedBox(width: 8),

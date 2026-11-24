@@ -48,6 +48,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
   double? _minRating;
   double? _maxPrice;
   String? _durationFilter;
+  List<PopularService> _remoteServices = [];
 
   int _parseDurationMinutes(String raw) {
     final match = RegExp(r'(\d+)').firstMatch(raw);
@@ -126,6 +127,24 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
   void initState() {
     super.initState();
     _selectedCategory = widget.initialCategory ?? 'All Services';
+    _fetchServicesCatalog();
+  }
+
+  Future<void> _fetchServicesCatalog() async {
+    try {
+      final s = await _homeRepository.fetchServicesFromApi();
+      if (mounted && s.isNotEmpty) {
+        setState(() {
+          _remoteServices = s;
+                  });
+        return;
+      }
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _remoteServices = _homeRepository.getPopularServices();
+              });
+    }
   }
 
   @override
@@ -165,7 +184,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
   }
 
   List<PopularService> _getFilteredServices() {
-    final all = _homeRepository.getPopularServices();
+    final all = _remoteServices.isNotEmpty ? _remoteServices : _homeRepository.getPopularServices();
 
     return all.where((s) {
       final bool matchesCategory;
@@ -644,11 +663,30 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
               ],
             ),
             Center(
-              child: ServiceApplianceGraphic(
-                type: item.type,
-                width: 130,
-                height: 100,
-                withBackground: false,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  item.type == ServiceGraphicType.ac
+                      ? 'assets/services/ac-service.jpg'
+                      : (item.type == ServiceGraphicType.washingMachine
+                          ? 'assets/services/washing-machine-service.jpg'
+                          : (item.type == ServiceGraphicType.refrigerator
+                              ? 'assets/services/refrigerator-cooling-fix.jpg'
+                              : (item.type == ServiceGraphicType.waterPurifier
+                                  ? 'assets/services/ro-water-purifier.jpg'
+                                  : (item.type == ServiceGraphicType.geyser
+                                      ? 'assets/services/tap-pipe.jpg'
+                                      : 'assets/services/switchboard-socket-install.jpg')))),
+                  width: 130,
+                  height: 100,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => ServiceApplianceGraphic(
+                    type: item.type,
+                    width: 130,
+                    height: 100,
+                    withBackground: false,
+                  ),
+                ),
               ),
             ),
           ],

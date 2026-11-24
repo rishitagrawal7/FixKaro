@@ -264,7 +264,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 DropdownButtonFormField<String>(
-                                  value: _relationship,
+                                  initialValue: _relationship,
                                   decoration: const InputDecoration(
                                     contentPadding: EdgeInsets.symmetric(
                                       horizontal: 12,

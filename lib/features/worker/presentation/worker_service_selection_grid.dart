@@ -19,7 +19,7 @@ class WorkerServiceSelectionGrid extends StatelessWidget {
     return Wrap(
       spacing: 10,
       runSpacing: 10,
-      children: WorkerServiceCategory.all.map((service) {
+      children: WorkerServiceCategory.availableCategories.map((service) {
         final isSelected = selectedServiceIds.contains(service.id);
         return FilterChip(
           label: Text(service.name),

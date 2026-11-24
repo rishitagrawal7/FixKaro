@@ -1001,7 +1001,7 @@ class WorkerApiClient {
       'quantity': quantity,
       'unit': unit,
       'lowStockThreshold': lowStockThreshold,
-      if (costRupees != null) 'costRupees': costRupees,
+      'costRupees': ?costRupees,
     };
     final response = await _post(ApiConfig.workerInventory, body: body);
     return response as Map<String, dynamic>;
@@ -1048,9 +1048,9 @@ class WorkerApiClient {
       'category': category,
       'condition': condition,
       'status': status,
-      if (serialNumber != null) 'serialNumber': serialNumber,
-      if (nextMaintenanceDate != null) 'nextMaintenanceDate': nextMaintenanceDate,
-      if (notes != null) 'notes': notes,
+      'serialNumber': ?serialNumber,
+      'nextMaintenanceDate': ?nextMaintenanceDate,
+      'notes': ?notes,
     };
     final response = await _post(ApiConfig.workerTools, body: body);
     return response as Map<String, dynamic>;
@@ -1095,7 +1095,7 @@ class WorkerApiClient {
       'category': category,
       'title': title,
       'description': description,
-      if (screenshotUrl != null) 'screenshotUrl': screenshotUrl,
+      'screenshotUrl': ?screenshotUrl,
     };
     final response = await _post(ApiConfig.workerFeedback, body: body);
     return response as Map<String, dynamic>;
@@ -1130,8 +1130,8 @@ class WorkerApiClient {
     final body = {
       'originalBookingId': originalBookingId,
       'customerIssue': customerIssue,
-      if (customerName != null) 'customerName': customerName,
-      if (customerAddress != null) 'customerAddress': customerAddress,
+      'customerName': ?customerName,
+      'customerAddress': ?customerAddress,
     };
     final response = await _post(ApiConfig.workerWarrantyRevisits, body: body);
     return response as Map<String, dynamic>;
@@ -1144,7 +1144,7 @@ class WorkerApiClient {
   }) async {
     final body = {
       'status': status,
-      if (invalidReason != null) 'invalidReason': invalidReason,
+      'invalidReason': ?invalidReason,
     };
     final response = await _patch(ApiConfig.workerWarrantyRevisitStatus(id), body: body);
     return response as Map<String, dynamic>;
@@ -1173,7 +1173,7 @@ class WorkerApiClient {
   }) async {
     final body = {
       'requestedDate': requestedDate,
-      if (reason != null) 'reason': reason,
+      'reason': ?reason,
     };
     final response = await _post(ApiConfig.workerAmcRequestChange(id), body: body);
     return response as Map<String, dynamic>;
@@ -1193,11 +1193,11 @@ class WorkerApiClient {
     List<dynamic>? workExperience,
   }) async {
     final body = <String, dynamic>{
-      if (aboutMe != null) 'aboutMe': aboutMe,
-      if (experienceYears != null) 'experienceYears': experienceYears,
-      if (specializations != null) 'specializations': specializations,
-      if (languages != null) 'languages': languages,
-      if (workExperience != null) 'workExperience': workExperience,
+      'aboutMe': ?aboutMe,
+      'experienceYears': ?experienceYears,
+      'specializations': ?specializations,
+      'languages': ?languages,
+      'workExperience': ?workExperience,
     };
     final response = await _patch(ApiConfig.workerPortfolioProfile, body: body);
     return response as Map<String, dynamic>;
@@ -1215,9 +1215,9 @@ class WorkerApiClient {
       'title': title,
       'service': service,
       'description': description,
-      if (photoUrls != null) 'photoUrls': photoUrls,
-      if (completedDate != null) 'completedDate': completedDate,
-      if (achievement != null) 'achievement': achievement,
+      'photoUrls': ?photoUrls,
+      'completedDate': ?completedDate,
+      'achievement': ?achievement,
     };
     final response = await _post(ApiConfig.workerPortfolioItems, body: body);
     return response as Map<String, dynamic>;
@@ -1233,12 +1233,12 @@ class WorkerApiClient {
     String? achievement,
   }) async {
     final body = <String, dynamic>{
-      if (title != null) 'title': title,
-      if (service != null) 'service': service,
-      if (description != null) 'description': description,
-      if (photoUrls != null) 'photoUrls': photoUrls,
-      if (completedDate != null) 'completedDate': completedDate,
-      if (achievement != null) 'achievement': achievement,
+      'title': ?title,
+      'service': ?service,
+      'description': ?description,
+      'photoUrls': ?photoUrls,
+      'completedDate': ?completedDate,
+      'achievement': ?achievement,
     };
     final response = await _patch(ApiConfig.workerPortfolioItemById(id), body: body);
     return response as Map<String, dynamic>;
@@ -1277,10 +1277,10 @@ class WorkerApiClient {
     bool? marketingOptIn,
   }) async {
     final body = <String, dynamic>{
-      if (profileVisibility != null) 'profileVisibility': profileVisibility,
-      if (customerContactVisibility != null) 'customerContactVisibility': customerContactVisibility,
-      if (locationSharingStatus != null) 'locationSharingStatus': locationSharingStatus,
-      if (marketingOptIn != null) 'marketingOptIn': marketingOptIn,
+      'profileVisibility': ?profileVisibility,
+      'customerContactVisibility': ?customerContactVisibility,
+      'locationSharingStatus': ?locationSharingStatus,
+      'marketingOptIn': ?marketingOptIn,
     };
     final response = await _patch(ApiConfig.workerPrivacySettings, body: body);
     return response as Map<String, dynamic>;
@@ -1302,7 +1302,7 @@ class WorkerApiClient {
   }) async {
     final body = {
       'confirmationText': confirmationText,
-      if (reason != null) 'reason': reason,
+      'reason': ?reason,
     };
     final response = await _post(ApiConfig.workerDeactivateAccount, body: body);
     return response as Map<String, dynamic>;
@@ -1340,9 +1340,9 @@ class WorkerApiClient {
   }) async {
     final body = {
       'targetBookingId': targetBookingId,
-      if (scheduledTime != null) 'scheduledTime': scheduledTime,
-      if (durationMinutes != null) 'durationMinutes': durationMinutes,
-      if (locality != null) 'locality': locality,
+      'scheduledTime': ?scheduledTime,
+      'durationMinutes': ?durationMinutes,
+      'locality': ?locality,
     };
     final response = await _post(ApiConfig.workerJobConflictCheck, body: body);
     return (response['data'] as Map<String, dynamic>?) ?? {};
@@ -1381,7 +1381,7 @@ class WorkerApiClient {
   Future<Map<String, dynamic>> submitTip(String bookingId, int amountPaise, {String? idempotencyKey}) async {
     final response = await _post(ApiConfig.customerSubmitTip(bookingId), body: {
       'amountPaise': amountPaise,
-      if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
+      'idempotencyKey': ?idempotencyKey,
     });
     return (response['data'] as Map<String, dynamic>?) ?? {};
   }
@@ -1406,7 +1406,7 @@ class WorkerApiClient {
   Future<Map<String, dynamic>> requestEmergencyReplacement(String bookingId, {required String reason, String? notes}) async {
     final response = await _post(ApiConfig.workerRequestReplacement(bookingId), body: {
       'reason': reason,
-      if (notes != null) 'notes': notes,
+      'notes': ?notes,
     });
     return (response['data'] as Map<String, dynamic>?) ?? {};
   }
@@ -1425,7 +1425,7 @@ class WorkerApiClient {
     final response = await _post(ApiConfig.workerSubmitQualityReport(bookingId), body: {
       'category': category,
       'description': description,
-      if (photoUrl != null) 'photoUrl': photoUrl,
+      'photoUrl': ?photoUrl,
     });
     return (response['data'] as Map<String, dynamic>?) ?? {};
   }
@@ -1501,7 +1501,7 @@ class WorkerApiClient {
       'description': description,
       'hospitalOrVendorName': hospitalOrVendorName,
       'requestedAmountRupees': requestedAmountRupees,
-      if (proofDocuments != null) 'proofDocuments': proofDocuments,
+      'proofDocuments': ?proofDocuments,
     });
     return response;
   }
@@ -1558,7 +1558,7 @@ class WorkerApiClient {
   Future<Map<String, dynamic>> setJobPreference(String jobId, bool isPreferred, {String? preferenceNote}) async {
     final response = await _post(ApiConfig.workerJobPreference(jobId), body: {
       'isPreferred': isPreferred,
-      if (preferenceNote != null) 'preferenceNote': preferenceNote,
+      'preferenceNote': ?preferenceNote,
     });
     return response;
   }
@@ -1572,7 +1572,7 @@ class WorkerApiClient {
   Future<Map<String, dynamic>> sendJobChatPhoto(String jobId, String photoUrl, {String? caption}) async {
     final response = await _post(ApiConfig.workerJobMessagePhoto(jobId), body: {
       'photoUrl': photoUrl,
-      if (caption != null) 'caption': caption,
+      'caption': ?caption,
     });
     return response;
   }
@@ -1617,10 +1617,10 @@ class WorkerApiClient {
     final response = await _post(ApiConfig.workerMaterialRequests(jobId), body: {
       'itemName': itemName,
       'quantity': quantity,
-      if (unit != null) 'unit': unit,
+      'unit': ?unit,
       'estimatedCostPaise': estimatedCostPaise,
-      if (justification != null) 'justification': justification,
-      if (catalogItemId != null) 'catalogItemId': catalogItemId,
+      'justification': ?justification,
+      'catalogItemId': ?catalogItemId,
     });
     return response;
   }
@@ -1636,8 +1636,8 @@ class WorkerApiClient {
   }) async {
     final response = await _patch(ApiConfig.workerMaterialRequestStatus(jobId, requestId), body: {
       'status': status,
-      if (receiptUrl != null) 'receiptUrl': receiptUrl,
-      if (actualCostPaise != null) 'actualCostPaise': actualCostPaise,
+      'receiptUrl': ?receiptUrl,
+      'actualCostPaise': ?actualCostPaise,
     });
     return response;
   }
@@ -1667,7 +1667,7 @@ class WorkerApiClient {
   Future<Map<String, dynamic>> recordJobTimeTrackerAction(String jobId, String action, {String? note}) async {
     final response = await _post(ApiConfig.workerJobTimeTrackerAction(jobId), body: {
       'action': action,
-      if (note != null) 'note': note,
+      'note': ?note,
     });
     return response;
   }
@@ -1681,7 +1681,7 @@ class WorkerApiClient {
   Future<Map<String, dynamic>> recordNoShowContactAttempt(String jobId, String channel, {String? note}) async {
     final response = await _post(ApiConfig.workerNoShowAttempt(jobId), body: {
       'channel': channel,
-      if (note != null) 'note': note,
+      'note': ?note,
     });
     return response;
   }
@@ -1704,8 +1704,8 @@ class WorkerApiClient {
 
   Future<Map<String, dynamic>> setWorkerEarningGoals({int? dailyTargetPaise, int? weeklyTargetPaise}) async {
     final response = await _put(ApiConfig.workerEarningGoals, body: {
-      if (dailyTargetPaise != null) 'dailyTargetPaise': dailyTargetPaise,
-      if (weeklyTargetPaise != null) 'weeklyTargetPaise': weeklyTargetPaise,
+      'dailyTargetPaise': ?dailyTargetPaise,
+      'weeklyTargetPaise': ?weeklyTargetPaise,
     });
     return response;
   }

@@ -15,7 +15,7 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
   Map<String, dynamic> _metrics = {};
   String _searchQuery = '';
   String _statusFilter = 'ALL';
-  String _severityFilter = 'ALL';
+  final String _severityFilter = 'ALL';
 
   @override
   void initState() {
@@ -73,7 +73,7 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                       const SizedBox(height: 8),
                       DropdownButtonFormField<String>(
                         dropdownColor: const Color(0xFF1E293B),
-                        value: severity,
+                        initialValue: severity,
                         style: const TextStyle(color: Colors.white),
                         decoration: const InputDecoration(labelText: 'Risk Severity', labelStyle: TextStyle(color: Colors.white70)),
                         items: const [
@@ -156,7 +156,7 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       dropdownColor: const Color(0xFF1E293B),
-                      value: currentStatus,
+                      initialValue: currentStatus,
                       style: const TextStyle(color: Colors.white),
                       decoration: const InputDecoration(labelText: 'Investigation Status', labelStyle: TextStyle(color: Colors.white70)),
                       items: const [
@@ -230,7 +230,7 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                         children: [
                           Text('INDEX 68 — Fraud & Abuse Case Management', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
                           SizedBox(height: 4),
-                          Text('Investigate referral abuse, fake accounts, payment chargebacks & suspicious velocity patterns.', style: TextStyle(color: const Color(0xFF94A3B8), fontSize: 14)),
+                          Text('Investigate referral abuse, fake accounts, payment chargebacks & suspicious velocity patterns.', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14)),
                         ],
                       ),
                       ElevatedButton.icon(
@@ -305,7 +305,7 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _cases.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (ctx, i) {
                       final item = _cases[i];
                       final sev = item['riskSeverity'] ?? 'HIGH';
@@ -344,7 +344,7 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                             const SizedBox(height: 8),
                             Text('Entity: ${item['entityName']} (${item['entityType']}) • Source: ${item['sourceEvent']}', style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)),
                             const SizedBox(height: 4),
-                            Text('Evidence: ${item['evidenceSummary']}', style: const TextStyle(color: const Color(0xFF94A3B8), fontSize: 12)),
+                            Text('Evidence: ${item['evidenceSummary']}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
                             const SizedBox(height: 4),
                             Text('Detection Reason: ${item['detectionReason']}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
                             if (item['assignedInvestigator'] != null)
@@ -371,7 +371,7 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: const TextStyle(color: const Color(0xFF94A3B8), fontSize: 12)),
+            Text(title, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
             const SizedBox(height: 6),
             Text(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold)),
           ],

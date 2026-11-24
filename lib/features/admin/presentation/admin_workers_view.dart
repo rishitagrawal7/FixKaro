@@ -27,6 +27,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
   List<Map<String, dynamic>> _allWorkers = [];
   String _searchQuery = '';
   String? _statusFilter;
+  bool _hideTestWorkers = true;
 
   @override
   void initState() {
@@ -108,7 +109,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                           backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
                           child: Text(
                             name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'W',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: const Color(0xFFF4F4F5)),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Color(0xFFF4F4F5)),
                           ),
                         ),
                         const SizedBox(width: 16),
@@ -156,7 +157,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                     const Text('Assigned Service Areas & PIN Codes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 8),
                     if (serviceAreas.isEmpty)
-                      const Text('Default City Operations Coverage', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12))
+                      const Text('Default City Operations Coverage', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12))
                     else
                       Wrap(
                         spacing: 8,
@@ -214,7 +215,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: FixKaroTheme.carbonBlack,
-                              side: const BorderSide(color: const Color(0xFFF4F4F5)),
+                              side: const BorderSide(color: Color(0xFFF4F4F5)),
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             ),
                             icon: const Icon(Icons.pause_circle_outline_rounded, size: 16),
@@ -363,8 +364,10 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
       final matchesStatus = _statusFilter == null || w['verificationStatus'] == _statusFilter;
       final name = (w['fullName']?.toString() ?? '').toLowerCase();
       final id = (w['id']?.toString() ?? '').toLowerCase();
+      final phone = (w['phone']?.toString() ?? '');
+      final isTest = name.contains('test') || phone.contains('99999') || phone.contains('00000');
       final matchesQuery = query.isEmpty || name.contains(query) || id.contains(query);
-      return matchesStatus && matchesQuery;
+      return matchesStatus && matchesQuery && (!_hideTestWorkers || !isTest);
     }).toList();
 
     return Column(
@@ -439,6 +442,13 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                       onSelected: (val) {
                         if (val) setState(() => _statusFilter = 'VERIFIED');
                       },
+                    ),
+                    const SizedBox(width: 8),
+                    FilterChip(
+                      label: const Text('Hide Test'),
+                      selected: _hideTestWorkers,
+                      selectedColor: const Color(0xFFD97706),
+                      onSelected: (val) => setState(() => _hideTestWorkers = val),
                     ),
                     const SizedBox(width: 8),
                     ChoiceChip(
@@ -583,7 +593,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                                     backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
                                     child: Text(
                                       name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'W',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5)),
+                                      style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF4F4F5)),
                                     ),
                                   ),
                                   const SizedBox(width: 16),
@@ -619,7 +629,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                                             ],
                                           ),
                                           const SizedBox(height: 4),
-                                          Text('Partner ID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                          Text('Partner ID: $id', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                                           const SizedBox(height: 4),
                                           Wrap(
                                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -637,7 +647,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                                               Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
-                                                  const Icon(Icons.task_alt_rounded, color: const Color(0xFF9CA3AF), size: 16),
+                                                  const Icon(Icons.task_alt_rounded, color: Color(0xFF9CA3AF), size: 16),
                                                   const SizedBox(width: 4),
                                                   Text('$totalJobs Jobs Completed', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
                                                 ],

@@ -1,11 +1,12 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'admin_platform_controls_tab.dart';
 import 'admin_platform_settings_view.dart';
 import 'admin_refund_policy_view.dart';
+import 'admin_governance_view.dart';
 
-/// Settings Hub — tabbed view for platform config and refund policy.
+/// Settings Hub â€” tabbed view for platform config and refund policy.
 /// OPS role must NOT reach this hub at all (blocked in admin_shell.dart).
-/// Tabs: Controls · Platform Config · Refund & Cancellation Policy
+/// Tabs: Controls Â· Platform Config Â· Refund & Cancellation Policy
 class AdminSettingsHubView extends StatefulWidget {
   const AdminSettingsHubView({super.key});
 
@@ -21,6 +22,7 @@ class _AdminSettingsHubViewState extends State<AdminSettingsHubView>
     'Controls',
     'Platform Config',
     'Refund & Cancellation Policy',
+    'Governance & Security',
   ];
 
   @override
@@ -111,6 +113,7 @@ class _AdminSettingsHubViewState extends State<AdminSettingsHubView>
                 AdminPlatformControlsTab(),
                 AdminPlatformSettingsView(),
                 AdminRefundPolicyView(),
+                AdminGovernanceView(),
               ],
             ),
           ),
@@ -119,3 +122,4 @@ class _AdminSettingsHubViewState extends State<AdminSettingsHubView>
     );
   }
 }
+

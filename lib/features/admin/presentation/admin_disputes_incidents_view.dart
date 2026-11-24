@@ -463,7 +463,7 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                               const SizedBox(height: 2),
                                               Text(
                                                 'Booking: #${bookingId ?? id} • Assigned: $assignedStaff • Timeline: ${timeline.length} events',
-                                                style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12),
+                                                style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
                                               ),
                                               if (evidence != null && evidence.isNotEmpty) ...[
                                                 const SizedBox(height: 2),
@@ -559,7 +559,7 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                                 ],
                                               ),
                                               const SizedBox(height: 4),
-                                              Text('Incident ID: $incId • Entity: $entityId', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                              Text('Incident ID: $incId • Entity: $entityId', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                                               if (desc != null && desc.isNotEmpty) ...[
                                                 const SizedBox(height: 4),
                                                 Text(desc, style: const TextStyle(fontSize: 13)),

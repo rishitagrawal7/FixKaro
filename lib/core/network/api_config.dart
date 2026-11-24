@@ -33,6 +33,11 @@ class ApiConfig {
   static String get requestOtp => '$baseUrl/api/v1/auth/request-otp';
   static String get verifyOtp => '$baseUrl/api/v1/auth/verify-otp';
   static String get refreshToken => '$baseUrl/api/v1/auth/refresh';
+
+  /// Dev authentication bypass flag.
+  /// Hard-locked to false in release/profile builds to prevent security leaks.
+  static bool get isDevBypassAuthEnabled =>
+      !kReleaseMode && kDebugMode && const bool.fromEnvironment('DEV_BYPASS_AUTH', defaultValue: false);
   static String get logout => '$baseUrl/api/v1/auth/logout';
   static String get adminLogin => '$baseUrl/api/v1/admin/auth/login';
   static String get adminChangePassword => '$baseUrl/api/v1/admin/auth/change-password';
@@ -399,6 +404,8 @@ class ApiConfig {
   static String savedPaymentMethodDefault(String id) => '$baseUrl/api/v1/payments/saved-methods/$id/default';
   static String savedPaymentMethodById(String id) => '$baseUrl/api/v1/payments/saved-methods/$id';
   static String get reconcilePayment => '$baseUrl/api/v1/payments/reconcile';
+  static String get cashCollectionRequest => '$baseUrl/api/v1/cash-collections/request';
+  static String get cashCollectionConfirm => '$baseUrl/api/v1/cash-collections/confirm';
 
   // Timeout setting
   static const Duration requestTimeout = Duration(seconds: 15);

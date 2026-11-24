@@ -198,7 +198,7 @@ class _AdminCacheQueueManagementViewState extends State<AdminCacheQueueManagemen
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: dlqJobs.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = dlqJobs[idx];
                       return ListTile(

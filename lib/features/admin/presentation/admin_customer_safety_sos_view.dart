@@ -282,10 +282,10 @@ class _AdminCustomerSafetySosViewState extends State<AdminCustomerSafetySosView>
                                       style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                                     ),
                                     backgroundColor: item['status'] == 'RESOLVED'
-                                        ? Colors.green.withOpacity(0.4)
+                                        ? Colors.green.withValues(alpha: 0.4)
                                         : item['status'] == 'TRIGGERED'
-                                            ? Colors.red.withOpacity(0.4)
-                                            : Colors.amber.withOpacity(0.4),
+                                            ? Colors.red.withValues(alpha: 0.4)
+                                            : Colors.amber.withValues(alpha: 0.4),
                                   ),
                                   const SizedBox(width: 8),
                                   IconButton(

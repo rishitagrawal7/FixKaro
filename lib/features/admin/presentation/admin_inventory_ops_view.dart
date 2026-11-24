@@ -137,7 +137,7 @@ class _AdminInventoryOpsViewState extends State<AdminInventoryOpsView> {
                   children: [
                     const Text('Spare Parts Inventory & Stock Ledger', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text('Manage spare parts stock, stock adjustments, and usage reporting (${_parts.length} catalog items).', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                    Text('Manage spare parts stock, stock adjustments, and usage reporting (${_parts.length} catalog items).', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
@@ -199,7 +199,7 @@ class _AdminInventoryOpsViewState extends State<AdminInventoryOpsView> {
                                   children: [
                                     Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                     const SizedBox(height: 2),
-                                    Text('SKU: $sku • Unit Cost: ₹$price', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                    Text('SKU: $sku • Unit Cost: ₹$price', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                   ],
                                 ),
                               ),

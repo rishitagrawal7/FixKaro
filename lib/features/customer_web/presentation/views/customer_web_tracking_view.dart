@@ -8,6 +8,7 @@ import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/presentation/booking_receipt_dialog.dart';
 import 'customer_web_booking_details_modal.dart';
 import 'customer_web_support_modal.dart';
+import 'customer_web_upi_qr_dialog.dart';
 import '../widgets/customer_web_responsive_container.dart';
 
 class CustomerWebTrackingView extends StatefulWidget {
@@ -32,6 +33,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
   final BookingRepository _bookingRepository = BookingRepository.instance;
   final WorkerTrackingRepository _trackingRepo = WorkerTrackingRepository.instance;
   BookingModel? _activeBooking;
+  String? _startJobOtp;
+  String? _completionPin;
   bool _isRefreshing = false;
   bool _isConfirming = false;
   String? _refreshError;
@@ -139,6 +142,13 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       final res = rawRes['data'] is Map<String, dynamic>
           ? rawRes['data'] as Map<String, dynamic>
           : rawRes;
+
+      if (res['startJobOtp'] != null && res['startJobOtp'].toString().isNotEmpty) {
+        if (mounted) setState(() => _startJobOtp = res['startJobOtp'].toString());
+      }
+      if (res['completionPin'] != null && res['completionPin'].toString().isNotEmpty) {
+        if (mounted) setState(() => _completionPin = res['completionPin'].toString());
+      }
 
       final serverStatusStr = res['bookingStatus'] as String?;
       if (serverStatusStr != null) {
@@ -721,46 +731,102 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                   ),
                 ],
 
-                // Doorstep Verification PIN
+                // Doorstep Verification Codes (Start OTP & Completion PIN)
                 if (!statusEnum.isTerminal && statusEnum != BookingStatus.serviceCompleted) ...[
                   const SizedBox(height: 18),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.20)),
+                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.18)),
                     ),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.pin_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Doorstep Verification PIN',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: FixKaroDesignSystem.brandNavy),
-                              ),
-                              const Text(
-                                'Share this 4-digit code with your technician upon arrival to verify entry',
-                                style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                              ),
-                            ],
-                          ),
+                        const Row(
+                          children: [
+                            Icon(Icons.verified_user_rounded, color: FixKaroDesignSystem.successGreen, size: 18),
+                            SizedBox(width: 8),
+                            Text(
+                              'Service Verification Codes',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroDesignSystem.brandNavy),
+                            ),
+                          ],
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: FixKaroDesignSystem.cardSurface,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: FixKaroDesignSystem.cardBorder),
-                          ),
-                          child: Text(
-                            (booking.id.hashCode.abs() % 9000 + 1000).toString(),
-                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 2, color: FixKaroDesignSystem.brandNavy),
-                          ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: FixKaroDesignSystem.cardSurface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Start Service OTP',
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _startJobOtp ?? booking.effectiveStartOtp,
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 3,
+                                        color: FixKaroDesignSystem.brandNavy,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    const Text(
+                                      'Share with pro on arrival',
+                                      style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: FixKaroDesignSystem.cardSurface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Completion PIN',
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _completionPin ?? booking.effectiveEndOtp,
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 3,
+                                        color: FixKaroDesignSystem.brandNavy,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    const Text(
+                                      'Share after work is done',
+                                      style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -838,6 +904,63 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                       ),
                     ),
                     if (statusEnum == BookingStatus.serviceCompleted) ...[
+                      if (booking.paymentStatus != 'Paid Online' &&
+                          booking.paymentStatus != 'Settled in Cash' &&
+                          booking.paymentStatus != 'Paid via Cash') ...[
+                        ElevatedButton.icon(
+                          onPressed: () => CustomerWebUpiQrDialog.show(
+                            context,
+                            booking: booking,
+                            payableAmount: booking.totalPrice,
+                            onPaymentSuccess: () {
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                          icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
+                          label: Text('Pay ₹${booking.totalPrice.toStringAsFixed(0)} via UPI QR'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: FixKaroDesignSystem.brandOrange,
+                            foregroundColor: Colors.white,
+                            elevation: 2,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Confirm Cash Payment'),
+                                content: Text('Confirm cash payment of ₹${booking.totalPrice.toStringAsFixed(0)} paid to specialist?'),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+                                  ElevatedButton(
+                                    onPressed: () => Navigator.of(ctx).pop(true),
+                                    style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.brandNavy, foregroundColor: Colors.white),
+                                    child: const Text('Confirm'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed == true) {
+                              _bookingRepository.updatePaymentStatus(
+                                booking.id,
+                                paymentStatus: 'Settled in Cash',
+                                paymentMethod: 'Cash on Delivery',
+                              );
+                              _bookingRepository.recordCashPaymentOnBackend(booking.id, booking.totalPrice);
+                              if (mounted) setState(() {});
+                            }
+                          },
+                          icon: const Icon(Icons.money_rounded, size: 16),
+                          label: const Text('Settle with Cash'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: FixKaroDesignSystem.brandNavy,
+                            side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          ),
+                        ),
+                      ],
                       ElevatedButton.icon(
                         onPressed: () => showDialog(
                           context: context,

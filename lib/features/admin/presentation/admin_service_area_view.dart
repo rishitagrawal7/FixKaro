@@ -353,7 +353,7 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
                                               children: [
                                                 Text('PIN: $pincode • $name', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                                 const SizedBox(height: 4),
-                                                Text(isActive ? 'Serviceable Doorstep Area' : 'Temporarily Disabled', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                                Text(isActive ? 'Serviceable Doorstep Area' : 'Temporarily Disabled', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                               ],
                                             ),
                                           ),
@@ -394,7 +394,7 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
                                         children: [
                                           CircleAvatar(
                                             backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
-                                            child: Text(name.substring(0, 1).toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
+                                            child: Text(name.substring(0, 1).toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF4F4F5))),
                                           ),
                                           const SizedBox(width: 14),
                                           Expanded(
@@ -403,7 +403,7 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
                                               children: [
                                                 Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                                                 const SizedBox(height: 4),
-                                                Text('State: $state', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                                Text('State: $state', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                               ],
                                             ),
                                           ),

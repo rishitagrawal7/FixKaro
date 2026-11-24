@@ -68,28 +68,28 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                       controller: referrerRewardCtrl,
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Referrer Reward (₹)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
+                      decoration: const InputDecoration(labelText: 'Referrer Reward (₹)', labelStyle: TextStyle(color: Color(0xFF9CA3AF))),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: inviteeRewardCtrl,
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Invitee Reward (₹)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
+                      decoration: const InputDecoration(labelText: 'Invitee Reward (₹)', labelStyle: TextStyle(color: Color(0xFF9CA3AF))),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: minQualifyingCtrl,
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Min Qualifying Booking (₹)', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
+                      decoration: const InputDecoration(labelText: 'Min Qualifying Booking (₹)', labelStyle: TextStyle(color: Color(0xFF9CA3AF))),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: maxReferralsCtrl,
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Max Referrals Allowed / User', labelStyle: TextStyle(color: const Color(0xFF9CA3AF))),
+                      decoration: const InputDecoration(labelText: 'Max Referrals Allowed / User', labelStyle: TextStyle(color: Color(0xFF9CA3AF))),
                     ),
                     const SizedBox(height: 12),
                     SwitchListTile(
@@ -108,7 +108,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
+                  child: const Text('Cancel', style: TextStyle(color: Color(0xFF9CA3AF))),
                 ),
                 ElevatedButton(
                   onPressed: () async {
@@ -152,7 +152,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(
                   labelText: 'Abuse Reason / Fraud Signal Details',
-                  labelStyle: TextStyle(color: const Color(0xFF9CA3AF)),
+                  labelStyle: TextStyle(color: Color(0xFF9CA3AF)),
                   hintText: 'e.g. Self-referral, fake phone number, duplicate device ID',
                 ),
               ),
@@ -161,7 +161,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
+              child: const Text('Cancel', style: TextStyle(color: Color(0xFF9CA3AF))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
@@ -202,7 +202,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Customer Referral & Growth Engine', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                    Text('Server-authoritative reward qualification, fraud detection & conversion telemetry.', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                    Text('Server-authoritative reward qualification, fraud detection & conversion telemetry.', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                   ],
                 ),
                 Row(
@@ -232,7 +232,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                     child: Column(
                       children: [
                         Text('$totalInvites', style: const TextStyle(color: Color(0xFF3B82F6), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Total Invites Sent', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Total Invites Sent', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -244,7 +244,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                     child: Column(
                       children: [
                         Text('$conversions', style: const TextStyle(color: Color(0xFF10B981), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Successful Conversions', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Successful Conversions', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -256,7 +256,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                     child: Column(
                       children: [
                         Text('$convRate%', style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Conversion Rate', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Conversion Rate', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -268,7 +268,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                     child: Column(
                       children: [
                         Text('$suspiciousCount', style: TextStyle(color: suspiciousCount > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Flagged Fraud / Abuse', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Flagged Fraud / Abuse', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -288,8 +288,8 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                     style: const TextStyle(color: Colors.white),
                     decoration: InputDecoration(
                       hintText: 'Search inviter, invitee or referral code...',
-                      hintStyle: const TextStyle(color: const Color(0xFF9CA3AF)),
-                      prefixIcon: const Icon(Icons.search, color: const Color(0xFF9CA3AF)),
+                      hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
+                      prefixIcon: const Icon(Icons.search, color: Color(0xFF9CA3AF)),
                       filled: true,
                       fillColor: const Color(0xFF1E293B),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
@@ -351,7 +351,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              Text('Reward Entitlement: ₹$rewardRs • Status: $rewardStatus', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                              Text('Reward Entitlement: ₹$rewardRs • Status: $rewardStatus', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                               if (fraudReason != null) ...[
                                 const SizedBox(height: 4),
                                 Text('Fraud Signal: $fraudReason', style: const TextStyle(color: Color(0xFFEF4444), fontSize: 11, fontWeight: FontWeight.bold)),

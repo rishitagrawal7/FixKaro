@@ -1,3 +1,4 @@
+import '../../../../core/services/app_config_service.dart';
 import 'package:flutter/foundation.dart';
 
 class AmcPlan {
@@ -47,26 +48,18 @@ class MembershipRepository {
 
   static final MembershipRepository instance = MembershipRepository._internal();
 
-  final List<AmcPlan> availablePlans = const [
-    AmcPlan(
-      id: 'plan_silver_amc',
-      name: 'FixKaro Silver Shield AMC',
-      description: '10% discount on all service visits + 2 free inspection calls per year',
-      price: 999.0,
-      durationMonths: 12,
-      discountPercentage: 10,
-      freeServicesCount: 2,
-    ),
-    AmcPlan(
-      id: 'plan_gold_amc',
-      name: 'FixKaro Gold Care AMC',
-      description: '20% discount on all services + 4 free visits + priority technician dispatch',
-      price: 1999.0,
-      durationMonths: 12,
-      discountPercentage: 20,
-      freeServicesCount: 4,
-    ),
-  ];
+  List<AmcPlan> get availablePlans {
+    final raw = AppConfigService.instance.amcPlans;
+    return raw.map((p) => AmcPlan(
+      id: p['id']?.toString() ?? 'plan_amc',
+      name: p['name']?.toString() ?? 'FixKaro AMC',
+      description: p['description']?.toString() ?? '',
+      price: (p['price'] as num?)?.toDouble() ?? 999.0,
+      durationMonths: (p['durationMonths'] as num?)?.toInt() ?? 12,
+      discountPercentage: (p['discountPercentage'] as num?)?.toInt() ?? 10,
+      freeServicesCount: (p['freeServicesCount'] as num?)?.toInt() ?? 2,
+    )).toList();
+  }
 
   final ValueNotifier<UserMembership?> activeMembershipNotifier = ValueNotifier<UserMembership?>(null);
 

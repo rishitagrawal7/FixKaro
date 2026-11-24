@@ -110,7 +110,7 @@ class _AdminNotificationReliabilityViewState extends State<AdminNotificationReli
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: isFailed ? Colors.red.withOpacity(0.2) : Colors.green.withOpacity(0.2),
+                                        color: isFailed ? Colors.red.withValues(alpha: 0.2) : Colors.green.withValues(alpha: 0.2),
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: Text(
@@ -122,7 +122,7 @@ class _AdminNotificationReliabilityViewState extends State<AdminNotificationReli
                                       const SizedBox(width: 6),
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(color: Colors.orange.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                                        decoration: BoxDecoration(color: Colors.orange.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)),
                                         child: const Text('DEAD-LETTER', style: TextStyle(color: Colors.orange, fontSize: 11, fontWeight: FontWeight.bold)),
                                       ),
                                     ],
@@ -160,7 +160,7 @@ class _AdminNotificationReliabilityViewState extends State<AdminNotificationReli
         decoration: BoxDecoration(
           color: const Color(0xFF1E293B),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withOpacity(0.3)),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

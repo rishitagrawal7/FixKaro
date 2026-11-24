@@ -185,7 +185,7 @@ class _AdminSearchPerformanceIndexViewState extends State<AdminSearchPerformance
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: indices.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = indices[idx];
                       return ListTile(

@@ -161,7 +161,7 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
                                       color: const Color(0xFFF4F4F5).withValues(alpha: 0.08),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
-                                    child: const Icon(Icons.history_rounded, size: 22, color: const Color(0xFFF4F4F5)),
+                                    child: const Icon(Icons.history_rounded, size: 22, color: Color(0xFFF4F4F5)),
                                   ),
                                   const SizedBox(width: 16),
                                   Expanded(
@@ -180,14 +180,14 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
                                             const SizedBox(width: 8),
                                             Text(
                                               timestamp.length >= 19 ? timestamp.substring(0, 19).replaceAll('T', ' ') : timestamp,
-                                              style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12),
+                                              style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
                                             ),
                                           ],
                                         ),
                                         const SizedBox(height: 4),
                                         Text('Actor ID: $actor', style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12)),
-                                        Text('Target: $entityType ($entityId)', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
-                                        Text('Audit Log ID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                                        Text('Target: $entityType ($entityId)', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                                        Text('Audit Log ID: $id', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                                         if ((l['reason']?.toString() ?? (l['newState'] is Map ? (l['newState'] as Map)['reason']?.toString() : null) ?? (l['oldState'] is Map ? (l['oldState'] as Map)['reason']?.toString() : null)) != null) ...[
                                           const SizedBox(height: 6),
                                           Container(

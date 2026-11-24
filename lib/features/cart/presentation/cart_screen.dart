@@ -1,3 +1,4 @@
+import '../../../core/services/app_config_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -34,7 +35,7 @@ class _CartScreenState extends State<CartScreen> {
 
     final availableOptions = [
       'Standard Service',
-      'Express Service (+₹100)',
+      'Express Service (+₹${AppConfigService.instance.expressSurcharge.toInt()})',
       'Inspection & Consultation',
     ];
 

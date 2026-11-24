@@ -16,6 +16,7 @@ import 'worker_service_guides_screen.dart';
 import 'worker_shift_tracker_screen.dart';
 import 'worker_task_details_screen.dart';
 import 'worker_tools_screen.dart';
+import '../../../core/services/app_config_service.dart';
 
 class WorkerDashboardView extends StatelessWidget {
   const WorkerDashboardView({
@@ -92,7 +93,40 @@ class WorkerDashboardView extends StatelessWidget {
                         activeCount: activeTasks.length,
                       ),
                       _buildTodayProgressBar(context, completedToday, todaysJobs.length),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 14),
+
+                      // Dynamic partner announcements / banners from AppConfigService
+                      ValueListenableBuilder<Map<String, dynamic>?>(
+                        valueListenable: AppConfigService.instance.configNotifier,
+                        builder: (context, _, _) {
+                          final banners = AppConfigService.instance.banners;
+                          if (banners.isEmpty) return const SizedBox.shrink();
+                          final b = banners.first;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: FixKaroSectionCard(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.campaign_rounded, color: FixKaroTheme.softFawn, size: 22),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(b['title']?.toString() ?? 'Partner Notice', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                        if ((b['subtitle']?.toString() ?? '').isNotEmpty)
+                                          Text(b['subtitle'].toString(), style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 6),
 
                       if (nextOrActiveJob != null) ...[
                         _buildNextJobHeroCard(context, nextOrActiveJob),

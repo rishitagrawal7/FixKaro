@@ -27,6 +27,8 @@ class ServiceApplianceGraphic extends StatelessWidget {
   final double height;
   final bool withBackground;
   final Color? backgroundColor;
+  final String? imageAssetPath;
+  final PopularService? service;
 
   const ServiceApplianceGraphic({
     super.key,
@@ -35,6 +37,8 @@ class ServiceApplianceGraphic extends StatelessWidget {
     this.height = 100,
     this.withBackground = false,
     this.backgroundColor,
+    this.imageAssetPath,
+    this.service,
   });
 
   factory ServiceApplianceGraphic.forService(
@@ -43,9 +47,12 @@ class ServiceApplianceGraphic extends StatelessWidget {
     double height = 80,
     bool withBackground = true,
     Color? backgroundColor,
+    String? imageAssetPath,
   }) {
     return ServiceApplianceGraphic(
       type: resolveType(service),
+      service: service,
+      imageAssetPath: imageAssetPath ?? service.assetImagePath,
       width: width,
       height: height,
       withBackground: withBackground,
@@ -113,6 +120,25 @@ class ServiceApplianceGraphic extends StatelessWidget {
         painter: _getPainter(type),
       ),
     );
+
+    if (imageAssetPath != null && imageAssetPath!.isNotEmpty) {
+      content = ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.asset(
+          imageAssetPath!,
+          width: width,
+          height: height,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => SizedBox(
+            width: width,
+            height: height,
+            child: CustomPaint(
+              painter: _getPainter(type),
+            ),
+          ),
+        ),
+      );
+    }
 
     if (withBackground) {
       final bg = backgroundColor ?? const Color(0xFFF8FAFC);

@@ -125,7 +125,7 @@ class _AdminApiVersioningCompatibilityViewState extends State<AdminApiVersioning
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: versions.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = versions[idx];
                       final isActive = item['status'] == 'ACTIVE';
@@ -162,7 +162,7 @@ class _AdminApiVersioningCompatibilityViewState extends State<AdminApiVersioning
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: endpoints.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = endpoints[idx];
                       return ListTile(

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/network/api_client.dart';
@@ -81,6 +83,13 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
     _startTimer();
   }
 
+  Future<void> _openUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
   Future<void> _handleRequestOtp() async {
     final phone = _phoneController.text.trim().replaceAll(RegExp(r'\D'), '');
     if (phone.length != 10) {
@@ -100,7 +109,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
     });
 
     try {
-      await AuthRepository.instance.requestOtp(phone);
+      await AuthRepository.instance.requestOtp(phone, consentTimestamp: DateTime.now().toUtc().toIso8601String());
       if (!mounted) return;
       setState(() {
         _otpSent = true;
@@ -241,9 +250,35 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                           width: 20,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
-                      : Text(_otpSent ? 'Verify & Log In' : 'Verify & Log In'),
+                      : Text(_otpSent ? 'Verify & Log In' : 'Send OTP'),
                 ),
               ),
+              if (!_otpSent) ...[
+                const SizedBox(height: 12),
+                Text.rich(
+                  TextSpan(
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroTheme.mutedText),
+                    children: [
+                      const TextSpan(text: 'By requesting OTP you agree to our '),
+                      TextSpan(
+                        text: 'Terms of Service',
+                        style: const TextStyle(decoration: TextDecoration.underline),
+                        recognizer: TapGestureRecognizer()
+                          ..onTap = () => _openUrl('https://fixkaro.in/terms'),
+                      ),
+                      const TextSpan(text: ' and '),
+                      TextSpan(
+                        text: 'Privacy Policy',
+                        style: const TextStyle(decoration: TextDecoration.underline),
+                        recognizer: TapGestureRecognizer()
+                          ..onTap = () => _openUrl('https://fixkaro.in/privacy'),
+                      ),
+                      const TextSpan(text: '.'),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
               // ─── DEV-ONLY: Instant login bypass for local inspection ───────
               // This block is stripped from release builds (kDebugMode = false).
               // Remove this entire block before shipping to production.

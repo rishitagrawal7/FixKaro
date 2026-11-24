@@ -56,7 +56,7 @@ class _WorkerVerificationSummaryScreenState extends State<WorkerVerificationSumm
             FixKaroSectionCard(child: Column(children: [
               const Text('Overall Status', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 8),
-              Chip(label: Text(_overallStatus()), backgroundColor: _overallStatus() == 'Verified' ? FixKaroDesignSystem.successGreen.withOpacity(0.15) : (_overallStatus().contains('Rejected') ? FixKaroDesignSystem.errorRose.withOpacity(0.15) : FixKaroTheme.softFawn.withOpacity(0.15))),
+              Chip(label: Text(_overallStatus()), backgroundColor: _overallStatus() == 'Verified' ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15) : (_overallStatus().contains('Rejected') ? FixKaroDesignSystem.errorRose.withValues(alpha: 0.15) : FixKaroTheme.softFawn.withValues(alpha: 0.15))),
             ])),
             const SizedBox(height: 16),
             if (_docs.isNotEmpty) ...[

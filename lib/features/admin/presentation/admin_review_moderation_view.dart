@@ -53,7 +53,7 @@ class _AdminReviewModerationViewState extends State<AdminReviewModerationView> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     dropdownColor: const Color(0xFF1E293B),
-                    value: action,
+                    initialValue: action,
                     style: const TextStyle(color: Colors.white),
                     decoration: const InputDecoration(labelText: 'Moderation Action', labelStyle: TextStyle(color: Colors.white70)),
                     items: const [
@@ -195,7 +195,7 @@ class _AdminReviewModerationViewState extends State<AdminReviewModerationView> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: isHidden ? Colors.red.withOpacity(0.2) : Colors.amber.withOpacity(0.2),
+                                        color: isHidden ? Colors.red.withValues(alpha: 0.2) : Colors.amber.withValues(alpha: 0.2),
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: Text(

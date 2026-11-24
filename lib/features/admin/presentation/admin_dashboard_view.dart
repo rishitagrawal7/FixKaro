@@ -3,11 +3,13 @@ import '../../../core/design_system/admin_editorial_theme.dart';
 import '../../../core/widgets/admin_editorial_widgets.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_shell.dart';
 
 class AdminDashboardView extends StatefulWidget {
-  const AdminDashboardView({super.key, this.initialData});
+  const AdminDashboardView({super.key, this.initialData, this.onNavigate});
 
   final Map<String, dynamic>? initialData;
+  final void Function(AdminNavSection)? onNavigate;
 
   @override
   State<AdminDashboardView> createState() => _AdminDashboardViewState();
@@ -26,6 +28,9 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     super.initState();
     if (widget.initialData != null) {
       _dashboardData = widget.initialData;
+      if (widget.initialData!['alerts'] is List) {
+        _alerts = (widget.initialData!['alerts'] as List).map((a) => Map<String, dynamic>.from(a as Map)).toList();
+      }
       _isLoading = false;
     } else {
       _loadDashboard();
@@ -167,7 +172,24 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
               children: _alerts.map((alert) {
                 final isCritical = alert['severity'] == 'CRITICAL' || alert['type'] == 'PAYMENT_FAILED';
                 final color = isCritical ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.warningAmber;
-                return Container(
+                AdminNavSection targetSection;
+                switch (alert['type']) {
+                  case 'LOW_RATING':
+                    targetSection = AdminNavSection.workers;
+                    break;
+                  case 'PAYMENT_FAILED':
+                    targetSection = AdminNavSection.payments;
+                    break;
+                  case 'KYC_OVERDUE':
+                    targetSection = AdminNavSection.kyc;
+                    break;
+                  default:
+                    targetSection = AdminNavSection.bookings;
+                }
+                return InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => widget.onNavigate?.call(targetSection),
+                  child: Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
@@ -215,6 +237,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                       ),
                     ],
                   ),
+                ),
                 );
               }).toList(),
             ),
@@ -365,6 +388,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     trend: 'Dispatched live',
                     trendIsPositive: true,
                     icon: Icons.assignment_rounded,
+                    onTap: () => widget.onNavigate?.call(AdminNavSection.bookings),
                   ),
                   AdminMetricCard(
                     label: 'Active Workers',
@@ -372,6 +396,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     trend: 'On-duty capacity',
                     trendIsPositive: true,
                     icon: Icons.engineering_rounded,
+                    onTap: () => widget.onNavigate?.call(AdminNavSection.workers),
                   ),
                   AdminMetricCard(
                     label: 'Total Customers',
@@ -379,6 +404,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     trend: 'Registered accounts',
                     trendIsPositive: true,
                     icon: Icons.people_alt_rounded,
+                    onTap: () => widget.onNavigate?.call(AdminNavSection.customers),
                   ),
                   AdminMetricCard(
                     label: 'Pending KYC',
@@ -388,6 +414,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                         : 'Fully verified',
                     trendIsPositive: pendingKyc == 0,
                     icon: Icons.verified_user_rounded,
+                    onTap: () => widget.onNavigate?.call(AdminNavSection.kyc),
                   ),
                   AdminMetricCard(
                     label: 'Open Disputes',
@@ -395,6 +422,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     trend: openDisputes > 0 ? 'Action required' : 'All clear',
                     trendIsPositive: openDisputes == 0,
                     icon: Icons.support_agent_rounded,
+                    onTap: () => widget.onNavigate?.call(AdminNavSection.issuesEscalations),
                   ),
                 ],
               );
@@ -532,6 +560,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                       pendingKyc > 0
                           ? AdminEditorialTheme.warningAmber
                           : AdminEditorialTheme.textMuted,
+                      onTap: () => widget.onNavigate?.call(AdminNavSection.kyc),
                     ),
                     const Divider(
                       color: AdminEditorialTheme.subtleBorder,
@@ -544,6 +573,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                       openDisputes > 0
                           ? AdminEditorialTheme.errorRose
                           : AdminEditorialTheme.textMuted,
+                      onTap: () => widget.onNavigate?.call(AdminNavSection.issuesEscalations),
                     ),
                     const Divider(
                       color: AdminEditorialTheme.subtleBorder,
@@ -556,6 +586,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                       failedPayments > 0
                           ? AdminEditorialTheme.errorRose
                           : AdminEditorialTheme.textMuted,
+                      onTap: () => widget.onNavigate?.call(AdminNavSection.payments),
                     ),
                   ],
                 ),
@@ -589,9 +620,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
             primaryMetric: '$activeBookings',
             primaryMetricLabel: 'Live Dispatches',
             accentColor: AdminEditorialTheme.accentGold,
-            onPressed: () {
-              // Action handled by shell navigation
-            },
+            onPressed: () => widget.onNavigate?.call(AdminNavSection.dispatchBoard),
           ),
         ],
       ),
@@ -638,9 +667,13 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     String label,
     String value,
     IconData icon,
-    Color color,
-  ) {
-    return Row(
+    Color color, {
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Row(
       children: [
         Container(
           padding: const EdgeInsets.all(6),
@@ -677,6 +710,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
           ),
         ),
       ],
+      ),
     );
   }
 }

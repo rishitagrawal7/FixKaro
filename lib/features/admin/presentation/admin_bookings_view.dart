@@ -105,7 +105,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                           children: [
                             Text('Booking $ref', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 2),
-                            Text('UUID: $bookingId', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                            Text('UUID: $bookingId', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                           ],
                         ),
                         FixKaroStatusBadge(label: status, color: status == 'COMPLETED' ? FixKaroDesignSystem.successGreen : Colors.amber),
@@ -127,7 +127,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                         children: [
                           Text('Name: ${customer['fullName'] ?? 'Customer'}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                           const SizedBox(height: 4),
-                          Text('Phone: ${customer['phone'] ?? 'Protected'}', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                          Text('Phone: ${customer['phone'] ?? 'Protected'}', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                           if (address.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text('Address: ${address['streetAddress'] ?? ''}, ${address['city'] ?? ''} - ${address['pincode'] ?? ''}', style: const TextStyle(fontSize: 12)),
@@ -141,7 +141,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                     const Text('Booked Services', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 8),
                     if (items.isEmpty)
-                      const Text('Standard Service Package', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13))
+                      const Text('Standard Service Package', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 13))
                     else
                       Column(
                         children: items.map((item) {
@@ -165,7 +165,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Total Booking Value:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        Text('₹$totalRupees', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: const Color(0xFFF4F4F5))),
+                        Text('₹$totalRupees', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFFF4F4F5))),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -605,7 +605,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                 const Text('Select a new verified partner to reassign to this booking:', style: TextStyle(fontSize: 13)),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: selectedWorkerId,
+                  initialValue: selectedWorkerId,
                   hint: const Text('Select verified professional'),
                   items: verified.map((w) => DropdownMenuItem<String>(
                     value: w['id']?.toString(),
@@ -1077,7 +1077,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                                             ],
                                           ),
                                           const SizedBox(height: 6),
-                                          Text('Booking UUID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                          Text('Booking UUID: $id', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                                           const SizedBox(height: 4),
                                           Wrap(
                                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1087,11 +1087,11 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                                               Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
-                                                  const Icon(Icons.access_time_rounded, size: 14, color: const Color(0xFF9CA3AF)),
+                                                  const Icon(Icons.access_time_rounded, size: 14, color: Color(0xFF9CA3AF)),
                                                   const SizedBox(width: 4),
                                                   Text(
                                                     b['scheduledStartTime']?.toString() ?? 'Standard Doorstep Slot',
-                                                    style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12),
+                                                    style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
                                                   ),
                                                 ],
                                               ),

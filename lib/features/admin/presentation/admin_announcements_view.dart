@@ -366,7 +366,7 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
                                           ],
                                         ),
                                         const SizedBox(height: 6),
-                                        Text(msg, style: const TextStyle(fontSize: 13, color: const Color(0xFFF4F4F5))),
+                                        Text(msg, style: const TextStyle(fontSize: 13, color: Color(0xFFF4F4F5))),
                                         const SizedBox(height: 8),
                                         Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -376,7 +376,7 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
                                           ),
                                           child: Text(
                                             'Delivery Metrics: $deliveredCount/$targetCount Delivered • $readCount Read • Priority: $priority',
-                                            style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
+                                            style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
                                           ),
                                         ),
                                       ],
@@ -385,7 +385,7 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
                                   if (status != 'ARCHIVED') ...[
                                     const SizedBox(width: 12),
                                     IconButton(
-                                      icon: const Icon(Icons.archive_rounded, color: const Color(0xFF9CA3AF), size: 20),
+                                      icon: const Icon(Icons.archive_rounded, color: Color(0xFF9CA3AF), size: 20),
                                       tooltip: 'Archive Announcement',
                                       onPressed: () => _handleArchive(id, title),
                                     ),

@@ -146,7 +146,7 @@ class _AdminProdMobileAppStoreReleaseViewState extends State<AdminProdMobileAppS
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: records.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = records[idx];
                       final pct = (item['stagedRolloutPct'] as num?)?.toDouble() ?? 20.0;

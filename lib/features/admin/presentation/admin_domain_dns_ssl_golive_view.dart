@@ -148,7 +148,7 @@ class _AdminDomainDnsSslGoliveViewState extends State<AdminDomainDnsSslGoliveVie
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: domains.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = domains[idx];
                       return ListTile(

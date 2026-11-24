@@ -172,7 +172,7 @@ class _AdminGiftCardsVouchersViewState extends State<AdminGiftCardsVouchersView>
                                     const SizedBox(width: 12),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(color: Colors.blue.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                                      decoration: BoxDecoration(color: Colors.blue.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)),
                                       child: Text(
                                         card['status'] ?? 'ACTIVE',
                                         style: const TextStyle(color: Colors.blueAccent, fontSize: 11, fontWeight: FontWeight.bold),

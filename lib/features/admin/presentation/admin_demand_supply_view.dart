@@ -64,7 +64,7 @@ class _AdminDemandSupplyViewState extends State<AdminDemandSupplyView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Demand & Supply Intelligence Center', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                    Text('Capacity gaps, peak period heatmaps, unmet demand & actionable recruitment opportunities.', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                    Text('Capacity gaps, peak period heatmaps, unmet demand & actionable recruitment opportunities.', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                   ],
                 ),
                 ElevatedButton.icon(
@@ -84,7 +84,7 @@ class _AdminDemandSupplyViewState extends State<AdminDemandSupplyView> {
                     child: Column(
                       children: [
                         Text('$totalDemand', style: const TextStyle(color: Color(0xFF3B82F6), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Total Service Demand', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Total Service Demand', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -96,7 +96,7 @@ class _AdminDemandSupplyViewState extends State<AdminDemandSupplyView> {
                     child: Column(
                       children: [
                         Text('$totalWorkers', style: const TextStyle(color: Color(0xFF10B981), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Available Worker Supply', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Available Worker Supply', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -108,7 +108,7 @@ class _AdminDemandSupplyViewState extends State<AdminDemandSupplyView> {
                     child: Column(
                       children: [
                         Text('${ratio.toStringAsFixed(1)}:1', style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Demand / Supply Ratio', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Demand / Supply Ratio', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -120,7 +120,7 @@ class _AdminDemandSupplyViewState extends State<AdminDemandSupplyView> {
                     child: Column(
                       children: [
                         Text('$unmet', style: TextStyle(color: unmet > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Unmet Demand Gaps', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Unmet Demand Gaps', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -188,7 +188,7 @@ class _AdminDemandSupplyViewState extends State<AdminDemandSupplyView> {
                                 children: [
                                   Text('$city ($pin) — $cat', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                                   const SizedBox(height: 4),
-                                  Text('Demand: $dem jobs • Available Workers: $sup • Capacity Gap: $gap', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                  Text('Demand: $dem jobs • Available Workers: $sup • Capacity Gap: $gap', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                                   const SizedBox(height: 2),
                                   Text('Peak Period: $peak', style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontWeight: FontWeight.bold)),
                                 ],
@@ -225,7 +225,7 @@ class _AdminDemandSupplyViewState extends State<AdminDemandSupplyView> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                                  Text(desc, style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                  Text(desc, style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                                 ],
                               ),
                             ),

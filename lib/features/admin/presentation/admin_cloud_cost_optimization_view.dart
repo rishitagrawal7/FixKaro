@@ -193,7 +193,7 @@ class _AdminCloudCostOptimizationViewState extends State<AdminCloudCostOptimizat
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: recs.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = recs[idx];
                       return ListTile(

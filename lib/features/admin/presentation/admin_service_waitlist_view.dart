@@ -254,10 +254,10 @@ class _AdminServiceWaitlistViewState extends State<AdminServiceWaitlistView> {
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                 decoration: BoxDecoration(
                                   color: item['status'] == 'WAITING'
-                                      ? Colors.amber.withOpacity(0.2)
+                                      ? Colors.amber.withValues(alpha: 0.2)
                                       : item['status'] == 'NOTIFIED'
-                                          ? Colors.blue.withOpacity(0.2)
-                                          : Colors.grey.withOpacity(0.2),
+                                          ? Colors.blue.withValues(alpha: 0.2)
+                                          : Colors.grey.withValues(alpha: 0.2),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(

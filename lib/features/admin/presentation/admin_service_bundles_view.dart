@@ -161,7 +161,7 @@ class _AdminServiceBundlesViewState extends State<AdminServiceBundlesView> {
                                     const SizedBox(width: 12),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(color: Colors.green.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                                      decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)),
                                       child: Text('₹${item['bundlePrice']}', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
                                     ),
                                   ],
@@ -176,7 +176,7 @@ class _AdminServiceBundlesViewState extends State<AdminServiceBundlesView> {
                                 trailing: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: item['isActive'] == true ? Colors.blue.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+                                    color: item['isActive'] == true ? Colors.blue.withValues(alpha: 0.2) : Colors.red.withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: Text(

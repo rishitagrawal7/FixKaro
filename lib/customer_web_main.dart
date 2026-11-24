@@ -1,7 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'core/design_system/fixkaro_design_system.dart';
 import 'core/network/auth_repository.dart';
 import 'core/services/feature_flag_service.dart';
+import 'dart:ui' show PlatformDispatcher;
+import 'core/services/app_config_service.dart';
+import 'core/services/crash_reporting_service.dart';
 import 'core/services/localization_service.dart';
 import 'core/services/storage_service.dart';
 import 'core/theme/fixkaro_theme.dart';
@@ -16,6 +19,7 @@ void main() async {
   await AuthRepository.instance.init();
   // Fetch remote feature flags and emergency controls from backend
   FeatureFlagService.instance.refresh();
+  AppConfigService.instance.initialize(clientType: AppClientType.customerWeb);
 
   if (AuthRepository.instance.isAuthenticated) {
     final user = AuthRepository.instance.currentUserNotifier.value;
@@ -28,6 +32,20 @@ void main() async {
       }
     }
   }
+
+  FlutterError.onError = (details) {
+    CrashReportingService.instance.recordError(
+      details.exception,
+      details.stack,
+      reason: 'Flutter framework error (web)',
+    );
+    FlutterError.presentError(details);
+  };
+
+  PlatformDispatcher.instance.onError = (error, stack) {
+    CrashReportingService.instance.recordError(error, stack, reason: 'PlatformDispatcher unhandled error');
+    return true;
+  };
 
   runApp(const FixKaroCustomerWebApp());
 }
@@ -57,6 +75,34 @@ class FixKaroCustomerWebApp extends StatelessWidget {
               onSurface: FixKaroTheme.carbonBlack,
             ),
           ),
+          builder: (context, child) {
+            return ValueListenableBuilder<bool>(
+              valueListenable: AppConfigService.instance.isMaintenanceActiveNotifier,
+              builder: (context, isMaintenance, _) {
+                if (isMaintenance) {
+                  final msg = AppConfigService.instance.currentConfig?['maintenanceMessage']?.toString();
+                  return Scaffold(
+                    body: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.build_circle, size: 64, color: Colors.orange),
+                            const SizedBox(height: 16),
+                            const Text('Under Scheduled Maintenance', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 8),
+                            Text(msg != null && msg.isNotEmpty ? msg : 'FixKaro is currently undergoing scheduled maintenance. Please check back shortly.', textAlign: TextAlign.center),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                return child ?? const SizedBox.shrink();
+              },
+            );
+          },
           home: CustomerWebShell(initialPath: initialPath),
           onGenerateRoute: (settings) {
             return MaterialPageRoute(
@@ -71,3 +117,4 @@ class FixKaroCustomerWebApp extends StatelessWidget {
     );
   }
 }
+

@@ -164,7 +164,7 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
                     const SizedBox(height: 4),
                     Text(
                       'Real-time check-in logs (${_attendances.length} records) and active shift schedules (${_shifts.length} configured).',
-                      style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF)),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
                     ),
                   ],
                 ),
@@ -253,7 +253,7 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
                                               children: [
                                                 Text('Worker ID: $workerId', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                                 const SizedBox(height: 4),
-                                                Text('Date: $date • Check-in: $checkIn • Check-out: $checkOut', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                                Text('Date: $date • Check-in: $checkIn • Check-out: $checkOut', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                               ],
                                             ),
                                           ),
@@ -295,7 +295,7 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
                                               color: FixKaroTheme.softFawn.withValues(alpha: 0.2),
                                               borderRadius: BorderRadius.circular(8),
                                             ),
-                                            child: const Icon(Icons.schedule_rounded, color: const Color(0xFFF4F4F5), size: 22),
+                                            child: const Icon(Icons.schedule_rounded, color: Color(0xFFF4F4F5), size: 22),
                                           ),
                                           const SizedBox(width: 14),
                                           Expanded(
@@ -304,7 +304,7 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
                                               children: [
                                                 Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                                 const SizedBox(height: 4),
-                                                Text('Timing: $startTime to $endTime', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                                Text('Timing: $startTime to $endTime', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                               ],
                                             ),
                                           ),

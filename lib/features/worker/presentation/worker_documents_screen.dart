@@ -54,7 +54,7 @@ class _WorkerDocumentsScreenState extends State<WorkerDocumentsScreen> {
             // Overall status
             FixKaroSectionCard(child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               const Text('Verification Status', style: TextStyle(fontWeight: FontWeight.bold)),
-              Chip(label: Text(_status), backgroundColor: _status == 'Verified' ? FixKaroDesignSystem.successGreen.withOpacity(0.15) : FixKaroTheme.softFawn.withOpacity(0.15)),
+              Chip(label: Text(_status), backgroundColor: _status == 'Verified' ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15) : FixKaroTheme.softFawn.withValues(alpha: 0.15)),
             ])),
             const SizedBox(height: 16),
             // Document list

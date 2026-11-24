@@ -8,6 +8,8 @@ import '../widgets/dimensional_house_illustration.dart';
 import 'customer_web_offers_modal.dart';
 import 'customer_web_location_modal.dart';
 import '../widgets/customer_web_responsive_container.dart';
+import '../../../../core/widgets/fixkaro_service_image.dart';
+import '../../../../core/services/app_config_service.dart';
 
 class CustomerWebHomeView extends StatefulWidget {
   final ValueChanged<String>? onCategorySelected;
@@ -32,45 +34,45 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
 
   final List<Map<String, dynamic>> _categories = [
     {
-      'id': 'electrician',
+      'id': 'electrical',
       'name': 'Electrician',
       'icon': Icons.bolt_rounded,
-      'emoji': '⚡',
+      'emoji': 'âš¡',
       'count': '18+ services',
     },
     {
-      'id': 'plumber',
+      'id': 'plumbing',
       'name': 'Plumber',
       'icon': Icons.water_drop_rounded,
-      'emoji': '🔧',
+      'emoji': 'ðŸ”§',
       'count': '14+ services',
     },
     {
       'id': 'appliance',
       'name': 'Appliance Repair',
       'icon': Icons.kitchen_rounded,
-      'emoji': '🏠',
+      'emoji': 'ðŸ ',
       'count': '22+ services',
     },
     {
-      'id': 'carpenter',
+      'id': 'carpentry',
       'name': 'Carpenter',
       'icon': Icons.handyman_rounded,
-      'emoji': '🪵',
+      'emoji': 'ðŸªµ',
       'count': '12+ services',
     },
     {
       'id': 'cleaning',
       'name': 'Cleaning & Pest',
       'icon': Icons.cleaning_services_rounded,
-      'emoji': '✨',
+      'emoji': 'âœ¨',
       'count': '16+ services',
     },
     {
-      'id': 'ac_repair',
+      'id': 'ac',
       'name': 'AC Service',
       'icon': Icons.ac_unit_rounded,
-      'emoji': '❄️',
+      'emoji': 'â„ï¸',
       'count': '10+ services',
     },
   ];
@@ -111,7 +113,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. HERO BANNER — warm ivory matching mobile app heroSurface
+          // 1. HERO BANNER â€” warm ivory matching mobile app heroSurface
           _buildHeroSection(context, isMobile: isMobile, isDesktop: isDesktop),
 
           // 2. CATEGORIES
@@ -140,7 +142,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
 
           _buildExpressHighlightBanner(context, isMobile: isMobile),
 
-          // 3. POPULAR SERVICES — cardSurface section with warm border
+          // 3. POPULAR SERVICES â€” cardSurface section with warm border
           Container(
             decoration: const BoxDecoration(
               color: FixKaroDesignSystem.cardSurface,
@@ -170,7 +172,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
           // 4. HOW IT WORKS
           _buildHowItWorksSection(context, isMobile: isMobile, isDesktop: isDesktop),
 
-          // 5. VALUE PROPOSITION — heroSurface warm cream
+          // 5. VALUE PROPOSITION â€” heroSurface warm cream
           Container(
             decoration: const BoxDecoration(
               color: FixKaroDesignSystem.heroSurface,
@@ -421,7 +423,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 ),
                 const SizedBox(width: 6),
                 const Text(
-                  '• Change',
+                  'â€¢ Change',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -503,6 +505,16 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: FixKaroServiceImage.forService(
+                service,
+                width: double.infinity,
+                height: 180,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -674,6 +686,10 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
   }
 
   Widget _buildOffersBanner(BuildContext context, {required bool isMobile}) {
+    final dynBanners = AppConfigService.instance.banners;
+    final bannerTitle = dynBanners.isNotEmpty ? (dynBanners.first['title']?.toString() ?? 'Exclusive Offers & Coupons Available') : 'Exclusive Offers & Coupons Available';
+    final bannerSub = dynBanners.isNotEmpty ? (dynBanners.first['subtitle']?.toString() ?? 'Save up to Flat ₹100-₹150 OFF on your bookings.') : 'Save up to Flat ₹100-₹150 OFF on your bookings.';
+
     return Container(
       margin: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 24, vertical: 16),
       decoration: BoxDecoration(
@@ -711,18 +727,18 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Exclusive Offers & Coupons Available',
-                  style: TextStyle(
+                Text(
+                  bannerTitle,
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: FixKaroDesignSystem.brandNavy,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Save up to ₹150 with FIXKARO150 or get 10% off with WELCOME10 on all services.',
-                  style: TextStyle(
+                Text(
+                  bannerSub,
+                  style: const TextStyle(
                     fontSize: 12,
                     color: Color(0xFF64748B),
                   ),
@@ -875,11 +891,15 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
         crossAxisCount: columns,
         crossAxisSpacing: 14,
         mainAxisSpacing: 14,
-        childAspectRatio: isMobile ? 0.92 : (isDesktop ? 1.15 : 1.1),
+        childAspectRatio: isMobile ? 0.74 : (isDesktop ? 0.88 : 0.87),
       ),
       itemCount: _categories.length,
       itemBuilder: (context, index) {
         final cat = _categories[index];
+        final assetPath = FixKaroServiceImage.resolveCategoryAssetPath(
+          cat['id'] as String,
+          cat['name'] as String?,
+        );
 
         return Dimensional3DCard(
           onTap: () => widget.onCategorySelected?.call(cat['name'] as String),
@@ -888,60 +908,74 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
           backgroundColor: Colors.white,
           borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
           border: Border.all(color: const Color(0xFFE2E8F0)),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFFFFF7ED),
-                      Color(0xFFFFEDD5),
-                    ],
-                  ),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFFDBA74).withValues(alpha: 0.4)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.12),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
+          padding: EdgeInsets.zero,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 3D Illustration â€” 68% of card
+                Expanded(
+                  flex: 68,
+                  child: Container(
+                    color: const Color(0xFFFAF6EE),
+                    padding: const EdgeInsets.all(6),
+                    child: Image.asset(
+                      assetPath,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => Container(
+                        color: const Color(0xFFF1F5F9),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.home_repair_service_rounded,
+                          size: 32,
+                          color: Color(0xFF94A3B8),
+                        ),
+                      ),
                     ),
-                  ],
+                  ),
                 ),
-                child: Icon(
-                  cat['icon'] as IconData,
-                  color: FixKaroDesignSystem.brandOrange,
-                  size: 22,
+                // Label â€” 32% of card
+                Expanded(
+                  flex: 32,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 4, vertical: 2),
+                    color: Colors.white,
+                    alignment: Alignment.center,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            cat['name'] as String,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: FixKaroDesignSystem.brandNavy,
+                              height: 1.15,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          cat['count'] as String,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                cat['name'] as String,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: FixKaroDesignSystem.brandNavy,
-                  height: 1.2,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                cat['count'] as String,
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF64748B),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -964,11 +998,16 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
         crossAxisCount: columns,
         crossAxisSpacing: 16,
         mainAxisSpacing: 16,
-        childAspectRatio: isMobile ? 1.4 : 1.2,
+        childAspectRatio: isMobile ? 0.90 : (isDesktop ? 0.82 : 0.86),
       ),
       itemCount: showAll ? services.length : services.length.clamp(0, 6),
       itemBuilder: (context, index) {
         final service = services[index];
+        final assetPath = FixKaroServiceImage.resolveServiceAssetPath(
+          service.id,
+          serviceName: service.name,
+          categoryId: service.categoryId,
+        );
 
         return Dimensional3DCard(
           onTap: () => _showServiceDetails(context, service),
@@ -977,32 +1016,132 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
           backgroundColor: Colors.white,
           borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
           border: Border.all(color: const Color(0xFFE2E8F0)),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Color(0xFFF1F5F9),
-                          Color(0xFFE2E8F0),
-                        ],
+          padding: EdgeInsets.zero,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // â”€â”€ 3D Illustration banner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                Stack(
+                  children: [
+                    Container(
+                      height: isMobile ? 130 : 150,
+                      width: double.infinity,
+                      color: const Color(0xFFFAF6EE),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      child: Image.asset(
+                        assetPath,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => Container(
+                          color: const Color(0xFFF1F5F9),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.home_repair_service_rounded,
+                            size: 44,
+                            color: Color(0xFF94A3B8),
+                          ),
+                        ),
                       ),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFCBD5E1)),
                     ),
-                    child: const Icon(Icons.handyman_rounded, color: FixKaroDesignSystem.brandNavy, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
+                    // Rating badge
+                    if (service.rating > 0)
+                      Positioned(
+                        top: 10,
+                        left: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.star_rounded,
+                                  color: FixKaroDesignSystem.brandGold,
+                                  size: 13),
+                              const SizedBox(width: 4),
+                              Text(
+                                service.rating.toStringAsFixed(1),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    // Duration chip
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.schedule,
+                                color: Colors.white, size: 12),
+                            const SizedBox(width: 4),
+                            Text(
+                              service.duration,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Save button
+                    Positioned(
+                      bottom: 8,
+                      right: 8,
+                      child: ValueListenableBuilder<Set<String>>(
+                        valueListenable: SavedServicesRepository
+                            .instance.savedServiceIdsNotifier,
+                        builder: (ctx, savedIds, _) {
+                          final isSaved = savedIds.contains(service.id);
+                          return Material(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => SavedServicesRepository.instance
+                                  .toggleSave(service),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Icon(
+                                  isSaved
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  size: 18,
+                                  color: isSaved
+                                      ? FixKaroDesignSystem.errorRose
+                                      : Colors.white,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                // â”€â”€ Content â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1016,95 +1155,68 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                             color: FixKaroDesignSystem.brandNavy,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
+                        Text(
+                          service.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: Color(0xFF64748B),
+                              fontSize: 12,
+                              height: 1.4),
+                        ),
+                        const Spacer(),
                         Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Icon(Icons.star_rounded, color: FixKaroDesignSystem.brandGold, size: 15),
-                            const SizedBox(width: 4),
-                            Text(
-                              service.rating.toStringAsFixed(1),
-                              style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 12, fontWeight: FontWeight.bold),
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Starting from',
+                                    style: TextStyle(
+                                        color: Color(0xFF64748B), fontSize: 10),
+                                  ),
+                                  Text(
+                                    service.price,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w900,
+                                      color: FixKaroDesignSystem.brandNavy,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             const SizedBox(width: 8),
-                            const Icon(Icons.schedule, color: Color(0xFF64748B), size: 13),
-                            const SizedBox(width: 3),
-                            Flexible(
-                              child: Text(
-                                service.duration,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                            ElevatedButton(
+                              onPressed: () =>
+                                  widget.onServiceSelected?.call(service),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: FixKaroDesignSystem.brandNavy,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 8),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                                elevation: 0,
                               ),
+                              child: const Text('Book Now',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold)),
                             ),
                           ],
                         ),
                       ],
                     ),
                   ),
-                  ValueListenableBuilder<Set<String>>(
-                    valueListenable: SavedServicesRepository.instance.savedServiceIdsNotifier,
-                    builder: (ctx, savedIds, _) {
-                      final isSaved = savedIds.contains(service.id);
-                      return IconButton(
-                        icon: Icon(
-                          isSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                          size: 18,
-                          color: isSaved ? FixKaroDesignSystem.errorRose : const Color(0xFF94A3B8),
-                        ),
-                        tooltip: isSaved ? 'Remove from Saved' : 'Save for Later',
-                        onPressed: () => SavedServicesRepository.instance.toggleSave(service),
-                        splashRadius: 18,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                      );
-                    },
-                  ),
-                ],
-              ),
-              Text(
-                service.description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFF64748B), fontSize: 12, height: 1.4),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Starting from',
-                          style: TextStyle(color: Color(0xFF64748B), fontSize: 10),
-                        ),
-                        Text(
-                          service.price,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                            color: FixKaroDesignSystem.brandNavy,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () => widget.onServiceSelected?.call(service),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: FixKaroDesignSystem.brandNavy,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      elevation: 0,
-                    ),
-                    child: const Text('Book Now', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -1123,7 +1235,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
         'icon': Icons.currency_rupee_rounded,
         'tag': 'Zero Hidden Fees',
         'title': 'Upfront Transparent Pricing',
-        'desc': 'Authoritative itemized rate cards with GST transparency. What you see is exactly what you pay—no surprise quotes.',
+        'desc': 'Authoritative itemized rate cards with GST transparency. What you see is exactly what you payâ€”no surprise quotes.',
       },
       {
         'icon': Icons.verified_rounded,
@@ -1351,7 +1463,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: const Text(
-                              '₹100 Fee • Priority',
+                              'â‚¹100 Fee â€¢ Priority',
                               style: TextStyle(
                                 color: FixKaroDesignSystem.brandGold,
                                 fontSize: 10.5,
@@ -1454,7 +1566,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: const Text(
-                                    '₹100 Express Fee • Priority Dispatch',
+                                    'â‚¹100 Express Fee â€¢ Priority Dispatch',
                                     style: TextStyle(
                                       color: FixKaroDesignSystem.brandGold,
                                       fontSize: 12,
@@ -1821,8 +1933,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
         'a': 'If you experience any issues or recurrence of the repaired problem within 30 days of service completion, a senior technician will revisit your home and fix it completely free of charge. No questions asked.',
       },
       {
-        'q': 'How does the ₹100 Express Service dispatch work?',
-        'a': 'When you opt for Express Service, our automated dispatch algorithm assigns the nearest top-rated technician within 5 km. The technician is dispatched immediately with an ETA of under 60 minutes for a nominal ₹100 express fee.',
+        'q': 'How does the â‚¹100 Express Service dispatch work?',
+        'a': 'When you opt for Express Service, our automated dispatch algorithm assigns the nearest top-rated technician within 5 km. The technician is dispatched immediately with an ETA of under 60 minutes for a nominal â‚¹100 express fee.',
       },
       {
         'q': 'How are FixKaro technicians vetted and background-verified?',
@@ -2063,13 +2175,13 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                       spacing: 8,
                       children: [
                         Icon(Icons.headset_mic_rounded, color: FixKaroDesignSystem.brandOrange, size: 20),
-                        Text('24×7 Customer Helpline', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                        Text('24Ã—7 Customer Helpline', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
                       ],
                     ),
                     const SizedBox(height: 8),
                     const Text('+91 98250 84623', style: TextStyle(color: FixKaroDesignSystem.brandOrange, fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text('support@fixkaro.com • Response in 15 mins', style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11)),
+                    Text('support@fixkaro.com â€¢ Response in 15 mins', style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11)),
                   ],
                 ),
               ),
@@ -2214,7 +2326,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                                 spacing: 8,
                                 children: [
                                   Icon(Icons.headset_mic_rounded, color: FixKaroDesignSystem.brandOrange, size: 18),
-                                  Text('24×7 Customer Care', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                                  Text('24Ã—7 Customer Care', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
                                 ],
                               ),
                               const SizedBox(height: 6),
@@ -2248,7 +2360,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Text(
-                        '© 2026 FixKaro Inc. Handcrafted with pride for Indian Homes.',
+                        'Â© 2026 FixKaro Inc. Handcrafted with pride for Indian Homes.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 11),
                       ),
@@ -2279,7 +2391,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                   children: [
                     Expanded(
                       child: Text(
-                        '© 2026 FixKaro Inc. Handcrafted with pride for Indian Homes.',
+                        'Â© 2026 FixKaro Inc. Handcrafted with pride for Indian Homes.',
                         style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
                       ),
                     ),
@@ -2326,3 +2438,4 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
     );
   }
 }
+

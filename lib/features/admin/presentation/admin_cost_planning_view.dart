@@ -254,7 +254,7 @@ class _AdminCostPlanningViewState extends State<AdminCostPlanningView>
                       Expanded(child: Text(b['category']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
                       Chip(
                         label: Text(status, style: TextStyle(color: _statusColor(status), fontWeight: FontWeight.bold, fontSize: 11)),
-                        backgroundColor: _statusColor(status).withOpacity(0.15),
+                        backgroundColor: _statusColor(status).withValues(alpha: 0.15),
                       ),
                     ]),
                     const SizedBox(height: 4),
@@ -397,7 +397,7 @@ class _AdminCostPlanningViewState extends State<AdminCostPlanningView>
               TextField(controller: branchIdCtrl, decoration: const InputDecoration(labelText: 'Branch Operating Unit ID *')),
               TextField(controller: cityCtrl, decoration: const InputDecoration(labelText: 'City *')),
               DropdownButtonFormField<String>(
-                value: category,
+                initialValue: category,
                 decoration: const InputDecoration(labelText: 'Cost Category *'),
                 items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                 onChanged: (v) => setSt(() => category = v!),

@@ -161,7 +161,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                   children: [
                     const Text('Admin Approval & Business Rule Engine', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    const Text('Multi-level approval workflows, self-approval prevention & authorization history', style: TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                    const Text('Multi-level approval workflows, self-approval prevention & authorization history', style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
@@ -242,7 +242,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                             children: [
                                               Text('Action: $action • Amount: ₹$amt', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
-                                              Text('Reason: $reason', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                              Text('Reason: $reason', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),
@@ -299,7 +299,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                             children: [
                                               Text('$action • ₹$amt', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
-                                              Text('Reason: ${req['reason']}', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                              Text('Reason: ${req['reason']}', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),

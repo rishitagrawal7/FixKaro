@@ -186,7 +186,7 @@ class _AdminSearchDiscoveryViewState extends State<AdminSearchDiscoveryView>
                                     title: Text(z['queryText'] ?? '', style: const TextStyle(color: Colors.white)),
                                     trailing: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(color: Colors.red.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                                      decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)),
                                       child: Text('${z['count']} zero-results', style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 12)),
                                     ),
                                   ),
@@ -210,7 +210,7 @@ class _AdminSearchDiscoveryViewState extends State<AdminSearchDiscoveryView>
                                       subtitle: Text('Synonyms: ${syn['synonyms']}', style: const TextStyle(color: Colors.white70)),
                                       trailing: Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(color: Colors.blue.withOpacity(0.2), borderRadius: BorderRadius.circular(4)),
+                                        decoration: BoxDecoration(color: Colors.blue.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)),
                                         child: Text(syn['isBidirectional'] == true ? 'BIDIRECTIONAL' : 'ONE-WAY', style: const TextStyle(color: Colors.blueAccent, fontSize: 11)),
                                       ),
                                     ),
@@ -233,7 +233,7 @@ class _AdminSearchDiscoveryViewState extends State<AdminSearchDiscoveryView>
         decoration: BoxDecoration(
           color: const Color(0xFF1E293B),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.3)),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

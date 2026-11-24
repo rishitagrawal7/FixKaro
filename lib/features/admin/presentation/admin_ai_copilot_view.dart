@@ -14,7 +14,7 @@ class _AdminAiCopilotViewState extends State<AdminAiCopilotView> {
   final ScrollController _scrollController = ScrollController();
 
   bool _isQuerying = false;
-  List<Map<String, dynamic>> _messages = [];
+  final List<Map<String, dynamic>> _messages = [];
   List<Map<String, dynamic>> _history = [];
 
   static const _suggestedQuestions = [
@@ -126,7 +126,7 @@ class _AdminAiCopilotViewState extends State<AdminAiCopilotView> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               itemCount: _suggestedQuestions.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (_, i) {
                 final q = _suggestedQuestions[i];
                 return ActionChip(

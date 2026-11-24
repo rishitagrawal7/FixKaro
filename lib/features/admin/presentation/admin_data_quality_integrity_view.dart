@@ -207,7 +207,7 @@ class _AdminDataQualityIntegrityViewState extends State<AdminDataQualityIntegrit
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: issues.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = issues[idx];
                       final isCritical = item['severity'] == 'CRITICAL';

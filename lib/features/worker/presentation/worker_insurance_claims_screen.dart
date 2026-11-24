@@ -350,7 +350,7 @@ class _FileClaimModalState extends State<_FileClaimModal> {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
-              value: _claimType,
+              initialValue: _claimType,
               decoration: const InputDecoration(labelText: 'Claim Type'),
               items: const [
                 DropdownMenuItem(value: 'TOOL_DAMAGE_TRANSIT', child: Text('Tool & Equipment Damage in Transit')),

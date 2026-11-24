@@ -142,7 +142,7 @@ class _WorkerFeedbackScreenState extends State<WorkerFeedbackScreen> with Single
                   ),
                   const SizedBox(height: 18),
                   DropdownButtonFormField<String>(
-                    value: _category,
+                    initialValue: _category,
                     decoration: const InputDecoration(labelText: 'Feedback Category'),
                     items: _categories.map((c) => DropdownMenuItem(value: c.value, child: Text(c.label))).toList(),
                     onChanged: (val) {

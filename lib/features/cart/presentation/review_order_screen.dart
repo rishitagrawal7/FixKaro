@@ -60,7 +60,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
   late final String _idempotencyKey;
 
   BookingQuote? _serverQuote;
-  bool _quoteLoading = true;
   String? _quoteError;
   bool _isServiceable = true;
 
@@ -72,12 +71,10 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
         'idemp_cart_${DateTime.now().millisecondsSinceEpoch}_${widget.cartItems.length}';
     if (!widget.initialIsServiceable) {
       _isServiceable = false;
-      _quoteLoading = false;
       _quoteError =
           'Location PIN code ${widget.address.pincode} is currently not serviceable. Please choose a different address to proceed.';
     } else if (widget.initialQuote != null) {
       _serverQuote = widget.initialQuote;
-      _quoteLoading = false;
       _isServiceable = true;
     } else {
       _fetchQuote();
@@ -86,7 +83,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
 
   Future<void> _fetchQuote() async {
     setState(() {
-      _quoteLoading = true;
       _quoteError = null;
     });
     try {
@@ -104,7 +100,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
       if (mounted) {
         setState(() {
           _serverQuote = quote;
-          _quoteLoading = false;
           _isServiceable = true;
         });
       }
@@ -115,7 +110,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           msg.contains('not currently serviceable');
       if (mounted) {
         setState(() {
-          _quoteLoading = false;
           _isServiceable = !notServiceable;
           _quoteError = notServiceable
               ? 'This address (PIN: ${widget.address.pincode}) is not currently serviceable. Please choose a different address.'
@@ -156,10 +150,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
       final quote = _serverQuote;
       final totalAmount = quote != null ? quote.totalRupees : widget.cartItems.fold(0.0, (sum, item) => sum + item.itemTotal);
 
-      final paymentStatus =
-          _selectedPaymentMethod == PaymentMethodType.payOnCompletion
-              ? 'Pending'
-              : 'Paid Online';
+      final initialPaymentStatus = 'Pending';
 
       final scheduledStart = _buildScheduledStart(widget.date, widget.timeSlot);
       final items = widget.cartItems
@@ -214,7 +205,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
             couponCode: widget.couponCode,
             discountAmount: widget.discountAmount,
             paymentMethod: _selectedPaymentMethod.displayName,
-            paymentStatus: paymentStatus,
+            paymentStatus: initialPaymentStatus,
             idempotencyKey: _idempotencyKey,
           );
           bookingId = localBooking.id;
@@ -242,7 +233,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           couponCode: widget.couponCode,
           discountAmount: widget.discountAmount,
           paymentMethod: _selectedPaymentMethod.displayName,
-          paymentStatus: paymentStatus,
+          paymentStatus: initialPaymentStatus,
           idempotencyKey: _idempotencyKey,
         );
         bookingId = localBooking.id;
@@ -256,6 +247,11 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
       );
 
       if (!paymentResult.isSuccess) {
+        _bookingRepository.updatePaymentStatus(
+          bookingId,
+          paymentStatus: 'Payment Failed',
+          paymentMethod: _selectedPaymentMethod.displayName,
+        );
         if (mounted) {
           setState(() {
             _isSubmitting = false;
@@ -266,26 +262,18 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
         return;
       }
 
-      final confirmedBooking = _bookingRepository.createCartBooking(
-        cartItems: widget.cartItems,
-        address: widget.address,
-        date: widget.date,
-        timeSlot: widget.timeSlot,
-        recipient: widget.recipient,
-        instructions: widget.instructions,
-        couponCode: widget.couponCode,
-        discountAmount: widget.discountAmount,
+      _bookingRepository.updatePaymentStatus(
+        bookingId,
+        paymentStatus: _selectedPaymentMethod == PaymentMethodType.payOnCompletion
+            ? 'Pending'
+            : 'Paid Online',
         paymentMethod: _selectedPaymentMethod.displayName,
-        paymentStatus: paymentStatus,
-        idempotencyKey: _idempotencyKey,
-      ).copyWith(id: bookingId);
+      );
 
-      // Update local notifier so it is immediately visible in My Bookings
-      final currentBookings =
-          List<BookingModel>.from(_bookingRepository.bookingsNotifier.value);
-      currentBookings.removeWhere((b) => b.id == confirmedBooking.id);
-      currentBookings.insert(0, confirmedBooking);
-      _bookingRepository.bookingsNotifier.value = currentBookings;
+      final confirmedBooking = _bookingRepository.bookingsNotifier.value.firstWhere(
+        (b) => b.id == bookingId,
+        orElse: () => _bookingRepository.bookingsNotifier.value.first,
+      );
 
       // Clear customer cart after booking confirmation
       _cartRepository.clearCart();
@@ -323,8 +311,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
     final displayedSubtotal = quote?.subtotalRupees ?? fallbackPricing.basePrice;
     final displayedServiceFee = fallbackPricing.serviceFee;
     final displayedTax = quote?.taxRupees ?? fallbackPricing.tax;
-    final displayedDiscount = quote != null ? quote.discountRupees : widget.discountAmount;
-    final displayedExpressFee = quote?.expressFeeRupees ?? 0.0;
     final displayedTotal = quote?.totalRupees ?? fallbackPricing.totalAmount;
 
     final months = [

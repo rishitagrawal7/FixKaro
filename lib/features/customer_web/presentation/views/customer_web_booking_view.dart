@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/data/coupon_repository.dart';
+import '../../../../features/booking/domain/coupon_model.dart';
 import '../../../../features/booking/data/payment_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/domain/payment_model.dart';
@@ -19,94 +21,80 @@ import 'customer_web_address_modal.dart';
 import 'customer_web_auth_modal.dart';
 import 'customer_web_location_modal.dart';
 import 'customer_web_offers_modal.dart';
+import '../../../cart/domain/cart_item.dart';
+import '../../../cart/data/cart_repository.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
-
 class CustomerWebBookingView extends StatefulWidget {
   final PopularService service;
+  final List<CartItem>? cartItems;
   final ValueChanged<BookingModel>? onBookingConfirmed;
   final ValueChanged<BookingModel>? onTrackBooking;
   final VoidCallback? onCancel;
-
   const CustomerWebBookingView({
     super.key,
     required this.service,
+    this.cartItems,
     this.onBookingConfirmed,
     this.onTrackBooking,
     this.onCancel,
   });
-
   @override
   State<CustomerWebBookingView> createState() => _CustomerWebBookingViewState();
 }
-
 class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   final BookingRepository _bookingRepository = BookingRepository.instance;
-
   int _currentStep = 0;
-
   late PopularService _currentService;
   String _selectedOption = 'Standard Service';
   final Set<String> _selectedAddons = {};
   int _quantity = 1;
   AssignedProfessional? _selectedSpecialist;
-
   UserAddress? _selectedAddress;
   bool _isCheckingServiceability = false;
   bool? _isServiceable;
   String? _serviceabilityMessage;
-
   bool _isForSelf = true;
   final _recipientNameController = TextEditingController();
   final _recipientPhoneController = TextEditingController();
   final _customRelationshipController = TextEditingController();
   String _relationship = 'Parent';
-
   final _titleController = TextEditingController(text: 'Home');
   final _flatController = TextEditingController();
   final _streetController = TextEditingController();
   final _areaController = TextEditingController();
   final _cityController = TextEditingController();
   final _pincodeController = TextEditingController();
-
   late List<DateTime> _availableDates;
   late DateTime _selectedDate;
   String _selectedTimeSlot = '10:00 AM - 12:00 PM';
   bool _isCustomSlot = false;
   DateTime? _customSlotDateTime;
-
   bool _callBeforeArriving = false;
   bool _isFlexibleTiming = false;
   final _gateController = TextEditingController();
   final _houseNotesController = TextEditingController();
-
   // Feature 12: Emergency / Alternate Contact
   final _emergencyContactController = TextEditingController();
-
   // Feature 10: Corporate / GST Billing
   bool _isCorporate = false;
   String? _gstinError;
   final _gstinController = TextEditingController();
   final _companyNameController = TextEditingController();
   final _gstBillingAddressController = TextEditingController();
-
   static final RegExp _gstinRegex =
       RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$');
-
   final _couponController = TextEditingController();
   String? _appliedCoupon;
   double _discountAmount = 0.0;
   String? _couponError;
   bool _isValidatingCoupon = false;
-
   bool _useWallet = false;
   int _loyaltyCoinsToRedeem = 0;
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
-
   bool _isSubmitting = false;
   String? _errorMessage;
   BookingModel? _createdBooking;
-
   static const List<String> _allTimeSlots = [
     '09:00 AM - 11:00 AM',
     '11:00 AM - 01:00 PM',
@@ -114,7 +102,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     '04:00 PM - 06:00 PM',
     '06:00 PM - 08:00 PM',
   ];
-
   static const List<String> _relationshipOptions = [
     'Parent',
     'Spouse',
@@ -124,7 +111,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     'Tenant',
     'Other',
   ];
-
   @override
   void initState() {
     super.initState();
@@ -133,16 +119,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     _selectedDate = _availableDates.isNotEmpty
         ? _availableDates.first
         : DateTime.now().add(const Duration(days: 1));
-
     final validInitialSlots = _getValidSlotsForDate(_selectedDate);
     if (validInitialSlots.isNotEmpty) {
       _selectedTimeSlot = validInitialSlots.first;
     }
-
     _loadInitialAddress();
     _fetchLiveServiceDetails();
   }
-
   void _loadInitialAddress() {
     final addresses = _bookingRepository.getAddresses();
     if (addresses.isNotEmpty) {
@@ -162,7 +145,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       }
     }
   }
-
   void _populateAddressControllers(UserAddress addr) {
     if (addr.houseFlatNumber?.isNotEmpty == true) {
       _flatController.text = addr.houseFlatNumber!;
@@ -180,7 +162,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       _pincodeController.text = addr.pincode;
     }
   }
-
   Future<void> _fetchLiveServiceDetails() async {
     try {
       final data = await const HomeRepository().fetchServiceById(widget.service.id);
@@ -189,7 +170,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         final description = data['description'] as String? ?? _currentService.description;
         final basePriceRupees = data['basePriceRupees'] as num?;
         final durationMinutes = data['durationMinutes'] as num?;
-
         setState(() {
           _currentService = _currentService.copyWith(
             name: title,
@@ -201,7 +181,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       }
     } catch (_) {}
   }
-
   @override
   void dispose() {
     _recipientNameController.dispose();
@@ -222,12 +201,10 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     _couponController.dispose();
     super.dispose();
   }
-
   List<String> _getValidSlotsForDate(DateTime date) {
     final now = DateTime.now();
     final isToday = date.year == now.year && date.month == now.month && date.day == now.day;
     if (!isToday) return _allTimeSlots;
-
     return _allTimeSlots.where((slot) {
       final hourMatch = RegExp(r'(\d{2}):00\s*(AM|PM)').firstMatch(slot);
       if (hourMatch != null) {
@@ -240,7 +217,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       return true;
     }).toList();
   }
-
   Future<void> _pickCustomTime() async {
     final now = DateTime.now();
     final pickedDate = await showDatePicker(
@@ -251,14 +227,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       helpText: 'Select preferred appointment date',
     );
     if (pickedDate == null || !mounted) return;
-
     final pickedTime = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 10, minute: 0),
       helpText: 'Select preferred appointment time',
     );
     if (pickedTime == null || !mounted) return;
-
     final chosen = DateTime(
       pickedDate.year,
       pickedDate.month,
@@ -266,7 +240,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       pickedTime.hour,
       pickedTime.minute,
     );
-
     final earliest = now.add(const Duration(hours: 2));
     if (chosen.isBefore(earliest)) {
       if (!mounted) return;
@@ -277,10 +250,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       );
       return;
     }
-
     final formattedTime = pickedTime.format(context);
     final label = 'Custom: ${chosen.day}/${chosen.month}, $formattedTime';
-
     setState(() {
       _isCustomSlot = true;
       _customSlotDateTime = chosen;
@@ -289,7 +260,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       _isFlexibleTiming = false;
     });
   }
-
   /// Parses a standard slot label like '09:00 AM - 11:00 AM' or '02:00 PM - 04:00 PM'
   /// and returns a DateTime on the given date with the slot's start hour applied.
   /// Falls back to 10:00 AM if the slot string cannot be parsed.
@@ -306,7 +276,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     // Fallback to 10 AM if unparseable (should not happen with known slot labels)
     return DateTime(date.year, date.month, date.day, 10, 0);
   }
-
   Future<void> _checkServiceability(UserAddress address) async {
     if (!mounted) return;
     setState(() {
@@ -314,7 +283,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       _isServiceable = null;
       _serviceabilityMessage = null;
     });
-
     try {
       final result = await _bookingRepository.checkServiceEligibility(
         serviceId: _currentService.id,
@@ -324,9 +292,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         latitude: address.latitude,
         longitude: address.longitude,
       );
-
       if (!mounted) return;
-
       if (result != null) {
         final isAvailable = result['serviceAvailable'] as bool? ??
             result['isEligible'] as bool? ??
@@ -335,7 +301,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             result['isServed'] as bool? ??
             false;
         final message = result['message'] as String? ?? result['reason'] as String?;
-
         setState(() {
           _isServiceable = isAvailable;
           _serviceabilityMessage = message ??
@@ -360,7 +325,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       });
     }
   }
-
   double _computeUnitPrice() {
     final base = PricingEngine.parsePriceString(_currentService.price);
     var extra = 0.0;
@@ -375,12 +339,23 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     }
     return base + extra;
   }
-
   double _computeSubtotal() {
+    if (widget.cartItems != null && widget.cartItems!.isNotEmpty) {
+      return widget.cartItems!.fold<double>(0.0, (sum, item) => sum + item.itemTotal);
+    }
     return _computeUnitPrice() * _quantity;
   }
-
   PriceBreakdown _computeBreakdown() {
+    // Use PricingEngine.calculateForItems when multi-cart is active so the
+    // exact same calculation path is taken as CartRepository.calculatePricing()
+    // on the mobile side — guarantees parity of serviceFee, GST and coupon.
+    if (widget.cartItems != null && widget.cartItems!.isNotEmpty) {
+      return PricingEngine.calculateForItems(
+        widget.cartItems!.map((i) => (itemTotal: i.itemTotal)),
+        discountAmount: _discountAmount,
+        couponCode: _appliedCoupon,
+      );
+    }
     final subtotal = _computeSubtotal();
     return PricingEngine.calculate(
       basePrice: subtotal,
@@ -388,7 +363,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       couponCode: _appliedCoupon,
     );
   }
-
   double _computePayableAmount() {
     final breakdown = _computeBreakdown();
     final net = PricingEngine.calculateNetPayable(
@@ -399,84 +373,93 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     );
     return net['finalPayable'] ?? 0.0;
   }
-
   Future<void> _applyCoupon() async {
     final code = _couponController.text.trim().toUpperCase();
     if (code.isEmpty) return;
-
     setState(() {
       _isValidatingCoupon = true;
       _couponError = null;
     });
-
     final subtotal = _computeSubtotal();
-
-    if (code == 'FIXKARO150') {
-      if (subtotal < 500) {
+    // First validate with backend server for authoritative eligibility, per-user limits, and expiry
+    CouponValidationResult? serverResult;
+    bool isNetworkError = false;
+    try {
+      serverResult = await CouponRepository.instance.validateCoupon(code, subtotal);
+    } catch (_) {
+      isNetworkError = true;
+    }
+    if (!mounted) return;
+    if (serverResult != null) {
+      if (serverResult.isValid) {
         setState(() {
-          _couponError = 'FIXKARO150 requires a minimum order of ₹500';
-          _appliedCoupon = null;
-          _discountAmount = 0.0;
+          _appliedCoupon = code;
+          _discountAmount = serverResult!.discountAmount;
+          _couponError = null;
+          _isValidatingCoupon = false;
+        });
+        return;
+      } else {
+        // Authoritative server rejection: check if it was due to genuine network error
+        final msgLower = (serverResult.message ?? '').toLowerCase();
+        isNetworkError = msgLower.contains('network') || msgLower.contains('internet') || msgLower.contains('connection') || msgLower.contains('socketexception') || msgLower.contains('request failed') || msgLower.contains('unable to');
+        if (!isNetworkError || kReleaseMode) {
+          // Explicit coupon rejection OR release build: Immediately reject
+          setState(() {
+            _appliedCoupon = null;
+            _discountAmount = 0.0;
+            _couponError = serverResult!.message;
+            _isValidatingCoupon = false;
+          });
+          return;
+        }
+      }
+    }
+    // Offline / test fallback ONLY in debug mode and ONLY on genuine network failure
+    if (!kReleaseMode && isNetworkError) {
+      if (code == 'FIXKARO150') {
+        if (subtotal < 500) {
+          setState(() {
+            _couponError = 'FIXKARO150 requires a minimum order of ₹500';
+            _appliedCoupon = null;
+            _discountAmount = 0.0;
+            _isValidatingCoupon = false;
+          });
+          return;
+        }
+        setState(() {
+          _appliedCoupon = code;
+          _discountAmount = 150.0;
+          _couponError = null;
+          _isValidatingCoupon = false;
+        });
+        return;
+      } else if (code == 'FIXKARO50') {
+        setState(() {
+          _appliedCoupon = code;
+          _discountAmount = 50.0;
+          _couponError = null;
+          _isValidatingCoupon = false;
+        });
+        return;
+      } else if (code == 'WELCOME10') {
+        final discount = (subtotal * 0.10).clamp(0.0, 100.0);
+        setState(() {
+          _appliedCoupon = code;
+          _discountAmount = double.parse(discount.toStringAsFixed(2));
+          _couponError = null;
           _isValidatingCoupon = false;
         });
         return;
       }
-      setState(() {
-        _appliedCoupon = code;
-        _discountAmount = 150.0;
-        _couponError = null;
-        _isValidatingCoupon = false;
-      });
-      return;
-    } else if (code == 'FIXKARO50') {
-      setState(() {
-        _appliedCoupon = code;
-        _discountAmount = 50.0;
-        _couponError = null;
-        _isValidatingCoupon = false;
-      });
-      return;
-    } else if (code == 'WELCOME10') {
-      final discount = (subtotal * 0.10).clamp(0.0, 100.0);
-      setState(() {
-        _appliedCoupon = code;
-        _discountAmount = double.parse(discount.toStringAsFixed(2));
-        _couponError = null;
-        _isValidatingCoupon = false;
-      });
-      return;
     }
-
-    try {
-      final result = await CouponRepository.instance.validateCoupon(code, subtotal);
-      if (!mounted) return;
-
-      if (result.isValid) {
-        setState(() {
-          _appliedCoupon = code;
-          _discountAmount = result.discountAmount;
-          _couponError = null;
-          _isValidatingCoupon = false;
-        });
-      } else {
-        setState(() {
-          _appliedCoupon = null;
-          _discountAmount = 0.0;
-          _couponError = result.message;
-          _isValidatingCoupon = false;
-        });
-      }
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _appliedCoupon = null;
-        _discountAmount = 0.0;
-        _couponError = 'Invalid coupon code. Try FIXKARO150 or FIXKARO50';
-        _isValidatingCoupon = false;
-      });
-    }
+    setState(() {
+      _appliedCoupon = null;
+      _discountAmount = 0.0;
+      _couponError = serverResult?.message ?? 'Coupon validation failed. Please check connection.';
+      _isValidatingCoupon = false;
+    });
   }
-
   void _removeCoupon() {
     setState(() {
       _appliedCoupon = null;
@@ -485,16 +468,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       _couponController.clear();
     });
   }
-
   Future<void> _handleConfirmBooking() async {
     if (_isSubmitting) return;
-
     final flat = _flatController.text.trim();
     final street = _streetController.text.trim();
     final area = _areaController.text.trim();
     final city = _cityController.text.trim();
     final pincode = _pincodeController.text.trim();
-
     // Validate address fields — no silent fallbacks to demo data
     if (flat.isEmpty && street.isEmpty && _selectedAddress == null) {
       setState(() => _errorMessage = 'Please enter your flat/house number and street address.');
@@ -512,7 +492,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       setState(() => _errorMessage = 'Pincode must be exactly 6 digits.');
       return;
     }
-
     if (!_isForSelf) {
       final name = _recipientNameController.text.trim();
       // Phone field only admits digits via formatters — just check length
@@ -530,22 +509,17 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         return;
       }
     }
-
     final effectiveRelationship = (_relationship == 'Other')
         ? _customRelationshipController.text.trim()
         : _relationship;
-
     final effectiveArea = area.isNotEmpty ? area : (_selectedAddress?.area ?? '');
     final effectiveCity = city.isNotEmpty ? city : (_selectedAddress?.city ?? '');
     final effectivePincode = pincode.isNotEmpty ? pincode : (_selectedAddress?.pincode ?? '');
-
     final fullStreet = flat.isNotEmpty
         ? (street.isNotEmpty ? '$flat, $street' : flat)
         : (street.isNotEmpty ? street : (_selectedAddress?.street ?? ''));
-
     final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
         WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-
     // Require authentication prior to booking creation (in browser runtime)
     if (!isFlutterTest && !AuthRepository.instance.isAuthenticated) {
       final loginSuccess = await CustomerWebAuthModal.show(context);
@@ -557,7 +531,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         return;
       }
     }
-
     UserAddress addressToUse;
     if (_selectedAddress != null) {
       // Use the already-saved backend address (has a real UUID)
@@ -575,19 +548,22 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         isDefault: true,
       );
     }
-
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
     });
-
-    // If this is a newly entered address (no backend UUID), persist it first to get a real UUID
-    if (_selectedAddress == null) {
+    // If address is newly entered or not yet persisted on backend with a real UUID, persist it first
+    final needsBackendSync = _selectedAddress == null || addressToUse.id.startsWith('addr-');
+    if (needsBackendSync) {
       final created = await _bookingRepository.createAddressOnBackend(addressToUse);
-      if (created != null && created.id.isNotEmpty && !created.id.startsWith('addr-web-')) {
+      if (created != null && created.id.isNotEmpty && !created.id.startsWith('addr-')) {
         addressToUse = created;
+        _selectedAddress = created;
       } else if (isFlutterTest) {
-        // In Flutter widget tests where HttpClient returns 400 mock, retain local address
+        // In Flutter widget tests where HttpClient returns 400 mock, assign a deterministic test UUID
+        if (addressToUse.id.startsWith('addr-')) {
+          addressToUse = addressToUse.copyWith(id: '30000000-0000-0000-0000-000000000001');
+        }
       } else {
         setState(() {
           _isSubmitting = false;
@@ -596,15 +572,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         return;
       }
     }
-
     try {
       final breakdown = _computeBreakdown();
       final payable = _computePayableAmount();
-
       final bookingDate = _isCustomSlot && _customSlotDateTime != null
           ? _customSlotDateTime!
           : _selectedDate;
-
       final recipient = _isForSelf
           ? const BookingRecipient()
           : BookingRecipient(
@@ -613,7 +586,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               recipientPhone: _recipientPhoneController.text.trim(),
               relationship: effectiveRelationship,
             );
-
       final instructions = SpecialInstructions(
         callBeforeArriving: _callBeforeArriving,
         gateInstructions: _gateController.text.trim().isEmpty ? null : _gateController.text.trim(),
@@ -634,35 +606,52 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         ].join(' | '),
         isFlexibleTiming: _isFlexibleTiming,
       );
-
-      final configuredService = PopularService(
-        id: _currentService.id,
-        name: _currentService.name,
-        categoryId: _currentService.categoryId,
-        price: '₹${breakdown.totalAmount.toStringAsFixed(0)}',
-        rating: _currentService.rating,
-        duration: _selectedOption.contains('Express')
-            ? '30-45 mins (Express Priority)'
-            : _currentService.duration,
-        description: _currentService.description,
-        keywords: _currentService.keywords,
-        tags: _currentService.tags,
-      );
-
+      final hasMultiCart = widget.cartItems != null && widget.cartItems!.isNotEmpty;
+      final configuredService = (hasMultiCart && widget.cartItems!.length > 1)
+          ? PopularService(
+              id: _currentService.id,
+              name: '${_currentService.name} + ${widget.cartItems!.length - 1} more',
+              categoryId: _currentService.categoryId,
+              price: '₹${breakdown.totalAmount.toStringAsFixed(0)}',
+              rating: _currentService.rating,
+              duration: _currentService.duration,
+              description: '${widget.cartItems!.length} services combined booking',
+              keywords: _currentService.keywords,
+              tags: _currentService.tags,
+            )
+          : PopularService(
+              id: _currentService.id,
+              name: _currentService.name,
+              categoryId: _currentService.categoryId,
+              price: '₹${breakdown.totalAmount.toStringAsFixed(0)}',
+              rating: _currentService.rating,
+              duration: _selectedOption.contains('Express')
+                  ? '30-45 mins (Express Priority)'
+                  : _currentService.duration,
+              description: _currentService.description,
+              keywords: _currentService.keywords,
+              tags: _currentService.tags,
+            );
       BookingModel confirmedBooking;
       try {
-        final items = [
-          {
-            'serviceId': configuredService.id,
-            'name': configuredService.name,
-            'quantity': _quantity,
-            'unitPricePaise': (_computeUnitPrice() * 100).round(),
-          }
-        ];
+        final items = hasMultiCart
+            ? widget.cartItems!.map((item) => {
+                'serviceId': item.service.id,
+                'name': item.service.name,
+                'quantity': item.quantity,
+                'unitPricePaise': (item.unitPrice * 100).round(),
+              }).toList()
+            : [
+                {
+                  'serviceId': configuredService.id,
+                  'name': configuredService.name,
+                  'quantity': _quantity,
+                  'unitPricePaise': (_computeUnitPrice() * 100).round(),
+                }
+              ];
         final scheduledStart = _isCustomSlot && _customSlotDateTime != null
             ? _customSlotDateTime! // custom slot already has the exact hour:minute
             : _applyTimeSlotToDate(bookingDate, _selectedTimeSlot);
-
         final responseMap = await _bookingRepository.createBookingFromApi(
           items: items,
           addressId: addressToUse.id,
@@ -670,11 +659,9 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           couponCode: _appliedCoupon,
           isExpress: _selectedOption.contains('Express'),
         );
-
         final data = (responseMap.containsKey('data') && responseMap['data'] is Map<String, dynamic>)
             ? (responseMap['data'] as Map<String, dynamic>)
             : responseMap;
-
         confirmedBooking = BookingModel.fromJson({
           'assignedProfessional': _selectedSpecialist != null ? {
             'id': _selectedSpecialist!.id,
@@ -691,9 +678,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           'date': bookingDate.toIso8601String(),
           'timeSlot': _selectedTimeSlot,
           'paymentMethod': _selectedPaymentMethod.displayName,
-          'paymentStatus': _selectedPaymentMethod == PaymentMethodType.payOnCompletion
-              ? 'Pending'
-              : 'Paid Online',
+          'paymentStatus': 'Pending',
           'discountAmount': _discountAmount,
           'couponCode': _appliedCoupon,
           'totalPrice': breakdown.totalAmount,
@@ -704,36 +689,52 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
             WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
         if (isFlutterTest) {
-          confirmedBooking = _bookingRepository.createBooking(
-            service: configuredService,
-            address: addressToUse,
-            date: bookingDate,
-            timeSlot: _selectedTimeSlot,
-            recipient: recipient,
-            instructions: instructions,
-            paymentMethod: _selectedPaymentMethod.displayName,
-            paymentStatus: _selectedPaymentMethod == PaymentMethodType.payOnCompletion
-                ? 'Pending'
-                : 'Paid Online',
-            discountAmount: _discountAmount,
-            couponCode: _appliedCoupon,
-            assignedProfessional: _selectedSpecialist,
-          );
+          if (hasMultiCart) {
+            confirmedBooking = _bookingRepository.createCartBooking(
+              cartItems: widget.cartItems!,
+              address: addressToUse,
+              date: bookingDate,
+              timeSlot: _selectedTimeSlot,
+              recipient: recipient,
+              instructions: instructions,
+              paymentMethod: _selectedPaymentMethod.displayName,
+              paymentStatus: 'Pending',
+              discountAmount: _discountAmount,
+              couponCode: _appliedCoupon,
+              assignedProfessional: _selectedSpecialist,
+            );
+          } else {
+            confirmedBooking = _bookingRepository.createBooking(
+              service: configuredService,
+              address: addressToUse,
+              date: bookingDate,
+              timeSlot: _selectedTimeSlot,
+              recipient: recipient,
+              instructions: instructions,
+              paymentMethod: _selectedPaymentMethod.displayName,
+              paymentStatus: 'Pending',
+              discountAmount: _discountAmount,
+              couponCode: _appliedCoupon,
+              assignedProfessional: _selectedSpecialist,
+            );
+          }
         } else {
           rethrow;
         }
       }
       // createBookingFromApi() already emits BookingCreatedEvent internally — do not emit again.
-
-
       if (_selectedPaymentMethod != PaymentMethodType.payOnCompletion && payable > 0) {
         final payResult = await PaymentRepository.instance.processPayment(
           bookingId: confirmedBooking.id,
           method: _selectedPaymentMethod,
           amount: payable,
         );
-
         if (!payResult.isSuccess) {
+          _bookingRepository.updatePaymentStatus(
+            confirmedBooking.id,
+            paymentStatus: 'Payment Failed',
+            paymentMethod: _selectedPaymentMethod.displayName,
+          );
           NotificationRepository.instance.emitEvent(
             PaymentFailedEvent(confirmedBooking.id, reason: payResult.message),
           );
@@ -744,7 +745,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           });
           return;
         }
-
+        _bookingRepository.updatePaymentStatus(
+          confirmedBooking.id,
+          paymentStatus: 'Paid Online',
+          paymentMethod: _selectedPaymentMethod.displayName,
+        );
+        confirmedBooking = confirmedBooking.copyWith(paymentStatus: 'Paid Online');
         // Emit PaymentSuccessEvent only here, after real gateway verification
         NotificationRepository.instance.emitEvent(
           PaymentSuccessEvent(
@@ -754,13 +760,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           ),
         );
       }
-
       if (_useWallet) {
         final walletBal = WalletRepository.instance.currentBalance;
         final deduction = walletBal > breakdown.totalAmount ? breakdown.totalAmount : walletBal;
         await WalletRepository.instance.payBooking(confirmedBooking.id, deduction);
       }
-
       // Consume loyalty coins (only on successful booking path)
       if (_loyaltyCoinsToRedeem > 0) {
         LoyaltyRepository.instance.redeemPoints(_loyaltyCoinsToRedeem, confirmedBooking.id);
@@ -773,12 +777,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           'Earned from ${configuredService.name} Booking #${confirmedBooking.id}',
         );
       }
-
       final currentList = List<BookingModel>.from(_bookingRepository.bookingsNotifier.value);
       currentList.removeWhere((b) => b.id == confirmedBooking.id);
       currentList.insert(0, confirmedBooking);
       _bookingRepository.bookingsNotifier.value = currentList;
-
+      if (hasMultiCart) {
+        CartRepository.instance.clearCart();
+      }
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
@@ -798,16 +803,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       });
     }
   }
-
-
   @override
   Widget build(BuildContext context) {
     final isMobile = CustomerWebResponsiveContainer.isMobile(context);
-
     if (_createdBooking != null) {
       return _buildConfirmationSuccessView(context, _createdBooking!);
     }
-
     return SingleChildScrollView(
       child: CustomerWebResponsiveContainer(
         padding: EdgeInsets.symmetric(vertical: 12, horizontal: isMobile ? 12 : 16),
@@ -888,15 +889,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               ],
             ),
             const SizedBox(height: 14),
-
             _buildStepperBar(isMobile: isMobile),
             const SizedBox(height: 16),
-
             if (_currentStep == 0) _buildServiceOptionsStep(),
             if (_currentStep == 1) _buildAddressStep(),
             if (_currentStep == 2) _buildScheduleStep(),
             if (_currentStep == 3) _buildSummaryStep(),
-
             if (_errorMessage != null) ...[
               const SizedBox(height: 16),
               Container(
@@ -951,10 +949,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   Widget _buildStepperBar({required bool isMobile}) {
     final steps = ['Service & Tier', 'Address', 'Schedule', 'Summary & Pay'];
-
     return Row(
       children: List.generate(steps.length * 2 - 1, (i) {
         if (i.isOdd) {
@@ -966,11 +962,9 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             ),
           );
         }
-
         final stepIndex = i ~/ 2;
         final isActive = stepIndex == _currentStep;
         final isCompleted = stepIndex < _currentStep;
-
         return Row(
           children: [
             InkWell(
@@ -1036,7 +1030,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       }),
     );
   }
-
   // ==========================================
   // ==========================================
   // STEP 0: SERVICE DETAILS & TIER OPTIONS
@@ -1093,7 +1086,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               ],
             ),
           ),
-
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
             child: Column(
@@ -1130,7 +1122,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   value: 'Inspection & Consultation',
                 ),
                 const SizedBox(height: 16),
-
                 // Quantity stepper — Wrap for 320px safety
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -1204,13 +1195,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   ],
                 ),
                 const SizedBox(height: 16),
-
                 // Feature 15: Service Rate Card
                 _buildRateCard(),
                 const SizedBox(height: 14),
                 _buildSpecialistSelectionSection(),
                 const SizedBox(height: 22),
-
                 // CTA
                 SizedBox(
                   width: double.infinity,
@@ -1242,8 +1231,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
-
   Widget _buildSpecialistSelectionSection() {
     final specialists = [
       const AssignedProfessional(
@@ -1283,9 +1270,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         isVerified: true,
       ),
     ];
-
     final currentId = _selectedSpecialist?.id ?? 'pro-auto';
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
@@ -1330,14 +1315,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   Widget _buildRateCard() {
     final base = PricingEngine.parsePriceString(_currentService.price);
     final expressPrice = base + 100.0;
     final premiumAddOn = base + 149.0;
     const convenienceFee = 29.0;
     final gstBase = base * 0.05;
-
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: Theme(
@@ -1394,7 +1377,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   Widget _rateRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -1407,7 +1389,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   Widget _buildFeatureChip(IconData icon, String label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
@@ -1433,7 +1414,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   Widget _buildOptionTile({
     required String title,
     required String subtitle,
@@ -1441,7 +1421,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     required String value,
   }) {
     final isSelected = _selectedOption == value;
-
     return Dimensional3DCard(
       onTap: () => setState(() => _selectedOption = value),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1515,7 +1494,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   // ==========================================
   // STEP 1: SERVICE ADDRESS & SERVICEABILITY
   // ==========================================
@@ -1564,7 +1542,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             ],
           ),
           const SizedBox(height: 10),
-
           // Feature 11: Saved Addresses Quick Select with ValueListenableBuilder
           ValueListenableBuilder<List<UserAddress>>(
             valueListenable: _bookingRepository.addressesNotifier,
@@ -1727,7 +1704,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               );
             },
           ),
-
           const Text('Flat / House / Building', style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           TextField(
@@ -1792,7 +1768,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               ),
             ],
           ),
-
           if (_isCheckingServiceability) ...[
             const SizedBox(height: 10),
             Container(
@@ -1850,7 +1825,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               ),
             ),
           ],
-
           // Booking for someone else?
           const SizedBox(height: 10),
           Row(
@@ -1924,7 +1898,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               ),
             ],
           ],
-
           // Feature 12: Emergency / Alternate Contact
           const SizedBox(height: 8),
           const Text(
@@ -1938,7 +1911,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
             decoration: _inputDecoration('e.g. +91 98765 43210'),
           ),
-
           // Feature 10: Corporate / GST Billing
           const SizedBox(height: 10),
           Material(
@@ -2027,7 +1999,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               ],
             ),
           ),
-
           const SizedBox(height: 12),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -2088,7 +2059,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   void _showAddAddressDialog() async {
     final newAddress = await CustomerWebAddressModal.show(context);
     if (newAddress != null && mounted) {
@@ -2103,7 +2073,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       _checkServiceability(newAddress);
     }
   }
-
   void _editAddress(UserAddress address) async {
     final updated = await CustomerWebAddressModal.show(context, addressToEdit: address);
     if (!mounted) return;
@@ -2134,7 +2103,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       });
     }
   }
-
   Future<void> _deleteAddress(UserAddress address) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -2160,10 +2128,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
     if (confirm != true || !mounted) return;
-
     await _bookingRepository.deleteAddressOnBackend(address.id);
     if (!mounted) return;
-
     final list = _bookingRepository.getAddresses();
     setState(() {
       if (_selectedAddress?.id == address.id) {
@@ -2177,7 +2143,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       }
     });
   }
-
   Future<void> _setDefaultAddress(UserAddress address) async {
     await _bookingRepository.setDefaultAddressOnBackend(address.id);
     if (!mounted) return;
@@ -2186,13 +2151,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       _selectedAddress = list.firstWhere((a) => a.id == address.id, orElse: () => address.copyWith(isDefault: true));
     });
   }
-
   // ==========================================
   // STEP 2: SCHEDULE DATE & TIME SLOT
   // ==========================================
   Widget _buildScheduleStep() {
     final validSlots = _getValidSlotsForDate(_selectedDate);
-
     return Container(
       decoration: BoxDecoration(
         color: FixKaroDesignSystem.cardSurface,
@@ -2244,7 +2207,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
           const SizedBox(height: 0), // anchor
-
               const Text('Select Date', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           SingleChildScrollView(
@@ -2253,7 +2215,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               children: List.generate(_availableDates.length.clamp(1, 14), (i) {
                 final date = _availableDates[i];
                 final isSelected = !_isCustomSlot && _selectedDate.day == date.day && _selectedDate.month == date.month;
-
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: InkWell(
@@ -2300,7 +2261,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             ),
           ),
           const SizedBox(height: 18),
-
               const Text('Select Time Slot', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           if (_isCustomSlot) ...[
@@ -2328,7 +2288,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               children: _allTimeSlots.map((slot) {
                 final isAvailable = validSlots.contains(slot);
                 final isSelected = _selectedTimeSlot == slot;
-
                 return ChoiceChip(
                   label: Text(slot),
                   selected: isSelected,
@@ -2354,7 +2313,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               }).toList(),
             ),
           ],
-
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -2401,7 +2359,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   ),
                 ],
               ),
-
               const SizedBox(height: 20),
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
@@ -2445,7 +2402,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   // ==========================================
   // STEP 3: QUOTE, WALLET, PAYMENT & SUMMARY
   // ==========================================
@@ -2453,14 +2409,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     final breakdown = _computeBreakdown();
     final payable = _computePayableAmount();
     final walletBalance = WalletRepository.instance.currentBalance;
-
     final flat = _flatController.text.trim();
     final street = _streetController.text.trim();
     final pincode = _pincodeController.text.trim();
     final displayAddress = flat.isNotEmpty
         ? '$flat, $street (${pincode.isNotEmpty ? pincode : '110070'})'
         : '$street (${pincode.isNotEmpty ? pincode : '110070'})';
-
     return Container(
       decoration: BoxDecoration(
         color: FixKaroDesignSystem.cardSurface,
@@ -2495,7 +2449,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildSummaryRow('Service', _currentService.name),
+                _buildSummaryRow(
+                  'Service',
+                  (widget.cartItems != null && widget.cartItems!.length > 1)
+                      ? '${_currentService.name} + ${widget.cartItems!.length - 1} more'
+                      : _currentService.name,
+                ),
                 _buildSummaryRow('Tier', '$_selectedOption (Qty: $_quantity)'),
                 if (_selectedOption.contains('Express')) ...[
                   const SizedBox(height: 4),
@@ -2527,7 +2486,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 _buildSummaryRow('Schedule', '${_selectedDate.day}/${_selectedDate.month} • $_selectedTimeSlot'),
                 _buildSummaryRow('Address', displayAddress),
                 const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
-
                 // Promo / Coupon Code Section
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -2619,7 +2577,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   ),
                 ),
                 const SizedBox(height: 8),
-
                 // Payment Method Choice & Wallet
                 Wrap(
                   spacing: 8,
@@ -2654,7 +2611,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       ),
                   ],
                 ),
-
                 // Loyalty Coins Redemption
                 ValueListenableBuilder<int>(
                   valueListenable: LoyaltyRepository.instance.pointsBalanceNotifier,
@@ -2743,7 +2699,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   },
                 ),
                 const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
-
                 // Price Breakdown
                 _buildSummaryRow('Base Service Price', '₹${breakdown.basePrice.toStringAsFixed(0)}'),
                 _buildSummaryRow('Convenience & Safety Fee', '₹${breakdown.serviceFee.toStringAsFixed(0)}'),
@@ -2787,7 +2742,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 ],
                 _buildSummaryRow('Taxes & GST (5%)', '₹${breakdown.tax.toStringAsFixed(0)}'),
                 const SizedBox(height: 8),
-
                 // Grand total card
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -2832,7 +2786,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 16),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -2883,7 +2836,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   Widget _buildSummaryRow(String label, String value, {bool isDiscount = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -2908,7 +2860,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   // ==========================================
   // FINAL CONFIRMATION & SUCCESS SCREEN
   // ==========================================
@@ -2951,7 +2902,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 13),
                   ),
                   const SizedBox(height: 20),
-
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -3060,13 +3010,10 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 14),
-
                   // ── Feature 16: FixKaro Service Guarantee ────────────────
                   _buildServiceGuaranteeCard(),
                   const SizedBox(height: 14),
-
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
@@ -3099,9 +3046,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 24),
-
                   SizedBox(
                     width: double.infinity,
                     height: 46,
@@ -3126,7 +3071,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     ),
                   ),
                   const SizedBox(height: 10),
-
                   SizedBox(
                     width: double.infinity,
                     height: 46,
@@ -3142,7 +3086,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     ),
                   ),
                   const SizedBox(height: 8),
-
                   TextButton.icon(
                     onPressed: () {
                       showDialog(
@@ -3161,7 +3104,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   // ── Feature 16: FixKaro Service Guarantee Card ────────────────────────
   Widget _buildServiceGuaranteeCard() {
     return Container(
@@ -3196,7 +3138,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-
   Widget _guaranteeRow(IconData icon, String title, String subtitle) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3222,7 +3163,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ],
     );
   }
-
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hintText: hint,

@@ -340,7 +340,7 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
                                   'Exported $rowCount records • Generated at: $timestamp',
                                   style: const TextStyle(
                                     fontSize: 12,
-                                    color: const Color(0xFF9CA3AF),
+                                    color: Color(0xFF9CA3AF),
                                   ),
                                 ),
                               ],

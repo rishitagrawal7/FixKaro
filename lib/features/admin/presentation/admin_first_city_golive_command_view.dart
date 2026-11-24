@@ -190,7 +190,7 @@ class _AdminFirstCityGoliveCommandViewState extends State<AdminFirstCityGoliveCo
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: cities.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = cities[idx];
                       final isApproved = item['authorizationStatus'] == 'APPROVED';

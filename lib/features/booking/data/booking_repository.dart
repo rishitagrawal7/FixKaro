@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
@@ -360,6 +361,24 @@ class BookingRepository {
       recipient: recipient,
       instructions: instructions,
       assignedProfessional: assignedProfessional,
+      startJobOtp: (() {
+        try {
+          final secureRandom = math.Random.secure();
+          return (1000 + secureRandom.nextInt(9000)).toString();
+        } catch (_) {
+          final digits = bookingId.replaceAll(RegExp(r'\D'), '');
+          return (digits.length >= 4 ? digits.substring(digits.length - 4) : digits).padLeft(4, '0').substring(0, 4);
+        }
+      })(),
+      endJobOtp: (() {
+        try {
+          final secureRandom = math.Random.secure();
+          return (1000 + secureRandom.nextInt(9000)).toString();
+        } catch (_) {
+          final digits = bookingId.replaceAll(RegExp(r'\D'), '');
+          return (digits.length >= 4 ? digits.substring(0, 4) : digits).padRight(4, '7').substring(0, 4);
+        }
+      })(),
     );
 
 
@@ -456,6 +475,24 @@ class BookingRepository {
       couponCode: couponCode,
       recipient: recipient,
       instructions: instructions,
+      startJobOtp: (() {
+        try {
+          final secureRandom = math.Random.secure();
+          return (1000 + secureRandom.nextInt(9000)).toString();
+        } catch (_) {
+          final digits = bookingId.replaceAll(RegExp(r'\D'), '');
+          return (digits.length >= 4 ? digits.substring(digits.length - 4) : digits).padLeft(4, '0').substring(0, 4);
+        }
+      })(),
+      endJobOtp: (() {
+        try {
+          final secureRandom = math.Random.secure();
+          return (1000 + secureRandom.nextInt(9000)).toString();
+        } catch (_) {
+          final digits = bookingId.replaceAll(RegExp(r'\D'), '');
+          return (digits.length >= 4 ? digits.substring(0, 4) : digits).padRight(4, '7').substring(0, 4);
+        }
+      })(),
     );
 
     if (idempotencyKey != null) {
@@ -902,6 +939,22 @@ class BookingRepository {
       debugPrint('BookingRepository: retryPayment failed: $e');
     }
     return null;
+  }
+
+  Future<bool> recordCashPaymentOnBackend(String bookingId, double amount) async {
+    try {
+      await ApiClient().post(
+        ApiConfig.cashCollectionRequest,
+        body: {
+          'bookingId': bookingId,
+          'amountPaise': (amount * 100).round(),
+        },
+      );
+      return true;
+    } catch (e) {
+      debugPrint('BookingRepository: recordCashPaymentOnBackend failed: $e');
+      return false;
+    }
   }
 
   Future<Map<String, dynamic>?> processRefund(

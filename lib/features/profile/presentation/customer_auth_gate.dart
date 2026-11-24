@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
 import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -13,7 +13,7 @@ import 'customer_login_screen.dart';
 // In release / production builds, this evaluates to false and real login is enforced.
 // ═══════════════════════════════════════════════════════════════════════════
 const bool _kDevBypassAuthFlag = bool.fromEnvironment('DEV_BYPASS_AUTH', defaultValue: false);
-bool get kDevBypassAuth => kDebugMode && _kDevBypassAuthFlag;
+bool get kDevBypassAuth => !kReleaseMode && kDebugMode && _kDevBypassAuthFlag;
 
 
 

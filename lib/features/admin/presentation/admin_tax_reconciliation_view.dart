@@ -222,7 +222,7 @@ class _AdminTaxReconciliationViewState extends State<AdminTaxReconciliationView>
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: _exceptions.length,
-                separatorBuilder: (_, __) => const Divider(),
+                separatorBuilder: (_, _) => const Divider(),
                 itemBuilder: (context, index) {
                   final exc = _exceptions[index];
                   return ListTile(

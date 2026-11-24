@@ -67,7 +67,7 @@ class _AdminInventoryViewState extends State<AdminInventoryView> with SingleTick
                       children: [
                         Text('Inventory & Spare-Parts Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                         SizedBox(height: 4),
-                        Text('Track spare parts, stock levels, manual adjustments, and job material usage.', style: TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                        Text('Track spare parts, stock levels, manual adjustments, and job material usage.', style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                       ],
                     ),
                   ),
@@ -139,7 +139,7 @@ class _AdminInventoryViewState extends State<AdminInventoryView> with SingleTick
         child: Column(
           children: [
             Text(val, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
-            Text(title, style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
+            Text(title, style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
           ],
         ),
       ),
