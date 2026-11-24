@@ -72,6 +72,7 @@ backend/test-run-*.json
 backend/test-results.json
 *.pyc
 /test_screenshots/*.png
+/assets/.3d_cache/
 
 # Logs
 *.log
