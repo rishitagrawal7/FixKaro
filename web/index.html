@@ -7,6 +7,7 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="description" content="FixKaro - Reliable, on-demand home repair and maintenance services. Book verified electricians, plumbers, appliance technicians, and carpenters online.">
+  <meta name="fixkaro-admin-host" content="">
 
   <!-- OpenGraph / Social Meta Tags -->
   <meta property="og:type" content="website">
@@ -27,10 +28,13 @@
   <!-- Theme Color -->
   <meta name="theme-color" content="#FAF8F5">
 
-  <title>FixKaro Operations Console</title>
+  <title>FixKaro - Home Services &amp; Repairs</title>
   <script>
-    if (window.location.port !== "8081" && !window.location.pathname.startsWith("/admin")) {
-      document.title = "FixKaro - Home Services & Repairs";
+    const adminHost = document.querySelector('meta[name="fixkaro-admin-host"]').content.trim().toLowerCase();
+    if (window.location.port === "8081" ||
+        window.location.pathname.startsWith("/admin") ||
+        (adminHost !== "" && window.location.hostname.toLowerCase() === adminHost)) {
+      document.title = "FixKaro Operations Console";
     }
   </script>
   <link rel="manifest" href="manifest.json">
