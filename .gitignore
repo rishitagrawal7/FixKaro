@@ -62,6 +62,10 @@ backend/.env
 backend/.env.*
 !backend/.env.example
 
+# Dependencies and test caches
+node_modules/
+**/.vitest-cache/
+
 # Logs
 *.log
 npm-debug.log*
