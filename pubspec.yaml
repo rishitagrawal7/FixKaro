@@ -73,6 +73,8 @@ flutter:
 
   assets:
     - assets/branding/
+    - assets/services/
+    - assets/categories/
 
 
   # An image asset can refer to one or more resolution-specific "variants", see
