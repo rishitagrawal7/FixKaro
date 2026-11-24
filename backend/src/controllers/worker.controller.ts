@@ -12,7 +12,7 @@ import { verifyWorkerStartJobOtp, verifyWorkerCompletionPin } from '../services/
 import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
 
 let prismaClient: PrismaClient | null = null;
-const claimedJobIds = new Set<string>();
+export const claimedJobIds = new Set<string>();
 export const workerFcmTokenStore = new Map<string, string>();
 
 export async function sendFcmNotificationToWorker(workerUserId: string, payload: { title: string; body: string; data?: Record<string, string> }) {
