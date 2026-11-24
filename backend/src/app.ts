@@ -128,7 +128,7 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       'Content-Security-Policy',
       isApiRequest
         ? "default-src 'none'; frame-ancestors 'none'"
-        : "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' 'unsafe-inline' https://unpkg.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://images.unsplash.com https://*.unsplash.com https://media.fixkaro.in; connect-src 'self' https://api.fixkaro.in http://localhost:* ws://localhost:* https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com https://www.gstatic.com; frame-ancestors 'none'; object-src 'none'"
+        : "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' 'unsafe-inline' https://unpkg.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://images.unsplash.com https://*.unsplash.com https://media.fixkaro.in; connect-src 'self' https://api.fixkaro.in http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:* https://images.unsplash.com https://*.unsplash.com https://media.fixkaro.in https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com https://www.gstatic.com; frame-ancestors 'none'; object-src 'none'"
     );
     reply.header(
       'Permissions-Policy',
