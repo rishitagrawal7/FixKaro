@@ -40,8 +40,10 @@ describe('FixKaro Production Architecture & Concurrency Hardening', () => {
       }
     });
 
-    const srv = await prisma.service.create({
-      data: {
+    const srv = await prisma.service.upsert({
+      where: { categoryId_title: { categoryId: cat.id, title: 'Leak Repair Hardening' } },
+      update: { basePricePaise: BigInt(29900), taxRateBasisPoints: 1800, durationMinutes: 45, isActive: true },
+      create: {
         categoryId: cat.id,
         title: 'Leak Repair Hardening',
         basePricePaise: BigInt(29900),
