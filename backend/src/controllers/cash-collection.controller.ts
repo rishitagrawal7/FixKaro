@@ -14,7 +14,7 @@ export async function adminGetCashCollectionSummaryHandler(request: FastifyReque
     const [collections, settlements] = await Promise.all([
       prisma.cashCollection.findMany({
         where: {
-          OR: [{ status: 'CONFIRMED' }]
+          status: 'CONFIRMED'
         },
         select: { workerId: true, amountPaise: true }
       }),

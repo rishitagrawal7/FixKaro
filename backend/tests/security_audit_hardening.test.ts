@@ -143,6 +143,9 @@ describe('FixKaro Production Security Hardening & Audit Verification', () => {
         },
         findMany: async ({ where }: any = {}) => {
           const all = Array.from(mockCashCollections.values());
+          if (where?.status !== undefined) {
+            return all.filter(c => c.status === where.status);
+          }
           if (where?.OR) {
             return all.filter(c => where.OR.some((cond: any) => cond.status === c.status || (cond.status === null && c.status == null)));
           }
