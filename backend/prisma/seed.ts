@@ -455,15 +455,11 @@ async function main() {
   ];
 
   for (const s of servicesToSeed) {
-    const existing = await prisma.service.findFirst({
-      where: { OR: [{ id: s.id }, { title: s.title, categoryId: s.categoryId }] },
-      select: { id: true }
+    await prisma.service.upsert({
+      where: { categoryId_title: { categoryId: s.categoryId, title: s.title } },
+      update: {},
+      create: s
     });
-    if (!existing) {
-      await prisma.service.create({
-        data: s
-      });
-    }
   }
 
   // 3. Serviceable PIN Codes

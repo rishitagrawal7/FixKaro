@@ -1,58 +1,92 @@
 import { PrismaClient, UserRole, CouponType, CouponStatus } from '@prisma/client';
 import dotenv from 'dotenv';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../src/utils/crypto.js';
 
 dotenv.config();
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDryRun = process.argv.includes('--dry-run');
 
-const GWALIOR_CITY = {
-  name: 'Gwalior',
-  state: 'Madhya Pradesh',
-  isEnabled: true,
+// PILOT PLACEHOLDERS — overridable via backend/prisma/pilot_config.json without editing code
+const DEFAULT_PILOT_CONFIG = {
+  city: { name: 'Gwalior', state: 'Madhya Pradesh', isEnabled: true },
+  expressFeePaise: 10000,
+  pincodes: [
+    { pincode: '474001', areaName: 'Lashkar / Phool Bagh', isExpressSupported: true },
+    { pincode: '474002', areaName: 'City Centre / Patel Nagar', isExpressSupported: true },
+    { pincode: '474003', areaName: 'Morar', isExpressSupported: true },
+    { pincode: '474004', areaName: 'Thatipur', isExpressSupported: true },
+    { pincode: '474005', areaName: 'Hazira / Birla Nagar', isExpressSupported: false },
+    { pincode: '474006', areaName: 'DD Nagar / Maharajpura', isExpressSupported: false },
+    { pincode: '474009', areaName: 'Bahodapur', isExpressSupported: false },
+    { pincode: '474011', areaName: 'Jhansi Road / University Road', isExpressSupported: true },
+  ],
+  categories: [
+    { name: 'AC Service & Repair', slug: 'ac', description: 'Split & window AC service, jet wash, and gas refill.', sortOrder: 1 },
+    { name: 'Plumbing Services', slug: 'plumbing', description: 'Tap, pipe, flush tank, and drainage repairs.', sortOrder: 2 },
+    { name: 'Electrical Services', slug: 'electrical', description: 'Fan, switchboard, MCB, and wiring repairs.', sortOrder: 3 },
+    { name: 'Appliance Repair', slug: 'appliance', description: 'Washing machine, fridge, and RO purifier repair.', sortOrder: 4 },
+  ],
+  services: [
+    { categorySlug: 'ac', title: 'AC Foam-Jet Service', basePricePaise: 59900, durationMinutes: 60 },
+    { categorySlug: 'ac', title: 'AC Gas Refill & Leak Check', basePricePaise: 249900, durationMinutes: 90 },
+    { categorySlug: 'plumbing', title: 'Tap & Mixer Repair', basePricePaise: 19900, durationMinutes: 45 },
+    { categorySlug: 'plumbing', title: 'Washbasin & Sink Unblocking', basePricePaise: 29900, durationMinutes: 45 },
+    { categorySlug: 'electrical', title: 'Ceiling Fan Installation / Repair', basePricePaise: 24900, durationMinutes: 45 },
+    { categorySlug: 'electrical', title: 'MCB & Switchboard Repair', basePricePaise: 19900, durationMinutes: 45 },
+    { categorySlug: 'appliance', title: 'RO Water Purifier Service', basePricePaise: 44900, durationMinutes: 60 },
+    { categorySlug: 'appliance', title: 'Washing Machine Checkup', basePricePaise: 34900, durationMinutes: 60 },
+  ],
+  coupon: {
+    code: 'GWALIOR50',
+    title: 'Gwalior Launch ₹50 Off',
+    description: 'Flat ₹50 off on first Gwalior pilot booking above ₹299',
+    type: 'FLAT',
+    valuePaise: 5000,
+    maxDiscountPaise: 5000,
+    minOrderPaise: 29900,
+    perUserLimit: 1,
+    firstOrderOnly: true,
+  },
 };
 
-const GWALIOR_PINCODES = [
-  { pincode: '474001', areaName: 'Lashkar / Phool Bagh', isExpressSupported: true },
-  { pincode: '474002', areaName: 'City Centre / Patel Nagar', isExpressSupported: true },
-  { pincode: '474003', areaName: 'Morar', isExpressSupported: true },
-  { pincode: '474004', areaName: 'Thatipur', isExpressSupported: true },
-  { pincode: '474005', areaName: 'Hazira / Birla Nagar', isExpressSupported: false },
-  { pincode: '474006', areaName: 'DD Nagar / Maharajpura', isExpressSupported: false },
-  { pincode: '474009', areaName: 'Bahodapur', isExpressSupported: false },
-  { pincode: '474011', areaName: 'Jhansi Road / University Road', isExpressSupported: true },
-];
+function loadPilotConfig() {
+  const configPath = process.env.PILOT_CONFIG_PATH || path.join(__dirname, 'pilot_config.json');
+  if (fs.existsSync(configPath)) {
+    const raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    return {
+      city: raw.city ?? DEFAULT_PILOT_CONFIG.city,
+      expressFeePaise: BigInt(raw.expressFeePaise ?? DEFAULT_PILOT_CONFIG.expressFeePaise),
+      pincodes: raw.pincodes ?? DEFAULT_PILOT_CONFIG.pincodes,
+      categories: raw.categories ?? DEFAULT_PILOT_CONFIG.categories,
+      services: (raw.services ?? DEFAULT_PILOT_CONFIG.services).map((s: any) => ({
+        ...s,
+        basePricePaise: BigInt(s.basePricePaise),
+      })),
+      coupon: raw.coupon ?? DEFAULT_PILOT_CONFIG.coupon,
+      configSource: configPath,
+    };
+  }
+  return {
+    ...DEFAULT_PILOT_CONFIG,
+    expressFeePaise: BigInt(DEFAULT_PILOT_CONFIG.expressFeePaise),
+    services: DEFAULT_PILOT_CONFIG.services.map(s => ({ ...s, basePricePaise: BigInt(s.basePricePaise) })),
+    configSource: 'built-in defaults',
+  };
+}
 
-const PILOT_CATEGORIES = [
-  { name: 'AC Service & Repair', slug: 'ac', description: 'Split & window AC service, jet wash, and gas refill.', sortOrder: 1 },
-  { name: 'Plumbing Services', slug: 'plumbing', description: 'Tap, pipe, flush tank, and drainage repairs.', sortOrder: 2 },
-  { name: 'Electrical Services', slug: 'electrical', description: 'Fan, switchboard, MCB, and wiring repairs.', sortOrder: 3 },
-  { name: 'Appliance Repair', slug: 'appliance', description: 'Washing machine, fridge, and RO purifier repair.', sortOrder: 4 },
-];
-
-const PILOT_SERVICES = [
-  { categorySlug: 'ac', title: 'AC Foam-Jet Service', basePricePaise: 59900n, durationMinutes: 60 },
-  { categorySlug: 'ac', title: 'AC Gas Refill & Leak Check', basePricePaise: 249900n, durationMinutes: 90 },
-  { categorySlug: 'plumbing', title: 'Tap & Mixer Repair', basePricePaise: 19900n, durationMinutes: 45 },
-  { categorySlug: 'plumbing', title: 'Washbasin & Sink Unblocking', basePricePaise: 29900n, durationMinutes: 45 },
-  { categorySlug: 'electrical', title: 'Ceiling Fan Installation / Repair', basePricePaise: 24900n, durationMinutes: 45 },
-  { categorySlug: 'electrical', title: 'MCB & Switchboard Repair', basePricePaise: 19900n, durationMinutes: 45 },
-  { categorySlug: 'appliance', title: 'RO Water Purifier Service', basePricePaise: 44900n, durationMinutes: 60 },
-  { categorySlug: 'appliance', title: 'Washing Machine Checkup', basePricePaise: 34900n, durationMinutes: 60 },
-];
-
-const PILOT_EXPRESS_FEE_PAISE = 10000n; // ₹100 express fee
-
+const cfg = loadPilotConfig();
+const GWALIOR_CITY = cfg.city;
+const GWALIOR_PINCODES = cfg.pincodes;
+const PILOT_CATEGORIES = cfg.categories;
+const PILOT_SERVICES = cfg.services;
+const PILOT_EXPRESS_FEE_PAISE = cfg.expressFeePaise;
 const PILOT_COUPON = {
-  code: 'GWALIOR50',
-  title: 'Gwalior Launch ₹50 Off',
-  description: 'Flat ₹50 off on first Gwalior pilot booking above ₹299',
-  type: CouponType.FLAT,
-  valuePaise: 5000,
-  maxDiscountPaise: 5000,
-  minOrderPaise: 29900,
-  perUserLimit: 1,
-  firstOrderOnly: true,
+  ...cfg.coupon,
+  type: cfg.coupon.type === 'PERCENT' ? CouponType.PERCENT : CouponType.FLAT,
   status: CouponStatus.ACTIVE,
 };
 

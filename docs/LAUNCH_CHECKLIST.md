@@ -57,9 +57,13 @@ This document covers environment provisioning, third-party integrations, Android
 | `UNPAID_EXPIRY_MINUTES` | Unpaid booking auto-expiry | `15` | Backend env |
 | `PILOT_ZONE_ALLOWED_PINCODES` | Optional CSV allowlist for pilot | e.g. `474001,474002,474003,474004,474005,474006,474009,474011` | Backend env |
 
-### 1.7 Pilot Seed Variables (One-Time Setup)
+### 1.7 Pilot Seed Variables & PILOT PLACEHOLDERS (One-Time Setup)
+> [!WARNING]
+> **PILOT PLACEHOLDERS:** All service prices, Gwalior `474xxx` pincodes, express-supported zones, express fee (`10000` paise), and `GWALIOR50` coupon in `backend/prisma/seed_gwalior_pilot.ts` are **PILOT PLACEHOLDERS** for initial setup. Edit `backend/prisma/pilot_config.json` (or point `PILOT_CONFIG_PATH` to a custom JSON file) before running the seed in staging/production — no code changes required.
+
 | Variable | Purpose | How to Generate / Value | Where It Goes |
 |---|---|---|---|
+| `PILOT_CONFIG_PATH` | Optional path to JSON overriding `pilot_config.json` | Default: `backend/prisma/pilot_config.json` | One-time seed CLI env |
 | `PILOT_ADMIN_PHONE` | Initial pilot admin phone (`+91...`) | Ops team phone | One-time seed CLI env |
 | `PILOT_ADMIN_EMAIL` | Initial pilot admin email | Ops team email | One-time seed CLI env |
 | `PILOT_ADMIN_PASSWORD` | Initial pilot admin password (`>=12` chars) | `openssl rand -base64 18` | One-time seed CLI env |
