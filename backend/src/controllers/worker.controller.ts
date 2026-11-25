@@ -11147,9 +11147,7 @@ export async function updateExtraWorkQuoteStatusHandler(request: FastifyRequest,
               accountType: 'WORKER_EARNING',
               entryType: 'CREDIT',
               amountPaise: BigInt(partnerEarningsPaise),
-              description: `Extra work executed: ${quote.title} on job #${bookingId} [quote:${quote.id}]`,
-              referenceId: quote.id,
-              category: 'EXTRA_WORK'
+              description: `Extra work executed: ${quote.title} on job #${bookingId} [quote:${quote.id}]`
             }
           });
         } catch (dbErr: any) {
@@ -11469,14 +11467,11 @@ export async function updateMaterialRequestStatusHandler(request: FastifyRequest
             data: {
               id: expenseId,
               bookingId: authCheck.booking.id,
-              workerId: matReq.workerUserId || authCheck.booking.workerId || workerUserId,
-              workerUserId: matReq.workerUserId || authCheck.booking.workerId || workerUserId,
+              workerId: matReq.workerUserId || workerUserId,
               amountPaise: BigInt(finalCost),
-              title: `Material: ${matReq.itemName} (${matReq.quantity} ${matReq.unit})`,
               description: `Material: ${matReq.itemName} (${matReq.quantity} ${matReq.unit}) [req:${matReq.id}]`,
               category: 'MATERIAL',
-              status: 'APPROVED',
-              referenceId: matReq.id
+              status: 'APPROVED'
             }
           });
         } catch (dbErr: any) {
@@ -11881,13 +11876,10 @@ export async function resolveCustomerNoShowHandler(request: FastifyRequest, repl
         }
       } catch {}
     }
-    if (prisma?.financialLedger?.findFirst) {
+    if (prisma?.financialLedger?.findUnique) {
       try {
-        const existingLedger = await prisma.financialLedger.findFirst({
-          where: {
-            referenceId: { in: [bookingId, authCheck.booking.id] },
-            category: 'NO_SHOW_COMPENSATION'
-          }
+        const existingLedger = await prisma.financialLedger.findUnique({
+          where: { id: ledgerId }
         });
         if (existingLedger) {
           record.isResolved = true;
@@ -11916,9 +11908,7 @@ export async function resolveCustomerNoShowHandler(request: FastifyRequest, repl
             accountType: 'WORKER_EARNING',
             entryType: 'CREDIT',
             amountPaise: BigInt(15000),
-            description: `Customer no-show visiting compensation for job #${bookingId} [noshow:${authCheck.booking.id}]`,
-            referenceId: authCheck.booking.id,
-            category: 'NO_SHOW_COMPENSATION'
+            description: `Customer no-show visiting compensation for job #${bookingId} [noshow:${authCheck.booking.id}]`
           }
         });
       } catch (dbErr: any) {

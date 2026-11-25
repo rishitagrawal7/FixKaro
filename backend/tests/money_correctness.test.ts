@@ -1,199 +1,64 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import crypto from 'node:crypto';
+import { PrismaClient, UserRole, BookingStatus, PaymentStatus } from '@prisma/client';
 import { buildApp } from '../src/app.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
-import { BookingStatus, PaymentStatus } from '@prisma/client';
+
+const prisma = new PrismaClient();
 
 describe('Money Correctness Tests', () => {
-  let app: any;
   const env = getEnv();
   const jwtSecret = env.JWT_SECRET;
+  const suffix = Date.now().toString().slice(-6);
 
-  let mockBookings: any[] = [];
-  let mockPayments: any[] = [];
-  let mockPaymentEvents: any[] = [];
-  let mockPaymentRefunds: any[] = [];
-  let mockWebhookEventLogs: any[] = [];
-  let mockAuditLogs: any[] = [];
-  let mockFinancialLedger: any[] = [];
-  let mockCustomerProfiles: any[] = [];
-  let mockUsers: any[] = [];
+  // IDs seeded per-test via beforeEach
+  let testCustomerUserId: string;
+  let testCustomerProfileId: string;
+  let createdBookingIds: string[] = [];
+  let createdPaymentIds: string[] = [];
+  let createdUserIds: string[] = [];
 
-  const mockPrisma: any = {
-    $transaction: async (fn: any) => fn(mockPrisma),
-
-    user: {
-      findUnique: async ({ where }: any) => mockUsers.find(u => u.id === where.id || u.phone === where.phone) ?? null,
-    },
-
-    customerProfile: {
-      findUnique: async ({ where }: any) => mockCustomerProfiles.find(c => c.userId === where.userId || c.id === where.id) ?? null,
-    },
-
-    booking: {
-      findUnique: async ({ where }: any) => mockBookings.find(b => b.id === where.id) ?? null,
-      findFirst: async ({ where }: any) => {
-        return mockBookings.find(b => {
-          if (where.id && b.id !== where.id) return false;
-          if (where.status && b.status !== where.status) return false;
-          if (where.status?.in && !where.status.in.includes(b.status)) return false;
-          return true;
-        }) ?? null;
-      },
-      findMany: async ({ where, include }: any) => {
-        const results = mockBookings.filter(b => {
-          if (where?.status?.in && !where.status.in.includes(b.status)) return false;
-          if (where?.createdAt?.lt && new Date(b.createdAt) >= where.createdAt.lt) return false;
-          return true;
-        });
-        if (include?.payments) {
-          return results.map(b => ({
-            ...b,
-            payments: mockPayments.filter(p => p.bookingId === b.id && (!include.payments.where?.status?.in || include.payments.where.status.in.includes(p.status)))
-          }));
-        }
-        return results;
-      },
-      update: async ({ where, data }: any) => {
-        const b = mockBookings.find(x => x.id === where.id);
-        if (b) Object.assign(b, data);
-        return b;
-      },
-      count: async () => mockBookings.length,
-    },
-
-    payment: {
-      findFirst: async ({ where }: any) => {
-        return mockPayments.find(p => {
-          if (where?.OR) {
-            return where.OR.some((cond: any) => {
-              if (cond.gatewayOrderId && p.gatewayOrderId === cond.gatewayOrderId) return true;
-              if (cond.gatewayPaymentId && p.gatewayPaymentId === cond.gatewayPaymentId) return true;
-              return false;
-            });
-          }
-          if (where?.bookingId && p.bookingId !== where.bookingId) return false;
-          if (where?.status && p.status !== where.status) return false;
-          return true;
-        }) ?? null;
-      },
-      findMany: async ({ where }: any) => {
-        return mockPayments.filter(p => {
-          if (where?.bookingId && p.bookingId !== where.bookingId) return false;
-          if (where?.status?.in && !where.status.in.includes(p.status)) return false;
-          return true;
-        });
-      },
-      update: async ({ where, data }: any) => {
-        const p = mockPayments.find(x => x.id === where.id);
-        if (p) Object.assign(p, data);
-        return p;
-      },
-      updateMany: async ({ where, data }: any) => {
-        const targets = mockPayments.filter(p => {
-          if (p.id !== where.id) return false;
-          if (where?.status?.not && p.status === where.status.not) return false;
-          return true;
-        });
-        targets.forEach(p => Object.assign(p, data));
-        return { count: targets.length };
-      },
-    },
-
-    paymentEvent: {
-      create: async ({ data }: any) => {
-        const ev = { id: `pe-${mockPaymentEvents.length + 1}`, ...data };
-        mockPaymentEvents.push(ev);
-        return ev;
-      },
-    },
-
-    paymentRefund: {
-      findMany: async ({ where }: any) => {
-        return mockPaymentRefunds.filter(r => {
-          if (where?.paymentId && r.paymentId !== where.paymentId) return false;
-          if (where?.status?.in && !where.status.in.includes(r.status)) return false;
-          return true;
-        });
-      },
-      create: async ({ data }: any) => {
-        const r = { id: `ref-${mockPaymentRefunds.length + 1}`, ...data };
-        mockPaymentRefunds.push(r);
-        return r;
-      },
-      update: async ({ where, data }: any) => {
-        const r = mockPaymentRefunds.find(x => x.id === where.id);
-        if (r) Object.assign(r, data);
-        return r;
-      },
-      upsert: async ({ where, update, create }: any) => {
-        const r = mockPaymentRefunds.find(x => x.gatewayRefundId === where.gatewayRefundId);
-        if (r) { Object.assign(r, update); return r; }
-        const nr = { id: `ref-${mockPaymentRefunds.length + 1}`, ...create };
-        mockPaymentRefunds.push(nr);
-        return nr;
-      },
-    },
-
-    webhookEventLog: {
-      findUnique: async ({ where }: any) => {
-        return mockWebhookEventLogs.find(e =>
-          e.gateway === where.gateway_eventId?.gateway &&
-          e.eventId === where.gateway_eventId?.eventId
-        ) ?? null;
-      },
-      create: async ({ data }: any) => {
-        const existing = mockWebhookEventLogs.find(e => e.gateway === data.gateway && e.eventId === data.eventId);
-        if (existing) {
-          const err: any = new Error('Unique constraint failed');
-          err.code = 'P2002';
-          throw err;
-        }
-        const ev = { id: `wh-${mockWebhookEventLogs.length + 1}`, ...data };
-        mockWebhookEventLogs.push(ev);
-        return ev;
-      },
-      update: async ({ where, data }: any) => {
-        const ev = mockWebhookEventLogs.find(e => e.id === where.id);
-        if (ev) Object.assign(ev, data);
-        return ev;
-      },
-    },
-
-    auditLog: {
-      create: async ({ data }: any) => {
-        const log = { id: `al-${mockAuditLogs.length + 1}`, ...data };
-        mockAuditLogs.push(log);
-        return log;
-      },
-      findMany: async () => mockAuditLogs,
-    },
-
-    financialLedger: {
-      create: async ({ data }: any) => {
-        const entry = { id: `fl-${mockFinancialLedger.length + 1}`, ...data };
-        mockFinancialLedger.push(entry);
-        return entry;
-      },
-    },
-
-    workerProfile: { findUnique: async () => null },
-    serviceArea: { findFirst: async () => ({ id: 'sa-1', pincode: '110001' }) },
-  };
+  let app: any;
 
   beforeEach(async () => {
-    mockBookings = [];
-    mockPayments = [];
-    mockPaymentEvents = [];
-    mockPaymentRefunds = [];
-    mockWebhookEventLogs = [];
-    mockAuditLogs = [];
-    mockFinancialLedger = [];
-    mockUsers = [{ id: 'usr-1', role: 'CUSTOMER', phone: '9876543210' }];
-    mockCustomerProfiles = [{ id: 'cp-1', userId: 'usr-1' }];
+    // Fresh app per test (uses real prisma)
+    app = buildApp(prisma);
+    await app.ready();
 
-    app = buildApp(mockPrisma as any);
+    createdBookingIds = [];
+    createdPaymentIds = [];
+
+    // Seed a fresh customer for each test
+    const user = await prisma.user.create({
+      data: { phone: `+9188${suffix.slice(-4)}${Math.floor(1000+Math.random()*9000)}`, role: UserRole.CUSTOMER, isActive: true },
+    });
+    testCustomerUserId = user.id;
+    createdUserIds.push(user.id);
+
+    const profile = await prisma.customerProfile.create({
+      data: { userId: testCustomerUserId, fullName: 'Money Test Customer', referralCode: `MCT${Date.now().toString().slice(-5)}` },
+    });
+    testCustomerProfileId = profile.id;
+  });
+
+  afterAll(async () => {
+    // Clean up everything seeded
+    for (const payId of createdPaymentIds) {
+      await prisma.paymentRefund.deleteMany({ where: { paymentId: payId } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { id: payId } }).catch(() => {});
+    }
+    for (const bkId of createdBookingIds) {
+      await prisma.auditLog.deleteMany({ where: { entityId: bkId } }).catch(() => {});
+      await prisma.booking.deleteMany({ where: { id: bkId } }).catch(() => {});
+    }
+    // Clean up all test users (cascade deletes profiles/addresses)
+    for (const userId of createdUserIds) {
+      await prisma.customerProfile.deleteMany({ where: { userId } }).catch(() => {});
+      await prisma.user.deleteMany({ where: { id: userId } }).catch(() => {});
+    }
+    await prisma.$disconnect();
+    if (app) await app.close();
   });
 
   const webhookSecret = 'rzp_webhook_secret_dev_32_chars';
@@ -213,11 +78,63 @@ describe('Money Correctness Tests', () => {
     });
   }
 
-  it('captured webhook confirms booking and creates ledger entry', async () => {
-    mockBookings.push({ id: 'bk-1', status: BookingStatus.PENDING_PAYMENT, customerId: 'cp-1', customer: { userId: 'usr-1' }, createdAt: new Date() });
-    mockPayments.push({ id: 'pay-1', bookingId: 'bk-1', gatewayOrderId: 'order_abc', gatewayPaymentId: null, amountPaise: 50000n, status: PaymentStatus.CREATED, booking: mockBookings[0] });
+  async function seedBookingWithPayment(opts: {
+    status: BookingStatus;
+    paymentStatus: PaymentStatus;
+    totalPaise: bigint;
+    gatewayOrderId: string;
+    gatewayPaymentId?: string;
+    paymentCreated?: boolean;
+  }) {
+    const addr = await prisma.address.create({
+      data: {
+        customerId: testCustomerProfileId,
+        houseFlat: '1', streetArea: 'Main St', city: 'Delhi', state: 'Delhi',
+        pincode: '110001', label: 'HOME', isDefault: true,
+      },
+    });
 
-    const body = capturedWebhookBody('order_abc', 'pay_xyz', 50000);
+    const booking = await prisma.booking.create({
+      data: {
+        bookingReference: `FXK-MC-${Date.now().toString().slice(-8)}`,
+        customerId: testCustomerProfileId,
+        addressId: addr.id,
+        status: opts.status,
+        totalPaise: opts.totalPaise,
+        subtotalPaise: opts.totalPaise,
+        discountPaise: 0n,
+        taxPaise: 0n,
+        scheduledStartTime: new Date(Date.now() + 3600000),
+        scheduledEndTime: new Date(Date.now() + 7200000),
+      },
+    });
+    createdBookingIds.push(booking.id);
+
+    const payment = await prisma.payment.create({
+      data: {
+        bookingId: booking.id,
+        amountPaise: opts.totalPaise,
+        status: opts.paymentStatus,
+        gatewayOrderId: opts.gatewayOrderId,
+        gatewayPaymentId: opts.gatewayPaymentId ?? null,
+        gateway: 'RAZORPAY',
+      },
+    });
+    createdPaymentIds.push(payment.id);
+
+    return { booking, payment, addr };
+  }
+
+  it('captured webhook confirms booking and creates ledger entry', async () => {
+    const { booking, payment } = await seedBookingWithPayment({
+      status: BookingStatus.PENDING_PAYMENT,
+      paymentStatus: PaymentStatus.CREATED,
+      totalPaise: 50000n,
+      gatewayOrderId: `order_mc_a_${suffix}`,
+    });
+
+    const payId = `pay_mc_a_${suffix}`;
+    const body = capturedWebhookBody(payment.gatewayOrderId!, payId, 50000);
     const sig = makeSignature(body);
 
     const res = await app.inject({
@@ -230,16 +147,32 @@ describe('Money Correctness Tests', () => {
     expect(res.statusCode).toBe(200);
     const data = JSON.parse(res.body);
     expect(data.success).toBe(true);
-    expect(mockPayments[0].status).toBe(PaymentStatus.CAPTURED);
-    expect(mockBookings[0].status).toBe(BookingStatus.CONFIRMED);
-    expect(mockFinancialLedger.length).toBeGreaterThan(0);
+
+    // Real DB checks
+    const updatedPay = await prisma.payment.findUnique({ where: { id: payment.id } });
+    expect(updatedPay?.status).toBe(PaymentStatus.CAPTURED);
+
+    const updatedBk = await prisma.booking.findUnique({ where: { id: booking.id } });
+    expect(updatedBk?.status).toBe(BookingStatus.CONFIRMED);
+
+    const ledger = await prisma.financialLedger.findFirst({ where: { bookingId: booking.id } });
+    expect(ledger).not.toBeNull();
+    await prisma.webhookEventLog.deleteMany({ where: { eventId: `${payId}_payment.captured` } }).catch(() => {});
   });
 
   it('failed payment webhook marks PAYMENT_FAILED and releases slot', async () => {
-    mockBookings.push({ id: 'bk-2', status: BookingStatus.PENDING_PAYMENT, customerId: 'cp-1', customer: { userId: 'usr-1' }, createdAt: new Date() });
-    mockPayments.push({ id: 'pay-2', bookingId: 'bk-2', gatewayOrderId: 'order_fail', gatewayPaymentId: null, amountPaise: 50000n, status: PaymentStatus.CREATED, booking: mockBookings[0] });
+    const { booking, payment } = await seedBookingWithPayment({
+      status: BookingStatus.PENDING_PAYMENT,
+      paymentStatus: PaymentStatus.CREATED,
+      totalPaise: 50000n,
+      gatewayOrderId: `order_mc_fail_${suffix}`,
+    });
 
-    const body = JSON.stringify({ event: 'payment.failed', payload: { payment: { entity: { id: 'pay_fail', order_id: 'order_fail' } } } });
+    const failPayId = `pay_mc_fail_${suffix}`;
+    const body = JSON.stringify({
+      event: 'payment.failed',
+      payload: { payment: { entity: { id: failPayId, order_id: payment.gatewayOrderId } } }
+    });
     const sig = makeSignature(body);
 
     const res = await app.inject({
@@ -250,32 +183,55 @@ describe('Money Correctness Tests', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(mockPayments[0].status).toBe(PaymentStatus.FAILED);
-    expect(mockBookings[0].status).toBe(BookingStatus.PAYMENT_FAILED);
+
+    const updatedPay = await prisma.payment.findUnique({ where: { id: payment.id } });
+    expect(updatedPay?.status).toBe(PaymentStatus.FAILED);
+
+    const updatedBk = await prisma.booking.findUnique({ where: { id: booking.id } });
+    expect(updatedBk?.status).toBe(BookingStatus.PAYMENT_FAILED);
+    await prisma.webhookEventLog.deleteMany({ where: { eventId: `${failPayId}_payment.failed` } }).catch(() => {});
   });
 
   it('duplicate webhook replay returns 200 replayed=true without reprocessing', async () => {
-    mockBookings.push({ id: 'bk-3', status: BookingStatus.CONFIRMED, customerId: 'cp-1', customer: { userId: 'usr-1' }, createdAt: new Date() });
-    mockPayments.push({ id: 'pay-3', bookingId: 'bk-3', gatewayOrderId: 'order_dup', gatewayPaymentId: 'pay_dup', amountPaise: 30000n, status: PaymentStatus.CAPTURED, booking: mockBookings[0] });
-    mockWebhookEventLogs.push({ id: 'wh-existing', gateway: 'RAZORPAY', eventId: 'pay_dup_payment.captured', eventType: 'payment.captured', status: 'PROCESSED' });
+    const { booking, payment } = await seedBookingWithPayment({
+      status: BookingStatus.CONFIRMED,
+      paymentStatus: PaymentStatus.CAPTURED,
+      totalPaise: 30000n,
+      gatewayOrderId: `order_mc_dup_${suffix}`,
+      gatewayPaymentId: `pay_mc_dup_${suffix}`,
+    });
 
-    const body = capturedWebhookBody('order_dup', 'pay_dup', 30000);
+    const eventId = `pay_mc_dup_${suffix}_payment.captured`;
+    // Pre-seed the webhook event log so it looks like a replay
+    await prisma.webhookEventLog.create({
+      data: {
+        gateway: 'RAZORPAY',
+        eventId,
+        eventType: 'payment.captured',
+        status: 'PROCESSED',
+        payload: {},
+      },
+    });
+
+    const body = capturedWebhookBody(payment.gatewayOrderId!, payment.gatewayPaymentId!, 30000);
     const sig = makeSignature(body);
 
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/payments/webhook',
-      headers: { 'x-razorpay-signature': sig, 'x-razorpay-event-id': 'pay_dup_payment.captured', 'content-type': 'application/json' },
+      headers: { 'x-razorpay-signature': sig, 'x-razorpay-event-id': eventId, 'content-type': 'application/json' },
       payload: body,
     });
 
     expect(res.statusCode).toBe(200);
     const data = JSON.parse(res.body);
     expect(data.data.replayed).toBe(true);
+
+    await prisma.webhookEventLog.deleteMany({ where: { eventId } }).catch(() => {});
   });
 
   it('bad signature is rejected with 400 INVALID_SIGNATURE', async () => {
-    const body = capturedWebhookBody('order_x', 'pay_x', 10000);
+    const body = capturedWebhookBody('order_mc_nosig', 'pay_mc_nosig', 10000);
 
     const res = await app.inject({
       method: 'POST',
@@ -290,10 +246,15 @@ describe('Money Correctness Tests', () => {
   });
 
   it('amount mismatch returns 400 AMOUNT_MISMATCH', async () => {
-    mockBookings.push({ id: 'bk-5', status: BookingStatus.PENDING_PAYMENT, customerId: 'cp-1', customer: { userId: 'usr-1' }, createdAt: new Date() });
-    mockPayments.push({ id: 'pay-5', bookingId: 'bk-5', gatewayOrderId: 'order_amt', gatewayPaymentId: null, amountPaise: 50000n, status: PaymentStatus.CREATED, booking: mockBookings[0] });
+    const { payment } = await seedBookingWithPayment({
+      status: BookingStatus.PENDING_PAYMENT,
+      paymentStatus: PaymentStatus.CREATED,
+      totalPaise: 50000n,
+      gatewayOrderId: `order_mc_amt_${suffix}`,
+    });
 
-    const body = capturedWebhookBody('order_amt', 'pay_amt', 1);
+    const amtPayId = `pay_mc_amt_${suffix}`;
+    const body = capturedWebhookBody(payment.gatewayOrderId!, amtPayId, 1); // amount=1 mismatch
     const sig = makeSignature(body);
 
     const res = await app.inject({
@@ -305,10 +266,11 @@ describe('Money Correctness Tests', () => {
 
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body).error.code).toBe('AMOUNT_MISMATCH');
+    await prisma.webhookEventLog.deleteMany({ where: { eventId: `${amtPayId}_payment.captured` } }).catch(() => {});
   });
 
   it('missing signature header returns 400 MISSING_SIGNATURE', async () => {
-    const body = capturedWebhookBody('order_nosig', 'pay_nosig', 10000);
+    const body = capturedWebhookBody('order_mc_nosig2', 'pay_mc_nosig2', 10000);
 
     const res = await app.inject({
       method: 'POST',
@@ -322,10 +284,21 @@ describe('Money Correctness Tests', () => {
   });
 
   it('expire-unpaid bookings transitions stale PENDING_PAYMENT bookings to PAYMENT_FAILED', async () => {
-    const adminToken = signJwt({ userId: 'usr-admin', role: 'ADMIN' }, jwtSecret);
-    const staleDate = new Date(Date.now() - 20 * 60 * 1000);
-    mockBookings.push({ id: 'bk-stale', status: BookingStatus.PENDING_PAYMENT, customerId: 'cp-1', customer: { userId: 'usr-1' }, createdAt: staleDate });
-    mockPayments.push({ id: 'pay-stale', bookingId: 'bk-stale', status: 'CREATED', amountPaise: 50000n });
+    const adminToken = signJwt({ userId: testCustomerUserId, role: 'ADMIN' }, jwtSecret);
+
+    // Create stale booking (20 min ago)
+    const { booking, payment } = await seedBookingWithPayment({
+      status: BookingStatus.PENDING_PAYMENT,
+      paymentStatus: PaymentStatus.CREATED,
+      totalPaise: 50000n,
+      gatewayOrderId: `order_mc_stale_${suffix}`,
+    });
+
+    // Backdate the booking createdAt to 20 mins ago
+    await prisma.booking.update({
+      where: { id: booking.id },
+      data: { createdAt: new Date(Date.now() - 20 * 60 * 1000) },
+    });
 
     const res = await app.inject({
       method: 'POST',
