@@ -1,93 +1,73 @@
 # FixKaro Production Readiness Audit
 
-**Audit Date:** November 25, 2026 (Updated post UI-proof gap-fill, production rate-limit guard, lifecycle E2E, bcc0ae0 fixes)
+**Audit Date:** November 25, 2026 (Evidence-based readiness audit)
 **Auditor:** Agent B (Security & Quality Verification)
 **Branch:** `agent-b-client` (merged with `security-hardening` @ `7c0f8e8`)
 **Database:** `fixkaro_test_b` (PostgreSQL 15, 29 migrations, schema fully synchronized)
+
+> [!IMPORTANT]
+> **E2E Scope Notice:** All End-to-End (E2E) verification in this repository is **API-level only** against the local test database (`fixkaro_test_b`) with external integrations (Razorpay, SMS, FCM, S3, KYC vendor, Payout rails) mocked. No physical device or live staging UI E2E has been executed.
 
 ---
 
 ## 1. Executive Summary & Component Readiness Matrix
 
-| Component | Implemented | Backend-Integrated | Test-Covered | End-to-End Verified | Production-Ready | Dev % | Launch % |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Customer App** | Yes | Yes | Yes | Yes | Yes | 95% | 90% |
-| **Customer Website** | Yes | Yes | Yes | Yes | Yes | 95% | 90% |
-| **Worker App** | Yes | Yes | Yes | Partial | Partial | 93% | 83% |
-| **Worker Website** | Partial | Yes | Partial | No | No | 70% | 55% |
-| **Admin Panel** | Yes | Yes | Yes | Yes | Yes | 95% | 88% |
-| **Backend & Database** | Yes | Yes | Yes | Yes | Yes | 99% | 96% |
+| Component | Code-complete | Mock-tested | UI-verified on device | Production-ready |
+| :--- | :---: | :---: | :---: | :---: |
+| **Customer App** | Yes | Yes | No (widget tests only; no device/emulator) | No (Razorpay, FCM, SMS mocked) |
+| **Customer Website** | Yes | Yes | Partial (headless Chromium CSP/CORS only) | No (Razorpay, SMS mocked) |
+| **Worker App** | Yes | Yes | No (widget tests only; no device/emulator) | No (KYC, Payouts, FCM, SMS, S3 mocked) |
+| **Worker Website** | No (no dedicated web shell) | No | No | No |
+| **Admin Panel** | Yes | Yes | Partial (widget tests only; no staging E2E) | No (KYC vendor, Payouts, S3 mocked) |
+| **Backend & Database** | Yes | Yes | N/A | No (external providers mocked) |
 
 ---
 
 ## 2. Component-by-Component Detailed Audit
 
 ### 2.1 Customer App (Mobile Flutter)
-- **Implemented:** Yes. Complete customer journey: OTP login, service selection, cart, checkout with coupons, Razorpay payment, live job tracking, before/after photo review, cancellation with refund, in-app reviews, support tickets, referrals, loyalty points, wallet.
+- **Code-complete:** Yes. Complete customer journey: OTP login, service selection, cart, checkout with coupons, Razorpay payment flow, live job tracking, before/after photo review, cancellation with refund, in-app reviews, support tickets, referrals, loyalty points, wallet.
   - *Evidence:* `lib/features/home/`, `lib/features/cart/`, `lib/features/booking/`, `lib/features/support/`
-- **Backend-Integrated:** Yes. Full integration with Fastify REST endpoints via `ApiClient` and `AuthRepository`.
-  - *Evidence:* `lib/core/network/api_config.dart`, `lib/core/network/auth_repository.dart`
-- **Test-Covered:** Yes. Widget, repository, and integration tests.
-  - *Evidence:* `test/customer_flow_test.dart`, `test/cart_checkout_payment_parity_test.dart`, `test/phase3a_cart_test.dart`
-- **End-to-End Verified:** Yes. Golden path e2e from OTP login to booking completion verified.
-  - *Evidence:* `backend/tests/customer_golden_path_e2e.test.ts` (9 tests, all passed)
-- **Production-Ready:** Yes. Token rotation, 401 auto-recovery, PII redaction, rate limiting verified. Razorpay and FCM require live production keys before deployment.
+- **Mock-tested:** Yes. Widget, repository, and API-level E2E tests (`customer_golden_path_e2e.test.ts` — 9 tests against local test DB with mocked Razorpay/SMS).
+  - *Evidence:* `test/customer_flow_test.dart`, `test/cart_checkout_payment_parity_test.dart`, `test/phase3a_cart_test.dart`, `backend/tests/customer_golden_path_e2e.test.ts`
+- **UI-verified on device:** No. No Android emulator or physical device in this environment.
+- **Production-ready:** No. Razorpay, FCM, and SMS OTP delivery are mocked; live keys and device smoke test required.
 
 ### 2.2 Customer Website (Web Flutter)
-- **Implemented:** Yes. Responsive web shell, desktop catalog navigation, category filtering, CSP-compliant CanvasKit bootstrap.
+- **Code-complete:** Yes. Responsive web shell, desktop catalog navigation, category filtering, CSP-compliant CanvasKit bootstrap.
   - *Evidence:* `lib/customer_web_main.dart`, `lib/features/customer_web/presentation/customer_web_shell.dart`
-- **Backend-Integrated:** Yes. Shares core repositories and `ApiClient` with mobile app.
-- **Test-Covered:** Yes. Security and CSP checks, open-redirect rejection, compat tests.
+- **Mock-tested:** Yes. Security and CSP checks, open-redirect rejection, compat tests.
   - *Evidence:* `test/security_compat_flutter_test.dart`, `backend/tests/client_compat_worker_admin.test.ts`
-- **End-to-End Verified:** Yes. Headless Chromium (Puppeteer) run with 0 CSP violations and 0 console errors after `423e46a` fix.
-  - *Evidence:* `backend/test_web_csp.cjs` execution, `backend/tests/security_audit_hardening.test.ts` (14 passed)
-- **Production-Ready:** Yes.
+- **UI-verified on device:** Partial. Headless Chromium (Puppeteer) run verified 0 CSP violations and 0 console errors after `423e46a`, but full multi-step browser checkout E2E was not run.
+  - *Evidence:* `backend/test_web_csp.cjs`, `backend/tests/security_audit_hardening.test.ts` (14 passed)
+- **Production-ready:** No. External payment and SMS integrations are mocked.
 
 ### 2.3 Worker App (Mobile Flutter)
-- **Implemented:** Yes. Full worker lifecycle implemented across W1–W17: OTP onboarding, KYC upload (magic-byte validation, signed URLs, AES-256-GCM encrypted bank details), availability toggle, job feed with countdown & race-safe accept, job state machine (en route → started via OTP → in progress → completion PIN), extra-work approval, earnings dashboard, cash collection, payout with idempotency, offline sync queue with retry/exponential backoff/idempotency keys/pending-sync indicator/conflict handling, FCM registration, Hindi+English bilingual flow, SOS safety alerts, loading/empty/error states, no overflow at 360×640 and text scale 1.3.
-  - *Evidence:* `lib/features/worker/presentation/`, `lib/features/worker/data/worker_repository.dart`
-  - *New this session:* `worker_pending_sync_banner.dart` (W11 pending-sync banner), `WorkerOfflineSyncService.backoffDurationForRetry()` static method, `WorkerQueuedAction.idempotencyKey` field.
-- **Backend-Integrated:** Yes. `/api/v1/worker/*` endpoints fully wired.
-  - *Evidence:* `lib/features/worker/data/worker_api_client.dart`
-- **Test-Covered:** Yes. **642 Flutter tests passing** (up from 633 baseline, then 633→642 after UI proof gap-fill: +9 new widget tests).
-  - *Evidence:* `flutter test` → **642 passed, 0 failed**
-  - New test files: `test/worker_ui_proof_gap_fill_test.dart` (5 tests), `test/admin_ui_proof_gap_fill_test.dart` (4 tests)
-- **End-to-End Verified:** Partial. Race-safe concurrency proven with two-DB-connection test. Full cross-app lifecycle E2E (OTP→booking→worker accept→completion→payout→admin mark paid→audit log) verified in `backend/tests/cross_app_lifecycle_e2e.test.ts` (1 test, PASSED). Full device end-to-end (physical device or emulator smoke) not performed — no emulator present in this environment.
-- **Production-Ready:** Partial. All logic implemented and unit-tested. Requires device smoke test, live FCM key, and KYC vendor (DigiLocker/Karza) integration before field rollout.
+- **Code-complete:** Yes. Full worker lifecycle implemented across W1–W17: OTP onboarding, KYC upload (magic-byte validation, signed URLs, AES-256-GCM encrypted bank details), availability toggle, job feed with countdown & race-safe accept, job state machine (en route → started via OTP → in progress → completion PIN), extra-work approval, earnings dashboard, cash collection, payout with idempotency, offline sync queue with retry/exponential backoff/idempotency keys/pending-sync indicator/conflict handling, FCM registration, Hindi+English bilingual flow, SOS safety alerts, loading/empty/error states, no overflow at 360×640 and text scale 1.3.
+  - *Evidence:* `lib/features/worker/presentation/`, `lib/features/worker/data/worker_repository.dart`, `worker_pending_sync_banner.dart`
+- **Mock-tested:** Yes. **642 Flutter tests passing** (unit/widget); backend worker suites (`worker_batch1_gap_fill`–`worker_batch5_gap_fill`), two-DB-connection race test, and API-level `cross_app_lifecycle_e2e.test.ts` (1 test, real local test DB, mocked providers).
+- **UI-verified on device:** No. No Android emulator or physical device available; GPS, camera, and FCM push not verified on hardware.
+- **Production-ready:** No. Requires physical device smoke test, live FCM key, S3 storage, KYC vendor (DigiLocker/Karza), and payout rails (IMPS/UPI).
 
 ### 2.4 Worker Website
-- **Implemented:** Partial. Onboarding profile and verification status review available; core real-time worker actions (GPS, camera, background notifications) are mobile-first.
-- **Backend-Integrated:** Yes. Same worker API endpoints.
-- **Test-Covered:** Partial. Generic Flutter widget tests; web-specific worker workflows not independently tested.
-- **End-to-End Verified:** No.
-- **Production-Ready:** No. Worker mobile app is the designated production interface. Web portal is secondary.
+- **Code-complete:** No. No dedicated `worker_web` shell or web-specific routes exist; `lib/worker_main.dart` only wraps `WorkerMainNavigation()` (mobile-first layout).
+- **Mock-tested:** No. No web-specific worker tests exist.
+- **UI-verified on device:** No.
+- **Production-ready:** No.
 
 ### 2.5 Admin Panel (Flutter Web)
-- **Implemented:** Yes. Full 11-hub ops control center: KYC review queue, worker management (suspend/reactivate, penalty), booking oversight (search/filter/force-reassign/cancel+refund), dispute+refund handling linked to tickets and warranty claims with admin reply visible to customer, payout approve/reject/mark-paid/retry, pricing & zone management with audit log, cash reconciliation, immutable audit log, app controls (maintenance mode, feature flags, minimum app version), operational dashboard, RBAC super-admin/support/finance roles.
+- **Code-complete:** Yes. Full ops control center: KYC review queue, worker management (suspend/reactivate, penalty), booking oversight (search/filter/force-reassign/cancel+refund), dispute+refund handling linked to tickets and warranty claims with admin reply visible to customer, payout approve/reject/mark-paid/retry, pricing & zone management with audit log, cash reconciliation, immutable audit log, app controls (maintenance mode, feature flags, minimum app version), operational dashboard, RBAC super-admin/support/finance roles.
   - *Evidence:* `lib/features/admin/presentation/`, `backend/src/controllers/admin.controller.ts`
-  - *New this session:* `AdminDisputesIncidentsView` — added `warrantyClaimId`, `ticketId`, `adminReply` fields + "Reply to Customer" and "Issue Refund" buttons (A4); `AdminPaymentsPayoutsView` — added "Mark Paid" (APPROVED status) and "Retry Payout" (FAILED status) buttons (A5).
-- **Backend-Integrated:** Yes. `/api/v1/admin/*` with strict RBAC.
-  - *Evidence:* `backend/src/routes/admin.routes.ts`
-- **Test-Covered:** Yes. 30+ admin widget tests, 10 admin_batch2_gap_fill tests, admin_role_matrix_env, admin_rbac, b9_governance.
-  - *Evidence:* `backend/tests/admin_batch2_gap_fill.test.ts` (10 passed), `backend/tests/b9_governance.test.ts` (21 passed)
-  - *New:* `test/admin_ui_proof_gap_fill_test.dart` — A3, A4, A5, A8 widget tests (4 tests, all passed)
-- **End-to-End Verified:** Yes. Password auth, KYC approve/reject, audit log write, payout CSV export all API-verified.
-  - *Evidence:* `backend/tests/admin_password_auth.test.ts` (6 passed), `backend/tests/client_compat_worker_admin.test.ts` (8 passed)
-- **Production-Ready:** Yes. Lockout after 5 failed attempts, single-session token rotation, immutable audit log, RBAC verified.
+- **Mock-tested:** Yes. 30+ admin widget tests (`admin_ui_proof_gap_fill_test.dart`, etc.) and backend suites (`admin_batch2_gap_fill.test.ts`, `b9_governance.test.ts`, `admin_password_auth.test.ts`, `client_compat_worker_admin.test.ts`).
+- **UI-verified on device:** Partial. Widget-tested in Flutter test harness; no live browser E2E against staging.
+- **Production-ready:** No. Payout rails, KYC vendor, and S3 object storage are mocked.
 
 ### 2.6 Backend & Database (Node.js Fastify + PostgreSQL/Prisma)
-- **Implemented:** Yes. Complete REST API: OTP auth (Customer/Worker/Admin with role separation and issuer/audience pinning), booking state machine, catalog pricing, express fee, refund idempotency, rate limiting (OTP + login + IP), cash hold enforcement, payout guard, offline sync endpoint, CSP headers, CORS, magic-byte file validation, signed URL generation, field-level AES-256-GCM encryption.
-  - *New this session:*
-    - **Production rate-limit guard:** `rate-limit.middleware.ts` and `rate-limit.service.ts` now refuse to fall back to in-memory in `NODE_ENV=production`. Uses DB-backed `RateLimitRecord` store; returns 503 and logs a critical error if DB store fails. `app.ts` throws at startup in production if neither `prisma.rateLimitRecord` nor `REDIS_URL` is configured. Tested in `backend/tests/production_rate_limit_no_memory.test.ts` (4 tests, all passed). Commit: `8445aab`.
-    - **FinancialLedger bug fix:** `worker.controller.ts` was passing `actorId` on `FinancialLedger.create` — field does not exist in schema. Removed in `5dd5446`. Real bug (not test-driven).
-    - **Cross-app lifecycle E2E test:** `backend/tests/cross_app_lifecycle_e2e.test.ts` — 1 test, PASSED. Covers OTP login → address → quote with coupon → booking → payment verify → KYC admin approve → worker online → accept → en route → start (startJobOtp) → completion PIN → customer review → payout request → admin mark PAID → audit log exists. Commit: `5dd5446`.
+- **Code-complete:** Yes. Complete REST API: OTP auth (Customer/Worker/Admin with role separation and issuer/audience pinning), booking state machine, catalog pricing, express fee, refund idempotency, DB-backed rate limiting in production (no in-memory fallback), cash hold enforcement, payout guard, offline sync endpoint, CSP headers, CORS, magic-byte file validation, signed URL generation, field-level AES-256-GCM encryption.
   - *Evidence:* `backend/src/app.ts`, `backend/prisma/schema.prisma`, 29 migrations
-- **Backend-Integrated:** Yes (Fastify 5 + Prisma 6.12.0 + PostgreSQL 15).
-- **Test-Covered:** Yes. **147 test files passing**.
-  - *Evidence:* `npx vitest run --fileParallelism=false` → **1426 passed, 0 failed, 199 skipped**
-  - Baseline was 1421; **+5 new passing tests** (4 production rate-limit + 1 lifecycle E2E)
-- **End-to-End Verified:** Yes. Real PostgreSQL DB `fixkaro_test_b`. All 29 migrations verified on a fresh empty DB `fixkaro_migrate_verify` — applied cleanly with zero errors. Migration timestamp unique collision resolved: `20261124170000_service_idempotency_key` renamed to `20261124180000_service_idempotency_key`. Commit: `7f84fa4`.
-- **Production-Ready:** Yes. Security headers, PII redaction, rate limiting, SQL injection protection, race-safe DB-level FOR UPDATE locking all verified. Production rate-limit now enforced at startup.
+- **Mock-tested:** Yes. **147 test files passing** (`1426 passed, 0 failed, 199 skipped`): 35 test files hit real local PostgreSQL (`fixkaro_test_b`), 115 use mocked Prisma, 19 are pure unit/config tests. All 29 migrations verified on fresh empty DB `fixkaro_migrate_verify`.
+- **UI-verified on device:** N/A (API/DB layer).
+- **Production-ready:** No. Core API logic and DB constraints are verified, but live Razorpay, SMS, FCM, S3, KYC vendor, and Payout rails are mocked, and Redis is not configured in local tests.
 
 ---
 
