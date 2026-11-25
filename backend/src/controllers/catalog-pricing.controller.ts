@@ -979,11 +979,18 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
   });
 
   fastify.post('/api/v1/admin/catalog/services/import', async (req: FastifyRequest, reply: FastifyReply) => {
-    const { rows, reason } = req.body as { rows: Array<{ title: string; categoryId: string; basePricePaise: number; durationMinutes?: number }>; reason?: string };
+    const { rows, reason, dryRun } = req.body as { rows: Array<{ title: string; categoryId: string; basePricePaise: number; durationMinutes?: number }>; reason?: string; dryRun?: boolean };
     if (!Array.isArray(rows) || rows.length === 0) {
       return reply.status(400).send({
         success: false,
         error: { code: 'INVALID_INPUT', message: 'rows array is required for bulk import' },
+      });
+    }
+    if (dryRun) {
+      const validRows = rows.filter((r) => r.title && r.categoryId && Number(r.basePricePaise) > 0);
+      return reply.send({
+        success: true,
+        data: { dryRun: true, totalRows: rows.length, validCount: validRows.length, invalidCount: rows.length - validRows.length },
       });
     }
     const prisma = getPrisma(req);
@@ -1032,5 +1039,55 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     }).catch(() => {});
 
     return reply.send({ success: true, message: `Successfully imported ${importedCount} services` });
+  });
+
+  // ====================================================
+  // 8. Scheduled Price Changes (Effective-from, new bookings only)
+  // ====================================================
+  fastify.get('/api/v1/admin/catalog/scheduled-price-changes', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    let list: any[] = [];
+    try {
+      list = (await (prisma as any).scheduledPriceChange?.findMany?.({ orderBy: { effectiveFrom: 'asc' }, take: 100 })) || [];
+    } catch {}
+    return reply.send({
+      success: true,
+      data: list.map((x: any) => ({ ...x, newPricePaise: Number(x.newPricePaise || 0) })),
+    });
+  });
+
+  fastify.post('/api/v1/admin/catalog/scheduled-price-changes', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { serviceId, newPricePaise, effectiveFrom, reason } = (req.body as any) || {};
+    if (!serviceId || !newPricePaise || !effectiveFrom || !reason || String(reason).trim().length < 3) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'serviceId, newPricePaise, effectiveFrom and reason are required' },
+      });
+    }
+    const prisma = getPrisma(req);
+    const actorName = getActorName(req);
+    const created = await (prisma as any).scheduledPriceChange.create({
+      data: {
+        serviceId,
+        newPricePaise: BigInt(newPricePaise),
+        effectiveFrom: new Date(effectiveFrom),
+        reason: String(reason).trim(),
+        createdBy: actorName,
+      },
+    });
+    await (prisma as any).auditLog?.create?.({
+      data: {
+        actorId: (req as any).user?.userId || null,
+        action: 'SCHEDULED_PRICE_CHANGE_CREATED',
+        entityType: 'Service',
+        entityId: serviceId,
+        reason: String(reason).trim(),
+        newState: { newPricePaise: Number(newPricePaise), effectiveFrom, actorName },
+      },
+    }).catch(() => {});
+    return reply.status(201).send({
+      success: true,
+      data: { ...created, newPricePaise: Number(created.newPricePaise) },
+    });
   });
 }

@@ -21,12 +21,12 @@ class _AdminWorkersHubViewState extends State<AdminWorkersHubView>
   late TabController _tabController;
 
   final List<String> _tabs = [
+    'Worker 360',
     'Profiles',
     'KYC Review',
     'Training',
     'Shifts & Attendance',
     'Incentives',
-    'Worker 360',
   ];
 
   @override
@@ -114,6 +114,7 @@ class _AdminWorkersHubViewState extends State<AdminWorkersHubView>
               controller: _tabController,
               physics: const NeverScrollableScrollPhysics(),
               children: [
+                const AdminWorkers360View(),
                 const AdminWorkersView(),
                 const AdminKycReviewView(),
                 const AdminWorkerTrainingView(),
@@ -121,7 +122,6 @@ class _AdminWorkersHubViewState extends State<AdminWorkersHubView>
                 AdminWorkerEarningsIncentiveView(
                   repository: AdminRepository.instance,
                 ),
-                const AdminWorkers360View(),
               ],
             ),
           ),

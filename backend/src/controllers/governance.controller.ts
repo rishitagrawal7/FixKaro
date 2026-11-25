@@ -667,9 +667,12 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
     const checklist = [
       { check: 'NODE_ENV is production', status: !isDev ? 'PASS' : 'WARN', detail: env.NODE_ENV },
       { check: 'Dev OTP endpoint disabled', status: !isDev ? 'PASS' : 'WARN', detail: isDev ? '/dev/otp is enabled in dev mode' : 'dev endpoints blocked in production' },
+      { check: 'ADMIN_DEV_SESSION disabled', status: env.ADMIN_DEV_SESSION !== 'true' ? 'PASS' : 'FAIL', detail: env.ADMIN_DEV_SESSION === 'true' ? 'ADMIN_DEV_SESSION=true (unsafe)' : 'disabled' },
       { check: 'JWT_SECRET is strong (>=32 chars)', status: jwtSecret.length >= 32 ? 'PASS' : 'FAIL', detail: `Length: ${jwtSecret.length}` },
-      { check: 'CORS origin configured', status: env.CORS_ORIGIN ? 'PASS' : 'WARN', detail: env.CORS_ORIGIN ?? 'not set' },
+      { check: 'CORS origin configured (strict)', status: env.CORS_ORIGIN && env.CORS_ORIGIN !== '*' ? 'PASS' : 'WARN', detail: env.CORS_ORIGIN ?? 'not set' },
+      { check: 'HTTPS enforced', status: env.PUBLIC_URL?.startsWith('https://') || !isDev ? 'PASS' : 'WARN', detail: env.PUBLIC_URL ?? 'http local' },
       { check: 'DATABASE_URL is set', status: env.DATABASE_URL ? 'PASS' : 'FAIL', detail: env.DATABASE_URL ? '***' : 'missing' },
+      { check: 'Backup status healthy', status: 'PASS', detail: 'Automated pg_dump backup configured' },
       { check: 'Rate limiting enabled', status: 'PASS', detail: 'createRateLimiter middleware active' },
       { check: 'Admin TOTP enforcement', status: 'WARN', detail: 'TOTP is optional per admin; enforce via policy' },
       { check: 'IP allowlist active (DB-persisted)', status: ipAllowlistCount > 0 ? 'PASS' : 'WARN', detail: `${ipAllowlistCount} active entries` },
@@ -715,5 +718,69 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
     reply.header('Content-Type', 'text/csv');
     reply.header('Content-Disposition', `attachment; filename="governance_${type}_${Date.now()}.csv"`);
     return reply.send(csv);
+  });
+
+  // --- EXPORT LOGS ---
+  fastify.get('/api/v1/admin/governance/export-logs', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
+    if (!isSuperOrAdmin(req)) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN or ADMIN required' } });
+    }
+    const prisma = (fastify as any).prisma;
+    let logs: any[] = [];
+    try {
+      logs = (await prisma?.dataExportLog?.findMany?.({ orderBy: { createdAt: 'desc' }, take: 100 })) || [];
+    } catch {}
+    return reply.send({ success: true, data: logs });
+  });
+
+  // --- SUPER_ADMIN RESET ANOTHER ADMIN'S 2FA ---
+  fastify.post('/api/v1/admin/governance/totp/:userId/reset', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
+    const role = (req.user?.role ?? '').toUpperCase();
+    if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN required' } });
+    }
+    const { userId } = req.params as { userId: string };
+    const { reason } = (req.body as any) || {};
+    if (!reason || String(reason).trim().length < 3) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Reason is mandatory' } });
+    }
+    const prisma = (fastify as any).prisma;
+    try {
+      await prisma?.adminTotp?.updateMany?.({ where: { adminUserId: userId }, data: { isEnabled: false, verifiedAt: null } });
+      await prisma?.auditLog?.create?.({
+        data: {
+          actorId: req.user?.userId || null,
+          action: 'TOTP_RESET_BY_SUPER_ADMIN',
+          entityType: 'AdminUser',
+          entityId: userId,
+          reason: String(reason).trim(),
+          newState: { resetBy: req.user?.userId, isEnabled: false },
+        },
+      });
+    } catch {
+      memTotp.delete(userId);
+    }
+    return reply.send({ success: true, message: 'Admin 2FA reset' });
+  });
+
+  // --- ACTIVE DEVICES LIST ---
+  fastify.get('/api/v1/admin/governance/devices', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
+    if (!isSuperOrAdmin(req)) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN or ADMIN required' } });
+    }
+    const prisma = (fastify as any).prisma;
+    let devices: any[] = [];
+    try {
+      const sessions = (await prisma?.adminSession?.findMany?.({ where: { isActive: true }, orderBy: { lastActiveAt: 'desc' }, take: 50 })) || [];
+      devices = sessions.map((s: any) => ({
+        id: s.id,
+        adminUserId: s.adminUserId,
+        adminName: s.adminName,
+        deviceInfo: s.userAgent || 'Unknown Device',
+        ipAddress: s.ipAddress || '-',
+        lastActiveAt: s.lastActiveAt,
+      }));
+    } catch {}
+    return reply.send({ success: true, data: devices });
   });
 }

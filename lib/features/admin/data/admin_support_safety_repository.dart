@@ -156,6 +156,21 @@ class AdminSupportSafetyRepository extends AdminBaseRepository {
     }
   }
 
+  Future<void> bulkAction({required List<String> ticketIds, required String action, String? assignedTo, required String reason}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/support-safety/tickets/bulk';
+      await apiClient.post(url, body: {
+        'ticketIds': ticketIds,
+        'action': action.toUpperCase(),
+        if (assignedTo != null) 'assignedToId': assignedTo,
+        'reason': reason,
+      });
+    } catch (e) {
+      debugPrint('AdminSupportSafetyRepository: bulkAction failed: $e');
+      rethrow;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> fetchReviews({String? status}) async {
     try {
       var url = '${ApiConfig.baseUrl}/api/v1/admin/support-safety/reviews';

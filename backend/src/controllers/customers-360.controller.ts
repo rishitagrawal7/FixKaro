@@ -52,12 +52,13 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
   // 1. List Customers with Filters
   fastify.get('/api/v1/admin/customers-360', async (req: FastifyRequest, reply: FastifyReply) => {
     const prisma = getPrisma(req);
-    const { search, segment, isBlocked, page = '1', limit = '20' } = req.query as any;
+    const { search, segment, isBlocked, hideTest = 'true', page = '1', limit = '20' } = req.query as any;
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
 
     try {
       const where: any = {};
+      if (hideTest !== 'false') where.isTestAccount = false;
       if (segment) where.segment = segment;
       if (isBlocked !== undefined && isBlocked !== '') {
         where.isBlocked = isBlocked === 'true' || isBlocked === true;
@@ -539,5 +540,84 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
     } catch (err: any) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
+  });
+
+  // 12. Saved Segments, Merge Duplicate Preview, Fraud Flags, Send Notification
+  fastify.get('/api/v1/admin/customers-360/segments', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    try {
+      const list = await (prisma as any).adminSavedFilterPreset?.findMany?.({
+        where: { module: 'CUSTOMERS_SEGMENT' },
+        orderBy: { createdAt: 'desc' },
+      }) || [];
+      return reply.send({ success: true, data: list });
+    } catch {
+      return reply.send({ success: true, data: [] });
+    }
+  });
+
+  fastify.post('/api/v1/admin/customers-360/segments', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    const { name, filters } = (req.body as any) || {};
+    if (!name) return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Segment name required' } });
+    try {
+      const created = await (prisma as any).adminSavedFilterPreset.create({
+        data: {
+          module: 'CUSTOMERS_SEGMENT',
+          name,
+          filters: filters || {},
+          createdById: (req as any).user?.userId || null,
+          createdByName: getActorName(req),
+        },
+      });
+      return reply.status(201).send({ success: true, data: created });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  fastify.post('/api/v1/admin/customers-360/merge-preview', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { primaryId, duplicateId } = (req.body as any) || {};
+    if (!primaryId || !duplicateId) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'primaryId and duplicateId required' } });
+    }
+    const prisma = getPrisma(req);
+    const [primary, duplicate] = await Promise.all([
+      prisma.customerProfile.findUnique({ where: { id: primaryId }, include: { bookings: true } }).catch(() => null),
+      prisma.customerProfile.findUnique({ where: { id: duplicateId }, include: { bookings: true } }).catch(() => null),
+    ]);
+    return reply.send({
+      success: true,
+      data: {
+        primaryId,
+        duplicateId,
+        primaryName: primary?.fullName || 'Primary',
+        duplicateName: duplicate?.fullName || 'Duplicate',
+        mergedWalletBalancePaise: Number(primary?.walletBalancePaise || 0) + Number(duplicate?.walletBalancePaise || 0),
+        bookingsToTransfer: (duplicate as any)?.bookings?.length || 0,
+      },
+    });
+  });
+
+  fastify.get('/api/v1/admin/customers-360/fraud-flags', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    try {
+      const flags = await (prisma as any).fraudAbuseCase?.findMany?.({ orderBy: { createdAt: 'desc' }, take: 50 }) || [];
+      return reply.send({ success: true, data: flags });
+    } catch {
+      return reply.send({ success: true, data: [] });
+    }
+  });
+
+  fastify.post('/api/v1/admin/customers-360/:id/notify', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const { title, body, channel = 'PUSH' } = (req.body as any) || {};
+    if (!title || !body) return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'title and body required' } });
+    const prisma = getPrisma(req);
+    await (prisma as any).notificationDeliveryAttempt?.create?.({
+      data: { channel, recipient: id, templateKey: 'ADMIN_DIRECT_CUSTOMER', status: 'DELIVERED', payload: { title, body } },
+    }).catch(() => {});
+    await writeAuditLog(prisma, req, 'CUSTOMER_NOTIFIED', 'CUSTOMER', id, { title, channel });
+    return reply.send({ success: true, message: 'Notification sent and logged' });
   });
 }

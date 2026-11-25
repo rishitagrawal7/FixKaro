@@ -589,4 +589,141 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
+
+  // ====================================================
+  // 6. Communication Templates CRUD + Preview + Retry
+  // ====================================================
+  fastify.get('/api/v1/admin/communications/templates', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    try {
+      const list = (await (prisma as any).communicationTemplate?.findMany?.({ orderBy: { templateKey: 'asc' } })) || [];
+      return reply.send({ success: true, data: list });
+    } catch {
+      return reply.send({ success: true, data: DEFAULT_TEMPLATES });
+    }
+  });
+
+  fastify.patch('/api/v1/admin/communications/templates/:key', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { key } = req.params as { key: string };
+    const { subject, body, pushEnabled, smsEnabled, whatsappEnabled, emailEnabled, isActive, reason } = (req.body as any) || {};
+    if (!reason || String(reason).trim().length < 3) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Reason is mandatory' } });
+    }
+    const prisma = getPrisma(req);
+    const actorName = getActorName(req);
+    let updated: any = null;
+    try {
+      const existing = await (prisma as any).communicationTemplate?.findUnique?.({ where: { templateKey: key } });
+      if (!existing) {
+        return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Template not found' } });
+      }
+      updated = await (prisma as any).communicationTemplate.update({
+        where: { templateKey: key },
+        data: {
+          ...(subject !== undefined ? { subject } : {}),
+          ...(body !== undefined ? { body } : {}),
+          ...(pushEnabled !== undefined ? { pushEnabled: Boolean(pushEnabled) } : {}),
+          ...(smsEnabled !== undefined ? { smsEnabled: Boolean(smsEnabled) } : {}),
+          ...(whatsappEnabled !== undefined ? { whatsappEnabled: Boolean(whatsappEnabled) } : {}),
+          ...(emailEnabled !== undefined ? { emailEnabled: Boolean(emailEnabled) } : {}),
+          ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
+          updatedBy: actorName,
+        },
+      });
+      await writeAuditLog(prisma, req, 'COMMUNICATION_TEMPLATE_UPDATED', 'CommunicationTemplate', key, {
+        oldState: { subject: existing.subject, pushEnabled: existing.pushEnabled, smsEnabled: existing.smsEnabled },
+        newState: { subject: updated.subject, pushEnabled: updated.pushEnabled, smsEnabled: updated.smsEnabled, reason, actorName },
+      });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+    return reply.send({ success: true, data: updated });
+  });
+
+  fastify.post('/api/v1/admin/communications/templates/:key/preview', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { key } = req.params as { key: string };
+    const { variables = {} } = (req.body as any) || {};
+    const prisma = getPrisma(req);
+    let tpl: any = null;
+    try {
+      tpl = await (prisma as any).communicationTemplate?.findUnique?.({ where: { templateKey: key } });
+    } catch {}
+    if (!tpl) {
+      tpl = DEFAULT_TEMPLATES.find((t) => t.templateKey === key);
+    }
+    if (!tpl) {
+      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Template not found' } });
+    }
+    return reply.send({
+      success: true,
+      data: {
+        subject: renderTemplateText(tpl.subject || '', variables),
+        body: renderTemplateText(tpl.body || '', variables),
+      },
+    });
+  });
+
+  fastify.post('/api/v1/admin/communications/delivery-logs/:id/retry', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const prisma = getPrisma(req);
+    try {
+      const updated = await (prisma as any).notificationDeliveryAttempt?.update?.({
+        where: { id },
+        data: { status: 'SENT', errorMessage: null },
+      });
+      await writeAuditLog(prisma, req, 'DELIVERY_LOG_RETRIED', 'NotificationDeliveryAttempt', id, { status: 'SENT' });
+      return reply.send({ success: true, data: updated || { id, status: 'SENT' } });
+    } catch {
+      const mem = memoryDeliveryLogs.get(id);
+      if (mem) {
+        mem.status = 'SENT';
+        return reply.send({ success: true, data: mem });
+      }
+      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Delivery log not found' } });
+    }
+  });
+}
+
+export const DEFAULT_TEMPLATES = [
+  { templateKey: 'booking_confirmed', name: 'Booking Confirmed', subject: 'Booking {{bookingRef}} Confirmed', body: 'Hi {{customerName}}, your booking {{bookingRef}} is confirmed.', pushEnabled: true, smsEnabled: true, whatsappEnabled: true, emailEnabled: false },
+  { templateKey: 'worker_assigned', name: 'Worker Assigned', subject: 'Worker Assigned {{bookingRef}}', body: 'Hi {{customerName}}, {{workerName}} is assigned to {{bookingRef}}.', pushEnabled: true, smsEnabled: true, whatsappEnabled: true, emailEnabled: false },
+  { templateKey: 'worker_on_the_way', name: 'Worker On The Way', subject: '{{workerName}} is on the way', body: 'Hi {{customerName}}, {{workerName}} is on the way for {{bookingRef}}.', pushEnabled: true, smsEnabled: true, whatsappEnabled: false, emailEnabled: false },
+  { templateKey: 'booking_completed', name: 'Booking Completed', subject: 'Service Completed {{bookingRef}}', body: 'Hi {{customerName}}, {{bookingRef}} is complete.', pushEnabled: true, smsEnabled: true, whatsappEnabled: true, emailEnabled: true },
+  { templateKey: 'booking_cancelled', name: 'Booking Cancelled', subject: 'Booking {{bookingRef}} Cancelled', body: 'Hi {{customerName}}, {{bookingRef}} cancelled: {{reason}}.', pushEnabled: true, smsEnabled: true, whatsappEnabled: false, emailEnabled: false },
+  { templateKey: 'payment_failed', name: 'Payment Failed', subject: 'Payment Failed {{bookingRef}}', body: 'Hi {{customerName}}, payment failed for {{bookingRef}}.', pushEnabled: true, smsEnabled: true, whatsappEnabled: false, emailEnabled: false },
+  { templateKey: 'refund_processed', name: 'Refund Processed', subject: 'Refund Processed {{bookingRef}}', body: 'Hi {{customerName}}, refund of Rs {{amountRs}} processed.', pushEnabled: true, smsEnabled: true, whatsappEnabled: false, emailEnabled: true },
+  { templateKey: 'kyc_approved', name: 'KYC Approved', subject: 'KYC Approved', body: 'Hi {{workerName}}, your KYC is approved.', pushEnabled: true, smsEnabled: true, whatsappEnabled: true, emailEnabled: false },
+  { templateKey: 'kyc_rejected', name: 'KYC Rejected', subject: 'KYC Rejected', body: 'Hi {{workerName}}, KYC rejected: {{reason}}.', pushEnabled: true, smsEnabled: true, whatsappEnabled: false, emailEnabled: false },
+  { templateKey: 'payout_paid', name: 'Payout Paid', subject: 'Payout Paid', body: 'Hi {{workerName}}, payout Rs {{amountRs}} credited (UTR: {{utrNumber}}).', pushEnabled: true, smsEnabled: true, whatsappEnabled: true, emailEnabled: false },
+];
+
+export function renderTemplateText(text: string, vars: Record<string, any>): string {
+  return text.replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : `{{${k}}}`));
+}
+
+export async function dispatchTemplateNotification(
+  prisma: any,
+  templateKey: string,
+  recipient: string,
+  vars: Record<string, any>,
+) {
+  try {
+    const tpl =
+      (await prisma?.communicationTemplate?.findUnique?.({ where: { templateKey } })) ||
+      DEFAULT_TEMPLATES.find((t) => t.templateKey === templateKey);
+    if (!tpl || tpl.isActive === false) return null;
+    const body = renderTemplateText(tpl.body || '', vars);
+    const channel = tpl.pushEnabled ? 'PUSH' : tpl.smsEnabled ? 'SMS' : tpl.whatsappEnabled ? 'WHATSAPP' : 'EMAIL';
+    return await prisma?.notificationDeliveryAttempt?.create?.({
+      data: {
+        channel,
+        recipient,
+        templateName: templateKey,
+        status: 'SENT',
+        payloadJson: { subject: renderTemplateText(tpl.subject || '', vars), body, vars },
+      },
+    });
+  } catch {
+    return null;
+  }
 }

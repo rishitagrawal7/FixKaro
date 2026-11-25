@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import '../data/admin_customers_360_repository.dart';
 
 class AdminCustomers360View extends StatefulWidget {
-  const AdminCustomers360View({super.key});
+  const AdminCustomers360View({super.key, this.repository});
+
+  final AdminCustomers360Repository? repository;
 
   @override
   State<AdminCustomers360View> createState() => _AdminCustomers360ViewState();
 }
 
 class _AdminCustomers360ViewState extends State<AdminCustomers360View> {
-  final _repo = AdminCustomers360Repository();
+  AdminCustomers360Repository get _repo => widget.repository ?? AdminCustomers360Repository();
   final _searchCtrl = TextEditingController();
 
   List<Map<String, dynamic>> _customers = [];
@@ -17,6 +19,7 @@ class _AdminCustomers360ViewState extends State<AdminCustomers360View> {
   String? _error;
   String _selectedSegment = '';
   bool? _selectedBlocked;
+  bool _hideTest = true;
   int _page = 1;
   static const int _limit = 20;
 
@@ -34,6 +37,7 @@ class _AdminCustomers360ViewState extends State<AdminCustomers360View> {
         search: _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim(),
         segment: _selectedSegment.isEmpty ? null : _selectedSegment,
         isBlocked: _selectedBlocked,
+        hideTest: _hideTest,
         page: _page,
         limit: _limit,
       );
@@ -72,12 +76,25 @@ class _AdminCustomers360ViewState extends State<AdminCustomers360View> {
       appBar: AppBar(
         title: const Text('Customers 360 Hub'),
         actions: [
+          // Hide Test toggle
+          Row(children: [
+            const Text('Hide Test', style: TextStyle(fontSize: 12)),
+            Switch(
+              value: _hideTest,
+              onChanged: (v) { setState(() => _hideTest = v); _load(reset: true); },
+            ),
+          ]),
           IconButton(
             icon: const Icon(Icons.file_download_outlined),
             tooltip: 'Export CSV',
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('CSV export triggered (PII masked)')),
-            ),
+            onPressed: () async {
+              try {
+                await _repo.exportCsv(segment: _selectedSegment.isEmpty ? null : _selectedSegment, isBlocked: _selectedBlocked);
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CSV export triggered (PII masked)')));
+              } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e'), backgroundColor: Colors.red));
+              }
+            },
           ),
         ],
       ),
@@ -256,7 +273,7 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 4, vsync: this);
+    _tabCtrl = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -321,7 +338,25 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
               Tab(text: 'Wallet'),
               Tab(text: 'Notes'),
               Tab(text: 'DPDP'),
+              Tab(text: 'Fraud Flags'),
             ],
+          ),
+          // Action row: Notify, Merge Preview
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(children: [
+              OutlinedButton.icon(
+                onPressed: () => _sendNotification(c['id']?.toString() ?? ''),
+                icon: const Icon(Icons.notifications_active_outlined, size: 15),
+                label: const Text('Notify'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => _showMergePreview(c['id']?.toString() ?? ''),
+                icon: const Icon(Icons.merge_type_rounded, size: 15),
+                label: const Text('Merge Preview'),
+              ),
+            ]),
           ),
           // Tab content
           Expanded(
@@ -332,6 +367,7 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
                 _walletTab(c),
                 _notesTab(c),
                 _dpdpTab(c),
+                _fraudFlagsTab(c['id']?.toString() ?? ''),
               ],
             ),
           ),
@@ -542,6 +578,107 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
       ],
     ),
   );
+
+  void _sendNotification(String id) async {
+    final titleCtrl = TextEditingController();
+    final bodyCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Send Notification'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: bodyCtrl, decoration: const InputDecoration(labelText: 'Message', border: OutlineInputBorder()), maxLines: 3),
+          const SizedBox(height: 8),
+          TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason (required)', border: OutlineInputBorder())),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () { if (titleCtrl.text.trim().isNotEmpty && reasonCtrl.text.trim().length >= 3) Navigator.pop(ctx, true); },
+            child: const Text('Send'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await widget.repo.sendNotification(id, title: titleCtrl.text.trim(), body: bodyCtrl.text.trim(), reason: reasonCtrl.text.trim());
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Notification sent')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
+    }
+  }
+
+  void _showMergePreview(String sourceId) async {
+    final targetCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Merge Preview'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Source: $sourceId'),
+          const SizedBox(height: 8),
+          TextField(controller: targetCtrl, decoration: const InputDecoration(labelText: 'Target Customer ID', border: OutlineInputBorder())),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () { if (targetCtrl.text.trim().isNotEmpty) Navigator.pop(ctx, true); }, child: const Text('Preview')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final preview = await widget.repo.mergePreview(sourceId, targetCtrl.text.trim());
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Merge Preview'),
+          content: SingleChildScrollView(child: Text(preview.toString())),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
+    }
+  }
+
+  Widget _fraudFlagsTab(String id) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: widget.repo.fetchFraudFlags(id),
+      builder: (ctx, snap) {
+        if (snap.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+        if (snap.hasError) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Error: ${snap.error}'),
+          const SizedBox(height: 8),
+          ElevatedButton(onPressed: () => setState(() {}), child: const Text('Retry')),
+        ]));
+        final flags = snap.data ?? [];
+        if (flags.isEmpty) return const Center(child: Text('No fraud flags on this customer'));
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: flags.length,
+          separatorBuilder: (_, __) => const Divider(),
+          itemBuilder: (_, i) {
+            final f = flags[i];
+            return ListTile(
+              leading: const Icon(Icons.flag_rounded, color: Colors.red),
+              title: Text(f['flagType']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('${f['description'] ?? ''} · ${f['createdAt'] ?? ''}'),
+              trailing: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(4)),
+                child: Text(f['status']?.toString() ?? '', style: const TextStyle(color: Colors.red, fontSize: 11)),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   void _revealPii() async {
     final id = widget.customer['id'] as String;

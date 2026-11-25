@@ -2,19 +2,24 @@ import 'package:flutter/material.dart';
 import '../data/admin_workers_360_repository.dart';
 
 class AdminWorkers360View extends StatefulWidget {
-  const AdminWorkers360View({super.key});
+  const AdminWorkers360View({super.key, this.initialCashOverLimit = false, this.repository});
+
+  final bool initialCashOverLimit;
+  final AdminWorkers360Repository? repository;
 
   @override
   State<AdminWorkers360View> createState() => _AdminWorkers360ViewState();
 }
 
 class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
-  final AdminWorkers360Repository _repository = AdminWorkers360Repository();
+  AdminWorkers360Repository get _repository => widget.repository ?? AdminWorkers360Repository.instance;
 
   bool _isLoading = false;
   String? _errorMessage;
   List<Map<String, dynamic>> _workers = [];
   String _selectedStatus = 'ALL';
+  bool _hideTest = true;
+  bool _cashOverLimit = false;
   final TextEditingController _searchController = TextEditingController();
 
   final List<String> _statuses = ['ALL', 'ACTIVE', 'SUSPENDED', 'BANNED'];
@@ -22,6 +27,7 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
   @override
   void initState() {
     super.initState();
+    _cashOverLimit = widget.initialCashOverLimit;
     _loadWorkers();
   }
 
@@ -40,7 +46,12 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
     try {
       final status = _selectedStatus == 'ALL' ? null : _selectedStatus;
       final search = _searchController.text.trim().isEmpty ? null : _searchController.text.trim();
-      final results = await _repository.fetchWorkers(accountStatus: status, search: search);
+      final results = await _repository.fetchWorkers(
+        accountStatus: status,
+        search: search,
+        cashOverLimit: _cashOverLimit,
+        hideTest: _hideTest,
+      );
 
       if (mounted) {
         setState(() {
@@ -335,14 +346,114 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
     );
   }
 
+  Future<void> _showOnboardingFunnelDialog() async {
+    try {
+      final funnel = await _repository.fetchOnboardingFunnel();
+      final stages = (funnel['stages'] as List? ?? []);
+      final stuck = (funnel['stuckOver48h'] as List? ?? []);
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('Worker Onboarding Funnel', style: TextStyle(color: Colors.white)),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ...stages.map((s) => ListTile(
+                        dense: true,
+                        title: Text(s['stage']?.toString() ?? '', style: const TextStyle(color: Colors.white)),
+                        trailing: Chip(label: Text('${s['count'] ?? 0}')),
+                      )),
+                  const Divider(color: Colors.white24),
+                  Text('Stuck > 48h (${stuck.length})', style: const TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold)),
+                  ...stuck.map((w) => ListTile(
+                        dense: true,
+                        title: Text(w['fullName']?.toString() ?? 'Partner', style: const TextStyle(color: Colors.white)),
+                        trailing: ElevatedButton(
+                          onPressed: () async {
+                            await _repository.nudgeWorker(w['id'].toString());
+                            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nudge sent')));
+                          },
+                          child: const Text('Nudge'),
+                        ),
+                      )),
+                ],
+              ),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
+  }
+
+  Future<void> _showLeaderboardDialog() async {
+    try {
+      final data = await _repository.fetchLeaderboard();
+      final list = (data['leaderboard'] as List? ?? []);
+      final formula = data['formula']?.toString() ?? '';
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('Performance Score & Leaderboard', style: TextStyle(color: Colors.white)),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Formula: $formula', style: const TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+                  const SizedBox(height: 8),
+                  ...list.map((w) => ListTile(
+                        dense: true,
+                        title: Text('${w['fullName']} (${w['tier']})', style: const TextStyle(color: Colors.white)),
+                        subtitle: w['isLowPerformer'] == true ? const Text('LOW PERFORMER FLAG', style: TextStyle(color: Colors.redAccent, fontSize: 11)) : null,
+                        trailing: Chip(label: Text('Score: ${w['performanceScore']}')),
+                      )),
+                ],
+              ),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
       appBar: AppBar(
-        title: const Text('Workers 360 Hub (B4)'),
+        title: const Text('Workers 360 Hub'),
         backgroundColor: const Color(0xFF1E293B),
         actions: [
+          TextButton.icon(onPressed: _showOnboardingFunnelDialog, icon: const Icon(Icons.filter_alt, color: Colors.white), label: const Text('Funnel', style: TextStyle(color: Colors.white))),
+          TextButton.icon(onPressed: _showLeaderboardDialog, icon: const Icon(Icons.leaderboard, color: Colors.white), label: const Text('Leaderboard', style: TextStyle(color: Colors.white))),
+          IconButton(
+            icon: const Icon(Icons.download),
+            tooltip: 'Export CSV',
+            onPressed: () async {
+              try {
+                await _repository.exportCsv();
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Workers CSV exported')));
+              } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export error: $e')));
+              }
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.tune),
             tooltip: 'App Controls',
@@ -379,22 +490,43 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: _statuses.map((s) {
-                      final isSelected = _selectedStatus == s;
-                      return Padding(
+                    children: [
+                      ..._statuses.map((s) {
+                        final isSelected = _selectedStatus == s;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(s),
+                            selected: isSelected,
+                            onSelected: (val) {
+                              if (val) {
+                                setState(() => _selectedStatus = s);
+                                _loadWorkers();
+                              }
+                            },
+                          ),
+                        );
+                      }),
+                      Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(s),
-                          selected: isSelected,
-                          onSelected: (val) {
-                            if (val) {
-                              setState(() => _selectedStatus = s);
-                              _loadWorkers();
-                            }
+                        child: FilterChip(
+                          label: const Text('Cash > Limit'),
+                          selected: _cashOverLimit,
+                          onSelected: (v) {
+                            setState(() => _cashOverLimit = v);
+                            _loadWorkers();
                           },
                         ),
-                      );
-                    }).toList(),
+                      ),
+                      FilterChip(
+                        label: const Text('Hide Test'),
+                        selected: _hideTest,
+                        onSelected: (v) {
+                          setState(() => _hideTest = v);
+                          _loadWorkers();
+                        },
+                      ),
+                    ],
                   ),
                 ),
               ],
