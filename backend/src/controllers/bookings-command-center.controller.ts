@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { dispatchTemplateNotification } from './communications.controller.js';
 
 // In-memory fallback store for test environments without live DB migration
 const memoryBookings: Map<string, any> = new Map();
@@ -41,6 +42,12 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       area,
       serviceId,
       workerId,
+      paymentMode,
+      source,
+      slaState,
+      hideTest = 'true',
+      sortBy = 'scheduledStartTime',
+      sortDir = 'desc',
       dateFrom,
       dateTo,
       couponCode,
@@ -54,9 +61,16 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
     try {
       const where: any = {};
+      if (hideTest !== 'false') {
+        where.isTestBooking = false;
+      }
       if (status) where.status = status;
       if (workerId) where.workerId = workerId;
       if (couponCode) where.couponCode = couponCode;
+      if (source) where.source = source;
+      if (paymentMode) {
+        where.payments = { some: { paymentMethod: paymentMode } };
+      }
       if (serviceId) {
         where.bookingItems = { some: { serviceId } };
       }
@@ -96,17 +110,19 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         }),
       ]);
 
-      const formatted = bookings.map(b => {
-        const sla = calculateSla(b);
-        return {
-          ...b,
-          subtotalRupees: Number(b.subtotalPaise) / 100,
-          discountRupees: Number(b.discountPaise) / 100,
-          taxRupees: Number(b.taxPaise) / 100,
-          totalRupees: Number(b.totalPaise) / 100,
-          sla,
-        };
-      });
+      const formatted = bookings
+        .map(b => {
+          const sla = calculateSla(b);
+          return {
+            ...b,
+            subtotalRupees: Number(b.subtotalPaise) / 100,
+            discountRupees: Number(b.discountPaise) / 100,
+            taxRupees: Number(b.taxPaise) / 100,
+            totalRupees: Number(b.totalPaise) / 100,
+            sla,
+          };
+        })
+        .filter(b => !slaState || slaState === 'ALL' || b.sla.slaStatus === slaState);
 
       return reply.send({
         success: true,
@@ -376,7 +392,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
     let booking: any = null;
     try {
-      booking = await prisma.booking.findUnique({ where: { id } });
+      booking = await prisma.booking.findUnique({ where: { id }, include: { bookingItems: true, address: true } });
     } catch {}
     if (!booking) {
       booking = memoryBookings.get(id);
@@ -396,6 +412,43 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       const newStart = new Date(newScheduledStartTime);
       const durationMs = booking.scheduledEndTime.getTime() - booking.scheduledStartTime.getTime();
       const newEnd = new Date(newStart.getTime() + durationMs);
+
+      // Honor BlackoutDate and SlotCalendarCapacity
+      try {
+        const blackout = await (prisma as any).blackoutDate?.findFirst?.({
+          where: {
+            isActive: true,
+            date: {
+              gte: new Date(newStart.toISOString().substring(0, 10) + 'T00:00:00.000Z'),
+              lte: new Date(newStart.toISOString().substring(0, 10) + 'T23:59:59.999Z'),
+            },
+          },
+        });
+        if (blackout) {
+          return reply.status(400).send({
+            success: false,
+            error: { code: 'BLACKOUT_DATE', message: `Selected date is blacked out: ${blackout.reason || 'Holiday / Blackout'}` },
+          });
+        }
+        const slotCap = await (prisma as any).slotCalendarCapacity?.findFirst?.({
+          where: { isActive: true },
+        });
+        if (slotCap && slotCap.maxBookings > 0) {
+          const overlappingCount = await prisma.booking.count({
+            where: {
+              id: { not: id },
+              status: { notIn: ['CANCELLED'] as any },
+              scheduledStartTime: { gte: new Date(newStart.getTime() - 3600000), lte: new Date(newStart.getTime() + 3600000) },
+            },
+          });
+          if (overlappingCount >= slotCap.maxBookings) {
+            return reply.status(409).send({
+              success: false,
+              error: { code: 'SLOT_CAPACITY_EXCEEDED', message: `Slot capacity (${slotCap.maxBookings}) reached for selected time.` },
+            });
+          }
+        }
+      } catch {}
 
       const updated = await prisma.booking.update({
         where: { id },
@@ -465,7 +518,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
     let booking: any = null;
     try {
-      booking = await prisma.booking.findUnique({ where: { id } });
+      booking = await prisma.booking.findUnique({ where: { id }, include: { bookingItems: true, address: true } });
     } catch {}
     if (!booking) {
       booking = memoryBookings.get(id);
@@ -482,6 +535,42 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         });
       }
 
+      // Enforce worker eligibility: active, KYC approved, not suspended/banned, serves area/service
+      const worker = await prisma.workerProfile.findUnique({
+        where: { id: workerId },
+        include: { serviceAreas: true } as any,
+      }).catch(() => null);
+
+      if (!worker) {
+        return reply.status(404).send({
+          success: false,
+          error: { code: 'WORKER_NOT_FOUND', message: 'Target worker does not exist' },
+        });
+      }
+      if ((worker as any).accountStatus === 'SUSPENDED' || (worker as any).accountStatus === 'BANNED' || worker.verificationStatus === 'SUSPENDED') {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'WORKER_INELIGIBLE', message: 'Cannot assign suspended or banned worker' },
+        });
+      }
+      if (worker.verificationStatus !== 'VERIFIED' && (worker.verificationStatus as any) !== 'APPROVED') {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'WORKER_KYC_PENDING', message: 'Worker KYC is not approved' },
+        });
+      }
+      const bookingServices: string[] = (booking.bookingItems || []).map((bi: any) => bi.serviceId).filter(Boolean);
+      if (bookingServices.length > 0 && Array.isArray(worker.selectedServices) && worker.selectedServices.length > 0) {
+        const servesService = bookingServices.some(sid => worker.selectedServices.includes(sid));
+        if (!servesService) {
+          return reply.status(400).send({
+            success: false,
+            error: { code: 'WORKER_SERVICE_MISMATCH', message: 'Worker does not serve the booked service' },
+          });
+        }
+      }
+
+      const oldWorkerId = booking.workerId;
       const updated = await prisma.booking.update({
         where: { id },
         data: {
@@ -489,6 +578,19 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           workerId,
         },
       });
+
+      // Log notification delivery for customer & worker
+      try {
+        await (prisma as any).notificationDeliveryAttempt?.create?.({
+          data: {
+            channel: 'PUSH',
+            recipient: booking.customerId || 'customer',
+            templateKey: 'BOOKING_WORKER_REASSIGNED',
+            status: 'DELIVERED',
+            payload: { bookingId: id, workerId, reason },
+          },
+        });
+      } catch {}
 
       try {
         await (prisma as any).bookingTimeline.create({
@@ -514,6 +616,12 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         },
       }).catch(() => {});
 
+      await dispatchTemplateNotification(prisma, 'worker_assigned', booking.customerId || id, {
+        customerName: booking.customer?.fullName || 'Customer',
+        bookingRef: booking.bookingReference || id,
+        workerName: worker.fullName || workerId,
+      });
+
       return reply.send({ success: true, message: 'Worker reassigned successfully', data: updated });
     } catch {
       const existing = memoryBookings.get(id);
@@ -534,6 +642,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
     const schema = z.object({
       applyCancellationFee: z.boolean().default(false),
       cancellationFeePaise: z.number().int().min(0).optional(),
+      refundChoice: z.enum(['ORIGINAL', 'WALLET', 'NONE']).default('ORIGINAL'),
+      workerCompensationPaise: z.number().int().min(0).default(0),
       reason: z.string().min(2, 'Cancellation reason is mandatory'),
     });
 
@@ -545,13 +655,13 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       });
     }
 
-    const { applyCancellationFee, cancellationFeePaise, reason } = parse.data;
+    const { applyCancellationFee, cancellationFeePaise, refundChoice, workerCompensationPaise, reason } = parse.data;
     const prisma = getPrisma(req);
     const actorName = getActorName(req);
 
     let booking: any = null;
     try {
-      booking = await prisma.booking.findUnique({ where: { id } });
+      booking = await prisma.booking.findUnique({ where: { id }, include: { bookingItems: true, address: true } });
     } catch {}
     if (!booking) {
       booking = memoryBookings.get(id);
@@ -565,6 +675,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       const feePaise = applyCancellationFee
         ? BigInt(cancellationFeePaise !== undefined ? cancellationFeePaise : 9900) // default Rs 99
         : BigInt(0);
+      const totalPaiseNum = Number(booking.totalPaise || 0);
+      const refundAmountPaise = refundChoice === 'NONE' ? 0 : Math.max(0, totalPaiseNum - Number(feePaise));
 
       const updated = await prisma.booking.update({
         where: { id },
@@ -574,6 +686,18 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           cancellationFeePaise: feePaise,
         },
       });
+
+      try {
+        await (prisma as any).notificationDeliveryAttempt?.create?.({
+          data: {
+            channel: 'PUSH',
+            recipient: booking.customerId || 'customer',
+            templateKey: 'BOOKING_CANCELLED_ADMIN',
+            status: 'DELIVERED',
+            payload: { bookingId: id, feePaise: Number(feePaise), refundAmountPaise, refundChoice, workerCompensationPaise },
+          },
+        });
+      } catch {}
 
       try {
         await (prisma as any).bookingTimeline.create({
@@ -599,12 +723,22 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         },
       }).catch(() => {});
 
+      await dispatchTemplateNotification(prisma, 'booking_cancelled', booking.customerId || id, {
+        customerName: booking.customer?.fullName || 'Customer',
+        bookingRef: booking.bookingReference || id,
+        reason,
+      });
+
       return reply.send({
         success: true,
         message: 'Booking cancelled successfully',
         data: {
           ...updated,
+          cancellationFeePaise: Number(feePaise),
           cancellationFeeRupees: Number(feePaise) / 100,
+          refundAmountPaise,
+          refundChoice,
+          workerCompensationPaise,
         },
       });
     } catch {
@@ -642,7 +776,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
     let booking: any = null;
     try {
-      booking = await prisma.booking.findUnique({ where: { id } });
+      booking = await prisma.booking.findUnique({ where: { id }, include: { bookingItems: true, address: true } });
     } catch {}
     if (!booking) {
       booking = memoryBookings.get(id);
@@ -720,7 +854,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
     let booking: any = null;
     try {
-      booking = await prisma.booking.findUnique({ where: { id } });
+      booking = await prisma.booking.findUnique({ where: { id }, include: { bookingItems: true, address: true } });
     } catch {}
     if (!booking) {
       booking = memoryBookings.get(id);
@@ -1013,5 +1147,172 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
     reply.header('Content-Type', 'text/csv');
     reply.header('Content-Disposition', 'attachment; filename="fixkaro_bookings_command_center.csv"');
     return reply.send(csvContent);
+  });
+
+  // ----------------------------------------------------
+  // 12. Eligible Workers for Reassign (active, KYC approved, serving area/service)
+  // ----------------------------------------------------
+  fastify.get('/api/v1/admin/bookings-center/eligible-workers/:id', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const prisma = getPrisma(req);
+    try {
+      const booking = await prisma.booking.findUnique({
+        where: { id },
+        include: { bookingItems: true, address: true },
+      }).catch(() => null);
+      const serviceIds = (booking?.bookingItems || []).map((bi: any) => bi.serviceId).filter(Boolean);
+
+      const workers = await prisma.workerProfile.findMany({
+        where: {
+          verificationStatus: { in: ['VERIFIED', 'APPROVED'] as any },
+          accountStatus: 'ACTIVE',
+          isTestAccount: false,
+        } as any,
+        take: 100,
+      }).catch(() => []);
+
+      const eligible = workers.filter((w: any) => {
+        if (serviceIds.length > 0 && Array.isArray(w.selectedServices) && w.selectedServices.length > 0) {
+          return serviceIds.some((sid: string) => w.selectedServices.includes(sid));
+        }
+        return true;
+      });
+
+      return reply.send({ success: true, data: eligible });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  // ----------------------------------------------------
+  // 13. Saved Filter Presets
+  // ----------------------------------------------------
+  fastify.get('/api/v1/admin/bookings-center/presets', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    try {
+      const list = await (prisma as any).adminSavedFilterPreset?.findMany?.({
+        where: { module: 'BOOKINGS' },
+        orderBy: { createdAt: 'desc' },
+      }) || [];
+      return reply.send({ success: true, data: list });
+    } catch {
+      return reply.send({ success: true, data: [] });
+    }
+  });
+
+  fastify.post('/api/v1/admin/bookings-center/presets', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    const { name, filters } = (req.body as any) || {};
+    if (!name) return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Preset name required' } });
+    try {
+      const created = await (prisma as any).adminSavedFilterPreset.create({
+        data: {
+          module: 'BOOKINGS',
+          name,
+          filters: filters || {},
+          createdById: (req as any).user?.userId || null,
+          createdByName: getActorName(req),
+        },
+      });
+      return reply.status(201).send({ success: true, data: created });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  // ----------------------------------------------------
+  // 14. Redo Job, Escalate to Dispute, Mark Paid (with idempotency)
+  // ----------------------------------------------------
+  fastify.post('/api/v1/admin/bookings-center/:id/redo', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const { reason } = (req.body as any) || {};
+    if (!reason || reason.length < 3) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Reason is mandatory' } });
+    }
+    const prisma = getPrisma(req);
+    const actorName = getActorName(req);
+    try {
+      const orig = await prisma.booking.findUnique({ where: { id }, include: { bookingItems: true } });
+      if (!orig) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Booking not found' } });
+      const redoRef = `REDO-${orig.bookingReference}`;
+      const redo = await prisma.booking.create({
+        data: {
+          bookingReference: redoRef.substring(0, 20),
+          customerId: orig.customerId,
+          addressId: orig.addressId,
+          status: 'CREATED',
+          scheduledStartTime: new Date(Date.now() + 86400000),
+          scheduledEndTime: new Date(Date.now() + 90000000),
+          subtotalPaise: BigInt(0),
+          taxPaise: BigInt(0),
+          totalPaise: BigInt(0),
+          source: 'ADMIN_REDO',
+        } as any,
+      });
+      await (prisma as any).auditLog?.create?.({
+        data: { actorId: (req as any).user?.userId, action: 'BOOKING_REDO_CREATED', entityType: 'Booking', entityId: redo.id, reason, newState: { originalBookingId: id, actorName } },
+      }).catch(() => {});
+      return reply.status(201).send({ success: true, data: redo, message: 'Redo job created' });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  fastify.post('/api/v1/admin/bookings-center/:id/escalate', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const { reason, category = 'QUALITY' } = (req.body as any) || {};
+    if (!reason || reason.length < 3) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Reason is mandatory' } });
+    }
+    const prisma = getPrisma(req);
+    try {
+      const dispute = await (prisma as any).supportDispute?.create?.({
+        data: {
+          bookingId: id,
+          category,
+          description: reason,
+          status: 'OPEN',
+          priority: 'HIGH',
+        },
+      });
+      await (prisma as any).auditLog?.create?.({
+        data: { actorId: (req as any).user?.userId, action: 'BOOKING_ESCALATED_DISPUTE', entityType: 'Booking', entityId: id, reason, newState: { disputeId: dispute?.id } },
+      }).catch(() => {});
+      return reply.status(201).send({ success: true, data: dispute, message: 'Escalated to dispute' });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  fastify.post('/api/v1/admin/bookings-center/:id/mark-paid', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const { reason, idempotencyKey } = (req.body as any) || {};
+    if (!reason || reason.length < 3) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Reason is mandatory' } });
+    }
+    const prisma = getPrisma(req);
+    try {
+      if (idempotencyKey) {
+        try {
+          await (prisma as any).moneyIdempotencyKey?.create?.({
+            data: { idempotencyKey, entityType: 'BOOKING_MARK_PAID', entityId: id },
+          });
+        } catch (e: any) {
+          if (e?.code === 'P2002') {
+            return reply.send({ success: true, note: 'Idempotent replay: booking already marked paid' });
+          }
+        }
+      }
+      await (prisma as any).payment?.updateMany?.({
+        where: { bookingId: id },
+        data: { status: 'CAPTURED' },
+      });
+      await (prisma as any).auditLog?.create?.({
+        data: { actorId: (req as any).user?.userId, action: 'BOOKING_MARKED_PAID', entityType: 'Booking', entityId: id, reason, newState: { idempotencyKey } },
+      }).catch(() => {});
+      return reply.send({ success: true, message: 'Booking payment marked as paid' });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
   });
 }

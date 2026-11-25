@@ -4079,10 +4079,16 @@ export async function adminDispatchAssignWorkerHandler(request: FastifyRequest, 
     });
   }
 
-  if (worker.verificationStatus === 'SUSPENDED') {
+  if (worker.verificationStatus === 'SUSPENDED' || (worker as any).accountStatus === 'SUSPENDED' || (worker as any).accountStatus === 'BANNED') {
     return reply.status(400).send({
       success: false,
-      error: { code: 'WORKER_SUSPENDED', message: 'Cannot assign a suspended worker.', requestId: request.id }
+      error: { code: 'WORKER_SUSPENDED', message: 'Cannot assign a suspended or banned worker.', requestId: request.id }
+    });
+  }
+  if (worker.verificationStatus !== 'VERIFIED' && (worker.verificationStatus as any) !== 'APPROVED') {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'WORKER_KYC_NOT_APPROVED', message: 'Cannot assign a worker whose KYC is not approved.', requestId: request.id }
     });
   }
 

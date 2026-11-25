@@ -13,6 +13,7 @@ async function checkPlatformFeeColumnsSupport(prisma: any): Promise<boolean> {
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient, BookingStatus } from '@prisma/client';
 import { z } from 'zod';
+import { enforceBookingRules, enforcePaymentRules } from './b17-app-control-extended.controller.js';
 import { calculateAuthoritativeQuote } from '../services/pricing.service.js';
 import { getBookingWorkerLocationAndEta } from '../services/location-distance.service.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
@@ -139,6 +140,21 @@ export async function getBookingQuoteHandler(request: FastifyRequest, reply: Fas
 
   const prisma = getPrisma();
   try {
+    // Enforce blocked customer cannot book
+    const custProfileCheck = request.user?.userId
+      ? await prisma.customerProfile.findUnique({ where: { userId: request.user.userId } })
+      : null;
+    if (custProfileCheck?.isBlocked) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: 'CUSTOMER_BLOCKED',
+          message: custProfileCheck.blockReason || 'Your account has been blocked from creating bookings.',
+          requestId: request.id
+        }
+      });
+    }
+
     if (parseResult.data.paymentMethod && ['COD', 'CASH_ON_DELIVERY'].includes(parseResult.data.paymentMethod.toUpperCase())) {
       const codGate = await checkOperationalGate(prisma, 'COD');
       if (!codGate.allowed) {
@@ -281,7 +297,44 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     });
   }
 
+  // Enforce B17 booking & payment rules
+  const bRuleCheck = await enforceBookingRules(prisma, { appId: 'CUSTOMER_APP', scheduledStartTime });
+  if (!bRuleCheck.allowed) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: bRuleCheck.code || 'BOOKING_RULE_VIOLATION', message: bRuleCheck.message, requestId: request.id }
+    });
+  }
+  if (parseResult.data.paymentMethod) {
+    const pRuleCheck = await enforcePaymentRules(prisma, {
+      appId: 'CUSTOMER_APP',
+      paymentMethod: parseResult.data.paymentMethod,
+      amountRupees: 0,
+    });
+    if (!pRuleCheck.allowed && pRuleCheck.code === 'PAYMENT_METHOD_DISABLED') {
+      return reply.status(400).send({
+        success: false,
+        error: { code: pRuleCheck.code, message: pRuleCheck.message, requestId: request.id }
+      });
+    }
+  }
+
   try {
+    // Enforce blocked customer cannot book
+    const custProfileCheck = request.user?.userId
+      ? await prisma.customerProfile.findUnique({ where: { userId: request.user.userId } })
+      : null;
+    if (custProfileCheck?.isBlocked) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: 'CUSTOMER_BLOCKED',
+          message: custProfileCheck.blockReason || 'Your account has been blocked from creating bookings.',
+          requestId: request.id
+        }
+      });
+    }
+
     if (parseResult.data.paymentMethod && ['COD', 'CASH_ON_DELIVERY'].includes(parseResult.data.paymentMethod.toUpperCase())) {
       const codGate = await checkOperationalGate(prisma, 'COD');
       if (!codGate.allowed) {

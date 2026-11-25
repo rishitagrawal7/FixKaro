@@ -1057,4 +1057,30 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
+
+  // 10. Bulk Ticket Assign / Close
+  fastify.post('/api/v1/admin/support-safety/tickets/bulk', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { ticketIds, action, assignedToId, reason } = (req.body as any) || {};
+    if (!Array.isArray(ticketIds) || ticketIds.length === 0 || !reason) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'ticketIds and reason are required' } });
+    }
+    const prisma = getPrisma(req);
+    try {
+      if (action === 'CLOSE') {
+        await (prisma as any).customerSupportTicket?.updateMany?.({
+          where: { id: { in: ticketIds } },
+          data: { status: 'RESOLVED' },
+        });
+      } else if (action === 'ASSIGN' && assignedToId) {
+        await (prisma as any).customerSupportTicket?.updateMany?.({
+          where: { id: { in: ticketIds } },
+          data: { assignedToId, status: 'IN_PROGRESS' },
+        });
+      }
+      await writeAuditLog(prisma, req, `SUPPORT_TICKETS_BULK_${action}`, 'SupportTicket', 'BULK', { count: ticketIds.length, reason });
+      return reply.send({ success: true, message: `Bulk ${action} applied to ${ticketIds.length} tickets` });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
 }

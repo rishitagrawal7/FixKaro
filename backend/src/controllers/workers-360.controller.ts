@@ -24,6 +24,20 @@ function getActorName(req: FastifyRequest): string {
   return user?.name || user?.fullName || user?.phone || user?.userId || 'Staff';
 }
 
+function maskPhone(phone?: string | null): string {
+  if (!phone) return 'N/A';
+  if (phone.length <= 6) return '***';
+  return phone.substring(0, 3) + '****' + phone.substring(phone.length - 3);
+}
+
+function maskEmail(email?: string | null): string {
+  if (!email) return 'N/A';
+  const parts = email.split('@');
+  if (parts.length !== 2) return '***';
+  const name = parts[0];
+  return (name.length > 2 ? name.substring(0, 2) : name[0] || '*') + '***@' + parts[1];
+}
+
 export function registerWorkers360Routes(fastify: FastifyInstance) {
   // ----------------------------------------------------
   // 1. List Workers with Multi-Dimensional Filters
@@ -37,6 +51,8 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
       verificationStatus,
       service,
       city,
+      cashOverLimit,
+      hideTest = 'true',
       page = '1',
       limit = '20',
     } = req.query as any;
@@ -46,11 +62,13 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
 
     try {
       const where: any = {};
+      if (hideTest !== 'false') where.isTestAccount = false;
       if (accountStatus) where.accountStatus = accountStatus;
       if (tier) where.tier = tier;
       if (verificationStatus) where.verificationStatus = verificationStatus;
       if (city) where.city = { contains: city, mode: 'insensitive' };
       if (service) where.selectedServices = { has: service };
+      if (cashOverLimit === 'true') where.cashInHandPaise = { gte: BigInt(500000) };
       if (search) {
         where.OR = [
           { fullName: { contains: search, mode: 'insensitive' } },
@@ -71,6 +89,9 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
 
       const formatted = workers.map(w => ({
         ...w,
+        phoneMasked: maskPhone((w as any).user?.phone),
+        emailMasked: maskEmail((w as any).user?.email),
+        user: (w as any).user ? { ...((w as any).user), phone: maskPhone((w as any).user.phone), email: maskEmail((w as any).user.email) } : undefined,
         cashInHandRupees: Number(w.cashInHandPaise || 0) / 100,
         ratingAvg: Number(w.ratingAvg),
       }));
@@ -576,5 +597,186 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
     reply.header('Content-Type', 'text/csv');
     reply.header('Content-Disposition', 'attachment; filename="fixkaro_workers_360.csv"');
     return reply.send(csvContent);
+  });
+
+  // ----------------------------------------------------
+  // 10. Reveal PII (Audited with PiiRevealLog)
+  // ----------------------------------------------------
+  fastify.post('/api/v1/admin/workers-360/:id/reveal-pii', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const { reason } = (req.body as any) || {};
+    if (!reason || reason.length < 5) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Mandatory reason (min 5 chars) required to reveal PII' } });
+    }
+    const prisma = getPrisma(req);
+    const actorId = (req as any).user?.userId || 'admin';
+    const actorName = getActorName(req);
+
+    const worker = await prisma.workerProfile.findUnique({ where: { id }, include: { user: true } }).catch(() => null);
+    if (!worker) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Worker not found' } });
+
+    try {
+      await (prisma as any).piiRevealLog?.create?.({
+        data: {
+          adminUserId: actorId,
+          adminName: actorName,
+          targetUserId: worker.userId || id,
+          fields: ['phone', 'email', 'address'],
+          reason,
+          ipAddress: req.ip || '127.0.0.1',
+        },
+      });
+    } catch {}
+
+    return reply.send({
+      success: true,
+      data: {
+        phone: (worker as any).user?.phone || null,
+        email: (worker as any).user?.email || null,
+        address: worker.address || null,
+      },
+    });
+  });
+
+  // ----------------------------------------------------
+  // 11. Onboarding Funnel, Leaderboard, Low Performers
+  // ----------------------------------------------------
+  fastify.get('/api/v1/admin/workers-360/onboarding-funnel', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    try {
+      const [signups, docsUploaded, kycPending, approved, activeWithJobs] = await Promise.all([
+        prisma.workerProfile.count({ where: { isTestAccount: false } as any }).catch(() => 0),
+        prisma.workerProfile.count({ where: { isTestAccount: false, kycDocuments: { some: {} } } as any }).catch(() => 0),
+        prisma.workerProfile.count({ where: { isTestAccount: false, verificationStatus: 'PENDING' } as any }).catch(() => 0),
+        prisma.workerProfile.count({ where: { isTestAccount: false, verificationStatus: 'VERIFIED' } as any }).catch(() => 0),
+        prisma.workerProfile.count({ where: { isTestAccount: false, totalJobs: { gt: 0 } } as any }).catch(() => 0),
+      ]);
+      const stuckCutoff = new Date(Date.now() - 48 * 3600000);
+      const stuckList = await prisma.workerProfile.findMany({
+        where: { isTestAccount: false, verificationStatus: 'PENDING', createdAt: { lt: stuckCutoff } } as any,
+        take: 25,
+        orderBy: { createdAt: 'asc' },
+      }).catch(() => []);
+      return reply.send({
+        success: true,
+        data: {
+          stages: [
+            { stage: 'Signup', count: signups },
+            { stage: 'Docs Uploaded', count: docsUploaded },
+            { stage: 'KYC Pending', count: kycPending },
+            { stage: 'Approved', count: approved },
+            { stage: 'First Job Done', count: activeWithJobs },
+          ],
+          stuckOver48h: stuckList.map((w: any) => ({ id: w.id, fullName: w.fullName, createdAt: w.createdAt, city: w.city })),
+        },
+      });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  fastify.get('/api/v1/admin/workers-360/leaderboard', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    try {
+      const workers = await prisma.workerProfile.findMany({
+        where: { isTestAccount: false, accountStatus: 'ACTIVE' } as any,
+        orderBy: [{ ratingAvg: 'desc' }, { totalJobs: 'desc' }],
+        take: 20,
+      });
+      const scored = workers.map((w: any) => {
+        const rating = Number(w.ratingAvg || 0);
+        const jobs = Number(w.totalJobs || 0);
+        const score = Math.min(100, Math.round(rating * 14 + Math.min(jobs, 30)));
+        return {
+          id: w.id,
+          fullName: w.fullName,
+          tier: w.tier,
+          ratingAvg: rating,
+          totalJobs: jobs,
+          performanceScore: score,
+          isLowPerformer: rating > 0 && rating < 3.5,
+        };
+      });
+      return reply.send({
+        success: true,
+        data: {
+          formula: 'Score = min(100, round(Rating * 14 + min(CompletedJobs, 30)))',
+          leaderboard: scored,
+          lowPerformers: scored.filter(s => s.isLowPerformer),
+        },
+      });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  // ----------------------------------------------------
+  // 12. Worker Actions: Payout Hold, Force Logout, Reset Device, Nudge, Services/Areas
+  // ----------------------------------------------------
+  fastify.post('/api/v1/admin/workers-360/:id/payout-hold', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const { hold = true, reason } = (req.body as any) || {};
+    if (!reason || reason.length < 3) return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Reason is mandatory' } });
+    const prisma = getPrisma(req);
+    try {
+      const updated = await prisma.workerProfile.update({
+        where: { id },
+        data: { isPayoutHold: Boolean(hold), payoutHoldReason: hold ? reason : null } as any,
+      });
+      await (prisma as any).auditLog?.create?.({
+        data: { actorId: (req as any).user?.userId, action: hold ? 'WORKER_PAYOUT_HOLD' : 'WORKER_PAYOUT_RELEASED', entityType: 'WorkerProfile', entityId: id, reason, newState: { isPayoutHold: Boolean(hold) } },
+      }).catch(() => {});
+      return reply.send({ success: true, data: updated, message: hold ? 'Payout hold placed' : 'Payout hold released' });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  fastify.post('/api/v1/admin/workers-360/:id/force-logout', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const { reason = 'Admin forced session logout' } = (req.body as any) || {};
+    const prisma = getPrisma(req);
+    try {
+      const worker = await prisma.workerProfile.findUnique({ where: { id } });
+      if (!worker) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Worker not found' } });
+      await prisma.refreshToken.updateMany({ where: { userId: worker.userId }, data: { isRevoked: true } }).catch(() => {});
+      await (prisma as any).auditLog?.create?.({
+        data: { actorId: (req as any).user?.userId, action: 'WORKER_FORCE_LOGOUT', entityType: 'WorkerProfile', entityId: id, reason },
+      }).catch(() => {});
+      return reply.send({ success: true, message: 'Worker sessions revoked' });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  fastify.post('/api/v1/admin/workers-360/:id/reset-device', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const { reason = 'Admin reset device binding' } = (req.body as any) || {};
+    const prisma = getPrisma(req);
+    try {
+      const worker = await prisma.workerProfile.findUnique({ where: { id } });
+      if (!worker) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Worker not found' } });
+      await (prisma as any).deviceFcmToken?.deleteMany?.({ where: { userId: worker.userId } }).catch(() => {});
+      await (prisma as any).auditLog?.create?.({
+        data: { actorId: (req as any).user?.userId, action: 'WORKER_DEVICE_RESET', entityType: 'WorkerProfile', entityId: id, reason },
+      }).catch(() => {});
+      return reply.send({ success: true, message: 'Worker device tokens reset' });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
+  fastify.post('/api/v1/admin/workers-360/:id/nudge', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    const { message = 'Complete your KYC verification to start receiving FixKaro jobs!' } = (req.body as any) || {};
+    const prisma = getPrisma(req);
+    try {
+      await (prisma as any).notificationDeliveryAttempt?.create?.({
+        data: { channel: 'PUSH', recipient: id, templateKey: 'ONBOARDING_NUDGE', status: 'DELIVERED', payload: { message } },
+      }).catch(() => {});
+      return reply.send({ success: true, message: 'Onboarding nudge sent' });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
   });
 }

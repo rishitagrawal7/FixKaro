@@ -357,6 +357,18 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
     });
   }
 
+  const wp = (user as any).workerProfile;
+  if (wp && (wp.accountStatus === 'SUSPENDED' || wp.accountStatus === 'BANNED' || wp.verificationStatus === VerificationStatus.SUSPENDED)) {
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'WORKER_SUSPENDED',
+        message: wp.statusReason || `Worker account is ${wp.accountStatus || 'SUSPENDED'} and cannot log in.`,
+        requestId: request.id
+      }
+    });
+  }
+
   const accessToken = signJwt(
     { userId: user.id, role: UserRole.WORKER },
     env.JWT_SECRET,
@@ -919,6 +931,17 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
       error: {
         code: 'NOT_FOUND',
         message: 'Booking not found',
+        requestId: request.id
+      }
+    });
+  }
+
+  if ((workerProfile as any).accountStatus === 'SUSPENDED' || (workerProfile as any).accountStatus === 'BANNED' || workerProfile.verificationStatus === VerificationStatus.SUSPENDED) {
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'WORKER_SUSPENDED',
+        message: (workerProfile as any).statusReason || 'Your account is suspended or banned and cannot accept jobs.',
         requestId: request.id
       }
     });

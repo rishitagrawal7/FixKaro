@@ -154,6 +154,8 @@ model CustomerProfile {
   blockReason        String?  @map("block_reason") @db.Text
   tags               String[] @default([])
   segment            String   @default("REGULAR") @db.VarChar(50)
+  isTestAccount      Boolean  @default(false) @map("is_test_account")
+  anonymizedAt       DateTime? @map("anonymized_at") @db.Timestamptz
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -190,6 +192,9 @@ model WorkerProfile {
   cashInHandPaise    BigInt             @default(0) @map("cash_in_hand_paise")
   maxConcurrentJobs  Int                @default(1) @map("max_concurrent_jobs")
   dispatchRadiusKm   Float              @default(10.0) @map("dispatch_radius_km")
+  isPayoutHold       Boolean            @default(false) @map("is_payout_hold")
+  payoutHoldReason   String?            @map("payout_hold_reason") @db.Text
+  isTestAccount      Boolean            @default(false) @map("is_test_account")
   // Professional Profile Extension
   headline           String?            @db.VarChar(150)
   bio                String?            @db.Text
@@ -299,7 +304,7 @@ model Service {
   categoryId          String   @map("category_id") @db.Uuid
   title               String   @db.VarChar(150)
   description         String?  @db.Text
-  basePricePaise      BigInt   @map("base_price_paise") // Integer minor units (Paise: â‚¹100 = 10000)
+  basePricePaise      BigInt   @map("base_price_paise") // Integer minor units (Paise: Ã¢â€šÂ¹100 = 10000)
   taxRateBasisPoints Int      @default(1800) @map("tax_rate_basis_points") // 1800 = 18.00% GST
   durationMinutes     Int      @default(60) @map("duration_minutes")
   isActive            Boolean  @default(true) @map("is_active")
@@ -314,6 +319,8 @@ model Service {
   sortOrder           Int      @default(0) @map("sort_order")
   imageUrl            String?  @map("image_url") @db.VarChar(255)
   isArchived          Boolean  @default(false) @map("is_archived")
+  competitorNotes     String?  @map("competitor_notes") @db.Text
+  minMarginPct        Decimal  @default(15) @map("min_margin_pct") @db.Decimal(5, 2)
 
   category            ServiceCategory       @relation(fields: [categoryId], references: [id])
   bookingItems        BookingItem[]
@@ -335,7 +342,13 @@ model ServiceArea {
   isEnabled            Boolean  @default(true) @map("is_enabled")
   isServiceable        Boolean  @default(true) @map("is_serviceable")
   isExpressSupported   Boolean  @default(false) @map("is_express_supported")
+  isPaused             Boolean  @default(false) @map("is_paused")
+  pauseReason          String?  @map("pause_reason") @db.Text
   supportedCategoryIds String?  @map("supported_category_ids") @db.Text
+  surgeMultiplier       Decimal  @default(1) @map("surge_multiplier") @db.Decimal(4, 2)
+  commissionOverridePct Decimal? @map("commission_override_pct") @db.Decimal(5, 2)
+  capacityPerSlot       Int      @default(10) @map("capacity_per_slot")
+  polygonJson           Json?    @map("polygon_json")
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -394,6 +407,8 @@ model Booking {
   cancellationFeePaise BigInt      @default(9900) @map("cancellation_fee_paise")
   
   cancellationReason String?       @map("cancellation_reason") @db.Text
+  source             String        @default("APP") @db.VarChar(40)
+  isTestBooking      Boolean       @default(false) @map("is_test_booking")
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -576,7 +591,7 @@ model Referral {
 }
 
 // ------------------------------------------------------
-// WORKER OPERATIONS â€” EXPENSE / CHECKLIST / PROOF
+// WORKER OPERATIONS Ã¢â‚¬â€ EXPENSE / CHECKLIST / PROOF
 // ------------------------------------------------------
 
 enum ExpenseStatus {
@@ -647,7 +662,7 @@ model WorkerJobProof {
 }
 
 // ------------------------------------------------------
-// WORKER TRUST â€” KYC DOCUMENTS
+// WORKER TRUST Ã¢â‚¬â€ KYC DOCUMENTS
 // ------------------------------------------------------
 
 enum KycDocumentType {
@@ -690,7 +705,7 @@ model WorkerKycDocument {
 }
 
 // ------------------------------------------------------
-// WORKER OPERATIONS â€” PERSISTENT SERVICE AREAS
+// WORKER OPERATIONS Ã¢â‚¬â€ PERSISTENT SERVICE AREAS
 // ------------------------------------------------------
 
 model WorkerServiceAreaRecord {
@@ -2277,15 +2292,15 @@ model PlatformControlConfig {
   
   // Fee & Commission Configuration (Stored in Paise/Percent)
   commissionPercent         Float     @default(20.0) @map("commission_percent")
-  expressFeePaise           BigInt    @default(10000) @map("express_fee_paise") // â‚¹100
-  platformFeePaise          BigInt    @default(4900) @map("platform_fee_paise") // â‚¹49
-  cancellationFeePaise      BigInt    @default(9900) @map("cancellation_fee_paise") // â‚¹99
-  cashInHandRiskLimitPaise  BigInt    @default(500000) @map("cash_in_hand_risk_limit_paise") // â‚¹5,000
+  expressFeePaise           BigInt    @default(10000) @map("express_fee_paise") // Ã¢â€šÂ¹100
+  platformFeePaise          BigInt    @default(4900) @map("platform_fee_paise") // Ã¢â€šÂ¹49
+  cancellationFeePaise      BigInt    @default(9900) @map("cancellation_fee_paise") // Ã¢â€šÂ¹99
+  cashInHandRiskLimitPaise  BigInt    @default(500000) @map("cash_in_hand_risk_limit_paise") // Ã¢â€šÂ¹5,000
   
   // Approval Limits (Above threshold -> requires Admin/SuperAdmin approval)
-  refundApprovalLimitPaise  BigInt    @default(200000) @map("refund_approval_limit_paise") // â‚¹2,000
-  payoutAdjustmentLimitPaise BigInt   @default(500000) @map("payout_adjustment_limit_paise") // â‚¹5,000
-  couponDiscountLimitPaise  BigInt    @default(100000) @map("coupon_discount_limit_paise") // â‚¹1,000
+  refundApprovalLimitPaise  BigInt    @default(200000) @map("refund_approval_limit_paise") // Ã¢â€šÂ¹2,000
+  payoutAdjustmentLimitPaise BigInt   @default(500000) @map("payout_adjustment_limit_paise") // Ã¢â€šÂ¹5,000
+  couponDiscountLimitPaise  BigInt    @default(100000) @map("coupon_discount_limit_paise") // Ã¢â€šÂ¹1,000
   
   updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   updatedBy                 String?   @map("updated_by") @db.VarChar(100)
@@ -3072,4 +3087,563 @@ model IdempotencyRecord {
   @@index([key])
   @@index([expireAt])
   @@map("idempotency_records")
+}
+
+
+model AdminSavedFilterPreset {
+  id            String   @id @default(uuid()) @db.Uuid
+  module        String   @db.VarChar(50)
+  name          String   @db.VarChar(150)
+  filters       Json     @default("{}") @db.JsonB
+  createdById   String?  @map("created_by_id") @db.VarChar(255)
+  createdByName String?  @map("created_by_name") @db.VarChar(150)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([module])
+  @@map("admin_saved_filter_presets")
+}
+
+model CommunicationTemplate {
+  id              String   @id @default(uuid())
+  templateKey     String   @unique @map("template_key")
+  name            String
+  subject         String?
+  body            String   @db.Text
+  variables       Json     @default("[]")
+  pushEnabled     Boolean  @default(true) @map("push_enabled")
+  smsEnabled      Boolean  @default(true) @map("sms_enabled")
+  whatsappEnabled Boolean  @default(false) @map("whatsapp_enabled")
+  emailEnabled    Boolean  @default(false) @map("email_enabled")
+  isActive        Boolean  @default(true) @map("is_active")
+  updatedBy       String?  @map("updated_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("communication_templates")
+}
+
+model DataExportLog {
+  id          String   @id @default(uuid())
+  actorId     String?  @map("actor_id")
+  actorName   String?  @map("actor_name")
+  module      String
+  reportType  String   @map("report_type")
+  rowCount    Int      @default(0) @map("row_count")
+  format      String   @default("CSV")
+  filtersJson Json?    @map("filters_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("data_export_logs")
+}
+
+model ScheduledPriceChange {
+  id            String    @id @default(uuid())
+  serviceId     String    @map("service_id")
+  newPricePaise BigInt    @map("new_price_paise")
+  effectiveFrom DateTime  @map("effective_from")
+  status        String    @default("SCHEDULED")
+  reason        String    @db.Text
+  createdBy     String?   @map("created_by")
+  appliedAt     DateTime? @map("applied_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([effectiveFrom])
+  @@map("scheduled_price_changes")
+}
+
+model WorkerTierRule {
+  id          String   @id @default(uuid())
+  tier        String   @unique
+  minScore    Decimal  @default(0) @map("min_score") @db.Decimal(4, 2)
+  maxScore    Decimal? @map("max_score") @db.Decimal(4, 2)
+  minJobs     Int      @default(0) @map("min_jobs")
+  autoPromote Boolean  @default(true) @map("auto_promote")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("worker_tier_rules")
+}
+
+model SlaPolicy {
+  id                  String   @id @default(uuid())
+  name                String
+  category            String   @default("SUPPORT")
+  firstResponseHours  Int      @default(4) @map("first_response_hours")
+  resolutionHours     Int      @default(24) @map("resolution_hours")
+  escalationHours     Int      @default(48) @map("escalation_hours")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdBy           String?  @map("created_by")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("sla_policies")
+}
+
+model CsatResponse {
+  id          String   @id @default(uuid())
+  ticketId    String   @unique @map("ticket_id")
+  rating      Int
+  comment     String?
+  submittedAt DateTime @default(now()) @map("submitted_at")
+
+  @@map("csat_responses")
+}
+
+model NotificationPreference {
+  id           String   @id @default(uuid())
+  adminUserId  String   @unique @map("admin_user_id")
+  slaBreach    Boolean  @default(true) @map("sla_breach")
+  paymentFailed Boolean @default(true) @map("payment_failed")
+  lowRating    Boolean  @default(true) @map("low_rating")
+  cashOverLimit Boolean @default(true) @map("cash_over_limit")
+  kycPending   Boolean  @default(true) @map("kyc_pending")
+  refundPending Boolean @default(true) @map("refund_pending")
+  dailyDigest  Boolean  @default(false) @map("daily_digest")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("notification_preferences")
+}
+
+model DispatchAutoAssignRule {
+  id                   String   @id @default(uuid())
+  name                 String
+  radiusKm             Int      @default(10) @map("radius_km")
+  minRating            Decimal  @default(0) @map("min_rating") @db.Decimal(3, 2)
+  maxConcurrentJobs    Int      @default(2) @map("max_concurrent_jobs")
+  skillMatchRequired   Boolean  @default(true) @map("skill_match_required")
+  priorityCustomersFirst Boolean @default(false) @map("priority_customers_first")
+  isActive             Boolean  @default(true) @map("is_active")
+  createdBy            String?  @map("created_by")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  @@map("dispatch_auto_assign_rules")
+}
+
+model TicketAutoAssignRule {
+  id               String   @id @default(uuid())
+  category         String
+  assignedToRole   String   @default("SUPPORT") @map("assigned_to_role")
+  assignedToUserId String?  @map("assigned_to_user_id")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@map("ticket_auto_assign_rules")
+}
+
+model AdminChangelog {
+  id          String   @id @default(uuid())
+  version     String
+  title       String
+  body        String   @db.Text
+  publishedAt DateTime @default(now()) @map("published_at")
+
+  @@map("admin_changelogs")
+}
+
+model AdminFirstRunChecklist {
+  id          String    @id @default(uuid())
+  adminUserId String    @map("admin_user_id")
+  step        String
+  completed   Boolean   @default(false)
+  completedAt DateTime? @map("completed_at")
+
+  @@unique([adminUserId, step])
+  @@map("admin_first_run_checklist")
+}
+
+model DispatchManualOverrideLog {
+  id           String   @id @default(uuid())
+  bookingId    String   @map("booking_id")
+  workerId     String   @map("worker_id")
+  overriddenBy String   @map("overridden_by")
+  reason       String
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([bookingId])
+  @@map("dispatch_manual_override_logs")
+}
+
+
+model AdminNotificationRead {
+  id          String   @id @default(uuid())
+  adminUserId String   @map("admin_user_id")
+  alertId     String   @map("alert_id")
+  readAt      DateTime @default(now()) @map("read_at")
+
+  @@unique([adminUserId, alertId])
+  @@map("admin_notification_reads")
+}
+
+model ServiceQualityConfig {
+  id                      String   @id @default(uuid())
+  serviceId               String   @unique @map("service_id")
+  requirePrePhoto         Boolean  @default(true) @map("require_pre_photo")
+  requirePostPhoto        Boolean  @default(true) @map("require_post_photo")
+  requireCustomerStartOtp Boolean  @default(true) @map("require_customer_start_otp")
+  requireCustomerEndOtp   Boolean  @default(true) @map("require_customer_end_otp")
+  checklistItems          Json     @default("[]") @map("checklist_items")
+  updatedBy               String?  @map("updated_by")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  @@map("service_quality_configs")
+}
+
+model BookingProofReview {
+  id               String   @id @default(uuid())
+  bookingId        String   @unique @map("booking_id")
+  status           String   @default("PENDING")
+  reviewedBy       String?  @map("reviewed_by")
+  reviewedByName   String?  @map("reviewed_by_name")
+  reason           String?
+  prePhotos        Json     @default("[]") @map("pre_photos")
+  postPhotos       Json     @default("[]") @map("post_photos")
+  checklistResults Json     @default("[]") @map("checklist_results")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("booking_proof_reviews")
+}
+
+model CancellationPolicy {
+  id                  String   @id @default(uuid())
+  name                String
+  serviceId           String?  @map("service_id")
+  minHoursBeforeSlot  Int      @default(0) @map("min_hours_before_slot")
+  maxHoursBeforeSlot  Int?     @map("max_hours_before_slot")
+  customerFeePct      Decimal  @default(0) @map("customer_fee_pct") @db.Decimal(5, 2)
+  workerCompPct       Decimal  @default(0) @map("worker_comp_pct") @db.Decimal(5, 2)
+  freeWindowMinutes   Int      @default(30) @map("free_window_minutes")
+  reasonCodes         Json     @default("[]") @map("reason_codes")
+  effectiveFrom       DateTime @default(now()) @map("effective_from")
+  isActive            Boolean  @default(true) @map("is_active")
+  isDeleted           Boolean  @default(false) @map("is_deleted")
+  createdBy           String?  @map("created_by")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("cancellation_policies")
+}
+
+model PricingBulkChange {
+  id            String    @id @default(uuid())
+  name          String
+  adjustmentPct Decimal   @map("adjustment_pct") @db.Decimal(6, 2)
+  serviceIds    Json      @default("[]") @map("service_ids")
+  previewData   Json      @default("[]") @map("preview_data")
+  rollbackToken String    @unique @map("rollback_token")
+  minMarginPct  Decimal   @default(15) @map("min_margin_pct") @db.Decimal(5, 2)
+  status        String    @default("PREVIEW")
+  reason        String
+  createdBy     String?   @map("created_by")
+  executedAt    DateTime? @map("executed_at")
+  rolledBackAt  DateTime? @map("rolled_back_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@map("pricing_bulk_changes")
+}
+
+model WorkerKitIssue {
+  id           String   @id @default(uuid())
+  partId       String   @map("part_id")
+  workerId     String   @map("worker_id")
+  qty          Int
+  action       String   @default("ISSUE")
+  bookingId    String?  @map("booking_id")
+  chargedPaise BigInt   @default(0) @map("charged_paise")
+  notes        String?
+  issuedBy     String?  @map("issued_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([workerId])
+  @@map("worker_kit_issues")
+}
+
+model VendorPartner {
+  id        String   @id @default(uuid())
+  name      String
+  category  String   @default("SUPPLIER")
+  phone     String?
+  email     String?
+  gstin     String?
+  notes     String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("vendor_partners")
+}
+
+model VendorBill {
+  id          String    @id @default(uuid())
+  vendorId    String    @map("vendor_id")
+  billNumber  String    @map("bill_number")
+  amountPaise BigInt    @map("amount_paise")
+  status      String    @default("PENDING")
+  dueDate     DateTime? @map("due_date")
+  paidAt      DateTime? @map("paid_at")
+  notes       String?
+  createdBy   String?   @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([vendorId])
+  @@map("vendor_bills")
+}
+
+model MarketingExpense {
+  id                 String    @id @default(uuid())
+  channel            String
+  campaignName       String    @map("campaign_name")
+  spendPaise         BigInt    @default(0) @map("spend_paise")
+  periodStart        DateTime  @default(now()) @map("period_start")
+  periodEnd          DateTime? @map("period_end")
+  bookingsAttributed Int       @default(0) @map("bookings_attributed")
+  notes              String?
+  createdBy          String?   @map("created_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  @@map("marketing_expenses")
+}
+
+model B2bAccount {
+  id                  String   @id @default(uuid())
+  companyName         String   @map("company_name")
+  accountType         String   @default("CORPORATE") @map("account_type")
+  contactName         String   @map("contact_name")
+  contactPhone        String   @map("contact_phone")
+  contactEmail        String?  @map("contact_email")
+  recurringSchedule   String?  @map("recurring_schedule")
+  consolidatedInvoice Boolean  @default(true) @map("consolidated_invoice")
+  status              String   @default("ACTIVE")
+  notes               String?
+  isDeleted           Boolean  @default(false) @map("is_deleted")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("b2b_accounts")
+}
+
+model SuspiciousActivityAlert {
+  id              String    @id @default(uuid())
+  actorId         String?   @map("actor_id")
+  actorName       String?   @map("actor_name")
+  alertType       String    @map("alert_type")
+  severity        String    @default("HIGH")
+  details         Json      @default("{}")
+  status          String    @default("OPEN")
+  resolvedBy      String?   @map("resolved_by")
+  resolutionNotes String?   @map("resolution_notes")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  resolvedAt      DateTime? @map("resolved_at")
+
+  @@index([status])
+  @@map("suspicious_activity_alerts")
+}
+
+
+model AppControlVersion {
+  id          String    @id @default(uuid())
+  appTarget   String    @map("app_target")
+  sectionKey  String    @map("section_key")
+  version     Int       @default(1)
+  status      String    @default("DRAFT")
+  configJson  Json      @default("{}") @map("config_json")
+  etag        String
+  reason      String?
+  publishAt   DateTime? @map("publish_at")
+  approvedBy  String?   @map("approved_by")
+  approvedAt  DateTime? @map("approved_at")
+  createdBy   String?   @map("created_by")
+  publishedBy String?   @map("published_by")
+  publishedAt DateTime? @map("published_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([appTarget, sectionKey, status])
+  @@map("app_control_versions")
+}
+
+model FeatureFlagRule {
+  id                 String    @id @default(uuid())
+  flagKey            String    @map("flag_key")
+  appTarget          String    @default("ALL") @map("app_target")
+  isEnabled          Boolean   @default(true) @map("is_enabled")
+  rolloutPct         Int       @default(100) @map("rollout_pct")
+  minVersion         String?   @map("min_version")
+  maxVersion         String?   @map("max_version")
+  targetAreas        Json      @default("[]") @map("target_areas")
+  targetCohorts      Json      @default("[]") @map("target_cohorts")
+  killSwitchVersions Json      @default("[]") @map("kill_switch_versions")
+  scheduledOnAt      DateTime? @map("scheduled_on_at")
+  scheduledOffAt     DateTime? @map("scheduled_off_at")
+  updatedBy          String?   @map("updated_by")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@unique([flagKey, appTarget])
+  @@map("feature_flag_rules")
+}
+
+model InAppMessage {
+  id               String    @id @default(uuid())
+  title            String
+  body             String
+  messageType      String    @default("POPUP") @map("message_type")
+  appTarget        String    @default("CUSTOMER_APP") @map("app_target")
+  targetSegment    String?   @map("target_segment")
+  targetArea       String?   @map("target_area")
+  targetVersion    String?   @map("target_version")
+  frequencyCap     Int       @default(1) @map("frequency_cap")
+  startsAt         DateTime? @map("starts_at")
+  endsAt           DateTime? @map("ends_at")
+  impressionsCount Int       @default(0) @map("impressions_count")
+  clicksCount      Int       @default(0) @map("clicks_count")
+  isActive         Boolean   @default(true) @map("is_active")
+  isDeleted        Boolean   @default(false) @map("is_deleted")
+  createdBy        String?   @map("created_by")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@map("in_app_messages")
+}
+
+model CmsPage {
+  id              String   @id @default(uuid())
+  slug            String   @unique
+  pageType        String   @default("LANDING") @map("page_type")
+  title           String
+  metaDescription String?  @map("meta_description")
+  canonicalUrl    String?  @map("canonical_url")
+  city            String?
+  serviceId       String?  @map("service_id")
+  contentMarkdown String   @default("") @map("content_markdown")
+  faqSchemaJson   Json     @default("[]") @map("faq_schema_json")
+  status          String   @default("DRAFT")
+  isDeleted       Boolean  @default(false) @map("is_deleted")
+  updatedBy       String?  @map("updated_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("cms_pages")
+}
+
+model CmsTestimonial {
+  id           String   @id @default(uuid())
+  customerName String   @map("customer_name")
+  bookingId    String   @map("booking_id")
+  verified     Boolean  @default(false)
+  isVisible    Boolean  @default(false) @map("is_visible")
+  rating       Int      @default(5)
+  quote        String
+  city         String?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("cms_testimonials")
+}
+
+model DamageClaim {
+  id                   String   @id @default(uuid())
+  bookingId            String   @map("booking_id")
+  customerId           String   @map("customer_id")
+  workerId             String?  @map("worker_id")
+  claimAmountPaise     BigInt   @map("claim_amount_paise")
+  workerLiabilityPaise BigInt   @default(0) @map("worker_liability_paise")
+  evidenceUrls         Json     @default("[]") @map("evidence_urls")
+  status               String   @default("OPEN")
+  approvedBy           String?  @map("approved_by")
+  ledgerEntryId        String?  @map("ledger_entry_id")
+  reason               String
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  @@map("damage_claims")
+}
+
+model WorkerConductStrike {
+  id             String   @id @default(uuid())
+  workerId       String   @map("worker_id")
+  violationCode  String   @map("violation_code")
+  reason         String
+  strikePoints   Int      @default(1) @map("strike_points")
+  actionTaken    String   @default("WARNING") @map("action_taken")
+  appealStatus   String   @default("NONE") @map("appeal_status")
+  appealReason   String?  @map("appeal_reason")
+  decidedBy      String?  @map("decided_by")
+  decisionReason String?  @map("decision_reason")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([workerId])
+  @@map("worker_conduct_strikes")
+}
+
+model WorkerDevice {
+  id               String   @id @default(uuid())
+  workerId         String   @map("worker_id")
+  deviceId         String   @map("device_id")
+  deviceModel      String?  @map("device_model")
+  isActive         Boolean  @default(true) @map("is_active")
+  isRooted         Boolean  @default(false) @map("is_rooted")
+  multiAccountFlag Boolean  @default(false) @map("multi_account_flag")
+  lastSeenAt       DateTime @default(now()) @map("last_seen_at")
+
+  @@unique([workerId, deviceId])
+  @@map("worker_devices")
+}
+
+model AppEvent {
+  id         String   @id @default(uuid())
+  eventName  String   @map("event_name")
+  appTarget  String   @map("app_target")
+  appVersion String   @default("1.0.0") @map("app_version")
+  userId     String?  @map("user_id")
+  sessionId  String?  @map("session_id")
+  properties Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([eventName, appVersion])
+  @@map("app_events")
+}
+
+model LeakageFlag {
+  id               String   @id @default(uuid())
+  bookingId        String?  @map("booking_id")
+  workerId         String?  @map("worker_id")
+  customerId       String?  @map("customer_id")
+  flagType         String   @map("flag_type")
+  matchedSnippet   String   @map("matched_snippet")
+  status           String   @default("OPEN")
+  resolvedBy       String?  @map("resolved_by")
+  resolutionAction String?  @map("resolution_action")
+  reason           String?
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@map("leakage_flags")
+}
+
+model CityLaunchConfig {
+  id                String   @id @default(uuid())
+  cityName          String   @unique @map("city_name")
+  minWorkers        Int      @default(10) @map("min_workers")
+  enabledServiceIds Json     @default("[]") @map("enabled_service_ids")
+  pincodes          Json     @default("[]")
+  supportPhone      String?  @map("support_phone")
+  paymentMethods    Json     @default("[]") @map("payment_methods")
+  isLive            Boolean  @default(false) @map("is_live")
+  goLiveReason      String?  @map("go_live_reason")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("city_launch_configs")
+}
+
+model IncidentBanner {
+  id          String    @id @default(uuid())
+  title       String
+  message     String
+  appTarget   String    @default("ALL") @map("app_target")
+  areaPincode String?   @map("area_pincode")
+  severity    String    @default("WARNING")
+  startsAt    DateTime  @default(now()) @map("starts_at")
+  expiresAt   DateTime? @map("expires_at")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdBy   String?   @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@map("incident_banners")
 }

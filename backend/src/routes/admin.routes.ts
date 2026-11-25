@@ -1,4 +1,8 @@
 import { registerAnalyticsRoutes } from '../controllers/analytics.controller.js';
+import { registerAdvancedAdminRoutes } from '../controllers/advanced-admin.controller.js';
+import { registerB15AdminRoutes } from '../controllers/b15-admin.controller.js';
+import { registerB16AppControlRoutes } from '../controllers/b16-app-control.controller.js';
+import { registerB17AppControlExtendedRoutes } from '../controllers/b17-app-control-extended.controller.js';
 import { registerGovernanceRoutes } from '../controllers/governance.controller.js';
 import { registerCommunicationsRoutes } from '../controllers/communications.controller.js';
 import { registerSupportSafetyRoutes } from '../controllers/support-safety.controller.js';
@@ -145,6 +149,7 @@ function resolveModuleAndAction(path: string, method: string): { module: RbacMod
   else if (path.startsWith('/api/v1/admin/kyc')) mod = 'kyc';
   else if (path.startsWith('/api/v1/admin/workers') || path.startsWith('/api/v1/admin/attendance')) mod = 'workers';
   else if (path.startsWith('/api/v1/admin/customers') || path.startsWith('/api/v1/admin/crm')) mod = 'customers';
+  else if (path.startsWith('/api/v1/admin/service-areas-ops')) mod = 'dispatch';
   else if (path.startsWith('/api/v1/admin/services') || path.startsWith('/api/v1/admin/catalog') || path.startsWith('/api/v1/admin/categories') || path.startsWith('/api/v1/admin/service-areas')) mod = 'services';
   else if (path.startsWith('/api/v1/admin/pricing') || path.startsWith('/api/v1/admin/peak-pay')) mod = 'pricing';
   else if (path.startsWith('/api/v1/admin/coupons')) mod = 'coupons';
@@ -171,6 +176,7 @@ function resolveModuleAndAction(path: string, method: string): { module: RbacMod
   else if (path.startsWith('/api/v1/admin/governance')) mod = 'staff';
   else if (path.startsWith('/api/v1/admin/view-as')) mod = 'controls';
   else if (path.startsWith('/api/v1/admin/diagnostics') || path.startsWith('/api/v1/admin/queue') || path.startsWith('/api/v1/admin/cache-queue') || path.startsWith('/api/v1/admin/health-metrics') || path.startsWith('/api/v1/admin/system')) mod = 'dashboard';
+  else if (path.startsWith('/api/v1/admin/inventory-ops')) mod = 'dispatch';
   else if (path.startsWith('/api/v1/admin/inventory') || path.startsWith('/api/v1/admin/loyalty') || path.startsWith('/api/v1/admin/risk')) mod = 'dashboard';
   else if (path.startsWith('/api/v1/admin/waitlist')) mod = 'services';
   else if (path.startsWith('/api/v1/admin/safety')) mod = 'support';
@@ -178,7 +184,46 @@ function resolveModuleAndAction(path: string, method: string): { module: RbacMod
   else if (path.startsWith('/api/v1/admin/financial')) mod = 'payments';
   else if (path.startsWith('/api/v1/admin/enterprise')) mod = 'customers';
   else if (path.startsWith('/api/v1/admin/intelligence')) mod = 'dashboard';
-  else if (path.startsWith('/api/v1/admin/worker-assets')) mod = 'workers';
+  else if (path.startsWith('/api/v1/admin/worker-assets') || path.startsWith('/api/v1/admin/worker-tier-rules')) mod = 'workers';
+  else if (path.startsWith('/api/v1/admin/sla-policies') || path.startsWith('/api/v1/admin/ticket-auto-assign-rules') || path.startsWith('/api/v1/admin/csat')) mod = 'support';
+  else if (path.startsWith('/api/v1/admin/quality-ops')) mod = 'dispatch';
+  else if (path.startsWith('/api/v1/admin/cancellation-policies')) mod = 'pricing';
+  else if (path.startsWith('/api/v1/admin/service-areas-ops')) mod = 'dispatch';
+  else if (path.startsWith('/api/v1/admin/pricing-tools')) mod = 'pricing';
+  else if (path.startsWith('/api/v1/admin/inventory-ops')) mod = 'dispatch';
+  else if (path.startsWith('/api/v1/admin/vendors') || path.startsWith('/api/v1/admin/marketing-expenses') || path.startsWith('/api/v1/admin/wallet')) mod = 'payments';
+  else if (path.startsWith('/api/v1/admin/b2b-accounts')) mod = 'customers';
+  else if (path.startsWith('/api/v1/admin/live-ops-wall') || path.startsWith('/api/v1/admin/global-search') || path.startsWith('/api/v1/admin/changelog') || path.startsWith('/api/v1/admin/onboarding-checklist')) mod = 'dashboard';
+  else if (path.startsWith('/api/v1/admin/audit-safety')) mod = 'audit_logs';
+  else if (path.startsWith('/api/v1/admin/notification-preferences')) mod = 'notifications';
+  else if (path.startsWith('/api/v1/admin/app-control/leakage') || path.startsWith('/api/v1/admin/app-control/conduct') || path.startsWith('/api/v1/admin/app-control/incident-banners')) mod = 'dispatch';
+  else if (path.startsWith('/api/v1/admin/app-control')) mod = 'app_config';
+  else if (
+    path.startsWith('/api/v1/admin/payment-rules') ||
+    path.startsWith('/api/v1/admin/booking-rules') ||
+    path.startsWith('/api/v1/admin/feature-flag-rollouts') ||
+    path.startsWith('/api/v1/admin/trust-display-rules') ||
+    path.startsWith('/api/v1/admin/job-offer-config') ||
+    path.startsWith('/api/v1/admin/worker-safety-config') ||
+    path.startsWith('/api/v1/admin/mock-location-flags') ||
+    path.startsWith('/api/v1/admin/integration-health') ||
+    path.startsWith('/api/v1/admin/scheduler-jobs') ||
+    path.startsWith('/api/v1/admin/config-lifecycle') ||
+    path.startsWith('/api/v1/admin/discovery-control') ||
+    path.startsWith('/api/v1/admin/cms-robots') ||
+    path.startsWith('/api/v1/admin/app-coverage')
+  ) mod = 'app_config';
+  else if (
+    path.startsWith('/api/v1/admin/payout-schedule-config') ||
+    path.startsWith('/api/v1/admin/withdrawals') ||
+    path.startsWith('/api/v1/admin/bank-change-requests')
+  ) mod = 'payouts';
+  else if (
+    path.startsWith('/api/v1/admin/worker-announcements') ||
+    path.startsWith('/api/v1/admin/worker-training-videos') ||
+    path.startsWith('/api/v1/admin/worker-sops') ||
+    path.startsWith('/api/v1/admin/worker-faqs')
+  ) mod = 'content';
 
   return { module: mod, action };
 }
@@ -259,7 +304,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
         path === '/api/v1/banners/worker_app' ||
         path === '/api/v1/app-config/customer_app' ||
         path === '/api/v1/app-config/customer_web' ||
-        path === '/api/v1/app-config/worker_app') {
+        path === '/api/v1/app-config/worker_app' ||
+        path.startsWith('/api/v1/public/')) {
       return;
     }
 
@@ -3812,23 +3858,104 @@ fastify.post('/api/v1/admin/search/synonyms', { preHandler: [requireAuth, requir
   return reply.status(201).send({ success: true, data: syn });
 });
 
+fastify.get('/api/v1/admin/slots/capacities', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (request.server as any).prisma || (fastify as any).prisma;
+  const rows = await prisma.slotCalendarCapacity.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }).catch(() => []);
+  return reply.send({ success: true, data: rows });
+});
+
 fastify.post('/api/v1/admin/slots/capacities', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (request.server as any).prisma || (fastify as any).prisma;
   const b = (request.body as any) || {};
-  const cap = { id: `cap_${Date.now()}`, ...b, createdAt: new Date() };
-  _slotCapacitiesStore.push(cap);
+  const cap = await prisma.slotCalendarCapacity.create({
+    data: {
+      areaCode: String(b.areaCode || 'ALL'),
+      slotLabel: String(b.slotLabel || b.slot || '09:00-12:00'),
+      maxBookings: Number(b.maxBookings || 10),
+      dayOfWeek: b.dayOfWeek !== undefined ? Number(b.dayOfWeek) : null,
+      isActive: b.isActive !== undefined ? Boolean(b.isActive) : true,
+    },
+  });
   return reply.status(201).send({ success: true, data: cap });
 });
 
+fastify.get('/api/v1/admin/slots/blackout-dates', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (request.server as any).prisma || (fastify as any).prisma;
+  const rows = await prisma.blackoutDate.findMany({ orderBy: { date: 'asc' }, take: 100 }).catch(() => []);
+  return reply.send({ success: true, data: rows });
+});
+
 fastify.post('/api/v1/admin/slots/blackout-dates', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (request.server as any).prisma || (fastify as any).prisma;
   const b = (request.body as any) || {};
-  return reply.status(201).send({ success: true, data: { id: `bo_${Date.now()}`, ...b } });
+  const bo = await prisma.blackoutDate.create({
+    data: {
+      date: new Date(b.date || new Date()),
+      reason: String(b.reason || 'Holiday'),
+      areaCode: b.areaCode || null,
+      isActive: true,
+    },
+  });
+  return reply.status(201).send({ success: true, data: bo });
+});
+
+fastify.get('/api/v1/admin/service-bundles', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (request.server as any).prisma || (fastify as any).prisma;
+  const rows = await prisma.serviceBundlePackage.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }).catch(() => []);
+  return reply.send({ success: true, data: rows.map((r: any) => ({ ...r, bundlePricePaise: Number(r.bundlePricePaise || 0) })) });
 });
 
 fastify.post('/api/v1/admin/service-bundles', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (request.server as any).prisma || (fastify as any).prisma;
   const b = (request.body as any) || {};
-  const bnd = { id: `bnd_${Date.now()}`, ...b, createdAt: new Date() };
-  _serviceBundlesStore.push(bnd);
-  return reply.status(201).send({ success: true, data: bnd });
+  const bnd = await prisma.serviceBundlePackage.create({
+    data: {
+      name: String(b.name || 'Service Bundle'),
+      description: b.description || null,
+      serviceIdsJson: Array.isArray(b.serviceIds) ? b.serviceIds : [],
+      bundlePricePaise: BigInt(b.bundlePricePaise || 0),
+      discountPercent: Number(b.discountPercent || 0),
+      isActive: b.isActive !== undefined ? Boolean(b.isActive) : true,
+    },
+  });
+  return reply.status(201).send({ success: true, data: { ...bnd, bundlePricePaise: Number(bnd.bundlePricePaise) } });
+});
+
+// Data Hygiene: bulk soft-disable test accounts/services
+fastify.post('/api/v1/admin/data-hygiene/disable-test', { preHandler: [requireAuth, requireRole('ADMIN')] }, async (request: any, reply: any) => {
+  const prisma = (request.server as any).prisma || (fastify as any).prisma;
+  const { reason } = (request.body as any) || {};
+  if (!reason || String(reason).trim().length < 3) {
+    return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Reason is mandatory' } });
+  }
+  const [workersRes, customersRes] = await Promise.all([
+    prisma.workerProfile.updateMany({ where: { isTestAccount: true }, data: { accountStatus: 'SUSPENDED' } }).catch(() => ({ count: 0 })),
+    prisma.customerProfile.updateMany({ where: { isTestAccount: true }, data: { isBlocked: true, blockReason: String(reason).trim() } }).catch(() => ({ count: 0 })),
+  ]);
+  await prisma.auditLog.create({
+    data: {
+      actorId: request.user?.userId || null,
+      action: 'DATA_HYGIENE_DISABLE_TEST_ACCOUNTS',
+      entityType: 'System',
+      entityId: 'BULK',
+      reason: String(reason).trim(),
+      newState: { workersDisabled: workersRes.count, customersDisabled: customersRes.count },
+    },
+  }).catch(() => {});
+  return reply.send({ success: true, data: { workersDisabled: workersRes.count, customersDisabled: customersRes.count } });
+});
+
+// Global Search across bookings, workers, customers (PII masked)
+fastify.get('/api/v1/admin/global-search', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (request.server as any).prisma || (fastify as any).prisma;
+  const q = String((request.query as any)?.q || '').trim();
+  if (!q) return reply.send({ success: true, data: { bookings: [], workers: [], customers: [] } });
+  const [bookings, workers, customers] = await Promise.all([
+    prisma.booking.findMany({ where: { OR: [{ id: { contains: q } }, { bookingReference: { contains: q, mode: 'insensitive' } }] }, take: 5, select: { id: true, bookingReference: true, status: true } }).catch(() => []),
+    prisma.workerProfile.findMany({ where: { fullName: { contains: q, mode: 'insensitive' } }, take: 5, select: { id: true, fullName: true, accountStatus: true } }).catch(() => []),
+    prisma.customerProfile.findMany({ where: { fullName: { contains: q, mode: 'insensitive' } }, take: 5, select: { id: true, fullName: true, isBlocked: true } }).catch(() => []),
+  ]);
+  return reply.send({ success: true, data: { bookings, workers, customers } });
 });
 
 fastify.get('/api/v1/admin/notifications/reliability-metrics', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
@@ -3943,6 +4070,10 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
   registerCommunicationsRoutes(fastify);
   registerGovernanceRoutes(fastify);
   registerAnalyticsRoutes(fastify);
+  await registerAdvancedAdminRoutes(fastify);
+  await registerB15AdminRoutes(fastify);
+  await registerB16AppControlRoutes(fastify);
+  await registerB17AppControlExtendedRoutes(fastify);
 
   // Phase 3: Coupons Admin Routes
   fastify.get('/api/v1/admin/coupons', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (req: any, reply: any) => {
