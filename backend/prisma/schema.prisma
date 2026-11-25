@@ -321,6 +321,7 @@ model Service {
   areaPrices          AreaServicePrice[]
   priceHistories      ServicePriceHistory[]
 
+  @@unique([categoryId, title])
   @@index([categoryId])
   @@index([isActive])
   @@map("services")
