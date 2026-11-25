@@ -110,4 +110,47 @@ class AdminCommunicationsRepository extends AdminBaseRepository {
       rethrow;
     }
   }
+
+  Future<List<Map<String, dynamic>>> fetchTemplates() async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/communications/templates';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminCommunicationsRepository: fetchTemplates failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> updateTemplate(String key, Map<String, dynamic> data) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/communications/templates/$key';
+      final res = await apiClient.patch(url, body: data);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminCommunicationsRepository: updateTemplate failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> previewTemplate(String key, Map<String, dynamic> variables) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/communications/templates/$key/preview';
+      final res = await apiClient.post(url, body: {'variables': variables});
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminCommunicationsRepository: previewTemplate failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> retryDeliveryLog(String id) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/communications/delivery-logs/$id/retry';
+      await apiClient.post(url, body: {});
+    } catch (e) {
+      debugPrint('AdminCommunicationsRepository: retryDeliveryLog failed: $e');
+      rethrow;
+    }
+  }
 }

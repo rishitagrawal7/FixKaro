@@ -3,22 +3,31 @@ import 'package:fixkaro_app/core/network/api_config.dart';
 import 'admin_base_repository.dart';
 
 class AdminBookingsCenterRepository extends AdminBaseRepository {
+  static AdminBookingsCenterRepository instance = AdminBookingsCenterRepository();
+
   Future<List<Map<String, dynamic>>> fetchBookings({
     String? status,
     String? area,
     String? search,
     String? workerId,
     String? couponCode,
+    String? paymentMode,
+    String? source,
+    String? slaState,
+    bool hideTest = true,
     int page = 1,
     int limit = 20,
   }) async {
     try {
-      var url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center?page=$page&limit=$limit';
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center?page=$page&limit=$limit&hideTest=$hideTest';
       if (status != null && status.isNotEmpty) url += '&status=$status';
       if (area != null && area.isNotEmpty) url += '&area=${Uri.encodeComponent(area)}';
       if (search != null && search.isNotEmpty) url += '&search=${Uri.encodeComponent(search)}';
       if (workerId != null && workerId.isNotEmpty) url += '&workerId=$workerId';
       if (couponCode != null && couponCode.isNotEmpty) url += '&couponCode=$couponCode';
+      if (paymentMode != null && paymentMode.isNotEmpty) url += '&paymentMode=$paymentMode';
+      if (source != null && source.isNotEmpty) url += '&source=$source';
+      if (slaState != null && slaState.isNotEmpty) url += '&slaState=$slaState';
 
       final res = await apiClient.get(url);
       return unwrapList(res);
@@ -139,7 +148,6 @@ class AdminBookingsCenterRepository extends AdminBaseRepository {
   }
 
   /// Fetch active, KYC-approved workers for the reassign picker.
-  /// Optional [serviceId] and [pincode] to filter by area/service.
   Future<List<Map<String, dynamic>>> fetchAvailableWorkers({
     String? serviceId,
     String? pincode,
@@ -155,5 +163,56 @@ class AdminBookingsCenterRepository extends AdminBaseRepository {
       debugPrint('AdminBookingsCenterRepository: fetchAvailableWorkers failed: $e');
       return [];
     }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchEligibleWorkers(String bookingId) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/eligible-workers/$bookingId';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminBookingsCenterRepository: fetchEligibleWorkers failed: $e');
+      return [];
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPresets() async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/presets';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<Map<String, dynamic>> savePreset(String name, Map<String, dynamic> filters) async {
+    final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/presets';
+    final res = await apiClient.post(url, body: {'name': name, 'filters': filters});
+    return unwrapItem(res);
+  }
+
+  Future<Map<String, dynamic>> redoBooking(String id, String reason) async {
+    final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/$id/redo';
+    final res = await apiClient.post(url, body: {'reason': reason});
+    return unwrapItem(res);
+  }
+
+  Future<Map<String, dynamic>> escalateBooking(String id, String reason) async {
+    final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/$id/escalate';
+    final res = await apiClient.post(url, body: {'reason': reason});
+    return unwrapItem(res);
+  }
+
+  Future<Map<String, dynamic>> markPaid(String id, String reason, String idempotencyKey) async {
+    final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/$id/mark-paid';
+    final res = await apiClient.post(url, body: {'reason': reason, 'idempotencyKey': idempotencyKey});
+    return unwrapItem(res);
+  }
+
+  Future<String> exportCsv() async {
+    final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/export';
+    final res = await apiClient.get(url);
+    return res.toString();
   }
 }

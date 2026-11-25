@@ -205,6 +205,22 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
                             value: 'AUDIT_LOGS',
                             child: Text('System Operational Audit Logs'),
                           ),
+                          DropdownMenuItem(
+                            value: 'WORKER_EARNINGS',
+                            child: Text('Worker Earnings & Payouts'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'REFUNDS',
+                            child: Text('Refunds & Reversals'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'COUPONS',
+                            child: Text('Coupons & Promo Usage'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'CANCELLATIONS',
+                            child: Text('Booking Cancellations'),
+                          ),
                         ],
                         onChanged: (val) {
                           if (val != null) {

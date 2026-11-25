@@ -17,9 +17,9 @@ class _AdminCustomersHubViewState extends State<AdminCustomersHubView>
   late TabController _tabController;
 
   final List<String> _tabs = [
+    'Customer 360',
     'Customer CRM',
     'Directory',
-    'Customer 360',
   ];
 
   @override
@@ -107,9 +107,9 @@ class _AdminCustomersHubViewState extends State<AdminCustomersHubView>
               controller: _tabController,
               physics: const NeverScrollableScrollPhysics(),
               children: const [
+                AdminCustomers360View(),
                 AdminCustomerCrmView(),
                 AdminCustomersView(),
-                AdminCustomers360View(),
               ],
             ),
           ),

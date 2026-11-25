@@ -25,12 +25,13 @@ class _AdminAnalyticsViewState extends State<AdminAnalyticsView>
   Map<String, dynamic>? _repeatRate;
   Map<String, dynamic>? _margin;
   List<Map<String, dynamic>> _savedReports = [];
+  List<Map<String, dynamic>> _supplyVsDemand = [];
 
   @override
   void initState() {
     super.initState();
     _repository = widget.repository ?? AdminAnalyticsRepository();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _loadAll();
   }
 
@@ -55,6 +56,7 @@ class _AdminAnalyticsViewState extends State<AdminAnalyticsView>
       final repeatRate = await _repository.fetchRepeatRate().catchError((_) => <String, dynamic>{});
       final margin = await _repository.fetchMarginAnalysis().catchError((_) => <String, dynamic>{});
       final savedReports = await _repository.fetchSavedReports().catchError((_) => <Map<String, dynamic>>[]);
+      final supplyVsDemand = await _repository.fetchSupplyVsDemand().catchError((_) => <Map<String, dynamic>>[]);
 
       if (mounted) {
         setState(() {
@@ -65,6 +67,7 @@ class _AdminAnalyticsViewState extends State<AdminAnalyticsView>
           _repeatRate = repeatRate;
           _margin = margin;
           _savedReports = savedReports;
+          _supplyVsDemand = supplyVsDemand;
           _loading = false;
         });
       }
@@ -170,6 +173,7 @@ class _AdminAnalyticsViewState extends State<AdminAnalyticsView>
             Tab(key: Key('tab_funnel'), text: 'Funnel & Conversion'),
             Tab(key: Key('tab_cancellations'), text: 'Cancellations'),
             Tab(key: Key('tab_utilization'), text: 'Utilization & Repeat'),
+            Tab(key: Key('tab_supply'), text: 'Supply & Areas'),
             Tab(key: Key('tab_margins'), text: 'Margins & Reports'),
           ],
         ),
@@ -208,6 +212,7 @@ class _AdminAnalyticsViewState extends State<AdminAnalyticsView>
                     _buildFunnelTab(),
                     _buildCancellationsTab(),
                     _buildUtilizationTab(),
+                    _buildSupplyVsDemandTab(),
                     _buildMarginsTab(),
                   ],
                 ),
@@ -395,6 +400,54 @@ class _AdminAnalyticsViewState extends State<AdminAnalyticsView>
               trailing: Text('${c['count']} (${c['percentage']}%)'),
             )),
       ],
+    );
+  }
+
+  Widget _buildSupplyVsDemandTab() {
+    if (_supplyVsDemand.isEmpty) {
+      return const Center(child: Text('No area supply/demand data.'));
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: _supplyVsDemand.length,
+      itemBuilder: (context, index) {
+        final a = _supplyVsDemand[index];
+        final pincode = a['pincode']?.toString() ?? '';
+        final isPaused = a['isPaused'] == true;
+        return Card(
+          child: ListTile(
+            leading: Icon(isPaused ? Icons.pause_circle : Icons.location_on, color: isPaused ? Colors.red : Colors.green),
+            title: Text('${a['areaName'] ?? pincode} ($pincode)'),
+            subtitle: Text('Demand: ${a['demandBookings']} · Online Workers: ${a['onlineWorkers']} · Util: ${a['utilizationPct']}%${isPaused ? ' · PAUSED: ${a['pauseReason']}' : ''}'),
+            trailing: OutlinedButton(
+              onPressed: () async {
+                final reasonCtrl = TextEditingController();
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(isPaused ? 'Resume Area $pincode' : 'Pause Area $pincode'),
+                    content: TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason (required)', border: OutlineInputBorder())),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                      ElevatedButton(
+                        onPressed: () {
+                          if (reasonCtrl.text.trim().length >= 3) Navigator.pop(ctx, true);
+                        },
+                        child: Text(isPaused ? 'Resume' : 'Pause'),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok == true) {
+                  await _repository.pauseAreaBookings(pincode, isPaused: !isPaused, reason: reasonCtrl.text.trim());
+                  _loadAll();
+                }
+              },
+              child: Text(isPaused ? 'Resume' : 'Pause Area'),
+            ),
+          ),
+        );
+      },
     );
   }
 

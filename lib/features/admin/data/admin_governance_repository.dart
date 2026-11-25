@@ -213,4 +213,36 @@ class AdminGovernanceRepository extends AdminBaseRepository {
       rethrow;
     }
   }
+
+  Future<List<Map<String, dynamic>>> fetchExportLogs() async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/governance/export-logs';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminGovernanceRepository: fetchExportLogs failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchDevices() async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/governance/devices';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminGovernanceRepository: fetchDevices failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> resetAdminTotp(String userId, {required String reason}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/governance/totp/$userId/reset';
+      await apiClient.post(url, body: {'reason': reason});
+    } catch (e) {
+      debugPrint('AdminGovernanceRepository: resetAdminTotp failed: $e');
+      rethrow;
+    }
+  }
 }

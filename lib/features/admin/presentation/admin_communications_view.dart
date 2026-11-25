@@ -21,12 +21,13 @@ class _AdminCommunicationsViewState extends State<AdminCommunicationsView>
   List<Map<String, dynamic>> _campaigns = [];
   List<Map<String, dynamic>> _deliveryLogs = [];
   List<Map<String, dynamic>> _providers = [];
+  List<Map<String, dynamic>> _templates = [];
 
   @override
   void initState() {
     super.initState();
     _repository = widget.repository ?? AdminCommunicationsRepository();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _loadAll();
   }
 
@@ -45,11 +46,16 @@ class _AdminCommunicationsViewState extends State<AdminCommunicationsView>
       final campaigns = await _repository.fetchCampaigns();
       final logs = await _repository.fetchDeliveryLogs();
       final providers = await _repository.fetchProviders();
+      List<Map<String, dynamic>> templates = [];
+      try {
+        templates = await _repository.fetchTemplates();
+      } catch (_) {}
       if (mounted) {
         setState(() {
           _campaigns = campaigns;
           _deliveryLogs = logs;
           _providers = providers;
+          _templates = templates;
           _loading = false;
         });
       }
@@ -270,6 +276,7 @@ class _AdminCommunicationsViewState extends State<AdminCommunicationsView>
           controller: _tabController,
           tabs: const [
             Tab(key: Key('tab_campaigns'), text: 'Broadcasts'),
+            Tab(key: Key('tab_templates'), text: 'Templates'),
             Tab(key: Key('tab_logs'), text: 'Delivery Logs'),
             Tab(key: Key('tab_providers'), text: 'Providers'),
           ],
@@ -315,6 +322,7 @@ class _AdminCommunicationsViewState extends State<AdminCommunicationsView>
                   controller: _tabController,
                   children: [
                     _buildCampaignsTab(),
+                    _buildTemplatesTab(),
                     _buildDeliveryLogsTab(),
                     _buildProvidersTab(),
                   ],
@@ -404,9 +412,89 @@ class _AdminCommunicationsViewState extends State<AdminCommunicationsView>
           subtitle: Text(
             error != null && error.isNotEmpty ? 'Status: $status ($error)' : 'Status: $status',
           ),
-          trailing: Text(
-            log['createdAt']?.toString().split('T').first ?? '',
-            style: const TextStyle(fontSize: 12, color: Colors.grey),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (status == 'FAILED')
+                TextButton(
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await _repository.retryDeliveryLog(log['id']?.toString() ?? '');
+                      if (mounted) _loadAll();
+                    } catch (e) {
+                      messenger.showSnackBar(SnackBar(content: Text('Retry failed: $e')));
+                    }
+                  },
+                  child: const Text('Retry'),
+                ),
+              Text(
+                log['createdAt']?.toString().split('T').first ?? '',
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTemplatesTab() {
+    if (_templates.isEmpty) {
+      return const Center(child: Text('No notification templates found.'));
+    }
+    return ListView.builder(
+      itemCount: _templates.length,
+      itemBuilder: (context, index) {
+        final t = _templates[index];
+        final key = t['templateKey']?.toString() ?? '';
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: ListTile(
+            title: Text('${t['name'] ?? key} ($key)', style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(t['body']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    if (t['pushEnabled'] == true) const Chip(label: Text('PUSH', style: TextStyle(fontSize: 10)), visualDensity: VisualDensity.compact),
+                    if (t['smsEnabled'] == true) const Chip(label: Text('SMS', style: TextStyle(fontSize: 10)), visualDensity: VisualDensity.compact),
+                    if (t['whatsappEnabled'] == true) const Chip(label: Text('WA', style: TextStyle(fontSize: 10)), visualDensity: VisualDensity.compact),
+                    if (t['emailEnabled'] == true) const Chip(label: Text('EMAIL', style: TextStyle(fontSize: 10)), visualDensity: VisualDensity.compact),
+                  ],
+                ),
+              ],
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.preview_outlined),
+              tooltip: 'Preview Template',
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  final res = await _repository.previewTemplate(key, {
+                    'customerName': 'Rahul',
+                    'bookingRef': 'FK-1001',
+                    'workerName': 'Ramesh',
+                    'amountRs': '599',
+                    'reason': 'Schedule change',
+                  });
+                  if (!context.mounted) return;
+                  showDialog(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: Text('Preview: $key'),
+                      content: Text('${res['subject'] ?? ''}\n\n${res['body'] ?? ''}'),
+                      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+                    ),
+                  );
+                } catch (e) {
+                  messenger.showSnackBar(SnackBar(content: Text('Preview failed: $e')));
+                }
+              },
+            ),
           ),
         );
       },

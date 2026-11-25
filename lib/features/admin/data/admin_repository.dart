@@ -8864,4 +8864,747 @@ class AdminRepository {
       return false;
     }
   }
+
+  // ── B14: Wallet Ledger ──────────────────────────────────────────────────────
+  Future<Map<String, dynamic>?> fetchWalletLedger({
+    int page = 1,
+    int limit = 20,
+    String? type,
+    String? customerId,
+  }) async {
+    try {
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/wallet/ledger?page=$page&limit=$limit';
+      if (type != null) url += '&type=$type';
+      if (customerId != null) url += '&customerId=$customerId';
+      final res = await ApiClient().get(url);
+      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    } catch (e) {
+      debugPrint('AdminRepository: fetchWalletLedger failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>?> adminWalletAdjust({
+    required String customerId,
+    required int amountPaise,
+    required String type,
+    required String reason,
+    String? idempotencyKey,
+  }) async {
+    try {
+      final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/wallet/adjust', body: {
+        'customerId': customerId,
+        'amountPaise': amountPaise,
+        'type': type,
+        'reason': reason,
+        if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
+      });
+      if (res is Map<String, dynamic> && res['success'] == true) return res['data'] as Map<String, dynamic>?;
+      throw Exception(res is Map ? (res['error'] ?? 'Wallet adjust failed') : 'Wallet adjust failed');
+    } catch (e) {
+      debugPrint('AdminRepository: adminWalletAdjust failed: $e');
+      rethrow;
+    }
+  }
+
+  // ── B14: Dispatch Auto-Assign Rules ─────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> fetchDispatchAutoAssignRules() async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/auto-assign-rules');
+      if (res is Map<String, dynamic> && res['data'] is List) {
+        return (res['data'] as List).cast<Map<String, dynamic>>();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('AdminRepository: fetchDispatchAutoAssignRules failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>?> createDispatchAutoAssignRule({
+    required String name,
+    int radiusKm = 10,
+    double minRating = 3.5,
+    int maxConcurrentJobs = 2,
+    bool skillMatchRequired = true,
+    bool priorityCustomersFirst = false,
+  }) async {
+    try {
+      final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/dispatch/auto-assign-rules', body: {
+        'name': name, 'radiusKm': radiusKm, 'minRating': minRating,
+        'maxConcurrentJobs': maxConcurrentJobs, 'skillMatchRequired': skillMatchRequired,
+        'priorityCustomersFirst': priorityCustomersFirst,
+      });
+      if (res is Map<String, dynamic> && res['success'] == true) return res['data'] as Map<String, dynamic>?;
+      throw Exception(res is Map ? (res['error'] ?? 'Create rule failed') : 'Create rule failed');
+    } catch (e) {
+      debugPrint('AdminRepository: createDispatchAutoAssignRule failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchDispatchManualOverrideLog({int page = 1, int limit = 20}) async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/manual-override-log?page=$page&limit=$limit');
+      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    } catch (e) {
+      debugPrint('AdminRepository: fetchDispatchManualOverrideLog failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchNoShowCandidates() async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/no-show-candidates');
+      if (res is Map<String, dynamic> && res['data'] is List) {
+        return (res['data'] as List).cast<Map<String, dynamic>>();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('AdminRepository: fetchNoShowCandidates failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchDemandHeatmap({int days = 7}) async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/demand-heatmap?days=$days');
+      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    } catch (e) {
+      debugPrint('AdminRepository: fetchDemandHeatmap failed: $e');
+      rethrow;
+    }
+  }
+
+  // ── B14: Tier Rules ─────────────────────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> fetchWorkerTierRules() async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/worker-tier-rules');
+      if (res is Map<String, dynamic> && res['data'] is List) {
+        return (res['data'] as List).cast<Map<String, dynamic>>();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('AdminRepository: fetchWorkerTierRules failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<bool> updateWorkerTierRule(String id, Map<String, dynamic> data) async {
+    try {
+      final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/worker-tier-rules/$id', body: data);
+      return res is Map<String, dynamic> && res['success'] == true;
+    } catch (e) {
+      debugPrint('AdminRepository: updateWorkerTierRule failed: $e');
+      rethrow;
+    }
+  }
+
+  // ── B14: SLA Policies ───────────────────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> fetchSlaPoliciesB14() async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/sla-policies');
+      if (res is Map<String, dynamic> && res['data'] is List) {
+        return (res['data'] as List).cast<Map<String, dynamic>>();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('AdminRepository: fetchSlaPoliciesB14 failed: $e');
+      rethrow;
+    }
+  }
+
+  // ── B14: Changelog ──────────────────────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> fetchChangelog() async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/changelog');
+      if (res is Map<String, dynamic> && res['data'] is List) {
+        return (res['data'] as List).cast<Map<String, dynamic>>();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('AdminRepository: fetchChangelog failed: $e');
+      rethrow;
+    }
+  }
+
+  // ── B14: Onboarding Checklist ───────────────────────────────────────────────
+  Future<Map<String, dynamic>?> fetchOnboardingChecklist() async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/onboarding-checklist');
+      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    } catch (e) {
+      debugPrint('AdminRepository: fetchOnboardingChecklist failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<bool> completeOnboardingStep(String step) async {
+    try {
+      final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/onboarding-checklist/$step/complete', body: {});
+      return res is Map<String, dynamic> && res['success'] == true;
+    } catch (e) {
+      debugPrint('AdminRepository: completeOnboardingStep failed: $e');
+      rethrow;
+    }
+  }
+
+  // ── B14: Notification Preferences ──────────────────────────────────────────
+  Future<Map<String, dynamic>?> fetchNotificationPreferences() async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/notification-preferences');
+      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    } catch (e) {
+      debugPrint('AdminRepository: fetchNotificationPreferences failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<bool> updateNotificationPreferences(Map<String, dynamic> data) async {
+    try {
+      final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/notification-preferences', body: data);
+      return res is Map<String, dynamic> && res['success'] == true;
+    } catch (e) {
+      debugPrint('AdminRepository: updateNotificationPreferences failed: $e');
+      rethrow;
+    }
+  }
+
+  // ── B15: Notification Bell ──────────────────────────────────────────────────
+  Future<Map<String, dynamic>?> fetchNotificationBell() async {
+    try {
+      final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/notifications/bell');
+      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    } catch (e) {
+      debugPrint('AdminRepository: fetchNotificationBell failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<bool> markBellAlertRead(String alertId) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/notifications/bell/$alertId/read', body: {});
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<bool> markAllBellAlertsRead(List<String> alertIds) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/notifications/bell/read-all', body: {'alertIds': alertIds});
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  // ── B15: Service Quality Ops ────────────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> fetchQualityConfigs() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/quality-ops/configs');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> upsertQualityConfig(String serviceId, Map<String, dynamic> body) async {
+    final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/quality-ops/configs/$serviceId', body: body);
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchProofReviewQueue({String? status}) async {
+    var url = '${ApiConfig.baseUrl}/api/v1/admin/quality-ops/proof-queue';
+    if (status != null) url += '?status=$status';
+    final res = await ApiClient().get(url);
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> reviewProof(String bookingId, String decision, {String? reason}) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/quality-ops/proof-queue/$bookingId/review', body: {'decision': decision, if (reason != null) 'reason': reason});
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  // ── B15: Cancellation Policy Engine ─────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> fetchCancellationPolicies() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/cancellation-policies');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> createCancellationPolicy(Map<String, dynamic> body) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/cancellation-policies', body: body);
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<Map<String, dynamic>?> simulateCancellationPolicy(Map<String, dynamic> body) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/cancellation-policies/simulate', body: body);
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  // ── B15: Service Area Ops ───────────────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> fetchServiceAreaOps() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/service-areas-ops');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> updateServiceAreaOps(String id, Map<String, dynamic> body) async {
+    final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/service-areas-ops/$id', body: body);
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  // ── B15: Pricing Tools ──────────────────────────────────────────────────────
+  Future<Map<String, dynamic>?> bulkPricePreview(Map<String, dynamic> body) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/pricing-tools/bulk-preview', body: body);
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<bool> bulkPriceExecute(String rollbackToken, String reason) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/pricing-tools/bulk-execute', body: {'rollbackToken': rollbackToken, 'reason': reason});
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  // ── B15: Inventory Ops, Vendors, Marketing, B2B, Live Ops Wall, Audit ──────
+  Future<List<Map<String, dynamic>>> fetchInventoryOpsParts() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/inventory-ops/parts');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchWorkerKitIssues() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/inventory-ops/kit-issues');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> issueWorkerKit(Map<String, dynamic> body) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/inventory-ops/kit-issue', body: body);
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchVendors() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/vendors');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> createVendor(Map<String, dynamic> body) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/vendors', body: body);
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchVendorBills() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/vendors/bills');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> payVendorBill(String id, String reason) async {
+    final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/vendors/bills/$id/pay', body: {'reason': reason});
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchMarketingExpenses() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/marketing-expenses');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> createMarketingExpense(Map<String, dynamic> body) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/marketing-expenses', body: body);
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchB2bAccountsV2() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/b2b-accounts');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> createB2bAccountV2(Map<String, dynamic> body) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/b2b-accounts', body: body);
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<Map<String, dynamic>?> fetchLiveOpsWall() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/live-ops-wall');
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> fetchAuditActionHeatmap() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/audit-safety/heatmap');
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchSuspiciousAlerts() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/audit-safety/suspicious-alerts');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<Map<String, dynamic>?> scanSuspiciousAlerts() async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/audit-safety/suspicious-alerts/scan', body: {});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<bool> createSlaPolicyB14(Map<String, dynamic> body) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/sla-policies', body: body);
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<Map<String, dynamic>?> fetchCsatList({int page = 1, int limit = 20}) async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/csat?page=$page&limit=$limit');
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> globalSearch(String query) async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/global-search?q=${Uri.encodeQueryComponent(query)}');
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  // ── B16: App Control Plane (Customer App, Customer Web, Worker App, Platform)
+  Future<List<Map<String, dynamic>>> fetchAppControlSections(String appTarget, String sectionKey) async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$appTarget/$sectionKey');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<Map<String, dynamic>?> createAppControlDraft(String appTarget, String sectionKey, Map<String, dynamic> configJson, String reason) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$appTarget/$sectionKey/draft', body: {'configJson': configJson, 'reason': reason});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<bool> publishAppControlVersion(String id, String reason) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$id/publish', body: {'reason': reason});
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<bool> rollbackAppControlVersion(String id, String reason) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$id/rollback', body: {'reason': reason});
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchFeatureFlagRules() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/flags');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> upsertFeatureFlagRule(String flagKey, Map<String, dynamic> body) async {
+    final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/flags/$flagKey', body: body);
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchLocalizationKeys({String? lang, String? search}) async {
+    var url = '${ApiConfig.baseUrl}/api/v1/admin/app-control/localization';
+    final qp = <String>[];
+    if (lang != null) qp.add('lang=$lang');
+    if (search != null && search.isNotEmpty) qp.add('search=${Uri.encodeQueryComponent(search)}');
+    if (qp.isNotEmpty) url += '?${qp.join('&')}';
+    final res = await ApiClient().get(url);
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<bool> upsertLocalizationKey(String key, String language, String value) async {
+    final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/localization', body: {'key': key, 'language': language, 'value': value});
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchInAppMessages() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/messages');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchCmsPages() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/pages');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchDamageClaims() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/damage-claims');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchWorkerDevices() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/devices');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<Map<String, dynamic>?> fetchEventFunnel() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/events/funnel');
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchLeakageFlags() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/leakage');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchCityLaunches() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/cities');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchIncidentBanners() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/incident-banners');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<Map<String, dynamic>?> viewAsAppUser(String targetType, String id) async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/view-as/$targetType/$id');
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  // B16 extra convenience wrappers -----------------------------------------
+  Future<Map<String, dynamic>?> createAppControlDraftJson(String appTarget, String sectionKey, String configJsonStr, String reason) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$appTarget/$sectionKey/draft', body: {'configJson': configJsonStr, 'reason': reason});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> fetchAppControlMissingTranslations() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/localization/missing');
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> updateCmsTestimonial(String id, bool verified, bool isVisible) async {
+    final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/testimonials/$id', body: {'verified': verified, 'isVisible': isVisible});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> forceLogoutWorkerDevice(String id, String reason) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/devices/$id/force-logout', body: {'reason': reason});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> resolveLeakageFlag(String id, String resolutionAction, String reason) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/leakage/$id/resolve', body: {'resolutionAction': resolutionAction, 'reason': reason});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<bool> upsertFeatureFlagRuleParams(String flagKey, String appTarget, bool isEnabled, int rolloutPct, String reason) async {
+    final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/flags/$flagKey', body: {'appTarget': appTarget, 'isEnabled': isEnabled, 'rolloutPct': rolloutPct, 'reason': reason});
+    return res is Map<String, dynamic> && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchCmsTestimonials() async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/testimonials');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<Map<String, dynamic>?> createCmsTestimonial(String customerName, String bookingId, String quote) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/testimonials', body: {'customerName': customerName, 'bookingId': bookingId, 'quote': quote});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> upsertCmsPage(String slug, String title, String contentMarkdown) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/pages', body: {'slug': slug, 'title': title, 'contentMarkdown': contentMarkdown});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> approveDamageClaim(String id, int workerLiabilityPaise, String reason) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/damage-claims/$id/approve', body: {'workerLiabilityPaise': workerLiabilityPaise, 'reason': reason});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchWorkerConductStrikes(String workerId) async {
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/conduct/$workerId');
+    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+  }
+
+  Future<Map<String, dynamic>?> addWorkerConductStrike(String workerId, String violationCode, String reason) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/conduct/strike', body: {'workerId': workerId, 'violationCode': violationCode, 'reason': reason});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> createInAppMessage(String title, String body) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/messages', body: {'title': title, 'body': body});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> scanLeakageText(String text, {String? bookingId}) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/leakage/scan', body: {'text': text, if (bookingId != null) 'bookingId': bookingId});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> updateCityLaunch(String cityName, bool isLive, String goLiveReason) async {
+    final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/cities/$cityName', body: {'isLive': isLive, 'goLiveReason': goLiveReason});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  Future<Map<String, dynamic>?> createIncidentBanner(String title, String message, String severity) async {
+    final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/incident-banners', body: {'title': title, 'message': message, 'severity': severity});
+    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+  }
+
+  // ── B17 EXTENDED APP CONTROL ──────────────────────────────────────────────
+  List<Map<String, dynamic>> _unwrapList(dynamic res) {
+    if (res is Map && res['data'] is List) {
+      return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    }
+    return [];
+  }
+
+  Map<String, dynamic> _unwrapMap(dynamic res) {
+    if (res is Map && res['data'] is Map) {
+      return Map<String, dynamic>.from(res['data'] as Map);
+    }
+    return {};
+  }
+
+  // 1. Payment Rules, Booking Rules, Feature Flag Rollouts
+  Future<List<Map<String, dynamic>>> fetchB17PaymentRules() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/payment-rules'));
+
+  Future<void> upsertB17PaymentRule(Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/payment-rules', body: payload);
+
+  Future<List<Map<String, dynamic>>> fetchB17BookingRules() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/booking-rules'));
+
+  Future<void> upsertB17BookingRule(Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/booking-rules', body: payload);
+
+  Future<List<Map<String, dynamic>>> fetchB17FeatureFlagRollouts() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/feature-flag-rollouts'));
+
+  Future<void> upsertB17FeatureFlagRollout(String flagKey, Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/feature-flag-rollouts/$flagKey', body: payload);
+
+  // 2. Trust Display Rules
+  Future<Map<String, dynamic>> fetchB17TrustDisplayRules() async =>
+      _unwrapMap(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/trust-display-rules'));
+
+  Future<void> upsertB17TrustDisplayRules(Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/trust-display-rules', body: payload);
+
+  // 3. Job Offer Engine
+  Future<Map<String, dynamic>> fetchB17JobOfferConfig() async =>
+      _unwrapMap(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/job-offer-config'));
+
+  Future<void> upsertB17JobOfferConfig(Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/job-offer-config', body: payload);
+
+  // 4. Earnings & Withdrawals
+  Future<Map<String, dynamic>> fetchB17PayoutScheduleConfig() async =>
+      _unwrapMap(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/payout-schedule-config'));
+
+  Future<void> upsertB17PayoutScheduleConfig(Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/payout-schedule-config', body: payload);
+
+  Future<List<Map<String, dynamic>>> fetchB17Withdrawals({String? status}) async {
+    final q = status != null && status.isNotEmpty ? '?status=$status' : '';
+    return _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/withdrawals$q'));
+  }
+
+  Future<void> reviewB17Withdrawal(String id, String action, String reason, {String? note, String? idempotencyKey}) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/withdrawals/$id/review', body: {
+        'action': action,
+        'reason': reason,
+        if (note != null) 'note': note,
+        if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
+      });
+
+  Future<List<Map<String, dynamic>>> fetchB17BankChangeRequests() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/bank-change-requests'));
+
+  Future<void> reviewB17BankChangeRequest(String id, String action, String reason, {String? note}) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/bank-change-requests/$id/review', body: {
+        'action': action,
+        'reason': reason,
+        if (note != null) 'note': note,
+      });
+
+  // 5. Worker Safety
+  Future<Map<String, dynamic>> fetchB17WorkerSafetyConfig() async =>
+      _unwrapMap(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/worker-safety-config'));
+
+  Future<void> upsertB17WorkerSafetyConfig(Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/worker-safety-config', body: payload);
+
+  Future<List<Map<String, dynamic>>> fetchB17MockLocationFlags() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/mock-location-flags'));
+
+  Future<void> resolveB17MockLocationFlag(String id) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/mock-location-flags/$id/resolve', body: {});
+
+  // 6. Worker Content
+  Future<List<Map<String, dynamic>>> fetchB17WorkerAnnouncements() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/worker-announcements'));
+
+  Future<void> createB17WorkerAnnouncement(Map<String, dynamic> payload) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/worker-announcements', body: payload);
+
+  Future<List<Map<String, dynamic>>> fetchB17WorkerTrainingVideos() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/worker-training-videos'));
+
+  Future<void> createB17WorkerTrainingVideo(Map<String, dynamic> payload) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/worker-training-videos', body: payload);
+
+  Future<List<Map<String, dynamic>>> fetchB17WorkerSops() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/worker-sops'));
+
+  Future<void> createB17WorkerSop(Map<String, dynamic> payload) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/worker-sops', body: payload);
+
+  Future<List<Map<String, dynamic>>> fetchB17WorkerFaqs() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/worker-faqs'));
+
+  Future<void> createB17WorkerFaq(Map<String, dynamic> payload) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/worker-faqs', body: payload);
+
+  // 7. Integration Health
+  Future<List<Map<String, dynamic>>> fetchB17IntegrationHealth() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/integration-health'));
+
+  Future<void> updateB17IntegrationHealth(String key, Map<String, dynamic> payload) async =>
+      await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/integration-health/$key', body: payload);
+
+  Future<Map<String, dynamic>> testSendB17Integration(String key) async =>
+      _unwrapMap(await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/integration-health/$key/test-send', body: {}));
+
+  // 8. Scheduler Jobs
+  Future<List<Map<String, dynamic>>> fetchB17SchedulerJobs() async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/scheduler-jobs'));
+
+  Future<void> createB17SchedulerJob(String name, String? cron) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/scheduler-jobs', body: {'name': name, if (cron != null) 'cronExpression': cron});
+
+  Future<void> runNowB17SchedulerJob(String id) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/scheduler-jobs/$id/run-now', body: {});
+
+  Future<void> retryB17SchedulerJob(String id) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/scheduler-jobs/$id/retry', body: {});
+
+  // 9. Config Lifecycle
+  Future<List<Map<String, dynamic>>> fetchB17ConfigLifecycle({String? configKey}) async {
+    final q = configKey != null && configKey.isNotEmpty ? '?configKey=$configKey' : '';
+    return _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/config-lifecycle$q'));
+  }
+
+  Future<void> saveB17ConfigDraft(String configKey, Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/config-lifecycle/$configKey/draft', body: payload);
+
+  Future<void> approveB17ConfigLifecycle(String configKey) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/config-lifecycle/$configKey/approve', body: {});
+
+  Future<Map<String, dynamic>> publishB17ConfigLifecycle(String configKey, String reason) async =>
+      _unwrapMap(await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/config-lifecycle/$configKey/publish', body: {'reason': reason}));
+
+  Future<void> rollbackB17ConfigLifecycle(String configKey, String rollbackToken, String reason) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/config-lifecycle/$configKey/rollback', body: {'rollbackToken': rollbackToken, 'reason': reason});
+
+  Future<List<Map<String, dynamic>>> fetchB17ConfigHistory(String configKey) async =>
+      _unwrapList(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/config-lifecycle/$configKey/history'));
+
+  // 10. Discovery Control & CMS Robots
+  Future<Map<String, dynamic>> fetchB17DiscoveryControl() async =>
+      _unwrapMap(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/discovery-control'));
+
+  Future<void> upsertB17DiscoveryControl(Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/discovery-control', body: payload);
+
+  Future<Map<String, dynamic>> fetchB17CmsRobots() async =>
+      _unwrapMap(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/cms-robots'));
+
+  Future<void> upsertB17CmsRobots(Map<String, dynamic> payload) async =>
+      await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/cms-robots', body: payload);
+
+  // 11. App Coverage Map
+  Future<Map<String, dynamic>> fetchB17AppCoverage({String? appId, String? status}) async {
+    final params = <String>[];
+    if (appId != null && appId != 'ALL') params.add('appId=$appId');
+    if (status != null && status != 'ALL') params.add('status=$status');
+    final q = params.isEmpty ? '' : '?${params.join('&')}';
+    final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-coverage$q');
+    return res is Map ? Map<String, dynamic>.from(res) : {};
+  }
+
+  Future<void> convertB17CoverageItem(String id, String configKey, String adminModule, String reason) async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-coverage/$id/convert', body: {
+        'configKey': configKey,
+        'adminModule': adminModule,
+        'reason': reason,
+      });
+
+  Future<void> seedB17AppCoverage() async =>
+      await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-coverage/seed', body: {});
 }

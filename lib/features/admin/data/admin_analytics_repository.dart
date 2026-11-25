@@ -100,4 +100,37 @@ class AdminAnalyticsRepository extends AdminBaseRepository {
       rethrow;
     }
   }
+
+  Future<List<Map<String, dynamic>>> fetchSupplyVsDemand() async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/analytics/supply-vs-demand';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminAnalyticsRepository: fetchSupplyVsDemand failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> pauseAreaBookings(String pincode, {required bool isPaused, required String reason}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/analytics/areas/$pincode/pause';
+      final res = await apiClient.post(url, body: {'isPaused': isPaused, 'reason': reason});
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminAnalyticsRepository: pauseAreaBookings failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchBackupStatus() async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/analytics/backup-status';
+      final res = await apiClient.get(url);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminAnalyticsRepository: fetchBackupStatus failed: $e');
+      rethrow;
+    }
+  }
 }

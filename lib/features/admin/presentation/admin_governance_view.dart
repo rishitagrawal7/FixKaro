@@ -47,7 +47,7 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
     });
 
     try {
-      final roles = await _repository.fetchRoles().catchError((_) => <Map<String, dynamic>>[]);
+      final roles = await _repository.fetchRoles();
       final approvals = await _repository.fetchApprovals().catchError((_) => <Map<String, dynamic>>[]);
       final sessions = await _repository.fetchSessions().catchError((_) => <Map<String, dynamic>>[]);
       final loginHistory = await _repository.fetchLoginHistory().catchError((_) => <Map<String, dynamic>>[]);
