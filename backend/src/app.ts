@@ -35,7 +35,8 @@ import { customerSupportRoutes } from './routes/customer-support.routes.js';
 import { setCustomerSupportPrismaClient } from './controllers/customer-support.controller.js';
 import { logUnexpectedError } from './services/observability.service.js';
 import { devOtpRoutes } from './routes/dev.routes.js';
-import { checkOperationalGate } from './services/feature-flag.service.js';
+import { checkOperationalGate, isFeatureEnabled } from './services/feature-flag.service.js';
+import { matchAdminModuleFlag } from './config/admin-module-flags.js';
 
 // Global BigInt JSON serialization support for Prisma BigInt fields
 if (typeof (BigInt.prototype as any).toJSON !== 'function') {
@@ -213,6 +214,34 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     setCustomerFavoritesPrismaClient(prisma);
     setCustomerSupportPrismaClient(prisma);
   }
+
+  // Admin Module Feature Flag Guard: rejects disabled non-critical admin modules with 403
+  app.addHook('preHandler', async (request, reply) => {
+    const url = request.url;
+    if (!url.startsWith('/api/v1/admin')) {
+      return;
+    }
+    const rule = matchAdminModuleFlag(url);
+    if (!rule) {
+      return;
+    }
+    const prismaClientInstance = (request as any).server?.prisma || (request as any).prisma || prisma;
+    if (!prismaClientInstance) {
+      return;
+    }
+    const enabled = await isFeatureEnabled(prismaClientInstance, rule.flagKey);
+    if (!enabled) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: 'FEATURE_NOT_ENABLED',
+          message: `Admin module (${rule.flagKey}) is disabled by feature flag.`,
+          flagKey: rule.flagKey,
+          requestId: request.id
+        }
+      });
+    }
+  });
 
   // Global Maintenance Mode Guard: blocks customer/worker mutating operations with 503
   // Admin routes (/api/v1/admin/*) and health checks are exempted

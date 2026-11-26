@@ -1051,6 +1051,9 @@ class _AdminShellState extends State<AdminShell> {
     IconData icon,
     bool isCollapsed,
   ) {
+    if (!_isSectionEnabled(section)) {
+      return const SizedBox.shrink();
+    }
     final isSelected = _selectedSection == section;
     final item = Container(
       margin: EdgeInsets.symmetric(
@@ -1117,6 +1120,122 @@ class _AdminShellState extends State<AdminShell> {
       return Tooltip(message: title, preferBelow: false, child: item);
     }
     return item;
+  }
+
+  String? _flagKeyForSection(AdminNavSection s) {
+    switch (s) {
+      case AdminNavSection.loyaltyCenter:
+        return 'admin_module_loyalty';
+      case AdminNavSection.referralsGrowth:
+      case AdminNavSection.marketingAttributionGrowth:
+        return 'admin_module_referrals_growth';
+      case AdminNavSection.inventory:
+      case AdminNavSection.inventoryOps:
+      case AdminNavSection.workerAssetEquipment:
+        return 'admin_module_inventory';
+      case AdminNavSection.warranty:
+      case AdminNavSection.damageClaimsQueue:
+        return 'admin_module_warranty';
+      case AdminNavSection.aiCopilot:
+      case AdminNavSection.platformIntelligenceDecision:
+      case AdminNavSection.executiveKpiCommand:
+        return 'admin_module_ai_copilot';
+      case AdminNavSection.enterpriseB2b:
+      case AdminNavSection.contracts:
+      case AdminNavSection.partnerAccounts:
+      case AdminNavSection.externalPartner:
+      case AdminNavSection.supplierVendor:
+        return 'admin_module_enterprise_b2b';
+      case AdminNavSection.amcSubscriptions:
+      case AdminNavSection.subscriptionManagement:
+      case AdminNavSection.membershipBenefitsOptimization:
+        return 'admin_module_subscriptions';
+      case AdminNavSection.businessIntelligence:
+      case AdminNavSection.businessForecasting:
+      case AdminNavSection.marketplaceIntelligence:
+      case AdminNavSection.marketplaceCapacitySimulation:
+        return 'admin_module_bi_forecasting';
+      case AdminNavSection.dataPipeline:
+      case AdminNavSection.dataImport:
+      case AdminNavSection.dataGovernance:
+      case AdminNavSection.dataQualityIntegrity:
+      case AdminNavSection.dataMigrationSeeding:
+      case AdminNavSection.databaseMigration:
+        return 'admin_module_data_pipeline';
+      case AdminNavSection.developerPortal:
+      case AdminNavSection.webhookEvent:
+      case AdminNavSection.integrationControl:
+      case AdminNavSection.apiTrafficRateLimit:
+      case AdminNavSection.apiVersioningCompatibility:
+        return 'admin_module_developer_portal';
+      case AdminNavSection.databasePerformanceCenter:
+      case AdminNavSection.cacheQueueManagement:
+      case AdminNavSection.searchPerformanceIndex:
+      case AdminNavSection.cloudCostOptimization:
+      case AdminNavSection.environmentSecrets:
+      case AdminNavSection.backupRestoreVerification:
+      case AdminNavSection.loadStressTesting:
+        return 'admin_module_infra_ops';
+      case AdminNavSection.productionServerDeployment:
+      case AdminNavSection.postgresRedisActivation:
+      case AdminNavSection.paymentActivationWorkflow:
+      case AdminNavSection.communicationActivationWorkflow:
+      case AdminNavSection.mapsActivationWorkflow:
+      case AdminNavSection.domainDnsSslGolive:
+      case AdminNavSection.realDeviceSmokeTesting:
+      case AdminNavSection.securityAssessmentPentest:
+      case AdminNavSection.firstCityGoliveCommand:
+      case AdminNavSection.releaseGovernance:
+      case AdminNavSection.releaseValidation:
+      case AdminNavSection.productionLaunchControl:
+      case AdminNavSection.legalRegulatoryLaunch:
+      case AdminNavSection.mobileAppStoreRelease:
+        return 'admin_module_golive_runbooks';
+      case AdminNavSection.customerAcquisitionEngine:
+      case AdminNavSection.customerChurnIntelligence:
+      case AdminNavSection.customerLifecycleAutomation:
+      case AdminNavSection.customerCrm:
+      case AdminNavSection.customerWalletLedger:
+      case AdminNavSection.workerRecruitment:
+      case AdminNavSection.workerTraining:
+      case AdminNavSection.workerIncentives:
+      case AdminNavSection.workerRetentionPerformance:
+      case AdminNavSection.workerSupplyAcquisition:
+      case AdminNavSection.workerEarningsIncentive:
+      case AdminNavSection.onboardingOptimization:
+      case AdminNavSection.providerActivationCertification:
+      case AdminNavSection.selfServiceAutomation:
+        return 'admin_module_growth_automation';
+      case AdminNavSection.appCoverage:
+      case AdminNavSection.cmsAndSeo:
+      case AdminNavSection.workerConductLadder:
+      case AdminNavSection.deviceIntegrity:
+      case AdminNavSection.eventTracking:
+      case AdminNavSection.leakageDetection:
+      case AdminNavSection.viewAsUser:
+      case AdminNavSection.workerOnboardingConfig:
+        return 'admin_module_b16_advanced';
+      case AdminNavSection.checkoutBookingFlags:
+      case AdminNavSection.trustDisplayRules:
+      case AdminNavSection.jobOfferEngine:
+      case AdminNavSection.earningsWithdrawals:
+      case AdminNavSection.workerSafetyConfig:
+      case AdminNavSection.workerContent:
+      case AdminNavSection.integrationsHealth:
+      case AdminNavSection.schedulerJobs:
+      case AdminNavSection.configLifecycle:
+      case AdminNavSection.discoveryAndRobots:
+        return 'admin_module_b17_extended';
+      default:
+        if (_isPostponedSection(s)) return 'admin_module_ops_advanced';
+        return null;
+    }
+  }
+
+  bool _isSectionEnabled(AdminNavSection s) {
+    final key = _flagKeyForSection(s);
+    if (key == null) return true;
+    return AdminFeatureFlags.instance.isModuleEnabled(key);
   }
 
   bool _isPostponedSection(AdminNavSection s) {
@@ -1559,8 +1678,8 @@ class _AdminShellState extends State<AdminShell> {
     final isOps = role == 'OPS' || role == 'STAFF';
     final isFinance = role == 'FINANCE';
 
-    // 1. Postponed modules guard (404 Not Found)
-    if (_isPostponedSection(section) && !kAdvancedModules) {
+    // 1. Runtime feature-flag / postponed modules guard (404 Not Found)
+    if (!_isSectionEnabled(section)) {
       return AdminNotFoundView(
         moduleName: _getSectionTitle(section),
         onBackToDashboard: () => setState(() => _selectedSection = AdminNavSection.dashboard),

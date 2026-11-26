@@ -9,6 +9,7 @@ import { getBusinessConfig, updateBusinessConfig, BusinessConfig } from '../conf
 import { getEnv } from '../config/env.js';
 import { signJwt, generateRandomToken, hashValue, hashPassword, verifyPassword } from '../utils/crypto.js';
 import { consumeDbRateLimit } from '../services/rate-limit.service.js';
+import { NON_CRITICAL_ADMIN_MODULE_FLAGS } from '../config/admin-module-flags.js';
 
 export const SYSTEM_PERMISSIONS = [
   { code: 'customers:view', name: 'View Customers', category: 'Customers' },
@@ -3062,6 +3063,8 @@ export const KNOWN_FLAG_KEYS = [
   { key: 'emergency_disable_payments', label: 'Emergency: Disable Payments', category: 'EMERGENCY', description: 'Hard kill-switch: block all new online payment transactions.', defaultEnabled: false },
   { key: 'emergency_disable_coupons',  label: 'Emergency: Disable Coupons', category: 'EMERGENCY', description: 'Hard kill-switch: prevent any coupon from being applied.', defaultEnabled: false },
   { key: 'emergency_disable_chat',     label: 'Emergency: Disable Chat',  category: 'EMERGENCY', description: 'Hard kill-switch: shut down in-app chat.', defaultEnabled: false },
+  // ── Non-Critical Admin Module Flags (Item 7, Default OFF) ─────────────
+  ...NON_CRITICAL_ADMIN_MODULE_FLAGS,
 ];
 
 const updateFlagSchema = z.object({
