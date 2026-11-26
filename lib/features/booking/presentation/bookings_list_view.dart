@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/services/analytics_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -309,6 +310,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 .cancelBooking(booking.id, reason: reason);
                             BookingRepository.instance.syncBookingsFromBackend();
                             BookingRepository.instance.fetchPaymentHistory();
+                            AnalyticsService.instance.logBookingCancelled(booking.id);
 
                             if (context.mounted) {
                               setState(() {});

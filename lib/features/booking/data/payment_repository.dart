@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/services/analytics_service.dart';
 import '../../profile/data/profile_repository.dart';
 import '../domain/payment_model.dart';
 import 'booking_repository.dart';
@@ -152,6 +153,11 @@ class PaymentRepository {
     _transactions.add(tx);
 
     if (tx.bookingId.isNotEmpty) {
+      if (isSuccess) {
+        AnalyticsService.instance.logPaymentSuccess(tx.bookingId);
+      } else {
+        AnalyticsService.instance.logPaymentFailed(tx.bookingId);
+      }
       BookingRepository.instance.updatePaymentStatus(
         tx.bookingId,
         paymentStatus: isSuccess ? 'Paid Online' : 'Payment Failed',
@@ -200,6 +206,7 @@ class PaymentRepository {
         failureReason: 'Transaction declined by bank or user cancelled gateway prompt.',
       );
       _transactions.add(failedTx);
+      AnalyticsService.instance.logPaymentFailed(bookingId);
       return PaymentResult(
         isSuccess: false,
         transaction: failedTx,
@@ -217,6 +224,7 @@ class PaymentRepository {
         createdAt: DateTime.now(),
       );
       _transactions.add(successTx);
+      AnalyticsService.instance.logPaymentSuccess(bookingId);
 
       return PaymentResult(
         isSuccess: true,
@@ -251,6 +259,7 @@ class PaymentRepository {
             gatewayPaymentId: 'test_pay_$txId',
           );
           _transactions.add(testTx);
+          AnalyticsService.instance.logPaymentSuccess(bookingId);
           return PaymentResult(
             isSuccess: true,
             transaction: testTx,
@@ -268,6 +277,7 @@ class PaymentRepository {
           failureReason: 'Failed to create Razorpay order on backend.',
         );
         _transactions.add(failedTx);
+        AnalyticsService.instance.logPaymentFailed(bookingId);
         return PaymentResult(
           isSuccess: false,
           transaction: failedTx,
@@ -315,6 +325,7 @@ class PaymentRepository {
         failureReason: e.toString(),
       );
       _transactions.add(failedTx);
+      AnalyticsService.instance.logPaymentFailed(bookingId);
       return PaymentResult(
         isSuccess: false,
         transaction: failedTx,

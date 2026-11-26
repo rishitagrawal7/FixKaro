@@ -1,3 +1,4 @@
+import '../../../core/services/analytics_service.dart';
 import '../../../core/services/app_config_service.dart';
 import 'package:flutter/material.dart';
 
@@ -67,6 +68,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   void initState() {
     super.initState();
     _currentService = widget.service;
+    AnalyticsService.instance.logServiceView(widget.service.id);
     _loadDetails();
   }
 
@@ -149,6 +151,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
       if (!mounted) return;
 
       if (success) {
+        AnalyticsService.instance.logAddToCart(_currentService.id);
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(

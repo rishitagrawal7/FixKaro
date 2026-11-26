@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/services/analytics_service.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -66,6 +67,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
   @override
   void initState() {
     super.initState();
+    AnalyticsService.instance.logCheckoutStart();
     _selectedPaymentMethod = widget.paymentMethod;
     _idempotencyKey =
         'idemp_cart_${DateTime.now().millisecondsSinceEpoch}_${widget.cartItems.length}';
@@ -237,6 +239,10 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           idempotencyKey: _idempotencyKey,
         );
         bookingId = localBooking.id;
+      }
+
+      if (bookingId.isNotEmpty) {
+        AnalyticsService.instance.logBookingCreated(bookingId);
       }
 
       // Process payment through PaymentRepository (parity with Direct Book)

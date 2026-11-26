@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/auth_repository.dart';
+import '../../../core/services/analytics_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/booking_repository.dart';
 import '../data/review_photo_upload_service.dart';
@@ -195,6 +196,8 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
       if (!success) {
         // Review failed — delete orphaned uploads to avoid dangling files
         await ReviewPhotoUploadService.instance.deletePhotos(uploadedUrls);
+      } else {
+        AnalyticsService.instance.logReviewSubmitted(widget.booking.id);
       }
 
       if (!mounted) return;

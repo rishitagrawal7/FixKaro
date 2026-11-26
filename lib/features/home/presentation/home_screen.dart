@@ -22,6 +22,7 @@ import '../data/location_state.dart';
 import '../data/pin_code_service.dart';
 import '../data/saved_services_repository.dart';
 import '../data/search_repository.dart';
+import '../../../core/services/analytics_service.dart';
 import '../../../core/services/app_config_service.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -338,6 +339,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         onSubmitted: (value) {
                                           if (value.trim().isNotEmpty) {
                                             _searchRepository.addRecentSearch(value.trim());
+                                            AnalyticsService.instance.logSearch(value.trim());
                                             setState(() {
                                               _searchQuery = value.trim();
                                               _showSearchSuggestions = false;
