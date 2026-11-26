@@ -2679,38 +2679,29 @@ export async function resolveCustomerDisputeHandler(request: FastifyRequest, rep
   });
 }
 
+import {
+  runUnpaidBookingExpiryJob,
+  runWithAdvisoryLock,
+  UNPAID_EXPIRY_LOCK_ID,
+} from '../jobs/scheduler.js';
+
 export async function expireUnpaidBookingsHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = (request as any).server?.prisma || getPrisma();
-  const windowMinutes = Number(process.env.UNPAID_EXPIRY_MINUTES ?? 15);
-  const cutoff = new Date(Date.now() - windowMinutes * 60 * 1000);
 
-  const expirableStatuses = [BookingStatus.CREATED, BookingStatus.PENDING_PAYMENT];
-  const staleBookings = await prisma.booking.findMany({
-    where: {
-      status: { in: expirableStatuses },
-      createdAt: { lt: cutoff }
-    },
-    include: { payments: { where: { status: { in: ['CREATED', 'AUTHORIZED'] } } } }
-  });
-
-  let expired = 0;
-  for (const booking of staleBookings) {
-    const hasOnlinePaymentAttempt = booking.payments && booking.payments.length > 0;
-    if (!hasOnlinePaymentAttempt) continue;
-    try {
-      await transitionBookingStatus(
-        prisma,
-        booking.id,
-        BookingStatus.PAYMENT_FAILED,
-        undefined,
-        'UNPAID_EXPIRED'
-      );
-      await reverseCouponForBooking(prisma, booking.id);
-      expired++;
-    } catch (_) {}
+  if (typeof prisma.$transaction === 'function' && typeof prisma.$queryRaw === 'function') {
+    const { acquired, result } = await runWithAdvisoryLock(
+      prisma,
+      UNPAID_EXPIRY_LOCK_ID,
+      runUnpaidBookingExpiryJob
+    );
+    return reply.status(200).send({
+      success: true,
+      data: { expired: result?.expired ?? 0, skippedBecauseLocked: !acquired },
+    });
   }
 
-  return reply.status(200).send({ success: true, data: { expired } });
+  const result = await runUnpaidBookingExpiryJob(prisma);
+  return reply.status(200).send({ success: true, data: result });
 }
 
 

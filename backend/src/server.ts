@@ -2,6 +2,7 @@ import { autoSeedCatalog } from './utils/catalog-autoseed.js';
 import { PrismaClient } from '@prisma/client';
 import { buildApp } from './app.js';
 import { getEnv } from './config/env.js';
+import { startScheduledJobs } from './jobs/scheduler.js';
 
 // Graceful Shutdown Handler Factory
 export function createGracefulShutdown(
@@ -76,10 +77,13 @@ async function start() {
   });
 
   // Start Listener
+  let stopScheduler: (() => void) | null = null;
   try {
     await app.listen({ port: env.PORT, host: env.HOST });
+    stopScheduler = startScheduledJobs(prisma, app.log);
     app.log.info(`FixKaro Authoritative Backend running on http://${env.HOST}:${env.PORT}`);
   } catch (err) {
+    stopScheduler?.();
     app.log.fatal(err, 'Error starting server');
     process.exit(1);
   }
