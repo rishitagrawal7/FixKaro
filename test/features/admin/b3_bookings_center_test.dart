@@ -14,13 +14,15 @@ void main() {
       expect(find.textContaining('Bookings Command Center'), findsOneWidget);
 
       // Search hint
-      expect(find.textContaining('Search reference or customer'), findsOneWidget);
+      expect(find.textContaining('Search ref / customer'), findsOneWidget);
 
-      // Status choice chips
-      expect(find.text('ALL'), findsOneWidget);
-      expect(find.text('CREATED'), findsOneWidget);
-      expect(find.text('ASSIGNED'), findsOneWidget);
-      expect(find.text('COMPLETED'), findsOneWidget);
+      // Status filter dropdown
+      expect(find.text('Status: ALL'), findsOneWidget);
+      await tester.tap(find.text('Status: ALL'));
+      await tester.pumpAndSettle();
+      expect(find.text('Status: CREATED'), findsOneWidget);
+      expect(find.text('Status: ASSIGNED'), findsOneWidget);
+      expect(find.text('Status: COMPLETED'), findsOneWidget);
     });
 
     testWidgets('AdminBookingsCenterView handles empty state or error gracefully without crashing', (tester) async {

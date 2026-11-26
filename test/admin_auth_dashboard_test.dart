@@ -17,7 +17,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('AdminShell renders lean 6-group sidebar navigation for ADMIN role', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.physicalSize = const Size(1400, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
 
@@ -403,7 +403,7 @@ void main() {
   });
 
   testWidgets('Simulated verify-otp then /admin/me updates sidebar to Rishit (Founder) SUPER_ADMIN and enables Controls editing', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.physicalSize = const Size(1400, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
 

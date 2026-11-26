@@ -35,6 +35,25 @@ beforeAll(async () => {
     create: { id: '00000000-0000-4000-a000-000000000003', phone: '+919999900003', role: 'STAFF' },
   });
 
+  // Seed stub worker so real worker eligibility check in /reassign finds a VERIFIED ACTIVE worker
+  await prisma.user.upsert({
+    where: { id: '00000000-0000-4000-a000-000000000041' },
+    update: { role: 'WORKER' },
+    create: { id: '00000000-0000-4000-a000-000000000041', phone: '+919999900041', role: 'WORKER' },
+  });
+  await prisma.workerProfile.upsert({
+    where: { id: stubWorkerId },
+    update: { verificationStatus: 'VERIFIED', accountStatus: 'ACTIVE', isOnline: true },
+    create: {
+      id: stubWorkerId,
+      userId: '00000000-0000-4000-a000-000000000041',
+      fullName: 'Stub Reassign Worker',
+      verificationStatus: 'VERIFIED',
+      accountStatus: 'ACTIVE',
+      isOnline: true,
+    },
+  });
+
   app = await buildApp(prisma);
 
   adminToken = signJwt({ userId: '00000000-0000-4000-a000-000000000001', role: 'ADMIN' }, env.JWT_SECRET, 3600);

@@ -538,7 +538,6 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       // Enforce worker eligibility: active, KYC approved, not suspended/banned, serves area/service
       const worker = await prisma.workerProfile.findUnique({
         where: { id: workerId },
-        include: { serviceAreas: true } as any,
       }).catch(() => null);
 
       if (!worker) {

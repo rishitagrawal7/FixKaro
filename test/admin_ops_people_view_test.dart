@@ -56,7 +56,6 @@ class MockBookingsCenterRepo extends AdminBookingsCenterRepository {
   @override
   Future<List<Map<String, dynamic>>> fetchPresets() async => [];
 
-  @override
   Future<Map<String, dynamic>> fetchBookingDetail(String id) async => {
         'id': id,
         'bookingNumber': 'FK-2001',
@@ -101,7 +100,6 @@ class MockAdminDispatchRepo implements AdminRepository {
     };
   }
 
-  @override
   Future<Map<String, dynamic>?> fetchAppConfig() async => {
         'workerControls': {'dispatchRadiusKm': 10, 'acceptTimeoutSec': 45, 'maxConcurrentJobs': 2, 'surgeMultiplier': 1.0}
       };

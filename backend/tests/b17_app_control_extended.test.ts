@@ -283,6 +283,14 @@ describe('B17 App Control Extended (Items 1-11)', () => {
       }
       return 1;
     },
+    $queryRaw: async (strings: TemplateStringsArray, ...values: any[]) => {
+      const sql = strings.reduce((acc, s, i) => acc + s + (i < values.length ? `$${i + 1}` : ''), '');
+      return mockPrisma.$queryRawUnsafe(sql, ...values);
+    },
+    $executeRaw: async (strings: TemplateStringsArray, ...values: any[]) => {
+      const sql = strings.reduce((acc, s, i) => acc + s + (i < values.length ? `$${i + 1}` : ''), '');
+      return mockPrisma.$executeRawUnsafe(sql, ...values);
+    },
   };
 
   beforeAll(async () => {

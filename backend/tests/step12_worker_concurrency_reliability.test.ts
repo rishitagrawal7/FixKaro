@@ -17,6 +17,8 @@ describe('Phase 4 Batch 6: Worker Concurrency & Reliability Tests', () => {
   let worker1Token: string;
   let worker2UserId: string;
   let worker2Token: string;
+  let busyWorkerToken: string;
+  let freeWorkerToken: string;
   let targetBookingId: string;
   let secondBookingId: string;
   let customerProfileId: string;
@@ -134,31 +136,34 @@ describe('Phase 4 Batch 6: Worker Concurrency & Reliability Tests', () => {
     // The losing request must be rejected with 409 or 400
     expect(statuses.some(s => s === 409 || s === 400)).toBe(true);
 
+    busyWorkerToken = res1.statusCode === 200 ? worker1Token : worker2Token;
+    freeWorkerToken = res1.statusCode === 200 ? worker2Token : worker1Token;
+
     // Verify real DB booking is ASSIGNED
     const bookingInDb = await prisma.booking.findUnique({ where: { id: targetBookingId } });
     expect(bookingInDb?.status).toBe(BookingStatus.ASSIGNED);
   });
 
   it('Task 2: Worker with active job cannot accept another simultaneous active job', async () => {
-    // Worker 1 now has targetBookingId as active assigned job
+    // Busy worker now has targetBookingId as active assigned job
     const conflictRes = await app.inject({
       method: 'POST',
       url: `/api/v1/worker/jobs/${secondBookingId}/accept`,
-      headers: { authorization: `Bearer ${worker1Token}` }
+      headers: { authorization: `Bearer ${busyWorkerToken}` }
     });
 
     expect(conflictRes.statusCode).toBe(409);
     const body = JSON.parse(conflictRes.body);
     expect(body.error.code).toBe('WORKER_ALREADY_BUSY');
 
-    // But Worker 2 (who is free) CAN accept secondBookingId
-    const worker2Res = await app.inject({
+    // But the free worker CAN accept secondBookingId
+    const freeRes = await app.inject({
       method: 'POST',
       url: `/api/v1/worker/jobs/${secondBookingId}/accept`,
-      headers: { authorization: `Bearer ${worker2Token}` }
+      headers: { authorization: `Bearer ${freeWorkerToken}` }
     });
 
-    expect(worker2Res.statusCode).toBe(200);
+    expect(freeRes.statusCode).toBe(200);
 
     // Verify real DB
     const secondBookingInDb = await prisma.booking.findUnique({ where: { id: secondBookingId } });

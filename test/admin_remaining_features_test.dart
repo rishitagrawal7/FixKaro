@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/features/admin/data/admin_analytics_repository.dart';
 import 'package:fixkaro_app/features/admin/data/admin_communications_repository.dart';
 import 'package:fixkaro_app/features/admin/data/admin_governance_repository.dart';
-import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_analytics_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_communications_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_governance_view.dart';

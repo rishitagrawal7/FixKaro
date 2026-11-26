@@ -7,6 +7,29 @@ import 'package:fixkaro_app/features/admin/presentation/admin_disputes_incidents
 import 'package:fixkaro_app/features/admin/presentation/admin_refund_policy_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_system_health_view.dart';
 
+class _StubDispatchAdminRepo implements AdminRepository {
+  @override
+  final ValueNotifier<AdminUser?> currentAdminNotifier = ValueNotifier<AdminUser?>(null);
+
+  @override
+  Future<Map<String, dynamic>?> fetchLiveDispatchBoard() async => {
+        'unassignedQueue': [
+          {'id': 'bk1', 'bookingReference': 'FK-101', 'serviceName': 'Plumbing', 'slaBreached': false}
+        ],
+        'assignedQueue': [],
+        'enRouteQueue': [],
+        'inProgressQueue': [],
+        'completedTodayQueue': [],
+        'issuesQueue': [],
+        'workerWorkload': [
+          {'id': 'w1', 'fullName': 'Suresh Tech', 'isOnline': true, 'activeJobCount': 0}
+        ],
+      };
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -89,15 +112,18 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: AdminLiveDispatchBoardView()),
+        MaterialApp(
+          home: Scaffold(body: AdminLiveDispatchBoardView(repository: _StubDispatchAdminRepo())),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Live Dispatch Operations Console'), findsOneWidget);
-      expect(find.text('Unassigned Bookings Queue'), findsOneWidget);
-      expect(find.text('Active Technicians'), findsOneWidget);
+      expect(find.text('Live Dispatch Board'), findsOneWidget);
+      expect(find.text('Unassigned'), findsOneWidget);
+      expect(find.text('Map Pins Panel'), findsOneWidget);
+      await tester.tap(find.text('Map Pins Panel'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Suresh Tech'), findsOneWidget);
     });
 
     testWidgets('8. AdminDisputesIncidentsView renders dispute desk and statuses', (tester) async {
