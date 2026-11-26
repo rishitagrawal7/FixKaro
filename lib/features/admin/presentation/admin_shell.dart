@@ -614,8 +614,10 @@ class _AdminShellState extends State<AdminShell> {
                       // System
                       if (canAccess('settings') || canAccess('staff') || canAccess('roles') || canAccess('audit_logs')) ...[
                         _buildGroupHeader('SYSTEM', isCollapsed),
-                        if (canAccess('settings'))
+                        if (canAccess('settings')) ...[
                           _buildNavItem(AdminNavSection.settings, 'Settings', Icons.tune_rounded, isCollapsed),
+                          _buildNavItem(AdminNavSection.featureFlags, 'Feature Flags', Icons.flag_rounded, isCollapsed),
+                        ],
                         if (canAccess('staff') || canAccess('roles'))
                           _buildNavItem(AdminNavSection.staff, 'Staff & Roles', Icons.security_rounded, isCollapsed),
                         if (canAccess('audit_logs'))
@@ -1258,7 +1260,6 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.databaseMigration:
       case AdminNavSection.dataGovernance:
       case AdminNavSection.dataQualityIntegrity:
-      case AdminNavSection.featureFlags:
       case AdminNavSection.integrationControl:
       case AdminNavSection.developerPortal:
       case AdminNavSection.apiTrafficRateLimit:

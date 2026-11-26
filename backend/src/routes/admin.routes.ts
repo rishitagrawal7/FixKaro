@@ -247,7 +247,6 @@ export async function adminRoutes(fastify: FastifyInstance) {
     '/api/v1/admin/change-management',
     '/api/v1/admin/data-pipeline',
     '/api/v1/admin/data-governance',
-    '/api/v1/admin/feature-flags',
     '/api/v1/admin/integrations',
     '/api/v1/admin/webhooks',
     '/api/v1/admin/document-vault',
