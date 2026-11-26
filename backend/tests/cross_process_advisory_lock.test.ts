@@ -116,4 +116,76 @@ describe('Item 6: PostgreSQL advisory lock across two processes', () => {
     expect(typeof timeoutRes.result?.checked).toBe('number');
     expect(typeof timeoutRes.result?.reassigned).toBe('number');
   }, 15000);
+
+  it('second process skips runWithAdvisoryLock job body while first process is still working inside the transaction', async () => {
+    let signalWorkStarted!: () => void;
+    const workStartedPromise = new Promise<void>((res) => {
+      signalWorkStarted = res;
+    });
+
+    const startWorkingProcess = () =>
+      new Promise<{ acquired: boolean; workRan: boolean }>((resolve, reject) => {
+        const script = `
+          import { PrismaClient } from '@prisma/client';
+          import { runWithAdvisoryLock, UNPAID_EXPIRY_LOCK_ID } from './src/jobs/scheduler.ts';
+          (async () => {
+            const prisma = new PrismaClient();
+            let workRan = false;
+            try {
+              const res = await runWithAdvisoryLock(prisma, UNPAID_EXPIRY_LOCK_ID, async (_tx) => {
+                workRan = true;
+                console.log('WORK_STARTED');
+                await new Promise((r) => setTimeout(r, 700));
+                return { ok: true };
+              });
+              console.log('RESULT:' + JSON.stringify({ acquired: res.acquired, workRan }));
+            } finally {
+              await prisma.$disconnect();
+            }
+          })();
+        `;
+        const child = spawn(
+          process.execPath,
+          ['node_modules/tsx/dist/cli.mjs', '-e', script],
+          {
+            cwd: path.resolve(process.cwd()),
+            env: { ...process.env },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          }
+        );
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', (d) => {
+          const chunk = d.toString();
+          stdout += chunk;
+          if (stdout.includes('WORK_STARTED')) {
+            signalWorkStarted();
+          }
+        });
+        child.stderr.on('data', (d) => (stderr += d.toString()));
+        child.on('error', reject);
+        child.on('close', (code) => {
+          if (code !== 0) return reject(new Error(`P1 failed (${code}): ${stderr}\n${stdout}`));
+          const m = stdout.match(/RESULT:(\{.*\})/);
+          if (!m) return reject(new Error(`Missing RESULT: ${stdout} | ${stderr}`));
+          resolve(JSON.parse(m[1]));
+        });
+      });
+
+    const p1Promise = startWorkingProcess();
+    await workStartedPromise;
+
+    let secondJobBodyExecuted = false;
+    const p2Res = await runWithAdvisoryLock(prisma, UNPAID_EXPIRY_LOCK_ID, async () => {
+      secondJobBodyExecuted = true;
+      return { ok: true };
+    });
+
+    const p1Res = await p1Promise;
+    expect(p1Res.acquired).toBe(true);
+    expect(p1Res.workRan).toBe(true);
+    expect(p2Res.acquired).toBe(false);
+    expect(p2Res.result).toBeNull();
+    expect(secondJobBodyExecuted).toBe(false);
+  }, 20000);
 });
