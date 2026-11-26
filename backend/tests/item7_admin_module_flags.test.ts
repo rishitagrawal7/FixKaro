@@ -58,12 +58,12 @@ describe('Item 7: Non-critical admin module runtime feature flags (default OFF)'
 
     const res2 = await app.inject({
       method: 'GET',
-      url: '/api/v1/admin/b17/checkout-rules',
+      url: '/api/v1/admin/cache-queue/dashboard',
       headers: { authorization: `Bearer ${adminToken}` },
     });
     expect(res2.statusCode).toBe(403);
     expect(res2.json().error.code).toBe('FEATURE_NOT_ENABLED');
-    expect(res2.json().error.flagKey).toBe('admin_module_b17_extended');
+    expect(res2.json().error.flagKey).toBe('admin_module_infra_ops');
   });
 
   it('allows gated admin API endpoint once its runtime feature flag is enabled in DB', async () => {

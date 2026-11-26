@@ -217,6 +217,9 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
 
   // Admin Module Feature Flag Guard: rejects disabled non-critical admin modules with 403
   app.addHook('preHandler', async (request, reply) => {
+    if ((request as any).is404) {
+      return;
+    }
     const url = request.url;
     if (!url.startsWith('/api/v1/admin')) {
       return;
