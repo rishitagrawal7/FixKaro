@@ -24,14 +24,28 @@ BEGIN
       UPDATE service_price_histories SET service_id = keep_id WHERE service_id = ANY(drop_ids);
     END IF;
 
-    -- Re-point or remove duplicate area_service_prices, service_addons, customer_favorites
+    -- Re-point or remove duplicate area_service_prices, service_addons, customer_favorites without data loss
     IF to_regclass('public.area_service_prices') IS NOT NULL THEN
+      UPDATE area_service_prices asp
+      SET service_id = keep_id
+      WHERE service_id = ANY(drop_ids)
+        AND NOT EXISTS (
+          SELECT 1 FROM area_service_prices existing
+          WHERE existing.service_id = keep_id AND existing.pincode = asp.pincode
+        );
       DELETE FROM area_service_prices WHERE service_id = ANY(drop_ids);
     END IF;
     IF to_regclass('public.service_addons') IS NOT NULL THEN
-      DELETE FROM service_addons WHERE service_id = ANY(drop_ids);
+      UPDATE service_addons SET service_id = keep_id WHERE service_id = ANY(drop_ids);
     END IF;
     IF to_regclass('public.customer_favorites') IS NOT NULL THEN
+      UPDATE customer_favorites cf
+      SET service_id = keep_id
+      WHERE service_id = ANY(drop_ids)
+        AND NOT EXISTS (
+          SELECT 1 FROM customer_favorites existing
+          WHERE existing.customer_id = cf.customer_id AND existing.service_id = keep_id
+        );
       DELETE FROM customer_favorites WHERE service_id = ANY(drop_ids);
     END IF;
 
