@@ -254,7 +254,12 @@ class WorkerOfflineSyncService {
     _isSyncing = false;
   }
 
+  Future<bool> Function(WorkerQueuedAction action)? testActionExecutor;
+
   Future<bool> _executeAction(WorkerQueuedAction action) async {
+    if (testActionExecutor != null) {
+      return testActionExecutor!(action);
+    }
     final repo = WorkerRepository.instance;
 
     switch (action.actionType) {
