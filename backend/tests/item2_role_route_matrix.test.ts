@@ -131,7 +131,7 @@ const ROUTE_MATRIX: RouteMatrixEntry[] = [
     method: 'POST',
     url: '/api/v1/admin/coupons',
     body: (role, seq) => ({
-      code: `MTX${role.slice(0, 3)}${seq}`,
+      code: `MTX${role.slice(0, 3)}${Date.now().toString(36).slice(-4)}${seq}`,
       title: `Matrix Coupon ${seq}`,
       description: `Matrix coupon for role ${role}`,
       type: 'FLAT',
@@ -154,7 +154,7 @@ const ROUTE_MATRIX: RouteMatrixEntry[] = [
     method: 'POST',
     url: '/api/v1/admin/service-areas',
     body: (role, seq) => ({
-      pincode: String(400000 + ((seq * 7919 + role.charCodeAt(0) * 31) % 99999)),
+      pincode: String(500000 + ((Date.now() + seq * 131 + role.charCodeAt(0) * 17) % 400000)),
       city: 'Indore',
       areaName: `Matrix Zone ${role} ${seq}`,
       isActive: true,
@@ -388,6 +388,7 @@ describe('Item 2: Role x Route Matrix (Real DB)', () => {
       update: { moderationStatus: 'PENDING' },
       create: { id: REVIEW_MOD_ID, reviewId: '00000000-0000-0000-0000-000000000399', customerName: 'Matrix Cust', rating: 5, reviewContent: 'Great', reportReason: 'Spam', moderationStatus: 'PENDING' },
     });
+    await prisma.cashSettlement.deleteMany({ where: { workerId: WRK_PRF_ID } }).catch(() => {});
     await prisma.cashCollection.upsert({
       where: { id: CASH_COL_ID },
       update: { status: 'PENDING_CONFIRMATION', amountPaise: 10000 },
@@ -396,6 +397,7 @@ describe('Item 2: Role x Route Matrix (Real DB)', () => {
   });
 
   afterAll(async () => {
+    await prisma.cashSettlement.deleteMany({ where: { workerId: WRK_PRF_ID } }).catch(() => {});
     await prisma.cashCollection.deleteMany({ where: { id: CASH_COL_ID } }).catch(() => {});
     await prisma.reviewModerationRecord.deleteMany({ where: { id: REVIEW_MOD_ID } }).catch(() => {});
     await prisma.workerSupportTicket.deleteMany({ where: { id: DISPUTE_ID } }).catch(() => {});

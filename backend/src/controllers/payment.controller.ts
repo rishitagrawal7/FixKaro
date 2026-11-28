@@ -879,19 +879,31 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
         const gwRefundId = refundEntity?.id || `ref_${eventId}`;
 
         if ((tx as any).paymentRefund?.upsert) {
-          await (tx as any).paymentRefund.upsert({
-            where: { gatewayRefundId: gwRefundId },
-            update: { status: 'PROCESSED' },
-            create: {
-              paymentId: paymentRecord.id,
-              bookingId: paymentRecord.bookingId,
-              customerId: paymentRecord.booking?.customerId || paymentRecord.id,
-              amountPaise: refundAmountPaise,
-              gatewayRefundId: gwRefundId,
-              status: 'PROCESSED',
-              reason: 'Gateway Webhook Refund Event'
-            }
-          });
+          let refundCustomerId = paymentRecord.booking?.customerId;
+          if (!refundCustomerId && paymentRecord.bookingId && typeof (tx as any).booking?.findUnique === 'function') {
+            const bk = await (tx as any).booking.findUnique({
+              where: { id: paymentRecord.bookingId },
+              select: { customerId: true }
+            });
+            refundCustomerId = bk?.customerId;
+          }
+          if (refundCustomerId) {
+            await (tx as any).paymentRefund.upsert({
+              where: { gatewayRefundId: gwRefundId },
+              update: { status: 'PROCESSED' },
+              create: {
+                paymentId: paymentRecord.id,
+                bookingId: paymentRecord.bookingId,
+                customerId: refundCustomerId,
+                amountPaise: refundAmountPaise,
+                gatewayRefundId: gwRefundId,
+                status: 'PROCESSED',
+                reason: 'Gateway Webhook Refund Event'
+              }
+            });
+          } else {
+            request.log.warn({ paymentId: paymentRecord.id, bookingId: paymentRecord.bookingId }, 'Skipping paymentRefund upsert in webhook: customerId not found');
+          }
         }
       }
     });

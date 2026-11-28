@@ -155,12 +155,12 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
             }
           }
         }).catch(() => null);
-        if (adminUser && (!adminUser.userId || adminUser.userId === userId) && dbUser?.role === 'STAFF') {
+        if (adminUser && (!adminUser.userId || adminUser.userId === userId) && (dbUser?.role === 'STAFF' || dbUser?.role === 'ADMIN')) {
           const assignedRoles = (adminUser.adminUserRoles || [])
             .map((aur: any) => (aur.role?.name || '').toUpperCase().replace(/^STAFFROLE_/, '').trim())
             .filter(Boolean);
           const presetRole = assignedRoles.find((r: string) => (ALL_ROLES as readonly string[]).includes(r));
-          effectiveRole = presetRole || 'STAFF';
+          effectiveRole = presetRole || (dbUser?.role === 'ADMIN' ? 'ADMIN' : 'STAFF');
         }
       }
     }

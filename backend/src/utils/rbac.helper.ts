@@ -369,7 +369,12 @@ export async function checkIsSuperAdmin(
       return true;
     }
 
-    // Root founder / default admin without custom role assignment
+    // Root founder / default admin without custom role assignment.
+    // NOTE: This intentional escalation path means an ADMIN-role user with
+    // zero AdminUserRole rows is treated as SUPER_ADMIN (bootstrap/root-admin).
+    // A deactivated admin is already rejected before this point by requireAuth.
+    // Any ADMIN who should NOT be SUPER_ADMIN must have at least one AdminUserRole
+    // assigned (even a non-SUPER_ADMIN role) so roleNames.length > 0 here.
     if ((adminUser.user?.role === 'ADMIN' || user.role === 'ADMIN') && roleNames.length === 0) {
       return true;
     }
