@@ -12226,6 +12226,93 @@ export async function collectCashHandler(request: FastifyRequest, reply: Fastify
   });
 }
 
+export async function getWorkerJobRemindersHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
+    });
+  }
+  const prisma = getPrisma();
+  const workerProfile = await prisma.workerProfile.findUnique({
+    where: { userId: request.user.userId }
+  });
+  if (!workerProfile) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Worker profile not found.', requestId: request.id }
+    });
+  }
+  const nowMs = Date.now();
+  const jobs = await prisma.booking.findMany({
+    where: {
+      workerId: workerProfile.id,
+      status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE'] }
+    },
+    include: {
+      bookingItems: { include: { service: { select: { title: true } } } }
+    },
+    orderBy: { scheduledStartTime: 'asc' },
+    take: 20
+  });
+
+  const reminders: Array<{
+    jobId: string;
+    bookingReference: string;
+    serviceName: string;
+    minutesUntilStart: number;
+    reminderType: 'REMINDER_60M' | 'REMINDER_15M' | 'LATE_ARRIVAL';
+    title: string;
+    message: string;
+  }> = [];
+
+  for (const job of jobs) {
+    if (!job.scheduledStartTime) continue;
+    const diffMins = Math.round((new Date(job.scheduledStartTime).getTime() - nowMs) / 60000);
+    const serviceName = job.bookingItems?.[0]?.service?.title ?? 'FixKaro Service';
+
+    if (diffMins <= 60 && diffMins > 15) {
+      reminders.push({
+        jobId: job.id,
+        bookingReference: job.bookingReference,
+        serviceName,
+        minutesUntilStart: diffMins,
+        reminderType: 'REMINDER_60M',
+        title: 'Upcoming job in ~1 hour',
+        message: `${serviceName} (${job.bookingReference}) starts in ${diffMins} min.`
+      });
+    } else if (diffMins <= 15 && diffMins >= 0) {
+      reminders.push({
+        jobId: job.id,
+        bookingReference: job.bookingReference,
+        serviceName,
+        minutesUntilStart: diffMins,
+        reminderType: 'REMINDER_15M',
+        title: 'Job starts in 15 minutes',
+        message: `Head to ${serviceName} (${job.bookingReference}) soon.`
+      });
+    } else if (diffMins < 0 && diffMins >= -180 && job.status !== 'WORKER_EN_ROUTE') {
+      reminders.push({
+        jobId: job.id,
+        bookingReference: job.bookingReference,
+        serviceName,
+        minutesUntilStart: diffMins,
+        reminderType: 'LATE_ARRIVAL',
+        title: 'Late arrival warning',
+        message: `${serviceName} (${job.bookingReference}) is ${Math.abs(diffMins)} min past start time.`
+      });
+    }
+  }
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      reminders,
+      serverTime: new Date(nowMs).toISOString()
+    }
+  });
+}
+
 
 
 

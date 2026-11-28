@@ -116,6 +116,7 @@ import {
   getServiceSopGuidesHandler,
   initiateWorkerCallHandler,
   collectCashHandler,
+  getWorkerJobRemindersHandler,
   submitWorkerFeedbackHandler,
   getWorkerFeedbackListHandler,
   // 5 Completely New Features:
@@ -541,4 +542,7 @@ export async function workerRoutes(fastify: FastifyInstance) {
   // 63. Masked Call & Cash Collection
   fastify.post('/api/v1/worker/jobs/:id/call-initiate', { preHandler: workerAuth }, initiateWorkerCallHandler);
   fastify.post('/api/v1/worker/jobs/:id/collect-cash', { preHandler: workerAuth }, collectCashHandler);
+
+  // 64. Job Reminders (60m, 15m, late arrival)
+  fastify.get('/api/v1/worker/jobs/reminders', { preHandler: workerAuth }, getWorkerJobRemindersHandler);
 }

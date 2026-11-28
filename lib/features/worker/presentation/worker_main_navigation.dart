@@ -8,6 +8,8 @@ import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/worker_repository.dart';
 import '../services/worker_connectivity_service.dart';
 import '../services/worker_location_service.dart';
+import '../services/worker_offline_sync_service.dart';
+import 'widgets/worker_permission_dialog.dart';
 import 'worker_activity_view.dart';
 import 'worker_dashboard_view.dart';
 import 'worker_earnings_view.dart';
@@ -356,6 +358,47 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
               );
             },
           ),
+          ValueListenableBuilder<WorkerGpsTelemetry>(
+            valueListenable: WorkerLocationService.instance.telemetryNotifier,
+            builder: (context, telemetry, _) {
+              final needsPrompt = telemetry.activeJobId != null &&
+                  (telemetry.status == WorkerGpsStatus.gpsDisabled ||
+                      telemetry.status == WorkerGpsStatus.permissionDenied ||
+                      telemetry.status == WorkerGpsStatus.permissionDeniedForever);
+              if (!needsPrompt) return const SizedBox.shrink();
+              final kind = telemetry.status == WorkerGpsStatus.gpsDisabled
+                  ? WorkerPermissionKind.gpsDisabled
+                  : telemetry.status == WorkerGpsStatus.permissionDeniedForever
+                      ? WorkerPermissionKind.locationDeniedForever
+                      : WorkerPermissionKind.locationDenied;
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+                color: FixKaroDesignSystem.warningAmber,
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_off_rounded, color: Colors.black87, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${telemetry.statusDisplay} — GPS needed for active job',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) => WorkerPermissionDialog(kind: kind),
+                        );
+                      },
+                      child: const Text('Fix / ठीक करें'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
           Expanded(
             child: IndexedStack(
               index: _currentIndex,
@@ -380,8 +423,28 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
             label: l10n?.homeTab ?? FixKaroLocalization.tr('worker_home'),
           ),
           NavigationDestination(
-            icon: const Icon(Icons.work_outline_rounded),
-            selectedIcon: const Icon(Icons.work_rounded),
+            icon: ValueListenableBuilder<List<WorkerQueuedAction>>(
+              valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
+              builder: (_, queue, _) {
+                final pending = queue.where((a) => a.syncStatus == WorkerSyncState.pendingSync).length;
+                return Badge(
+                  isLabelVisible: pending > 0,
+                  label: Text('$pending'),
+                  child: const Icon(Icons.work_outline_rounded),
+                );
+              },
+            ),
+            selectedIcon: ValueListenableBuilder<List<WorkerQueuedAction>>(
+              valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
+              builder: (_, queue, _) {
+                final pending = queue.where((a) => a.syncStatus == WorkerSyncState.pendingSync).length;
+                return Badge(
+                  isLabelVisible: pending > 0,
+                  label: Text('$pending'),
+                  child: const Icon(Icons.work_rounded),
+                );
+              },
+            ),
             label: l10n?.jobsTab ?? FixKaroLocalization.tr('worker_jobs'),
           ),
           NavigationDestination(
