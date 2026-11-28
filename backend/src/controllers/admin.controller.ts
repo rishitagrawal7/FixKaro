@@ -1888,6 +1888,15 @@ export async function adminUpdateCustomerStatusHandler(request: FastifyRequest, 
     return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Customer not found.', requestId: request.id } });
   }
   await prisma.user.update({ where: { id: customer.userId }, data: { isActive: status === 'ACTIVE' } });
+  await prisma.auditLog.create({
+    data: {
+      actorId: request.user?.userId || null,
+      action: status === 'BLOCKED' ? 'ADMIN_CUSTOMER_BLOCKED' : 'ADMIN_CUSTOMER_UNBLOCKED',
+      entityType: 'CustomerProfile',
+      entityId: id,
+      newState: { status, isActive: status === 'ACTIVE', reason: body?.reason || null }
+    }
+  }).catch(() => {});
   request.log.info({ adminId: request.user?.userId, customerId: id, action: status }, 'Admin updated customer status');
   return reply.status(200).send({ success: true, message: `Customer ${status === 'ACTIVE' ? 'unblocked' : 'blocked'} successfully.` });
 }

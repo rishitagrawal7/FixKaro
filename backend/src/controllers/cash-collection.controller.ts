@@ -265,8 +265,7 @@ export async function adminSettleCashHandler(request: FastifyRequest, reply: Fas
             action: 'SETTLE_CASH_COLLECTION',
             entityType: 'CashSettlement',
             entityId: settlement.id,
-            newState: { ...settlement, reason },
-            reason
+            newState: { ...settlement, reason }
           }
         });
       } catch (_) {}

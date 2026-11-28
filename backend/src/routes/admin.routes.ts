@@ -822,10 +822,21 @@ export async function adminRoutes(fastify: FastifyInstance) {
             priority: 1,
             isActive: status === 'PUBLISHED',
             approvalStatus: 'APPROVED',
-            approvedBy: request.user?.id || 'admin',
+            approvedBy: request.user?.userId || 'admin',
           }
         });
       } catch (e) {}
+    }
+    if (prisma?.auditLog?.create) {
+      await prisma.auditLog.create({
+        data: {
+          actorId: request.user?.userId || null,
+          action: 'ADMIN_ANNOUNCEMENT_CREATED',
+          entityType: 'PlatformRuleDefinition',
+          entityId: null,
+          newState: { ruleId: id, title, audience, priority, status },
+        }
+      }).catch(() => {});
     }
     const publishAt = body?.publishAt;
     const expiresAt = body?.expiresAt;
