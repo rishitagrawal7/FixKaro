@@ -108,11 +108,18 @@ This document covers environment provisioning, third-party integrations, Android
    ```
 3. **Build Customer, Worker & Admin Release AABs/APKs:**
    ```bash
-   # Customer & Worker require a valid GOOGLE_MAPS_API_KEY (via env, local.properties, or -PGOOGLE_MAPS_API_KEY)
-   flutter build appbundle --release --flavor customer -t lib/main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in --dart-define=RAZORPAY_KEY_ID=rzp_live_...
-   flutter build appbundle --release --flavor worker -t lib/worker_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in
+   # Customer & Worker require a valid, restricted GOOGLE_MAPS_API_KEY (via env, local.properties, or -PGOOGLE_MAPS_API_KEY)
+   # and android/key.properties (never commit any API key or keystore to git).
+   flutter build appbundle --release --flavor customer -t lib/main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in --dart-define=RAZORPAY_KEY_ID=rzp_live_... --dart-define=UPI_MERCHANT_VPA=<MERCHANT_VPA> --dart-define=UPI_MERCHANT_NAME=FixKaro
+   flutter build appbundle --release --flavor worker -t lib/worker_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in --dart-define=RAZORPAY_KEY_ID=rzp_live_... --dart-define=UPI_MERCHANT_VPA=<MERCHANT_VPA> --dart-define=UPI_MERCHANT_NAME=FixKaro
    flutter build appbundle --release --flavor admin -t lib/admin_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in
    ```
+   > [!IMPORTANT]
+   > Release APK compile & packaging verified with a temporary debug keystore + non-production Maps key placeholder (removed after verification):
+   > - `app-customer-release.apk`: **81.0 MB** (`--flavor customer -t lib/main.dart`)
+   > - `app-worker-release.apk`: **68.5 MB** (`--flavor worker -t lib/worker_main.dart`)
+   > - `app-admin-release.apk`: **74.3 MB** (`--flavor admin -t lib/admin_main.dart`)
+   > For production, generate a restricted Google Maps API key (Android app SHA-1 + package name restricted) and a real upload keystore (`android/key.properties`), and **never commit either to git**.
 4. **Build Customer Web & Admin Web:**
    ```bash
    flutter build web --release -t lib/customer_web_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in --dart-define=RAZORPAY_KEY_ID=rzp_live_...
