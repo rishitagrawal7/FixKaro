@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../l10n/app_localizations.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_profile_model.dart';
 import '../domain/worker_task_model.dart';
@@ -179,8 +180,10 @@ class WorkerDashboardView extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 14),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 10,
+                                runSpacing: 8,
                                 children: [
                                   OutlinedButton.icon(
                                     icon: const Icon(Icons.refresh_rounded, size: 16),
@@ -195,7 +198,6 @@ class WorkerDashboardView extends StatelessWidget {
                                       );
                                     },
                                   ),
-                                  const SizedBox(width: 10),
                                   ElevatedButton.icon(
                                     icon: const Icon(Icons.map_outlined, size: 16),
                                     label: const Text('Service Areas'),
@@ -606,16 +608,22 @@ class WorkerDashboardView extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.task_alt_rounded, size: 16, color: FixKaroTheme.softFawn),
-                  const SizedBox(width: 6),
-                  Text(
-                    "Today's Progress",
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                ],
+              Expanded(
+                child: Row(
+                  children: [
+                    const Icon(Icons.task_alt_rounded, size: 16, color: FixKaroTheme.softFawn),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        "Today's Progress",
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '$completed of $total completed (${(progress * 100).toInt()}%)',
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText),
@@ -792,6 +800,7 @@ class WorkerDashboardView extends StatelessWidget {
     required int pendingCount,
     required int activeCount,
   }) {
+    final l10n = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final crossAxisCount = constraints.maxWidth > 640 ? 3 : 2;
@@ -805,15 +814,15 @@ class WorkerDashboardView extends StatelessWidget {
           children: [
             _buildStatCard(
               context,
-              title: "Today's Earnings",
+              title: l10n?.todaysEarnings ?? "Today's Earnings",
               value: '₹${profile.todayEarnings.toStringAsFixed(0)}',
-              subtitle: "Today's job earnings",
+              subtitle: l10n?.todaysEarnings ?? "Today's job earnings",
               icon: Icons.currency_rupee_rounded,
               color: FixKaroDesignSystem.successGreen,
             ),
             _buildStatCard(
               context,
-              title: "Today's Jobs",
+              title: l10n?.todaysJobs ?? "Today's Jobs",
               value: '$todaysJobCount',
               subtitle: '$pendingCount pending',
               icon: Icons.work_outline_rounded,
@@ -821,7 +830,7 @@ class WorkerDashboardView extends StatelessWidget {
             ),
             _buildStatCard(
               context,
-              title: 'Active Now',
+              title: l10n?.activeNow ?? 'Active Now',
               value: '$activeCount',
               subtitle: 'In progress today',
               icon: Icons.run_circle_outlined,
@@ -829,9 +838,9 @@ class WorkerDashboardView extends StatelessWidget {
             ),
             _buildStatCard(
               context,
-              title: 'Cash in Hand',
+              title: l10n?.cashInHand ?? 'Cash in Hand',
               value: '₹${profile.cashInHand.toStringAsFixed(0)}',
-              subtitle: 'Limit ₹${profile.cashLimit.toStringAsFixed(0)}',
+              subtitle: '${l10n?.cashLimit ?? 'Limit'} ₹${profile.cashLimit.toStringAsFixed(0)}',
               icon: Icons.payments_outlined,
               color: profile.cashInHand >= profile.cashLimit
                   ? FixKaroDesignSystem.errorRose
@@ -844,11 +853,14 @@ class WorkerDashboardView extends StatelessWidget {
   }
 
   Widget _buildSyncAndUpdatedRow(BuildContext context, WorkerProfile profile) {
+    final l10n = AppLocalizations.of(context);
     final lastUpdated = profile.lastCacheUpdatedAt;
-    String updatedLabel = 'Last updated: just now';
+    String updatedLabel = l10n?.lastUpdatedJustNow ?? 'Last updated: just now';
     if (lastUpdated != null) {
       final diffMin = DateTime.now().difference(lastUpdated).inMinutes;
-      updatedLabel = diffMin <= 0 ? 'Last updated: just now' : 'Last updated: $diffMin min ago';
+      if (diffMin > 0) {
+        updatedLabel = 'Last updated: $diffMin min ago';
+      }
     }
     return ValueListenableBuilder<List<WorkerQueuedAction>>(
       valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
@@ -869,7 +881,7 @@ class WorkerDashboardView extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  'Pending sync: $pendingSync',
+                  '${l10n?.pendingSync ?? 'Pending sync'}: $pendingSync',
                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.orange.shade900),
                 ),
               ),
@@ -989,24 +1001,29 @@ class WorkerDashboardView extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 4,
-              height: 16,
-              decoration: BoxDecoration(
-                color: badgeColor,
-                borderRadius: BorderRadius.circular(2),
+        Expanded(
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: badgeColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
         ),
         TextButton(
           onPressed: onActionTap,

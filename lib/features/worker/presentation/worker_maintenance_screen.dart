@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/app_config_service.dart';
+import '../../../l10n/app_localizations.dart';
 
 class WorkerMaintenanceScreen extends StatelessWidget {
   const WorkerMaintenanceScreen({
@@ -17,12 +18,14 @@ class WorkerMaintenanceScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final title = isForceUpdate
-        ? 'अपडेट आवश्यक है / Update Required'
-        : 'रखरखाव जारी है / Under Maintenance';
+        ? (l10n?.updateRequiredTitle ?? 'Update Required')
+        : (l10n?.maintenanceTitle ?? 'Under Maintenance');
     final defaultMsg = isForceUpdate
-        ? 'जारी रखने के लिए कृपया FixKaro Partner ऐप को संस्करण $minVersion पर अपडेट करें।\nPlease update the FixKaro Partner app to version $minVersion to continue.'
-        : 'FixKaro Partner पोर्टल अभी रखरखाव के अधीन है। कृपया कुछ देर बाद पुनः प्रयास करें।\nThe FixKaro Partner portal is undergoing maintenance. Please try again shortly.';
+        ? '${l10n?.updateRequiredSubtitle ?? 'Please update the FixKaro Partner app to continue.'} (v$minVersion)'
+        : (l10n?.maintenanceSubtitle ??
+            'The FixKaro Partner portal is undergoing maintenance. Please try again shortly.');
     final body = (maintenanceMessage != null && maintenanceMessage!.trim().isNotEmpty)
         ? maintenanceMessage!
         : defaultMsg;
@@ -62,7 +65,7 @@ class WorkerMaintenanceScreen extends StatelessWidget {
                           );
                         },
                     icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('पुनः प्रयास करें / Retry'),
+                    label: Text(l10n?.retry ?? 'Retry'),
                   ),
               ],
             ),

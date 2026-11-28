@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
+import 'l10n/app_localizations.dart';
 import 'features/worker/presentation/worker_main_navigation.dart';
 import 'features/worker/presentation/worker_maintenance_screen.dart';
 import 'core/theme/fixkaro_theme.dart';
@@ -12,6 +13,7 @@ import 'core/services/app_config_service.dart';
 import 'core/services/crash_reporting_service.dart';
 import 'features/worker/services/worker_connectivity_service.dart';
 import 'features/worker/services/worker_fcm_service.dart';
+import 'features/worker/services/worker_language_voice_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -46,11 +48,18 @@ class WorkerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'FixKaro Worker',
-      theme: FixKaroTheme.lightTheme,
-      builder: (context, child) {
+    return ValueListenableBuilder<WorkerLanguage>(
+      valueListenable: WorkerLanguageVoiceService.instance.currentLanguageNotifier,
+      builder: (context, lang, _) {
+        final locale = lang == WorkerLanguage.hindi ? const Locale('hi') : const Locale('en');
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'FixKaro Worker',
+          theme: FixKaroTheme.lightTheme,
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) {
         return ValueListenableBuilder<bool>(
           valueListenable: AppConfigService.instance.isMaintenanceActiveNotifier,
           builder: (context, isMaintenance, _) {
@@ -75,6 +84,8 @@ class WorkerApp extends StatelessWidget {
         );
       },
       home: const WorkerMainNavigation(),
+    );
+      },
     );
   }
 }

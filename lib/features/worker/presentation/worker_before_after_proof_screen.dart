@@ -5,6 +5,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../services/worker_photo_service.dart';
+import '../../../l10n/app_localizations.dart';
 import 'worker_job_receipt_screen.dart';
 
 class WorkerBeforeAfterProofScreen extends StatefulWidget {
@@ -318,7 +319,7 @@ class _WorkerBeforeAfterProofScreenState extends State<WorkerBeforeAfterProofScr
                   OutlinedButton.icon(
                     onPressed: () => _addMockPhoto(isBefore),
                     icon: const Icon(Icons.add_a_photo_rounded, size: 16),
-                    label: const Text('Capture Photo'),
+                    label: Text(AppLocalizations.of(context)?.capturePhoto ?? 'Capture Photo'),
                   ),
                 ],
               ),
