@@ -106,16 +106,31 @@ This document covers environment provisioning, third-party integrations, Android
    keyAlias=fixkaro
    storeFile=/path/to/fixkaro-upload.jks
    ```
-3. **Build Customer & Worker Release AABs:**
+3. **Build Customer, Worker & Admin Release AABs/APKs:**
    ```bash
-   flutter build appbundle --release -t lib/main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in
-   flutter build appbundle --release -t lib/worker_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in
+   # Customer & Worker require a valid GOOGLE_MAPS_API_KEY (via env, local.properties, or -PGOOGLE_MAPS_API_KEY)
+   flutter build appbundle --release --flavor customer -t lib/main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in --dart-define=RAZORPAY_KEY_ID=rzp_live_...
+   flutter build appbundle --release --flavor worker -t lib/worker_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in
+   flutter build appbundle --release --flavor admin -t lib/admin_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in
    ```
 4. **Build Customer Web & Admin Web:**
    ```bash
-   flutter build web --release -t lib/customer_web_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in
+   flutter build web --release -t lib/customer_web_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in --dart-define=RAZORPAY_KEY_ID=rzp_live_...
    flutter build web --release -t lib/admin_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in
    ```
+
+### 3.1 Required & Optional `--dart-define` Flags
+
+| Flag | Required For | Default | Description |
+|---|---|---|---|
+| `API_BASE_URL` | All release APKs & Web builds | `http://127.0.0.1:3000` (dev) | Backend API base URL (e.g. `https://api.fixkaro.in`) |
+| `RAZORPAY_KEY_ID` | Customer APK & Customer Web | `""` | Razorpay public key ID (`rzp_live_...` / `rzp_test_...`) |
+| `ADVANCED_MODULES` | Admin Web (optional) | `false` | Set `false` for pilot; gates postponed enterprise admin routes |
+| `UPI_MERCHANT_VPA` | Customer payments (optional) | `pay.fixkaro@icici` | UPI merchant VPA shown in QR/intent fallback |
+| `UPI_MERCHANT_NAME` | Customer payments (optional) | `FixKaro Home Services` | Merchant display name for UPI |
+| `SUPPORT_PHONE` / `SUPPORT_WHATSAPP` / `SUPPORT_EMAIL` | Optional overrides | `+9118003495276` / `+919876543210` / `support@fixkaro.in` | Customer/Worker support contact details (`SUPPORT_24X7` bool also supported) |
+| `DEV_BYPASS_AUTH` / `USE_EMULATOR_LOOPBACK` | Dev only | `false` | Never set in release (`DEV_BYPASS_AUTH` is hard-disabled when `kReleaseMode`) |
+| `GOOGLE_MAPS_API_KEY` (Gradle property / env) | Android Customer & Worker release builds | — | Required by `android/app/build.gradle.kts` for `customer` & `worker` release flavors (`-PGOOGLE_MAPS_API_KEY=...` or env) |
 
 ---
 
