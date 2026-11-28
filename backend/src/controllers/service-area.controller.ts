@@ -147,6 +147,18 @@ export async function createAdminServiceAreaHandler(request: FastifyRequest, rep
     }
   });
 
+  if (typeof prisma.auditLog?.create === 'function') {
+    await prisma.auditLog.create({
+      data: {
+        actorId: request.user?.userId || null,
+        action: 'ADMIN_SERVICE_AREA_CREATED',
+        entityType: 'ServiceArea',
+        entityId: area.id,
+        newState: { pincode, areaName, isEnabled: area.isEnabled, isServiceable: area.isServiceable }
+      }
+    }).catch(() => {});
+  }
+
   return reply.status(201).send({
     success: true,
     data: {

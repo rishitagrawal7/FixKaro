@@ -275,7 +275,7 @@ export async function adminCreateCouponHandler(request: FastifyRequest, reply: F
       await prisma.auditLog.create({ data: {
         actorId: (request as any).user?.userId,
         action: 'CREATE_COUPON', entityType: 'Coupon', entityId: coupon.id,
-        newState: { ...coupon, reason }, reason
+        newState: { ...coupon, reason },
       }});
     } catch (_) {}
 
@@ -326,7 +326,7 @@ export async function adminUpdateCouponHandler(request: FastifyRequest, reply: F
       await prisma.auditLog.create({ data: {
         actorId: (request as any).user?.userId,
         action: 'UPDATE_COUPON', entityType: 'Coupon', entityId: coupon.id,
-        oldState: { ...existing, reason }, newState: { ...coupon, reason }, reason
+        oldState: { ...existing, reason }, newState: { ...coupon, reason },
       }});
     } catch (_) {}
 

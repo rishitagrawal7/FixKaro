@@ -392,6 +392,10 @@ export async function adminAssignWorkerHandler(request: FastifyRequest, reply: F
   try {
     const updated = await prisma.$transaction(async (tx) => {
       const assigned = await transitionBookingStatus(tx as any, bookingId, BookingStatus.ASSIGNED, request.user!.userId, reason || 'Admin Assigned Worker');
+      const withWorker = await tx.booking.update({
+        where: { id: bookingId },
+        data: { workerId: worker.id },
+      });
 
       await tx.auditLog.create({
         data: {
@@ -409,7 +413,7 @@ export async function adminAssignWorkerHandler(request: FastifyRequest, reply: F
         }
       });
 
-      return assigned;
+      return withWorker;
     });
 
     return reply.status(200).send({
@@ -934,13 +938,15 @@ export async function adminVerifyKycDocumentHandler(request: FastifyRequest, rep
     });
   }
 
-  let updatedDoc: any = { ...doc, verificationStatus: status, rejectionReason: rejectionReason || null };
+  const dbKycStatus = status === 'VERIFIED' ? 'APPROVED' : status;
+  let updatedDoc: any = { ...doc, status: dbKycStatus, verificationStatus: status, rejectionReason: rejectionReason || null };
   if ((prisma as any).workerKycDocument?.update) {
     updatedDoc = await (prisma as any).workerKycDocument.update({
       where: { id: docId },
       data: {
-        verificationStatus: status,
-        rejectionReason: rejectionReason || null
+        status: dbKycStatus as any,
+        rejectionReason: rejectionReason || null,
+        reviewedAt: new Date(),
       }
     });
   }
@@ -952,13 +958,14 @@ export async function adminVerifyKycDocumentHandler(request: FastifyRequest, rep
       entityType: 'WorkerKycDocument',
       entityId: docId,
       oldState: {
-        verificationStatus: doc.verificationStatus,
+        status: doc.status,
         rejectionReason: doc.rejectionReason || null
       },
       newState: {
         workerId: doc.workerId,
+        status: dbKycStatus,
         verificationStatus: status,
-        rejectionReason
+        rejectionReason: rejectionReason || null
       }
     }
   }).catch(() => {});
@@ -3227,12 +3234,15 @@ export async function adminUpdateFeatureFlagHandler(
   });
 
   // Audit every flag change
+  const flagEntityUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(updatedFlag?.id ?? ''))
+    ? updatedFlag.id
+    : null;
   await prisma.auditLog.create({
     data: {
       actorId,
       action: known.category === 'EMERGENCY' ? 'EMERGENCY_CONTROL_CHANGED' : 'FEATURE_FLAG_CHANGED',
       entityType: 'FeatureFlag',
-      entityId: key,
+      entityId: flagEntityUuid,
       oldState: { key, enabled: oldEnabled },
       newState: { key, enabled: body.enabled, metadata },
     }
