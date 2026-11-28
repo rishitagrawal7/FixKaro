@@ -50,6 +50,11 @@
 | W10 | **Earnings & Payout Request:** Open **Earnings → Request Payout**, enter amount ≤ available balance, submit. | Payout request created with status `REQUESTED`; visible in Admin Payouts queue. | [ ] Pass / [ ] Fail |
 | W11 | **Cash Collection (COD Booking):** For a COD booking, collect cash and confirm cash collected. | Worker `cashInHandPaise` increases; visible in Admin Cash Collection tab. | [ ] Pass / [ ] Fail |
 | W12 | **SOS Safety Trigger:** Open active job or Support → tap **SOS** button and confirm. | SOS alert triggers (`200`); appears in Admin Operational Dashboard / Incidents. | [ ] Pass / [ ] Fail |
+| W13 | **Hindi + English Localization & 360px Scale:** Switch language to **Hindi (हिन्दी)** in Profile/Language settings on a 360×640 screen with 1.3× font scale. | All worker tabs, job cards, permission dialogs, and error banners translate cleanly with 0 text overflow. | [ ] Pass / [ ] Fail |
+| W14 | **Permissions & Mid-Job GPS-Off Detection:** Deny Location/Camera/Notifications once and permanently; turn GPS off mid-job. | Hindi+English explanation dialog appears with **Open Settings** button; no crash or blank screen; mid-job GPS-off banner prompts re-enabling. | [ ] Pass / [ ] Fail |
+| W15 | **GPS Arrival Radius & Manual Override:** Attempt **Arrived** >300m away from address, then retry with **Manual Override**. | Server rejects (>300m) with `NOT_AT_LOCATION` (`422`); manual override succeeds and flags arrival for admin review. | [ ] Pass / [ ] Fail |
+| W16 | **Masked Call, Cash Limit Block & Earnings PDF:** Tap **Call Customer** on active job; exceed `cashLimit` and inspect Cash-in-Hand; download Earnings PDF. | Masked call/active-only number works; cash limit block + "How to Settle" instructions appear; PDF statement downloads cleanly. | [ ] Pass / [ ] Fail |
+| W17 | **Skill Change Re-Approval & Account Deletion Guard:** Edit skills in Profile; attempt **Request Account Deletion** with an active job vs after completion. | Changing skills sets status to `PENDING` for admin review; deletion is blocked (`ACTIVE_JOBS_EXIST`) while active jobs exist. | [ ] Pass / [ ] Fail |
 
 ---
 
