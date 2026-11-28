@@ -16,12 +16,17 @@ describe('FixKaro Production Architecture & Concurrency Hardening', () => {
   let adminToken: string;
 
   let serviceId: string;
+  let categoryId: string;
+  let testPincode: string;
   let address1Id: string;
   let address2Id: string;
   let customer1ProfileId: string;
   let customer2ProfileId: string;
   let customer1UserId: string;
   let customer2UserId: string;
+  let workerUserId: string;
+  let workerProfileId: string;
+  let adminUserId: string;
 
   beforeAll(async () => {
     prisma = new PrismaClient();
@@ -29,23 +34,22 @@ describe('FixKaro Production Architecture & Concurrency Hardening', () => {
     app = buildApp(prisma);
     await app.ready();
 
-    // 1. Seed Service Category and Service
-    const cat = await prisma.serviceCategory.upsert({
-      where: { slug: 'plumbing-hardening' },
-      update: {},
-      create: {
-        name: 'Plumbing Hardening',
-        slug: 'plumbing-hardening',
+    const uniq = `${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+    testPincode = `59${uniq.slice(-4)}`;
+
+    const cat = await prisma.serviceCategory.create({
+      data: {
+        name: `Plumbing Hardening ${uniq}`,
+        slug: `plumbing-hardening-${uniq}`,
         description: 'Hardening test category'
       }
     });
+    categoryId = cat.id;
 
-    const srv = await prisma.service.upsert({
-      where: { categoryId_title: { categoryId: cat.id, title: 'Leak Repair Hardening' } },
-      update: { basePricePaise: BigInt(29900), taxRateBasisPoints: 1800, durationMinutes: 45, isActive: true },
-      create: {
+    const srv = await prisma.service.create({
+      data: {
         categoryId: cat.id,
-        title: 'Leak Repair Hardening',
+        title: `Leak Repair Hardening ${uniq}`,
         basePricePaise: BigInt(29900),
         taxRateBasisPoints: 1800,
         durationMinutes: 45,
@@ -54,26 +58,24 @@ describe('FixKaro Production Architecture & Concurrency Hardening', () => {
     });
     serviceId = srv.id;
 
-    // 2. Seed Service Area
     await prisma.serviceArea.upsert({
-      where: { pincode: '560001' },
+      where: { pincode: testPincode },
       update: { isServiceable: true },
       create: {
         cityName: 'Bangalore',
-        pincode: '560001',
+        pincode: testPincode,
         isServiceable: true
       }
     });
 
-    // 3. Seed Customer 1
     const u1 = await prisma.user.create({
       data: {
-        phone: `+9198${Date.now().toString().slice(-8)}`,
+        phone: `+9188${uniq}`,
         role: UserRole.CUSTOMER,
         customerProfile: {
           create: {
             fullName: 'Customer One',
-            referralCode: `REF${Math.floor(100000 + Math.random() * 900000)}`
+            referralCode: `R1${uniq}`
           }
         }
       },
@@ -88,21 +90,20 @@ describe('FixKaro Production Architecture & Concurrency Hardening', () => {
         customerId: customer1ProfileId,
         houseFlat: 'Flat 101',
         streetArea: 'MG Road',
-        pincode: '560001',
+        pincode: testPincode,
         city: 'Bangalore'
       }
     });
     address1Id = addr1.id;
 
-    // 4. Seed Customer 2
     const u2 = await prisma.user.create({
       data: {
-        phone: `+9197${Date.now().toString().slice(-8)}`,
+        phone: `+9187${uniq}`,
         role: UserRole.CUSTOMER,
         customerProfile: {
           create: {
             fullName: 'Customer Two',
-            referralCode: `REF${Math.floor(100000 + Math.random() * 900000)}`
+            referralCode: `R2${uniq}`
           }
         }
       },
@@ -117,16 +118,15 @@ describe('FixKaro Production Architecture & Concurrency Hardening', () => {
         customerId: customer2ProfileId,
         houseFlat: 'Flat 202',
         streetArea: 'Indiranagar',
-        pincode: '560001',
+        pincode: testPincode,
         city: 'Bangalore'
       }
     });
     address2Id = addr2.id;
 
-    // 5. Seed Worker
     const w = await prisma.user.create({
       data: {
-        phone: `+9196${Date.now().toString().slice(-8)}`,
+        phone: `+9186${uniq}`,
         role: UserRole.WORKER,
         workerProfile: {
           create: {
@@ -135,14 +135,16 @@ describe('FixKaro Production Architecture & Concurrency Hardening', () => {
             isOnline: true
           }
         }
-      }
+      },
+      include: { workerProfile: true }
     });
+    workerUserId = w.id;
+    workerProfileId = w.workerProfile!.id;
     workerToken = signJwt({ userId: w.id, role: UserRole.WORKER }, env.JWT_SECRET);
 
-    // 6. Seed Admin
     const a = await prisma.user.create({
       data: {
-        phone: `+9195${Date.now().toString().slice(-8)}`,
+        phone: `+9185${uniq}`,
         role: UserRole.ADMIN,
         adminUser: {
           create: {
@@ -152,10 +154,28 @@ describe('FixKaro Production Architecture & Concurrency Hardening', () => {
         }
       }
     });
+    adminUserId = a.id;
     adminToken = signJwt({ userId: a.id, role: UserRole.ADMIN }, env.JWT_SECRET);
   });
 
   afterAll(async () => {
+    await prisma.bookingItem.deleteMany({ where: { booking: { customerId: { in: [customer1ProfileId, customer2ProfileId] } } } }).catch(() => {});
+    await prisma.booking.deleteMany({ where: { customerId: { in: [customer1ProfileId, customer2ProfileId] } } }).catch(() => {});
+    if (address1Id) await prisma.address.delete({ where: { id: address1Id } }).catch(() => {});
+    if (address2Id) await prisma.address.delete({ where: { id: address2Id } }).catch(() => {});
+    if (customer1ProfileId) await prisma.customerProfile.delete({ where: { id: customer1ProfileId } }).catch(() => {});
+    if (customer2ProfileId) await prisma.customerProfile.delete({ where: { id: customer2ProfileId } }).catch(() => {});
+    if (workerProfileId) await prisma.workerProfile.delete({ where: { id: workerProfileId } }).catch(() => {});
+    if (adminUserId) {
+      await prisma.adminUser.deleteMany({ where: { userId: adminUserId } }).catch(() => {});
+      await prisma.user.delete({ where: { id: adminUserId } }).catch(() => {});
+    }
+    if (workerUserId) await prisma.user.delete({ where: { id: workerUserId } }).catch(() => {});
+    if (customer1UserId) await prisma.user.delete({ where: { id: customer1UserId } }).catch(() => {});
+    if (customer2UserId) await prisma.user.delete({ where: { id: customer2UserId } }).catch(() => {});
+    if (serviceId) await prisma.service.delete({ where: { id: serviceId } }).catch(() => {});
+    if (categoryId) await prisma.serviceCategory.delete({ where: { id: categoryId } }).catch(() => {});
+    if (testPincode) await prisma.serviceArea.delete({ where: { pincode: testPincode } }).catch(() => {});
     await app.close();
     await prisma.$disconnect();
   });
