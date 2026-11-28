@@ -170,7 +170,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
           else
             Column(
               children: _alerts.map((alert) {
-                final isCritical = alert['severity'] == 'CRITICAL' || alert['type'] == 'PAYMENT_FAILED';
+                final isCritical = alert['severity'] == 'CRITICAL' || alert['type'] == 'PAYMENT_FAILED' || alert['type'] == 'REFUND_FAILED';
                 final color = isCritical ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.warningAmber;
                 AdminNavSection targetSection;
                 switch (alert['type']) {
@@ -178,6 +178,9 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     targetSection = AdminNavSection.workers;
                     break;
                   case 'PAYMENT_FAILED':
+                    targetSection = AdminNavSection.payments;
+                    break;
+                  case 'REFUND_FAILED':
                     targetSection = AdminNavSection.payments;
                     break;
                   case 'KYC_OVERDUE':
@@ -205,9 +208,11 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                             ? Icons.star_border_purple500_rounded
                             : alert['type'] == 'PAYMENT_FAILED'
                                 ? Icons.credit_card_off_rounded
-                                : alert['type'] == 'KYC_OVERDUE'
-                                    ? Icons.access_time_rounded
-                                    : Icons.timer_off_outlined,
+                                : alert['type'] == 'REFUND_FAILED'
+                                    ? Icons.money_off_rounded
+                                    : alert['type'] == 'KYC_OVERDUE'
+                                        ? Icons.access_time_rounded
+                                        : Icons.timer_off_outlined,
                         color: color,
                         size: 18,
                       ),

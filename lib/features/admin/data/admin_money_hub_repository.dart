@@ -62,6 +62,23 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     }
   }
 
+  /// Retry a FAILED refund by calling the existing manual refund API.
+  /// [paymentId] is the payment to refund; [amountPaise] is the amount.
+  Future<Map<String, dynamic>> retryRefund(
+      String paymentId, {required int amountPaise, String reason = 'Admin retry of failed refund'}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/payments/$paymentId/refund';
+      final res = await apiClient.post(url, body: {
+        'amountPaise': amountPaise,
+        'reason': reason,
+      });
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: retryRefund failed: $e');
+      rethrow;
+    }
+  }
+
   Future<Map<String, dynamic>> approveRefund(String id, {required String decision, required String reason}) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds/$id/approve';

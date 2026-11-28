@@ -4528,6 +4528,27 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       }
     } catch (_) {}
 
+    // Failed refunds alert
+    try {
+      const failedRefunds = await prisma.paymentRefund.findMany({
+        where: { status: 'FAILED' },
+        take: 10,
+        orderBy: { createdAt: 'desc' },
+      });
+      for (const r of failedRefunds) {
+        alerts.push({
+          id: `ALT-RFD-${r.id}`,
+          type: 'REFUND_FAILED',
+          severity: 'CRITICAL',
+          title: `Refund Failed (\u20b9${(Number(r.amountPaise) / 100).toFixed(2)})`,
+          message: `Refund for booking ${r.bookingId ?? 'unknown'} failed. Admin retry required.`,
+          entityId: r.id,
+          paymentId: r.paymentId,
+          createdAt: r.createdAt,
+        });
+      }
+    } catch (_) {}
+
     // KYC Pending over 24 hours
     try {
       const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);

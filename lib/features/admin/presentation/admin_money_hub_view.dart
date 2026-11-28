@@ -52,6 +52,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
 
   // Tab 3: Refunds
   List<Map<String, dynamic>> _refunds = [];
+  String _refundStatusFilter = 'ALL'; // ALL | PENDING_APPROVAL | FAILED
 
   // Tab 4: Worker Payouts & Batches
   List<Map<String, dynamic>> _payoutBatches = [];
@@ -671,7 +672,46 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   // =========================================================================
   // TAB 3: REFUNDS
   // =========================================================================
+  Future<void> _reloadRefunds() async {
+    final status = _refundStatusFilter == 'ALL' ? null : _refundStatusFilter;
+    final res = await _hubRepo.fetchRefunds(status: status).catchError((_) => <Map<String, dynamic>>[]);
+    if (mounted) setState(() => _refunds = res);
+  }
+
+  Future<void> _retryRefund(Map<String, dynamic> refund) async {
+    final paymentId = refund['paymentId'] as String?;
+    if (paymentId == null || paymentId.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Cannot retry: paymentId missing'), backgroundColor: Colors.red),
+        );
+      }
+      return;
+    }
+    final amountPaise = (refund['amountPaise'] as num?)?.toInt() ?? 0;
+    try {
+      await _hubRepo.retryRefund(paymentId, amountPaise: amountPaise);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Refund retry initiated'), backgroundColor: Colors.green),
+        );
+        await _reloadRefunds();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Retry failed: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
   Widget _buildRefundsTab() {
+    final failedCount = _refunds.where((r) => r['status'] == 'FAILED').length;
+    final filtered = _refundStatusFilter == 'ALL'
+        ? _refunds
+        : _refunds.where((r) => r['status'] == _refundStatusFilter).toList();
+
     return Column(
       children: [
         Padding(
@@ -679,7 +719,14 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Customer Refunds & Maker-Checker Queue', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const Expanded(
+                child: Text(
+                  'Customer Refunds & Maker-Checker Queue',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
               ElevatedButton.icon(
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('Request Refund'),
@@ -688,24 +735,83 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
             ],
           ),
         ),
+        // FAILED refund alert banner
+        if (failedCount > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                border: Border.all(color: Colors.red.shade300),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.warning_rounded, color: Colors.red, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '$failedCount FAILED refund${failedCount > 1 ? 's' : ''} require admin retry.',
+                      style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _refundStatusFilter = 'FAILED'),
+                    child: const Text('View Failed'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        // Filter chips
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              for (final filter in ['ALL', 'PENDING_APPROVAL', 'FAILED'])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: Text(filter == 'ALL' ? 'All' : filter == 'PENDING_APPROVAL' ? 'Pending Approval' : 'Failed'),
+                    selected: _refundStatusFilter == filter,
+                    selectedColor: filter == 'FAILED' ? Colors.red.shade100 : Colors.blue.shade100,
+                    onSelected: (_) async {
+                      setState(() => _refundStatusFilter = filter);
+                      await _reloadRefunds();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
         Expanded(
-          child: _refunds.isEmpty
+          child: filtered.isEmpty
               ? const Center(child: Text('No refund records found'))
               : ListView.separated(
                   padding: const EdgeInsets.all(12),
-                  itemCount: _refunds.length,
+                  itemCount: filtered.length,
                   separatorBuilder: (context, index) => const Divider(height: 1),
                   itemBuilder: (ctx, i) {
-                    final r = _refunds[i];
+                    final r = filtered[i];
                     final status = r['status'] ?? 'PENDING';
                     final amt = _formatPaise(r['amountPaise']);
                     final isPending = status == 'PENDING_APPROVAL';
+                    final isFailed = status == 'FAILED';
 
                     return Card(
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: isPending ? Colors.orange.shade100 : Colors.green.shade100,
-                          child: Icon(Icons.undo, color: isPending ? Colors.orange : Colors.green, size: 18),
+                          backgroundColor: isFailed
+                              ? Colors.red.shade100
+                              : isPending
+                                  ? Colors.orange.shade100
+                                  : Colors.green.shade100,
+                          child: Icon(
+                            isFailed ? Icons.error_outline : Icons.undo,
+                            color: isFailed ? Colors.red : isPending ? Colors.orange : Colors.green,
+                            size: 18,
+                          ),
                         ),
                         title: Text('$amt — Booking: ${r['bookingId'] ?? ''}'),
                         subtitle: Text('Reason: ${r['reason'] ?? 'Customer refund'} · Status: $status'),
@@ -724,6 +830,24 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                                 icon: const Icon(Icons.close, color: Colors.red),
                                 tooltip: 'Maker-Checker: Reject',
                                 onPressed: () => _decideRefund(r['id'] as String, 'REJECT'),
+                              ),
+                            ],
+                            if (isFailed) ...[
+                              const SizedBox(width: 8),
+                              Tooltip(
+                                message: 'Retry Failed Refund',
+                                child: ElevatedButton.icon(
+                                  key: const Key('retry_refund_btn'),
+                                  icon: const Icon(Icons.refresh, size: 14),
+                                  label: const Text('Retry', style: TextStyle(fontSize: 12)),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.red.shade700,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    minimumSize: Size.zero,
+                                  ),
+                                  onPressed: () => _retryRefund(r),
+                                ),
                               ),
                             ],
                           ],
