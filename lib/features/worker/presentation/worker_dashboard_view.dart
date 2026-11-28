@@ -1389,11 +1389,17 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 8),
                         ),
-                        onPressed: () {
-                          repository.acceptTask(task.id);
+                        onPressed: () async {
+                          final ok = await repository.acceptTask(task.id);
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Accepted task ${task.taskNumber}!'),
+                              content: Text(
+                                ok
+                                    ? 'Accepted task ${task.taskNumber}!'
+                                    : (repository.lastAcceptError ?? 'This job was taken by another worker.'),
+                              ),
+                              backgroundColor: ok ? null : FixKaroDesignSystem.errorRose,
                               duration: const Duration(seconds: 2),
                             ),
                           );

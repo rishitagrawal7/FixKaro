@@ -1381,6 +1381,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                                   messenger.showSnackBar(
                                     const SnackBar(content: Text('Job accepted! You can now start transit.')),
                                   );
+                                } else {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(_repository.lastAcceptError ?? 'This job was taken by another worker.'),
+                                      backgroundColor: FixKaroDesignSystem.errorRose,
+                                    ),
+                                  );
                                 }
                               },
                               onDecline: () => _showRejectSheet(context, task),
@@ -1396,6 +1403,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                             );
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(content: Text('Job accepted! You can now start transit.')),
+                            );
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(_repository.lastAcceptError ?? 'This job was taken by another worker.'),
+                                backgroundColor: FixKaroDesignSystem.errorRose,
+                              ),
                             );
                           }
                         } finally {

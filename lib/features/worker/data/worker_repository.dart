@@ -40,6 +40,7 @@ class WorkerRepository {
       ValueNotifier<WorkerProfile>(const WorkerProfile());
 
   final Set<String> _inFlightActions = <String>{};
+  String? lastAcceptError;
 
   void handleSessionExpired() {
     _storage.remove(_keyPendingPhone);
@@ -671,12 +672,19 @@ class WorkerRepository {
       debugPrint('WorkerRepository: duplicate acceptTask in flight for $taskId');
       return true;
     }
+    lastAcceptError = null;
     try {
       final now = DateTime.now();
 
       if (isLoggedInNotifier.value) {
         try {
           await _api.acceptJob(taskId);
+        } on ApiException catch (e) {
+          if (e.statusCode == 409 || e.statusCode == 403) {
+            lastAcceptError = e.message;
+            return false;
+          }
+          debugPrint('WorkerRepository: acceptTask API failed: $e');
         } catch (e) {
           debugPrint('WorkerRepository: acceptTask API failed: $e');
         }
