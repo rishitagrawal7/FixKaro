@@ -679,6 +679,17 @@ export async function adminUpdateStaffStatusHandler(request: FastifyRequest, rep
     data: { isActive }
   });
 
+  if (!isActive) {
+    await prisma.refreshToken.updateMany({
+      where: { userId: adminUser.userId, isRevoked: false },
+      data: { isRevoked: true }
+    }).catch(() => {});
+    await (prisma as any).adminSession?.updateMany?.({
+      where: { adminUserId: { in: [adminUser.id, adminUser.userId] }, isActive: true },
+      data: { isActive: false }
+    }).catch(() => {});
+  }
+
   // Write audit log
   await prisma.auditLog.create({
     data: {

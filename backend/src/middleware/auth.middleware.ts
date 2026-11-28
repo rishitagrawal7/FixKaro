@@ -125,12 +125,55 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
       });
     }
     const prisma = (request as any).server?.prisma || (request as any).prisma || getFallbackPrisma();
+
+    let effectiveRole = role;
+    if (prisma?.user?.findUnique) {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, role: true, isActive: true }
+      }).catch(() => null);
+      if (dbUser && dbUser.isActive === false) {
+        return reply.status(401).send({
+          success: false,
+          error: {
+            code: 'ACCOUNT_DISABLED',
+            message: 'Your account has been deactivated. Please contact an administrator.',
+            requestId: request.id
+          }
+        });
+      }
+      // For staff/admin tokens, resolve live role from AdminUser -> AdminUserRole so role changes/revocations take effect immediately
+      if (
+        ['ADMIN', 'SUPER_ADMIN', 'STAFF', 'OPS', 'FINANCE', 'SUPPORT', 'CONTENT'].includes(role) &&
+        (prisma as any).adminUser?.findFirst
+      ) {
+        const adminUser = await (prisma as any).adminUser.findFirst({
+          where: { userId },
+          include: {
+            adminUserRoles: {
+              include: { role: true }
+            }
+          }
+        }).catch(() => null);
+        if (adminUser) {
+          const assignedRoles = (adminUser.adminUserRoles || [])
+            .map((aur: any) => (aur.role?.name || '').toUpperCase().replace(/^STAFFROLE_/, '').trim())
+            .filter(Boolean);
+          if (assignedRoles.length > 0) {
+            effectiveRole = assignedRoles[0];
+          } else if (dbUser?.role === 'STAFF') {
+            effectiveRole = 'STAFF';
+          }
+        }
+      }
+    }
+
     const isSuper = (payload as any).isSuperAdmin === true ||
-      ((payload as any).isSuperAdmin !== false && (role === 'SUPER_ADMIN' || await checkIsSuperAdmin({ userId, role }, prisma)));
+      ((payload as any).isSuperAdmin !== false && (effectiveRole === 'SUPER_ADMIN' || await checkIsSuperAdmin({ userId, role: effectiveRole }, prisma)));
 
     request.user = {
       userId,
-      role: role as any,
+      role: effectiveRole as any,
       isSuperAdmin: isSuper,
       fullName: (payload as any).name || (payload as any).fullName || undefined,
     };

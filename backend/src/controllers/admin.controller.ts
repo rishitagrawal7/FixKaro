@@ -5150,8 +5150,13 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
     });
   } catch {}
 
+  const assignedRoles = (adminProfile.adminUserRoles || [])
+    .map((aur: any) => (aur.role?.name || '').toUpperCase().replace(/^STAFFROLE_/, '').trim())
+    .filter(Boolean);
+  const effectiveRole = assignedRoles[0] || user.role;
+
   const accessToken = signJwt(
-    { userId: user.id, role: user.role },
+    { userId: user.id, role: effectiveRole },
     env.JWT_SECRET,
     900
   );
@@ -5203,7 +5208,7 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
         email: user.email,
         fullName: adminProfile.fullName,
         department: adminProfile.department,
-        role: user.role,
+        role: effectiveRole,
         permissions,
         passwordResetRequired: adminProfile.passwordResetRequired
       },

@@ -442,15 +442,50 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
     });
   }
 
+  if (tokenRecord.user.isActive === false) {
+    await prisma.refreshToken.update({
+      where: { id: tokenRecord.id },
+      data: { isRevoked: true }
+    });
+    return reply.status(401).send({
+      success: false,
+      error: {
+        code: 'ACCOUNT_DISABLED',
+        message: 'Your account has been deactivated. Please contact an administrator.',
+        requestId: request.id
+      }
+    });
+  }
+
   // Revoke current refresh token (Token rotation)
   await prisma.refreshToken.update({
     where: { id: tokenRecord.id },
     data: { isRevoked: true }
   });
 
+  // Resolve effective role for ADMIN/STAFF (OPS, FINANCE, SUPPORT, CONTENT are stored as STAFF in User.role)
+  let effectiveRole: string = tokenRecord.user.role;
+  if (
+    (effectiveRole === 'STAFF' || effectiveRole === 'ADMIN') &&
+    typeof (prisma as any).adminUser?.findFirst === 'function'
+  ) {
+    const adminUser = await (prisma as any).adminUser.findFirst({
+      where: { userId: tokenRecord.user.id },
+      include: { adminUserRoles: { include: { role: true } } }
+    }).catch(() => null);
+    if (adminUser) {
+      const assignedRoles = (adminUser.adminUserRoles || [])
+        .map((aur: any) => (aur.role?.name || '').toUpperCase().replace(/^STAFFROLE_/, '').trim())
+        .filter(Boolean);
+      if (assignedRoles.length > 0) {
+        effectiveRole = assignedRoles[0];
+      }
+    }
+  }
+
   // Issue new Access Token + new Refresh Token
   const newAccessToken = signJwt(
-    { userId: tokenRecord.user.id, role: tokenRecord.user.role },
+    { userId: tokenRecord.user.id, role: effectiveRole },
     env.JWT_SECRET,
     900
   );

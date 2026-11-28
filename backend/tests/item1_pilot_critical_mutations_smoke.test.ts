@@ -539,7 +539,7 @@ describe('Item 1 – Pilot-Critical Admin Mutations Smoke Tests (Real DB)', () =
     expect(log).toBeTruthy();
   });
 
-  it('8. Zone/pincode create: ADMIN & STAFF succeed, CUSTOMER 403, DB & AuditLog updated', async () => {
+  it('8. Zone/pincode create: ADMIN & OPS succeed, STAFF/FINANCE/CUSTOMER 403, DB & AuditLog updated', async () => {
     const custRes = await app.inject({
       method: 'POST',
       url: '/api/v1/admin/service-areas',
@@ -548,10 +548,26 @@ describe('Item 1 – Pilot-Critical Admin Mutations Smoke Tests (Real DB)', () =
     });
     expect(custRes.statusCode).toBe(403);
 
-    const createRes = await app.inject({
+    const staffRes = await app.inject({
       method: 'POST',
       url: '/api/v1/admin/service-areas',
       headers: { authorization: `Bearer ${staffToken}` },
+      payload: { pincode: TEST_PINCODE, areaName: 'Smoke Zone' },
+    });
+    expect(staffRes.statusCode).toBe(403);
+
+    const finRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/service-areas',
+      headers: { authorization: `Bearer ${financeToken}` },
+      payload: { pincode: TEST_PINCODE, areaName: 'Smoke Zone' },
+    });
+    expect(finRes.statusCode).toBe(403);
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/service-areas',
+      headers: { authorization: `Bearer ${opsToken}` },
       payload: { pincode: TEST_PINCODE, areaName: 'Item1 Smoke Zone', isEnabled: true },
     });
     expect(createRes.statusCode).toBe(201);

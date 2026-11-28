@@ -149,8 +149,8 @@ function resolveModuleAndAction(path: string, method: string): { module: RbacMod
   else if (path.startsWith('/api/v1/admin/kyc')) mod = 'kyc';
   else if (path.startsWith('/api/v1/admin/workers') || path.startsWith('/api/v1/admin/attendance')) mod = 'workers';
   else if (path.startsWith('/api/v1/admin/customers') || path.startsWith('/api/v1/admin/crm')) mod = 'customers';
-  else if (path.startsWith('/api/v1/admin/service-areas-ops')) mod = 'dispatch';
-  else if (path.startsWith('/api/v1/admin/services') || path.startsWith('/api/v1/admin/catalog') || path.startsWith('/api/v1/admin/categories') || path.startsWith('/api/v1/admin/service-areas')) mod = 'services';
+  else if (path.startsWith('/api/v1/admin/service-areas-ops') || path.startsWith('/api/v1/admin/service-areas') || path.startsWith('/api/v1/admin/service-cities')) mod = 'dispatch';
+  else if (path.startsWith('/api/v1/admin/services') || path.startsWith('/api/v1/admin/catalog') || path.startsWith('/api/v1/admin/categories')) mod = 'services';
   else if (path.startsWith('/api/v1/admin/pricing') || path.startsWith('/api/v1/admin/peak-pay')) mod = 'pricing';
   else if (path.startsWith('/api/v1/admin/coupons')) mod = 'coupons';
   else if (path.startsWith('/api/v1/admin/payouts')) mod = 'payouts';
