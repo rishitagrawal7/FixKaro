@@ -667,7 +667,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                 borderRadius: BorderRadius.circular(10),
                 child: Image.asset(
                   item.type == ServiceGraphicType.ac
-                      ? 'assets/services/ac-service.jpg'
+                      ? 'assets/services/ac-service.webp'
                       : (item.type == ServiceGraphicType.washingMachine
                           ? 'assets/services/washing-machine-service.jpg'
                           : (item.type == ServiceGraphicType.refrigerator

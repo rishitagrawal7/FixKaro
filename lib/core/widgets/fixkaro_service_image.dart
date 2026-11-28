@@ -109,7 +109,7 @@ class FixKaroServiceImage extends StatelessWidget {
         raw.contains('fridge') ||
         raw.contains('refrigerator') ||
         raw.contains('washing')) {
-      return 'assets/categories/appliance.jpg';
+      return 'assets/categories/appliance.webp';
     }
     if (raw.contains('elec') || raw.contains('wire') || raw.contains('switch')) {
       return 'assets/categories/electrical.jpg';
@@ -121,19 +121,19 @@ class FixKaroServiceImage extends StatelessWidget {
         raw.contains('cool') ||
         raw.contains('air condition') ||
         raw.contains('hvac')) {
-      return 'assets/categories/ac.jpg';
+      return 'assets/categories/ac.webp';
     }
     if (raw.contains('clean') || raw.contains('hygiene') || raw.contains('scrub')) {
-      return 'assets/categories/cleaning.jpg';
+      return 'assets/categories/cleaning.webp';
     }
     if (raw.contains('carpent') || raw.contains('wood') || raw.contains('furniture')) {
       return 'assets/categories/carpentry.jpg';
     }
     if (raw.contains('paint') || raw.contains('waterproof')) {
-      return 'assets/categories/painting.jpg';
+      return 'assets/categories/painting.webp';
     }
     if (raw.contains('pest') || raw.contains('termite') || raw.contains('bug') || raw.contains('cockroach')) {
-      return 'assets/categories/pest.jpg';
+      return 'assets/categories/pest.webp';
     }
     if (raw.contains('beauty') || raw.contains('salon') || raw.contains('spa') || raw.contains('bridal')) {
       return 'assets/categories/beauty.jpg';
@@ -146,7 +146,7 @@ class FixKaroServiceImage extends StatelessWidget {
       final cleanCat = effectiveId.replaceAll('_', '-');
       return 'assets/categories/$cleanCat.jpg';
     }
-    return 'assets/categories/ac.jpg';
+    return 'assets/categories/ac.webp';
   }
 
   /// Resolves the primary asset path for a service.
@@ -181,10 +181,10 @@ class FixKaroServiceImage extends StatelessWidget {
       'switchboard-socket-install': 'assets/services/switchboard-socket-install.jpg',
       'mcb-fuse-box-repair': 'assets/services/mcb-fuse-box-repair.jpg',
       'inverter-install-repair': 'assets/services/inverter-install-repair.jpg',
-      'ac-service': 'assets/services/ac-service.jpg',
+      'ac-service': 'assets/services/ac-service.webp',
       'ac-gas-check': 'assets/services/ac-gas-check.jpg',
       'ac-gas-check-top-up': 'assets/services/ac-gas-check.jpg',
-      'ac-gas-leak-refill': 'assets/services/ac-gas-leak-refill.jpg',
+      'ac-gas-leak-refill': 'assets/services/ac-gas-leak-refill.webp',
       'ac-power-saver-foam-jet-service': 'assets/services/ac-power-saver-foam-jet-service.jpg',
       'ac-tune-up': 'assets/services/ac-power-saver-foam-jet-service.jpg',
       'tap-mixer-leak-repair': 'assets/services/tap-mixer-leak-repair.jpg',
@@ -196,10 +196,10 @@ class FixKaroServiceImage extends StatelessWidget {
       'carpentry-fix': 'assets/services/carpentry-fix.jpg',
       'door-lock-fitting': 'assets/services/door-lock-fitting.jpg',
       'shelf-curtain-mounting': 'assets/services/shelf-curtain-mounting.jpg',
-      'home-painting': 'assets/services/home-painting.jpg',
+      'home-painting': 'assets/services/home-painting.webp',
       'waterproofing-dampness-cure': 'assets/services/waterproofing-dampness-cure.jpg',
       'exterior-weatherproof-painting': 'assets/services/exterior-weatherproof-painting.jpg',
-      'pest-control': 'assets/services/pest-control.jpg',
+      'pest-control': 'assets/services/pest-control.webp',
       'termite-drilling-treatment': 'assets/services/termite-drilling-treatment.jpg',
       'cockroach-bedbug-eradication': 'assets/services/cockroach-bedbug-eradication.jpg',
       'salon-home': 'assets/services/salon-home.jpg',
@@ -224,7 +224,7 @@ class FixKaroServiceImage extends StatelessWidget {
       return 'assets/services/ac-gas-check.jpg';
     }
     if (combined.contains('gas refill') || combined.contains('gas leak') || combined.contains('freon') || combined.contains('refrigerant')) {
-      return 'assets/services/ac-gas-leak-refill.jpg';
+      return 'assets/services/ac-gas-leak-refill.webp';
     }
     if (combined.contains('foam jet') || combined.contains('power saver') || combined.contains('foam wash') || combined.contains('tune-up')) {
       return 'assets/services/ac-power-saver-foam-jet-service.jpg';
@@ -233,7 +233,7 @@ class FixKaroServiceImage extends StatelessWidget {
       return 'assets/services/ac-installation-uninstallation.jpg';
     }
     if (combined.contains('ac ') || combined.contains('air conditioner') || combined.contains('foam jet') || combined.contains('split ac') || combined.contains('window ac') || combined.contains('tune-up')) {
-      return 'assets/services/ac-service.jpg';
+      return 'assets/services/ac-service.webp';
     }
 
     if (combined.contains('water tank') || combined.contains('tank clean') || combined.contains('overhead tank') || combined.contains('sintex')) {
@@ -292,7 +292,7 @@ class FixKaroServiceImage extends StatelessWidget {
       return 'assets/services/exterior-weatherproof-painting.jpg';
     }
     if (combined.contains('paint') || combined.contains('wall') || combined.contains('whitewash') || combined.contains('texture')) {
-      return 'assets/services/home-painting.jpg';
+      return 'assets/services/home-painting.webp';
     }
 
     if (combined.contains('termite') || combined.contains('white ant') || combined.contains('borer') || combined.contains('drill')) {
@@ -302,7 +302,7 @@ class FixKaroServiceImage extends StatelessWidget {
       return 'assets/services/cockroach-bedbug-eradication.jpg';
     }
     if (combined.contains('pest')) {
-      return 'assets/services/pest-control.jpg';
+      return 'assets/services/pest-control.webp';
     }
 
     if (combined.contains('bridal') || combined.contains('party makeover') || combined.contains('makeup') || combined.contains('saree')) {
@@ -333,18 +333,18 @@ class FixKaroServiceImage extends StatelessWidget {
     }
 
     final catRaw = '${(categoryId ?? '').toLowerCase()} ${(categoryName ?? '').toLowerCase()}';
-    if (catRaw.contains('ac') || catRaw.contains('cool')) return 'assets/services/ac-service.jpg';
+    if (catRaw.contains('ac') || catRaw.contains('cool')) return 'assets/services/ac-service.webp';
     if (catRaw.contains('plumb')) return 'assets/services/tap-pipe.jpg';
     if (catRaw.contains('elec')) return 'assets/services/fan-wiring.jpg';
     if (catRaw.contains('clean')) return 'assets/services/deep-clean.jpg';
     if (catRaw.contains('carpent')) return 'assets/services/carpentry-fix.jpg';
-    if (catRaw.contains('paint')) return 'assets/services/home-painting.jpg';
-    if (catRaw.contains('pest')) return 'assets/services/pest-control.jpg';
+    if (catRaw.contains('paint')) return 'assets/services/home-painting.webp';
+    if (catRaw.contains('pest')) return 'assets/services/pest-control.webp';
     if (catRaw.contains('beauty')) return 'assets/services/salon-home.jpg';
     if (catRaw.contains('appliance')) return 'assets/services/fridge-washing.jpg';
     if (catRaw.contains('tutor')) return 'assets/services/home-tutor-academics.jpg';
 
-    return 'assets/services/ac-service.jpg';
+    return 'assets/services/ac-service.webp';
   }
 
   static IconData _defaultIconForCategory(String? categoryId) {
