@@ -941,7 +941,7 @@ export async function adminVerifyKycDocumentHandler(request: FastifyRequest, rep
   const dbKycStatus = status === 'VERIFIED' ? 'APPROVED' : status;
   let updatedDoc: any = { ...doc, status: dbKycStatus, verificationStatus: status, rejectionReason: rejectionReason || null };
   if ((prisma as any).workerKycDocument?.update) {
-    updatedDoc = await (prisma as any).workerKycDocument.update({
+    const dbResult = await (prisma as any).workerKycDocument.update({
       where: { id: docId },
       data: {
         status: dbKycStatus as any,
@@ -949,6 +949,9 @@ export async function adminVerifyKycDocumentHandler(request: FastifyRequest, rep
         reviewedAt: new Date(),
       }
     });
+    // Always expose verificationStatus (the caller-facing enum: VERIFIED/REJECTED)
+    // even if the DB stores it as 'status' (APPROVED/REJECTED).
+    updatedDoc = { ...dbResult, verificationStatus: status };
   }
 
   await prisma.auditLog.create({

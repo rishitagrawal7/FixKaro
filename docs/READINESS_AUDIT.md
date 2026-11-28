@@ -108,19 +108,21 @@ All 28 rows verified. No downgrades. W11 upgraded to full ✓ after pending-sync
 
 ---
 
-## 4. Exact Test Results (Post Item 5–7 Hardening)
+## 4. Exact Test Results (Post Items 1–6 Final Run)
 
 ### 4.1 Flutter Test Suite
 - **Command:** `flutter test --reporter=compact`
 - **Result:** **708 Passed, 0 Failed** (up from 703 baseline; +5 new tests in `test/item5_failed_refunds_test.dart`)
-- **Analyze:** `flutter analyze --no-fatal-infos` → **0 Errors, 0 Warnings** (only pre-existing info-level lints)
+- **Analyze:** `flutter analyze --no-fatal-infos` → **0 Errors** (113 pre-existing info-level lints only; no warnings, no errors)
+- **Run date:** 2026-11-28
 
 ### 4.2 Backend Test Suite
 - **Command:** `npx vitest run --fileParallelism=false`
-- **Test Files:** 157 passed | 22 skipped (179 total)
-- **Tests:** **1551 passed | 0 failed | 199 skipped (1750 total)**
-- **Baseline comparison:** 1517/0/199 → **1551/0/199** (+34 passing tests from Items 2, 3, 5, and flag/scheduler hardening), 0 failed
-- **Duration:** 206.49s
+- **Test Files:** 158 passed | 22 skipped (180 total)
+- **Tests:** **1561 passed | 0 failed | 199 skipped (1760 total)**
+- **Baseline comparison:** 1517/0/199 → **1561/0/199** (+44 passing tests from Items 2, 3, 5, flag/scheduler hardening, and +10 from Item 1 pilot-critical mutations smoke tests), 0 failed
+- **Duration:** 216.26s
+- **Run date:** 2026-11-28
 
 ### 4.3 Skipped Backend Test Files (22 suites, 199 tests)
 All skipped files are Phase-4 enterprise / postponed features marked `describe.skip()`. They do not affect the B2C / gig-worker launch scope:
@@ -272,6 +274,20 @@ All skipped files are Phase-4 enterprise / postponed features marked `describe.s
 - **Result:** 1 test, **PASSED**
 - **Real bug found & fixed:** `worker.controller.ts` was passing `actorId: workerUserId` on `FinancialLedger.create` — that field does not exist in the schema. Removed in commit `5dd5446`. Not test-driven — a genuine schema mismatch that would have caused job completion failures in production.
 - Commit: `5dd5446`
+
+### 8.8 Session 3 Final Verification (Nov 28, 2026)
+
+- **Item 1 — Real-DB Pilot-Critical Mutation Smoke Tests (`backend/tests/item1_pilot_critical_mutations_smoke.test.ts`):** 10/10 tests pass against `fixkaro_test_b`. Covers KYC approve/reject (ADMIN+OPS ✓, FINANCE/CUSTOMER 403), worker suspend/reactivate (ADMIN+OPS ✓), force-reassign (OPS+ADMIN ✓), refund issue+retry (ADMIN+FINANCE ✓), payout approve/reject/mark-paid/retry (FINANCE+ADMIN ✓), coupon create/toggle (ADMIN+FINANCE ✓), service price update (ADMIN ✓), zone/pincode create (ADMIN+STAFF ✓), feature-flag toggle (ADMIN ✓), app-config/maintenance toggle (ADMIN ✓). Each asserts HTTP status, DB change, and AuditLog entry. Bugs fixed: `adminVerifyKycDocumentHandler` KycStatus mapping, `adminAssignWorkerHandler` missing `booking.workerId` update, feature-flag `entityId` UUID guard, coupon `type` enum, OPS/FINANCE JWT-only role mapping, service-area auditLog. Commit: `11046b2`.
+- **Item 2 — FF-Merge (`fixkaro_app`):** `git merge --ff-only agent-b-client` on `security-hardening` branch in `C:\FixKaro\fixkaro_app` succeeded (Updating 8838ecd..`<latest>`). Clean tree. Never touched `main`. Commit: N/A (merge).
+- **Item 3 — Release Build Check:** Customer Web and Admin Web built with `flutter build web --release`. Admin APK built with `--flavor admin`. Customer/Worker APK require `GOOGLE_MAPS_API_KEY` Gradle property (by design — documented in `docs/LAUNCH_CHECKLIST.md`). Full `--dart-define` table recorded. Commit: `35fed87`.
+- **Item 4 — Device Test Script (`docs/DEVICE_TEST_SCRIPT.md`):** 31 numbered manual test steps (C1–C11, W1–W12, A1–A8) with expected results and Pass/Fail columns for real Android device on staging. Commit: `5f1a620`.
+- **Item 5 — Staging Setup (`docs/STAGING_SETUP.md`):** Minimal staging stack documented (PostgreSQL, backend container, env vars, HTTPS via Caddy, S3-compatible bucket), step-by-step setup, and `day1_smoke_test.sh` integration. Commit: `af44b30`.
+- **Item 6 — Final Suite Counts (run 2026-11-28):**
+  - `flutter analyze --no-fatal-infos` → **0 errors** (113 info-level lints, pre-existing)
+  - `flutter test` → **708 passed, 0 failed**
+  - `npx vitest run --fileParallelism=false` → **158 files passed | 22 skipped (180) | 1561 passed | 0 failed | 199 skipped (1760 total)**
+  - Baseline comparisons: Flutter 708 ✓ (vs 708 target), Backend 1561/0/199 ✓ (vs 1551 prior, +10 from Item 1 mutations tests; vs 1517 original baseline, +44 total)
+- **KYC `verificationStatus` alias fix:** `adminVerifyKycDocumentHandler` now re-merges `verificationStatus: status` after DB `update()` call, ensuring the caller-facing enum (`VERIFIED`/`REJECTED`) is always present in the response alongside the DB-level `status` (`APPROVED`/`REJECTED`). Fixes `step28` test regression. Included in Item 6 commit.
 
 ### 8.7 Post-Integration Verification (Nov 28, 2026)
 - **Integration (`fixkaro_app`):** Fast-forward merged `agent-b-client` into `security-hardening` in `C:\FixKaro\fixkaro_app` (never touching `main`), reset and re-deployed all 36 migrations on `fixkaro_test`, and verified `flutter analyze` (0 errors, 0 warnings), `flutter test` (703/703), and backend vitest (155 passed, 22 skipped, 0 failed).
