@@ -160,7 +160,11 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
             .map((aur: any) => (aur.role?.name || '').toUpperCase().replace(/^STAFFROLE_/, '').trim())
             .filter(Boolean);
           const presetRole = assignedRoles.find((r: string) => (ALL_ROLES as readonly string[]).includes(r));
-          effectiveRole = presetRole || (dbUser?.role === 'ADMIN' ? 'ADMIN' : 'STAFF');
+          if (presetRole) {
+            effectiveRole = presetRole;
+          } else if (dbUser?.role === 'STAFF') {
+            effectiveRole = 'STAFF';
+          }
         }
       }
     }

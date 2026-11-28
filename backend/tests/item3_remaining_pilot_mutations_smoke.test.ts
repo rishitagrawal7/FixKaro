@@ -52,6 +52,12 @@ describe('Item 3 – Remaining Pilot-Critical Admin Mutations Smoke Tests (Real 
     await prisma.booking.deleteMany({ where: { id: BKG_ID } });
     await prisma.workerSupportTicket.deleteMany({ where: { id: DISPUTE_ID } });
     await prisma.reviewModerationRecord.deleteMany({ where: { id: REV_MOD_ID } });
+    await prisma.user.deleteMany({
+      where: {
+        phone: { in: ['+919999000301', '+919999000302', '+919999000303', '+919999000304', '+919999000305'] },
+        id: { notIn: [ADMIN_ID, OPS_ID, FIN_ID, CUST_USER_ID, WRK_USER_ID] },
+      },
+    });
 
     await prisma.user.upsert({
       where: { id: ADMIN_ID },

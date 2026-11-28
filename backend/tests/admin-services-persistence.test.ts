@@ -388,14 +388,14 @@ describe('Admin Services Persistence & Catalog Lifecycle End-to-End', () => {
     expect(largeBody.pendingApproval).toBe(true);
     expect(largeBody.message).toContain('sent for approval');
 
-    // 7c: FINANCE / OPS get 403 (no pricing:edit)
+    // 7c: FINANCE has pricing:edit (200); OPS gets 403 (no pricing:edit)
     const finRes = await app.inject({
       method: 'PATCH',
       url: '/api/v1/admin/services/svc-1/price',
       headers: { authorization: `Bearer ${getFinanceToken()}` },
-      payload: { newPricePaise: 33000, reason: 'Finance attempt' }
+      payload: { newPricePaise: 33000, reason: 'Finance pricing update' }
     });
-    expect(finRes.statusCode).toBe(403);
+    expect(finRes.statusCode).toBe(200);
 
     const opsRes = await app.inject({
       method: 'PATCH',
