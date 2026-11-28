@@ -65,6 +65,40 @@ class FixKaroStatusBadge extends StatelessWidget {
   }
 }
 
+class FixKaroListSkeleton extends StatelessWidget {
+  const FixKaroListSkeleton({super.key, this.itemCount = 3});
+
+  final int itemCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Column(
+        children: List.generate(
+          itemCount,
+          (_) => Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: FixKaroDesignSystem.cardSurface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(height: 14, width: 160, decoration: BoxDecoration(color: FixKaroDesignSystem.cardBorder, borderRadius: BorderRadius.circular(4))),
+                const SizedBox(height: 8),
+                Container(height: 12, width: double.infinity, decoration: BoxDecoration(color: FixKaroDesignSystem.cardBorder.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(4))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class FixKaroLoadingState extends StatelessWidget {
   const FixKaroLoadingState({
     super.key,

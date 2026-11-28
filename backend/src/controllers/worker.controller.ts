@@ -5329,11 +5329,15 @@ export async function requestWorkerAccountDeletionHandler(request: FastifyReques
   const prisma = (request as any).server?.prisma || getPrisma();
 
   // Prevent account deletion request if worker has active or in-progress jobs
-  if (prisma.booking && typeof prisma.booking.count === 'function') {
+  const wp = prisma.workerProfile && typeof prisma.workerProfile.findUnique === 'function'
+    ? await prisma.workerProfile.findUnique({ where: { userId: workerUserId } }).catch(() => null)
+    : null;
+
+  if (prisma.booking && typeof prisma.booking.count === 'function' && wp) {
     const activeJobs = await prisma.booking.count({
       where: {
-        assignedWorkerId: workerUserId,
-        status: { in: ['ASSIGNED', 'WORKER_ACCEPTED', 'WORKER_EN_ROUTE', 'WORKER_ARRIVED', 'IN_PROGRESS', 'WORK_IN_PROGRESS', 'PAYMENT_PENDING'] }
+        workerId: wp.id,
+        status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] }
       }
     }).catch(() => 0);
 
