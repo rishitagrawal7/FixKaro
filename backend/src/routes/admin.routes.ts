@@ -130,7 +130,7 @@ function resolveModuleAndAction(path: string, method: string): { module: RbacMod
     action = 'reveal_pii';
   } else if (path.includes('/export')) {
     action = 'export';
-  } else if (path.includes('/approve') || path.includes('/verify') || path.includes('/review')) {
+  } else if (path.includes('/approve') || path.includes('/verify') || path.endsWith('/review') || path.includes('/review/')) {
     action = 'approve';
   } else if (method === 'GET' || method === 'HEAD') {
     action = 'view';
@@ -150,6 +150,7 @@ function resolveModuleAndAction(path: string, method: string): { module: RbacMod
   else if (path.startsWith('/api/v1/admin/workers') || path.startsWith('/api/v1/admin/attendance')) mod = 'workers';
   else if (path.startsWith('/api/v1/admin/customers') || path.startsWith('/api/v1/admin/crm')) mod = 'customers';
   else if (path.startsWith('/api/v1/admin/service-areas-ops') || path.startsWith('/api/v1/admin/service-areas') || path.startsWith('/api/v1/admin/service-cities')) mod = 'dispatch';
+  else if (path.startsWith('/api/v1/admin/services/') && (path.endsWith('/price') || path.includes('/area-prices') || path.endsWith('/bulk-price'))) mod = 'pricing';
   else if (path.startsWith('/api/v1/admin/services') || path.startsWith('/api/v1/admin/catalog') || path.startsWith('/api/v1/admin/categories')) mod = 'services';
   else if (path.startsWith('/api/v1/admin/pricing') || path.startsWith('/api/v1/admin/peak-pay')) mod = 'pricing';
   else if (path.startsWith('/api/v1/admin/coupons')) mod = 'coupons';
