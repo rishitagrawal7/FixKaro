@@ -81,6 +81,8 @@ class WorkerTask {
   final int? etaMinutes;
   final bool isExpress;
   final double? expressBonusPaise;
+  final double? cancellationFeePaise;
+  final String? paymentStatus;
 
   const WorkerTask({
     required this.id,
@@ -107,6 +109,8 @@ class WorkerTask {
     this.etaMinutes,
     this.isExpress = false,
     this.expressBonusPaise,
+    this.cancellationFeePaise,
+    this.paymentStatus,
   });
 
   factory WorkerTask.fromBackendJson(Map<String, dynamic> json) {
@@ -197,6 +201,10 @@ class WorkerTask {
       expressBonusPaise: (json['expressFeePaise'] as num?)?.toDouble() ??
           (json['expressBonusPaise'] as num?)?.toDouble() ??
           (json['express_bonus_paise'] as num?)?.toDouble(),
+      cancellationFeePaise: (json['cancellationFeePaise'] as num?)?.toDouble() ??
+          (json['cancellation_fee_paise'] as num?)?.toDouble(),
+      paymentStatus: json['paymentStatus'] as String? ??
+          json['payment_status'] as String?,
     );
   }
 
@@ -284,6 +292,8 @@ class WorkerTask {
     int? etaMinutes,
     bool? isExpress,
     double? expressBonusPaise,
+    double? cancellationFeePaise,
+    String? paymentStatus,
   }) {
     return WorkerTask(
       id: id ?? this.id,
@@ -310,6 +320,8 @@ class WorkerTask {
       etaMinutes: etaMinutes ?? this.etaMinutes,
       isExpress: isExpress ?? this.isExpress,
       expressBonusPaise: expressBonusPaise ?? this.expressBonusPaise,
+      cancellationFeePaise: cancellationFeePaise ?? this.cancellationFeePaise,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
     );
   }
 }

@@ -369,6 +369,25 @@ class WorkerRepository {
     isLoggedInNotifier.value = false;
   }
 
+  Future<Map<String, dynamic>?> initiateMaskedCall(String taskId) async {
+    try {
+      return await _api.initiateMaskedCall(taskId);
+    } catch (e) {
+      debugPrint('WorkerRepository: initiateMaskedCall failed: $e');
+      return null;
+    }
+  }
+
+  Future<bool> confirmCashCollection(String taskId, int amountPaise) async {
+    try {
+      await _api.confirmCashCollection(taskId, amountPaise);
+      return true;
+    } catch (e) {
+      debugPrint('WorkerRepository: confirmCashCollection failed: $e');
+      return false;
+    }
+  }
+
   void toggleAvailability(bool isOnline) {
     final updated = profileNotifier.value.copyWith(isOnline: isOnline);
     profileNotifier.value = updated;
@@ -897,6 +916,7 @@ class WorkerRepository {
     required String taskId,
     required String notes,
     List<String> photoUrls = const [],
+    String? completionPin,
   }) async {
     final lockKey = 'complete_$taskId';
     if (!_inFlightActions.add(lockKey)) {

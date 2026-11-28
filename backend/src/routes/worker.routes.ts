@@ -114,6 +114,8 @@ import {
   registerWorkerToolHandler,
   updateWorkerToolHandler,
   getServiceSopGuidesHandler,
+  initiateWorkerCallHandler,
+  collectCashHandler,
   submitWorkerFeedbackHandler,
   getWorkerFeedbackListHandler,
   // 5 Completely New Features:
@@ -535,4 +537,8 @@ export async function workerRoutes(fastify: FastifyInstance) {
 
   // 62. Offline Sync Queue
   fastify.post('/api/v1/worker/offline-sync', { preHandler: workerAuth }, processOfflineSyncHandler);
+
+  // 63. Masked Call & Cash Collection
+  fastify.post('/api/v1/worker/jobs/:id/call-initiate', { preHandler: workerAuth }, initiateWorkerCallHandler);
+  fastify.post('/api/v1/worker/jobs/:id/collect-cash', { preHandler: workerAuth }, collectCashHandler);
 }

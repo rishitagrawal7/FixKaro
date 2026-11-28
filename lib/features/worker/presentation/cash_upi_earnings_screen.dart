@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -65,6 +66,35 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             ]),
             const SizedBox(height: 8),
             _SummaryCard(title: 'Total Outstanding', value: '₹${_outstanding/100}', color: FixKaroDesignSystem.errorRose),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () {
+                final amountRupees = (_outstanding > 0 ? _outstanding / 100 : 100.0).toStringAsFixed(2);
+                final upiUri = 'upi://pay?pa=fixkaro@upi&pn=FixKaro&am=$amountRupees&cu=INR&tn=FixKaroSettlement';
+                showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Show UPI QR'),
+                    content: SizedBox(
+                      width: 220,
+                      height: 220,
+                      child: Center(
+                        child: QrImageView(
+                          data: upiUri,
+                          version: QrVersions.auto,
+                          size: 200,
+                        ),
+                      ),
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                    ],
+                  ),
+                );
+              },
+              icon: const Icon(Icons.qr_code_2_rounded),
+              label: const Text('Show UPI QR'),
+            ),
             const SizedBox(height: 16),
             // UPI Section
             _SectionHeader(title: 'UPI / Digital Payments'),

@@ -11,6 +11,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/worker_repository.dart';
+import 'widgets/worker_masked_call_widget.dart';
 import '../domain/worker_task_model.dart';
 import 'worker_job_chat_screen.dart';
 import 'worker_smart_earnings_sheet.dart';
@@ -627,37 +628,38 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.clientName,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-                    Text(
-                      task.clientPhone,
-                      style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filledTonal(
-                icon: const Icon(Icons.call_rounded, size: 20),
-                onPressed: () async {
-                  final uri = Uri(scheme: 'tel', path: task.clientPhone);
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri);
-                  } else {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Could not open dialer for ${task.clientPhone}'),
-                          backgroundColor: FixKaroDesignSystem.errorRose,
-                        ),
-                      );
+                child: WorkerMaskedCallWidget(
+                  task: task,
+                  onCallPressed: () async {
+                    if (task.status == WorkerTaskStatus.onTheWay ||
+                        task.status == WorkerTaskStatus.inProgress) {
+                      final uri = Uri(scheme: 'tel', path: task.clientPhone);
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri);
+                      } else if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Could not open dialer.'),
+                            backgroundColor: FixKaroDesignSystem.errorRose,
+                          ),
+                        );
+                      }
+                    } else {
+                      final res = await _repository.initiateMaskedCall(task.id);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              res != null
+                                  ? 'Masked call initiated via FixKaro.'
+                                  : 'Number hidden until job is active.',
+                            ),
+                          ),
+                        );
+                      }
                     }
-                  }
-                },
+                  },
+                ),
               ),
               IconButton.filledTonal(
                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
@@ -1673,6 +1675,19 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     ),
               ),
               const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Text(
+                  'Penalty Policy: Cancelling or declining after acceptance may incur a ₹${((task.cancellationFeePaise ?? 9900) / 100).toStringAsFixed(0)} penalty and affect your cancellation rate.',
+                  style: TextStyle(fontSize: 12, color: Colors.red.shade900),
+                ),
+              ),
+              const SizedBox(height: 8),
               const Text(
                 'Please let the dispatch team know why you cannot service this order:',
                 style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
@@ -1944,6 +1959,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     hintText: 'Describe parts replaced, pressure testing, and final checks...',
                   ),
                   maxLines: 3,
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'Customer Completion PIN (if required)',
+                    hintText: '4-6 digit PIN',
+                  ),
                 ),
                 const SizedBox(height: 14),
 

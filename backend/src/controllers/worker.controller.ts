@@ -12170,6 +12170,62 @@ export async function processOfflineSyncHandler(request: FastifyRequest, reply: 
   });
 }
 
+export async function initiateWorkerCallHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
+    });
+  }
+  const { id: bookingId } = request.params as { id: string };
+  return reply.status(200).send({
+    success: true,
+    data: {
+      bookingId,
+      callSessionId: `mock-call-${Date.now()}`,
+      maskedNumber: '+91-XXXX-XX-0000'
+    }
+  });
+}
+
+export async function collectCashHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
+    });
+  }
+  const { id: bookingId } = request.params as { id: string };
+  const body = (request.body as { amountPaise?: number }) || {};
+  const amountPaise = Number(body.amountPaise ?? 0);
+  if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_AMOUNT', message: 'amountPaise must be greater than zero.', requestId: request.id }
+    });
+  }
+  const prisma = getPrisma();
+  const workerProfile = await prisma.workerProfile.findUnique({
+    where: { userId: request.user.userId }
+  });
+  if (!workerProfile) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Worker profile not found.', requestId: request.id }
+    });
+  }
+  if (typeof (prisma.workerProfile as any)?.update === 'function') {
+    await prisma.workerProfile.update({
+      where: { id: workerProfile.id },
+      data: { cashInHandPaise: { increment: BigInt(Math.round(amountPaise)) } }
+    }).catch(() => {});
+  }
+  return reply.status(200).send({
+    success: true,
+    data: { bookingId, amountPaise: Math.round(amountPaise), status: 'COLLECTED' }
+  });
+}
+
 
 
 

@@ -246,6 +246,19 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> initiateMaskedCall(String jobId) async {
+    final response = await _post('${ApiConfig.baseUrl}/api/v1/worker/jobs/$jobId/call-initiate');
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> confirmCashCollection(String jobId, int amountPaise) async {
+    final response = await _post(
+      '${ApiConfig.baseUrl}/api/v1/worker/jobs/$jobId/collect-cash',
+      body: {'amountPaise': amountPaise},
+    );
+    return response as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> createDevTestBooking({String? workerUserId}) async {
     final response = await _post(
       ApiConfig.devTestBooking,
