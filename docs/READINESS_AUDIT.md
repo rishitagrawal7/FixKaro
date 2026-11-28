@@ -1,9 +1,9 @@
 # FixKaro Production Readiness Audit
 
-**Audit Date:** November 25, 2026 (Evidence-based readiness audit)
+**Audit Date:** November 28, 2026 (Evidence-based readiness audit)
 **Auditor:** Agent B (Security & Quality Verification)
-**Branch:** `agent-b-client` (merged with `security-hardening` @ `7c0f8e8`)
-**Database:** `fixkaro_test_b` (PostgreSQL 15, 29 migrations, schema fully synchronized)
+**Branch:** `agent-b-client` (ff-merged into `fixkaro_app/security-hardening`)
+**Database:** `fixkaro_test_b` (PostgreSQL 15, 36 migrations, schema fully synchronized)
 
 > [!IMPORTANT]
 > **E2E Scope Notice:** All End-to-End (E2E) verification in this repository is **API-level only** against the local test database (`fixkaro_test_b`) with external integrations (Razorpay, SMS, FCM, S3, KYC vendor, Payout rails) mocked. No physical device or live staging UI E2E has been executed.
@@ -108,22 +108,19 @@ All 28 rows verified. No downgrades. W11 upgraded to full ✓ after pending-sync
 
 ---
 
-## 4. Exact Test Results (Post Gap-Fill, Post UI-Proof, Post Hardening)
+## 4. Exact Test Results (Post Item 5–7 Hardening)
 
 ### 4.1 Flutter Test Suite
-- **Command:** `flutter test`
-- **Result:** **642 Passed, 0 Failed** (up from 633 baseline; +9 this session)
-  - `test/worker_ui_proof_gap_fill_test.dart`: 5 new tests (W2, W3, W11×2, W12)
-  - `test/admin_ui_proof_gap_fill_test.dart`: 4 new tests (A3, A4, A5, A8)
-- **Analyze:** `flutter analyze` → **0 Errors, 0 Warnings, 51 Infos**
-  - All 51 infos are non-critical: `use_build_context_synchronously` in async gaps, deprecated `Radio.groupValue`/`onReorder` API (framework-version deprecations), `constant_identifier_names` (1 constant).
+- **Command:** `flutter test --reporter=compact`
+- **Result:** **708 Passed, 0 Failed** (up from 703 baseline; +5 new tests in `test/item5_failed_refunds_test.dart`)
+- **Analyze:** `flutter analyze --no-fatal-infos` → **0 Errors, 0 Warnings** (only pre-existing info-level lints)
 
 ### 4.2 Backend Test Suite
 - **Command:** `npx vitest run --fileParallelism=false`
-- **Test Files:** 147 passed | 22 skipped (169 total)
-- **Tests:** **1426 passed | 0 failed | 199 skipped (1625 total)**
-- **Baseline comparison:** 1421 → **1426** (+5 new passing tests: 4 production rate-limit + 1 lifecycle E2E), 0 failed (unchanged), 199 skipped (unchanged)
-- **Duration:** 206s
+- **Test Files:** 157 passed | 22 skipped (179 total)
+- **Tests:** **1551 passed | 0 failed | 199 skipped (1750 total)**
+- **Baseline comparison:** 1517/0/199 → **1551/0/199** (+34 passing tests from Items 2, 3, 5, and flag/scheduler hardening), 0 failed
+- **Duration:** 206.49s
 
 ### 4.3 Skipped Backend Test Files (22 suites, 199 tests)
 All skipped files are Phase-4 enterprise / postponed features marked `describe.skip()`. They do not affect the B2C / gig-worker launch scope:
@@ -275,6 +272,15 @@ All skipped files are Phase-4 enterprise / postponed features marked `describe.s
 - **Result:** 1 test, **PASSED**
 - **Real bug found & fixed:** `worker.controller.ts` was passing `actorId: workerUserId` on `FinancialLedger.create` — that field does not exist in the schema. Removed in commit `5dd5446`. Not test-driven — a genuine schema mismatch that would have caused job completion failures in production.
 - Commit: `5dd5446`
+
+### 8.7 Post-Integration Verification (Nov 28, 2026)
+- **Integration (`fixkaro_app`):** Fast-forward merged `agent-b-client` into `security-hardening` in `C:\FixKaro\fixkaro_app` (never touching `main`), reset and re-deployed all 36 migrations on `fixkaro_test`, and verified `flutter analyze` (0 errors, 0 warnings), `flutter test` (703/703), and backend vitest (155 passed, 22 skipped, 0 failed).
+- **Advisory Lock (`backend/tests/cross_process_advisory_lock.test.ts`):** Confirmed `runWithAdvisoryLock` executes the entire job body inside `prisma.$transaction`, holding `pg_try_advisory_xact_lock` for the full transaction duration. 4/4 tests pass, including proving a second OS process skips the job body while the first process is still working inside the transaction.
+- **Real-DB Pilot-Critical Route Smoke Tests (`backend/tests/item3_pilot_critical_routes_smoke.test.ts`):** All 27 pilot-critical admin GET routes return `200` for valid `ADMIN` and `403` for `CUSTOMER` against `fixkaro_test_b`; 0 `500`s and 0 missing columns. Fixed `/api/v1/admin/feature-flags` (was returning `404` because it was in the postponed list) and un-postponed `featureFlags` in `admin_shell.dart`.
+- **Module Flags (`docs/ITEM7_ADMIN_MODULE_FLAGS.md`):** Verified all pilot-critical modules (KYC review, worker management, bookings, refunds/disputes, payouts, cash collection, coupons, pricing/zones, dashboard, audit logs, controls, feature-flags) are **ON**, and 16 non-critical modules are **OFF**.
+- **Failed Refunds Alert & Retry:** Added `REFUND_FAILED` CRITICAL alert in `GET /api/v1/admin/alerts`, dashboard alert routing, and FAILED filter chip + alert banner + Retry button in `AdminMoneyHubView` (`POST /api/v1/admin/payments/:paymentId/refund`), verified by `backend/tests/item5_failed_refunds_alert_retry.test.ts` (6/6) and `test/item5_failed_refunds_test.dart` (5/5).
+- **Customer Web SEO Assessment:** `web/index.html` contains only a single global `<meta name="description">` and OpenGraph tags; no per-route meta descriptions exist because Customer Web is a Flutter SPA. Recommended smallest pre-launch approach (not built): static prerendered landing pages (e.g., `prerender.io` or lightweight Express SSR for crawlers) + `sitemap.xml` + `robots.txt` covering `/`, `/services`, `/services/:id`, and `/categories/:id`.
+- **Still Mocked & Not Run:** External providers (Razorpay, SMS OTP, FCM push, KYC vendor, Payout rails, S3) remain mocked; 16 non-critical admin modules remain `OFF`/stubbed; physical Android/iOS device tests have **not** been run.
 
 ---
 

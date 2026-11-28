@@ -166,3 +166,16 @@ Run against staging before promoting to production:
 ```bash
 BASE_URL=https://staging-api.fixkaro.in TEST_PHONE=+919999999999 bash backend/scripts/day1_smoke_test.sh
 ```
+
+---
+
+## 8. Pre-Launch Verification Summary & Open Gaps (Nov 28, 2026)
+
+- [x] **Migrations synchronized:** 36 Prisma migrations verified on `fixkaro_test_b` and `fixkaro_test` (after clean reset).
+- [x] **Advisory-locked scheduler verified:** `runWithAdvisoryLock` executes the full job body inside the `pg_try_advisory_xact_lock` transaction; 2-process contention test (`cross_process_advisory_lock.test.ts`, 4/4) proves second process skips while first is working.
+- [x] **Pilot-critical admin routes smoke-tested (real DB):** 27/27 GET routes return `200` for `ADMIN` and `403` for `CUSTOMER` (`item3_pilot_critical_routes_smoke.test.ts`); 0 `500`s, 0 missing columns.
+- [x] **Admin module feature flags verified:** All pilot-critical modules ON (including `/api/v1/admin/feature-flags` fix); 16 non-critical modules OFF (`docs/ITEM7_ADMIN_MODULE_FLAGS.md`).
+- [x] **Failed refunds alerting & retry:** `REFUND_FAILED` alert in `/api/v1/admin/alerts`, FAILED filter + Retry UI in Money Hub (`item5_failed_refunds_alert_retry.test.ts` 6/6, `item5_failed_refunds_test.dart` 5/5).
+- [ ] **Customer Web SEO (pre-launch risk):** Only a single global meta description exists in `web/index.html`; no per-route meta descriptions. Add static prerendered landing pages + `sitemap.xml` + `robots.txt` before public organic launch.
+- [ ] **External providers live-wired:** Razorpay, SMS OTP, FCM push, KYC vendor, Payout rails, and S3 are still mocked in dev/test.
+- [ ] **Physical device smoke tests:** Not run (no Android/iOS device or emulator in verification environment).
