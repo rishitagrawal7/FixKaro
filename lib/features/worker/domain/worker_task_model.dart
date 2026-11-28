@@ -77,6 +77,10 @@ class WorkerTask {
   final List<TaskTimelineEntry> timeline;
   /// When non-null, the worker must accept before this UTC time or the job auto-expires.
   final DateTime? acceptanceExpiresAt;
+  final double? distanceKm;
+  final int? etaMinutes;
+  final bool isExpress;
+  final double? expressBonusPaise;
 
   const WorkerTask({
     required this.id,
@@ -99,6 +103,10 @@ class WorkerTask {
     this.photoUrls = const [],
     this.timeline = const [],
     this.acceptanceExpiresAt,
+    this.distanceKm,
+    this.etaMinutes,
+    this.isExpress = false,
+    this.expressBonusPaise,
   });
 
   factory WorkerTask.fromBackendJson(Map<String, dynamic> json) {
@@ -179,6 +187,16 @@ class WorkerTask {
       acceptanceExpiresAt: json['acceptanceTimeout'] != null
           ? DateTime.tryParse(json['acceptanceTimeout'] as String)
           : null,
+      distanceKm: (json['distanceKm'] as num?)?.toDouble() ??
+          (json['distance_km'] as num?)?.toDouble(),
+      etaMinutes: (json['etaMinutes'] as num?)?.toInt() ??
+          (json['eta_minutes'] as num?)?.toInt(),
+      isExpress: (json['isExpress'] as bool?) ??
+          (json['is_express'] as bool?) ??
+          false,
+      expressBonusPaise: (json['expressFeePaise'] as num?)?.toDouble() ??
+          (json['expressBonusPaise'] as num?)?.toDouble() ??
+          (json['express_bonus_paise'] as num?)?.toDouble(),
     );
   }
 
@@ -262,6 +280,10 @@ class WorkerTask {
     List<String>? photoUrls,
     List<TaskTimelineEntry>? timeline,
     DateTime? acceptanceExpiresAt,
+    double? distanceKm,
+    int? etaMinutes,
+    bool? isExpress,
+    double? expressBonusPaise,
   }) {
     return WorkerTask(
       id: id ?? this.id,
@@ -284,6 +306,10 @@ class WorkerTask {
       photoUrls: photoUrls ?? this.photoUrls,
       timeline: timeline ?? this.timeline,
       acceptanceExpiresAt: acceptanceExpiresAt ?? this.acceptanceExpiresAt,
+      distanceKm: distanceKm ?? this.distanceKm,
+      etaMinutes: etaMinutes ?? this.etaMinutes,
+      isExpress: isExpress ?? this.isExpress,
+      expressBonusPaise: expressBonusPaise ?? this.expressBonusPaise,
     );
   }
 }

@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../services/worker_photo_service.dart';
 import 'worker_job_receipt_screen.dart';
 
 class WorkerBeforeAfterProofScreen extends StatefulWidget {
@@ -72,6 +74,9 @@ class _WorkerBeforeAfterProofScreenState extends State<WorkerBeforeAfterProofScr
       if (mounted) setState(() => _isLoading = false);
     }
   }
+
+  Future<File> compressPhotoForUpload(File file) =>
+      WorkerPhotoService.compressForUpload(file);
 
   void _addMockPhoto(bool isBefore) {
     setState(() {

@@ -665,6 +665,31 @@ export async function getWorkerProfileHandler(request: FastifyRequest, reply: Fa
     });
   }
 
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const pendingJobCount = typeof (prisma.booking as any)?.count === 'function'
+    ? await prisma.booking.count({
+        where: {
+          workerId: workerProfile.id,
+          status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] }
+        }
+      })
+    : 0;
+  const monthCompleted = typeof (prisma.booking as any)?.aggregate === 'function'
+    ? await prisma.booking.aggregate({
+        where: {
+          workerId: workerProfile.id,
+          status: 'COMPLETED',
+          updatedAt: { gte: monthStart }
+        },
+        _sum: { totalPaise: true }
+      })
+    : null;
+
+  const cashInHandPaise = Number(workerProfile.cashInHandPaise ?? 0n);
+  const cashLimitPaise = 500000;
+  const monthEarnings = Number(monthCompleted?._sum?.totalPaise ?? 0n) / 100;
+
   return reply.status(200).send({
     success: true,
     data: {
@@ -682,6 +707,11 @@ export async function getWorkerProfileHandler(request: FastifyRequest, reply: Fa
       isOnline: workerProfile.isOnline,
       ratingAvg: Number(workerProfile.ratingAvg),
       totalJobs: workerProfile.totalJobs,
+      cashInHandPaise,
+      cashLimitPaise,
+      pendingJobCount,
+      unreadNotifCount: 0,
+      monthEarnings,
       createdAt: workerProfile.createdAt,
       updatedAt: workerProfile.updatedAt
     }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
 import 'features/worker/presentation/worker_main_navigation.dart';
+import 'features/worker/presentation/worker_maintenance_screen.dart';
 import 'core/theme/fixkaro_theme.dart';
 
 import 'core/services/storage_service.dart';
@@ -55,44 +56,16 @@ class WorkerApp extends StatelessWidget {
           builder: (context, isMaintenance, _) {
             if (isMaintenance) {
               final msg = AppConfigService.instance.currentConfig?['maintenanceMessage']?.toString();
-              return Scaffold(
-                body: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.build_circle, size: 64, color: Colors.orange),
-                        const SizedBox(height: 16),
-                        const Text('Partner App Under Maintenance', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 8),
-                        Text(msg != null && msg.isNotEmpty ? msg : 'The FixKaro Partner Portal is undergoing maintenance. Please retry shortly.', textAlign: TextAlign.center),
-                      ],
-                    ),
-                  ),
-                ),
-              );
+              return WorkerMaintenanceScreen(maintenanceMessage: msg);
             }
             return ValueListenableBuilder<bool>(
               valueListenable: AppConfigService.instance.isForceUpdateRequiredNotifier,
               builder: (context, forceUpdate, _) {
                 if (forceUpdate) {
-                  return const Scaffold(
-                    body: Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.system_update, size: 64, color: Colors.blue),
-                            SizedBox(height: 16),
-                            Text('Update Required', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            SizedBox(height: 8),
-                            Text('A critical update is required to continue using the FixKaro Partner app.', textAlign: TextAlign.center),
-                          ],
-                        ),
-                      ),
-                    ),
+                  final minVer = AppConfigService.instance.currentConfig?['minAppVersion']?.toString() ?? '1.0.0';
+                  return WorkerMaintenanceScreen(
+                    isForceUpdate: true,
+                    minVersion: minVer,
                   );
                 }
                 return child ?? const SizedBox.shrink();

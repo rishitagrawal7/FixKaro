@@ -256,6 +256,9 @@ class WorkerRepository {
       } catch (_) {}
     }
 
+    final cashPaise = (data['cashInHandPaise'] as num?)?.toDouble();
+    final limitPaise = (data['cashLimitPaise'] as num?)?.toDouble();
+
     return local.copyWith(
       id: data['userId'] as String? ?? backendId,
       workerCode: workerCode,
@@ -271,6 +274,12 @@ class WorkerRepository {
       isOnline: data['isOnline'] as bool? ?? local.isOnline,
       rating: (data['ratingAvg'] as num?)?.toDouble() ?? local.rating,
       totalJobsCompleted: data['totalJobs'] as int? ?? local.totalJobsCompleted,
+      cashInHand: cashPaise != null ? cashPaise / 100.0 : local.cashInHand,
+      cashLimit: limitPaise != null ? limitPaise / 100.0 : local.cashLimit,
+      pendingJobCount: (data['pendingJobCount'] as num?)?.toInt() ?? local.pendingJobCount,
+      unreadNotifCount: (data['unreadNotifCount'] as num?)?.toInt() ?? local.unreadNotifCount,
+      monthEarnings: (data['monthEarnings'] as num?)?.toDouble() ?? local.monthEarnings,
+      lastCacheUpdatedAt: DateTime.now(),
       isRegistrationComplete: true,
     );
   }

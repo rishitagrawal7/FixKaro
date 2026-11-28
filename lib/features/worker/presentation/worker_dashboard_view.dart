@@ -7,6 +7,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_profile_model.dart';
 import '../domain/worker_task_model.dart';
+import '../services/worker_offline_sync_service.dart';
 import 'worker_inventory_screen.dart';
 import 'worker_kyc_screen.dart';
 import 'worker_reliability_score_screen.dart';
@@ -92,6 +93,8 @@ class WorkerDashboardView extends StatelessWidget {
                         pendingCount: pendingTasks.length,
                         activeCount: activeTasks.length,
                       ),
+                      const SizedBox(height: 8),
+                      _buildSyncAndUpdatedRow(context, profile),
                       _buildTodayProgressBar(context, completedToday, todaysJobs.length),
                       const SizedBox(height: 14),
 
@@ -824,6 +827,52 @@ class WorkerDashboardView extends StatelessWidget {
               icon: Icons.run_circle_outlined,
               color: const Color(0xFF3B82F6),
             ),
+            _buildStatCard(
+              context,
+              title: 'Cash in Hand',
+              value: '₹${profile.cashInHand.toStringAsFixed(0)}',
+              subtitle: 'Limit ₹${profile.cashLimit.toStringAsFixed(0)}',
+              icon: Icons.payments_outlined,
+              color: profile.cashInHand >= profile.cashLimit
+                  ? FixKaroDesignSystem.errorRose
+                  : Colors.amber.shade800,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSyncAndUpdatedRow(BuildContext context, WorkerProfile profile) {
+    final lastUpdated = profile.lastCacheUpdatedAt;
+    String updatedLabel = 'Last updated: just now';
+    if (lastUpdated != null) {
+      final diffMin = DateTime.now().difference(lastUpdated).inMinutes;
+      updatedLabel = diffMin <= 0 ? 'Last updated: just now' : 'Last updated: $diffMin min ago';
+    }
+    return ValueListenableBuilder<List<WorkerQueuedAction>>(
+      valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
+      builder: (context, _, _) {
+        final pendingSync = WorkerOfflineSyncService.instance.pendingCount;
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              updatedLabel,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroTheme.mutedText),
+            ),
+            if (pendingSync > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade100,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Pending sync: $pendingSync',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.orange.shade900),
+                ),
+              ),
           ],
         );
       },

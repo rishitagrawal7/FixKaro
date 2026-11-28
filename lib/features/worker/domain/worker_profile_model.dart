@@ -16,6 +16,12 @@ class WorkerProfile {
   final String currentCity;
   final double todayEarnings;
   final double weekEarnings;
+  final double cashInHand;
+  final double cashLimit;
+  final int pendingJobCount;
+  final int unreadNotifCount;
+  final double monthEarnings;
+  final DateTime? lastCacheUpdatedAt;
   final bool isRegistrationComplete;
 
   const WorkerProfile({
@@ -36,6 +42,12 @@ class WorkerProfile {
     this.currentCity = '',
     this.todayEarnings = 0,
     this.weekEarnings = 0,
+    this.cashInHand = 0,
+    this.cashLimit = 5000,
+    this.pendingJobCount = 0,
+    this.unreadNotifCount = 0,
+    this.monthEarnings = 0,
+    this.lastCacheUpdatedAt,
     this.isRegistrationComplete = false,
   });
 
@@ -78,6 +90,12 @@ class WorkerProfile {
     String? currentCity,
     double? todayEarnings,
     double? weekEarnings,
+    double? cashInHand,
+    double? cashLimit,
+    int? pendingJobCount,
+    int? unreadNotifCount,
+    double? monthEarnings,
+    DateTime? lastCacheUpdatedAt,
     bool? isRegistrationComplete,
   }) {
     return WorkerProfile(
@@ -98,6 +116,12 @@ class WorkerProfile {
       currentCity: currentCity ?? this.currentCity,
       todayEarnings: todayEarnings ?? this.todayEarnings,
       weekEarnings: weekEarnings ?? this.weekEarnings,
+      cashInHand: cashInHand ?? this.cashInHand,
+      cashLimit: cashLimit ?? this.cashLimit,
+      pendingJobCount: pendingJobCount ?? this.pendingJobCount,
+      unreadNotifCount: unreadNotifCount ?? this.unreadNotifCount,
+      monthEarnings: monthEarnings ?? this.monthEarnings,
+      lastCacheUpdatedAt: lastCacheUpdatedAt ?? this.lastCacheUpdatedAt,
       isRegistrationComplete:
           isRegistrationComplete ?? this.isRegistrationComplete,
     );
@@ -121,8 +145,61 @@ class WorkerProfile {
         'currentCity': currentCity,
         'todayEarnings': todayEarnings,
         'weekEarnings': weekEarnings,
+        'cashInHand': cashInHand,
+        'cashLimit': cashLimit,
+        'pendingJobCount': pendingJobCount,
+        'unreadNotifCount': unreadNotifCount,
+        'monthEarnings': monthEarnings,
+        'lastCacheUpdatedAt': lastCacheUpdatedAt?.toIso8601String(),
         'isRegistrationComplete': isRegistrationComplete,
       };
+
+  factory WorkerProfile.fromBackendJson(Map<String, dynamic> json) {
+    final cashPaise = (json['cashInHandPaise'] as num?)?.toDouble() ??
+        (json['cash_in_hand_paise'] as num?)?.toDouble() ??
+        0;
+    final limitPaise = (json['cashLimitPaise'] as num?)?.toDouble() ??
+        (json['cash_limit_paise'] as num?)?.toDouble() ??
+        500000;
+    return WorkerProfile(
+      id: json['userId'] as String? ?? json['id'] as String? ?? '',
+      name: json['fullName'] as String? ?? json['name'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
+      email: json['email'] as String? ?? '',
+      avatarUrl: json['avatarUrl'] as String? ?? '',
+      dateOfBirth: json['dateOfBirth'] != null
+          ? DateTime.tryParse(json['dateOfBirth'].toString())
+          : null,
+      gender: json['gender'] as String? ?? '',
+      address: json['address'] as String? ?? '',
+      currentCity: json['city'] as String? ?? '',
+      pincode: json['pincode'] as String? ?? '',
+      rating: (json['ratingAvg'] as num?)?.toDouble() ?? 0,
+      totalJobsCompleted: (json['totalJobs'] as num?)?.toInt() ?? 0,
+      selectedServices: (json['selectedServices'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      isOnline: json['isOnline'] as bool? ?? false,
+      todayEarnings: (json['todayEarnings'] as num?)?.toDouble() ?? 0,
+      weekEarnings: (json['weekEarnings'] as num?)?.toDouble() ?? 0,
+      cashInHand: cashPaise / 100.0,
+      cashLimit: limitPaise / 100.0,
+      pendingJobCount: (json['pendingJobCount'] as num?)?.toInt() ??
+          (json['pending_job_count'] as num?)?.toInt() ??
+          0,
+      unreadNotifCount: (json['unreadNotifCount'] as num?)?.toInt() ??
+          (json['unread_notif_count'] as num?)?.toInt() ??
+          0,
+      monthEarnings: (json['monthEarnings'] as num?)?.toDouble() ??
+          (json['month_earnings'] as num?)?.toDouble() ??
+          0,
+      lastCacheUpdatedAt: json['lastCacheUpdatedAt'] != null
+          ? DateTime.tryParse(json['lastCacheUpdatedAt'].toString())
+          : DateTime.now(),
+      isRegistrationComplete: true,
+    );
+  }
 
   factory WorkerProfile.fromJson(Map<String, dynamic> json) {
     return WorkerProfile(
@@ -151,6 +228,14 @@ class WorkerProfile {
       currentCity: json['currentCity'] as String? ?? '',
       todayEarnings: (json['todayEarnings'] as num?)?.toDouble() ?? 0,
       weekEarnings: (json['weekEarnings'] as num?)?.toDouble() ?? 0,
+      cashInHand: (json['cashInHand'] as num?)?.toDouble() ?? 0,
+      cashLimit: (json['cashLimit'] as num?)?.toDouble() ?? 5000,
+      pendingJobCount: (json['pendingJobCount'] as num?)?.toInt() ?? 0,
+      unreadNotifCount: (json['unreadNotifCount'] as num?)?.toInt() ?? 0,
+      monthEarnings: (json['monthEarnings'] as num?)?.toDouble() ?? 0,
+      lastCacheUpdatedAt: json['lastCacheUpdatedAt'] != null
+          ? DateTime.tryParse(json['lastCacheUpdatedAt'].toString())
+          : null,
       isRegistrationComplete:
           json['isRegistrationComplete'] as bool? ?? false,
     );
