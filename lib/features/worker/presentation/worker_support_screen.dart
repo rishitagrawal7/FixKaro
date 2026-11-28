@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/config/support_config.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -352,6 +353,82 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
     );
   }
 
+  Widget _buildQuickHelpAndFaqSection(BuildContext context) {
+    final faqs = [
+      ('When will I receive my payout?', 'Payouts are processed within 24–48 hours to your verified UPI or bank account.'),
+      ('How do I settle Cash-in-Hand?', 'Use the UPI QR or bank transfer instructions in Earnings > Cash-in-Hand.'),
+      ('What if the customer is not reachable?', 'Wait at the location, log call attempts, and submit a Customer No-Show report.'),
+      ('Why is my KYC pending or rejected?', 'Check KYC Status under Profile to see the exact rejection reason and re-upload.'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FixKaroSectionCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Partner Helpline', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              const SizedBox(height: 4),
+              const Text(SupportConfig.supportHours, style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.call_rounded, size: 18),
+                      label: const Text('Call Helpline'),
+                      onPressed: SupportService.launchCall,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.chat_rounded, size: 18),
+                      label: const Text('WhatsApp'),
+                      onPressed: SupportService.launchWhatsapp,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text('Frequently Asked Questions', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        ...faqs.map((faq) => Card(
+          margin: const EdgeInsets.only(bottom: 6),
+          child: ExpansionTile(
+            title: Text(faq.$1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(faq.$2, style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                ),
+              ),
+            ],
+          ),
+        )),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Support Tickets', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            TextButton.icon(
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('New Ticket'),
+              onPressed: _showCreateTicketSheet,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -366,18 +443,20 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _tickets.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
+          : ListView(
+              padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
+              children: [
+                _buildQuickHelpAndFaqSection(context),
+                if (_tickets.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const FixKaroEmptyState(
                           title: 'No support tickets',
                           description: 'Need assistance with a job, customer dispute, or payout? Raise a ticket and our operations team will help.',
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         ElevatedButton.icon(
                           icon: const Icon(Icons.add_rounded),
                           label: const Text('Raise a Support Ticket'),
@@ -385,16 +464,11 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                         ),
                       ],
                     ),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
-                  itemCount: _tickets.length,
-                  itemBuilder: (ctx, i) {
-                    final t = _tickets[i];
+                  )
+                else
+                  ..._tickets.map((t) {
                     final status = t['status'] ?? 'OPEN';
                     final isClosed = status == 'RESOLVED' || status == 'CLOSED';
-
                     return Card(
                       margin: const EdgeInsets.only(bottom: 12),
                       child: ListTile(
@@ -424,8 +498,9 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                         trailing: const Icon(Icons.chevron_right_rounded),
                       ),
                     );
-                  },
-                ),
+                  }),
+              ],
+            ),
     );
   }
 }

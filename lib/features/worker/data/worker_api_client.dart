@@ -319,10 +319,20 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> requestPayout({required int amountPaise}) async {
+  Future<Map<String, dynamic>> requestPayout({
+    required int amountPaise,
+    String? idempotencyKey,
+  }) async {
+    final body = <String, dynamic>{'amountPaise': amountPaise};
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+      body['idempotencyKey'] = idempotencyKey;
+    }
     final response = await _post(
       ApiConfig.workerPayoutRequest,
-      body: {'amountPaise': amountPaise},
+      body: body,
+      extraHeaders: idempotencyKey != null && idempotencyKey.isNotEmpty
+          ? {'Idempotency-Key': idempotencyKey}
+          : null,
     );
     return response as Map<String, dynamic>;
   }
@@ -522,10 +532,10 @@ class WorkerApiClient {
         () => _httpClient.get(Uri.parse(url), headers: _buildHeaders()),
       );
 
-  Future<dynamic> _post(String url, {Object? body}) => _sendWithRetry(
+  Future<dynamic> _post(String url, {Object? body, Map<String, String>? extraHeaders}) => _sendWithRetry(
         () => _httpClient.post(
           Uri.parse(url),
-          headers: _buildHeaders(),
+          headers: {..._buildHeaders(), if (extraHeaders != null) ...extraHeaders},
           body: body != null ? jsonEncode(body) : null,
         ),
       );

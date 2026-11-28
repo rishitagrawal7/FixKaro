@@ -770,7 +770,16 @@ export async function updateWorkerProfileHandler(request: FastifyRequest, reply:
   if (parseResult.data.address !== undefined) dataToUpdate.address = parseResult.data.address;
   if (parseResult.data.city !== undefined) dataToUpdate.city = parseResult.data.city;
   if (parseResult.data.pincode !== undefined) dataToUpdate.pincode = parseResult.data.pincode;
-  if (parseResult.data.selectedServices !== undefined) dataToUpdate.selectedServices = parseResult.data.selectedServices;
+  const servicesChanged =
+    parseResult.data.selectedServices !== undefined &&
+    JSON.stringify(parseResult.data.selectedServices) !== JSON.stringify(workerProfile.selectedServices);
+
+  if (parseResult.data.selectedServices !== undefined) {
+    dataToUpdate.selectedServices = parseResult.data.selectedServices;
+    if (servicesChanged) {
+      dataToUpdate.verificationStatus = 'PENDING';
+    }
+  }
 
   if (parseResult.data.email) {
     await prisma.user.update({
@@ -800,7 +809,8 @@ export async function updateWorkerProfileHandler(request: FastifyRequest, reply:
       verificationStatus: updated.verificationStatus,
       isOnline: updated.isOnline,
       ratingAvg: Number(updated.ratingAvg),
-      totalJobs: updated.totalJobs
+      totalJobs: updated.totalJobs,
+      skillReviewRequired: servicesChanged
     }
   });
 }
@@ -6277,14 +6287,45 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
   }
 
   const { id: bookingId } = request.params as { id: string };
+  const { latitude, longitude, manualOverride } = (request.body as any) || {};
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { address: true }
+  });
   if (!booking) {
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
     });
+  }
+
+  const ARRIVAL_RADIUS_METERS = 300;
+  const jobLat = booking.address?.latitude ? Number(booking.address.latitude) : null;
+  const jobLng = booking.address?.longitude ? Number(booking.address.longitude) : null;
+
+  if (jobLat !== null && jobLng !== null && latitude !== undefined && longitude !== undefined) {
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const R = 6371000;
+    const dLat = toRad(Number(latitude) - jobLat);
+    const dLng = toRad(Number(longitude) - jobLng);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(jobLat)) * Math.cos(toRad(Number(latitude))) * Math.sin(dLng / 2) ** 2;
+    const distanceMeters = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    if (distanceMeters > ARRIVAL_RADIUS_METERS && !manualOverride) {
+      return reply.status(422).send({
+        success: false,
+        error: {
+          code: 'NOT_AT_LOCATION',
+          message: `You are ${Math.round(distanceMeters)}m from the job location (limit: ${ARRIVAL_RADIUS_METERS}m). Move closer or use manual override.`,
+          distanceMeters: Math.round(distanceMeters),
+          radiusMeters: ARRIVAL_RADIUS_METERS,
+          manualOverrideAvailable: true,
+          requestId: request.id
+        }
+      });
+    }
   }
 
   // Verify worker assignment
@@ -6354,7 +6395,9 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
         entityId: bookingId,
         newState: {
           arrivedAt: now.toISOString(),
-          waitingPeriodMinutes: 15
+          waitingPeriodMinutes: 15,
+          manualOverride: manualOverride === true,
+          flaggedForReview: manualOverride === true
         }
       }
     });

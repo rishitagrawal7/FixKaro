@@ -42,6 +42,7 @@ class WorkerTaskDetailsScreen extends StatefulWidget {
 class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   final WorkerRepository _repository = WorkerRepository.instance;
   final Set<String> _checkedChecklistItems = {};
+  List<Map<String, dynamic>>? _serverChecklist;
   bool _isActionInProgress = false;
 
   @override
@@ -49,6 +50,21 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     super.initState();
     _syncLocationTracking();
     _repository.tasksNotifier.addListener(_syncLocationTracking);
+    _loadServerChecklist();
+  }
+
+  Future<void> _loadServerChecklist() async {
+    final items = await _repository.fetchJobChecklist(widget.taskId);
+    if (mounted && items.isNotEmpty) {
+      setState(() {
+        _serverChecklist = items;
+        for (final item in items) {
+          if (item['completed'] == true) {
+            _checkedChecklistItems.add(item['id']?.toString() ?? item['title']?.toString() ?? '');
+          }
+        }
+      });
+    }
   }
 
   @override
@@ -699,6 +715,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
       '5. Work Area Clean-up & Client Sign-off',
     ];
 
+    final serverItems = _serverChecklist;
+    final useServer = serverItems != null && serverItems.isNotEmpty;
+    final checklistKeys = useServer
+        ? serverItems.map((e) => e['id']?.toString() ?? e['title']?.toString() ?? '').toList()
+        : defaultChecklist;
+    final checklistLabels = useServer
+        ? serverItems.map((e) => e['title']?.toString() ?? e['id']?.toString() ?? '').toList()
+        : defaultChecklist;
+
     return FixKaroSectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -723,7 +748,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  '${_checkedChecklistItems.length}/${defaultChecklist.length} Done',
+                  '${_checkedChecklistItems.length}/${checklistKeys.length} Done',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -734,14 +759,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          ...defaultChecklist.map((item) {
-            final isChecked = _checkedChecklistItems.contains(item);
+          ...List.generate(checklistKeys.length, (idx) {
+            final key = checklistKeys[idx];
+            final label = checklistLabels[idx];
+            final isChecked = _checkedChecklistItems.contains(key);
             return CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
               activeColor: FixKaroDesignSystem.successGreen,
               title: Text(
-                item,
+                label,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: isChecked ? FontWeight.bold : FontWeight.normal,
@@ -753,11 +780,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               onChanged: (val) {
                 setState(() {
                   if (val == true) {
-                    _checkedChecklistItems.add(item);
+                    _checkedChecklistItems.add(key);
                   } else {
-                    _checkedChecklistItems.remove(item);
+                    _checkedChecklistItems.remove(key);
                   }
                 });
+                if (useServer) {
+                  final itemId = serverItems[idx]['id']?.toString() ?? key;
+                  _repository.updateJobChecklistItem(task.id, itemId, completed: val == true);
+                }
               },
             );
           }),

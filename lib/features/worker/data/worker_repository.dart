@@ -1155,7 +1155,10 @@ class WorkerRepository {
   String? _lastPayoutError;
   String? get lastPayoutError => _lastPayoutError;
 
-  Future<bool> requestPayout({required double amountInRupees}) async {
+  Future<bool> requestPayout({
+    required double amountInRupees,
+    String? idempotencyKey,
+  }) async {
     _lastPayoutError = null;
     if (!isLoggedInNotifier.value || amountInRupees <= 0) {
       _lastPayoutError = 'Invalid amount or not logged in.';
@@ -1163,7 +1166,8 @@ class WorkerRepository {
     }
     try {
       final amountPaise = (amountInRupees * 100).round();
-      await _api.requestPayout(amountPaise: amountPaise);
+      final key = idempotencyKey ?? 'payout_${amountPaise}_${DateTime.now().millisecondsSinceEpoch ~/ 10000}';
+      await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
       return true;
     } catch (e) {
       _lastPayoutError = e is ApiException ? e.message : 'Payout request failed.';
