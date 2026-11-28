@@ -5333,10 +5333,10 @@ export async function requestWorkerAccountDeletionHandler(request: FastifyReques
     ? await prisma.workerProfile.findUnique({ where: { userId: workerUserId } }).catch(() => null)
     : null;
 
-  if (prisma.booking && typeof prisma.booking.count === 'function' && wp) {
+  if (prisma.booking && typeof prisma.booking.count === 'function') {
     const activeJobs = await prisma.booking.count({
       where: {
-        workerId: wp.id,
+        ...(wp ? { workerId: wp.id } : { assignedWorkerId: workerUserId } as any),
         status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] }
       }
     }).catch(() => 0);
