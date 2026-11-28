@@ -131,7 +131,7 @@ const updateVerificationSchema = z.object({
 });
 
 export async function getAdminDashboardHandler(request: FastifyRequest, reply: FastifyReply) {
-  if (!request.user || !['ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
+  if (!request.user || !['ADMIN', 'SUPER_ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
     return reply.status(403).send({
       success: false,
       error: {
@@ -1671,7 +1671,7 @@ export async function getAdminAuditLogsHandler(request: FastifyRequest, reply: F
   let role = request.user?.role;
   if (role === 'STAFF') role = 'OPS';
 
-  if (role !== 'ADMIN' && role !== 'FINANCE') {
+  if (role !== 'ADMIN' && role !== 'SUPER_ADMIN' && role !== 'FINANCE') {
     return reply.status(403).send({
       success: false,
       error: {
