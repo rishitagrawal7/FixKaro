@@ -154,6 +154,54 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Rating Breakdown',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  FixKaroSectionCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: List.generate(5, (idx) {
+                        final stars = 5 - idx;
+                        final breakdown = rawMetrics?['ratingBreakdown'] as Map<String, dynamic>?;
+                        final count = (breakdown?['$stars'] as num?)?.toInt() ?? 0;
+                        final ratio = totalReviews > 0 ? (count / totalReviews).clamp(0.0, 1.0) : (stars == 5 ? 1.0 : 0.0);
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              SizedBox(width: 34, child: Text('$stars ★', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                              Expanded(
+                                child: LinearProgressIndicator(
+                                  value: ratio,
+                                  minHeight: 7,
+                                  borderRadius: BorderRadius.circular(4),
+                                  color: FixKaroTheme.softFawn,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              SizedBox(width: 28, child: Text('$count', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12))),
+                            ],
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  FixKaroSectionCard(
+                    padding: const EdgeInsets.all(16),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Warning & Penalty Policy', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        SizedBox(height: 6),
+                        Text('• Cancelling an accepted job < 2 hrs before start may incur a cancellation fee.', style: TextStyle(fontSize: 12)),
+                        Text('• Keep acceptance > 85% and rating >= 4.2 ★ to avoid dispatch cooldowns.', style: TextStyle(fontSize: 12)),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

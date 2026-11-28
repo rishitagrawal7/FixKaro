@@ -117,6 +117,7 @@ import {
   initiateWorkerCallHandler,
   collectCashHandler,
   getWorkerJobRemindersHandler,
+  getWorkerEarningsStatementHandler,
   submitWorkerFeedbackHandler,
   getWorkerFeedbackListHandler,
   // 5 Completely New Features:
@@ -545,4 +546,7 @@ export async function workerRoutes(fastify: FastifyInstance) {
 
   // 64. Job Reminders (60m, 15m, late arrival)
   fastify.get('/api/v1/worker/jobs/reminders', { preHandler: workerAuth }, getWorkerJobRemindersHandler);
+
+  // 65. Earnings Statement PDF
+  fastify.get('/api/v1/worker/earnings/statement', { preHandler: workerAuth }, getWorkerEarningsStatementHandler);
 }

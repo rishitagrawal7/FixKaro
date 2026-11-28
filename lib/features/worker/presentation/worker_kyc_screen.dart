@@ -197,6 +197,9 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
     final isRejected = status == 'REJECTED';
     final rejectionReason = _kycStatusData?['rejectionReason'] as String?;
     final maskedNumber = _kycStatusData?['documentNumber'] as String?;
+    final expiresAtRaw = _kycStatusData?['expiresAt']?.toString();
+    final expiresAt = expiresAtRaw != null ? DateTime.tryParse(expiresAtRaw) : null;
+    final isExpiringSoon = expiresAt != null && expiresAt.difference(DateTime.now()).inDays <= 30;
 
     return Scaffold(
       appBar: AppBar(
@@ -209,6 +212,22 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (isExpiringSoon)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: FixKaroDesignSystem.warningAmber),
+                      ),
+                      child: Text(
+                        expiresAt.isBefore(DateTime.now())
+                            ? 'KYC document expired — please resubmit to continue receiving jobs. / दस्तावेज़ समाप्त हो गया है।'
+                            : 'KYC document expiring within 30 days (${expiresAt.toIso8601String().split("T").first}). Please renew soon.',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ),
                   // Status Banner Card
                   FixKaroSectionCard(
                     padding: const EdgeInsets.all(20),

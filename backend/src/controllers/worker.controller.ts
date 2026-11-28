@@ -12313,6 +12313,43 @@ export async function getWorkerJobRemindersHandler(request: FastifyRequest, repl
   });
 }
 
+export async function getWorkerEarningsStatementHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
+    });
+  }
+  const prisma = getPrisma();
+  const workerProfile = await prisma.workerProfile.findUnique({
+    where: { userId: request.user.userId }
+  });
+  if (!workerProfile) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Worker profile not found.', requestId: request.id }
+    });
+  }
+  const completedAgg = await prisma.booking.aggregate({
+    where: { workerId: workerProfile.id, status: 'COMPLETED' },
+    _count: { id: true },
+    _sum: { totalPaise: true }
+  });
+  const totalJobs = completedAgg?._count?.id ?? 0;
+  const totalRupees = (Number(completedAgg?._sum?.totalPaise ?? 0n) / 100).toFixed(2);
+  const cashRupees = (Number(workerProfile.cashInHandPaise ?? 0n) / 100).toFixed(2);
+  const safeName = (workerProfile.fullName || 'Partner').replace(/[()\\]/g, '');
+  const line1 = `FixKaro Partner Earnings Statement - ${safeName}`;
+  const line2 = `Completed Jobs: ${totalJobs} | Gross Volume: INR ${totalRupees} | Cash in Hand: INR ${cashRupees}`;
+  const stream = `BT /F1 12 Tf 40 750 Td (${line1}) Tj 0 -24 Td (${line2}) Tj ET`;
+  const pdf = `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n4 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj\n5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\nxref\n0 6\n0000000000 65535 f \ntrailer << /Size 6 /Root 1 0 R >>\nstartxref\n0\n%%EOF`;
+  return reply
+    .header('Content-Type', 'application/pdf')
+    .header('Content-Disposition', 'attachment; filename="fixkaro-earnings-statement.pdf"')
+    .status(200)
+    .send(Buffer.from(pdf, 'utf-8'));
+}
+
 
 
 

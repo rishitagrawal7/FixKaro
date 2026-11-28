@@ -66,6 +66,23 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             ]),
             const SizedBox(height: 8),
             _SummaryCard(title: 'Total Outstanding', value: '₹${_outstanding/100}', color: FixKaroDesignSystem.errorRose),
+            if (WorkerRepository.instance.profileNotifier.value.cashLimit > 0 &&
+                WorkerRepository.instance.profileNotifier.value.cashInHand >=
+                    WorkerRepository.instance.profileNotifier.value.cashLimit) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.5)),
+                ),
+                child: const Text(
+                  'New jobs paused: Cash-in-hand limit reached. Please settle dues below to resume.',
+                  style: TextStyle(color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             ElevatedButton.icon(
               onPressed: () {
@@ -94,6 +111,24 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
               },
               icon: const Icon(Icons.qr_code_2_rounded),
               label: const Text('Show UPI QR'),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.cardSurface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('How to Settle / भुगतान कैसे करें', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  SizedBox(height: 4),
+                  Text('1. Tap "Show UPI QR" and pay the outstanding dues via any UPI app.', style: TextStyle(fontSize: 12)),
+                  Text('2. Or deposit cash at your nearest FixKaro Partner Hub.', style: TextStyle(fontSize: 12)),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             // UPI Section
