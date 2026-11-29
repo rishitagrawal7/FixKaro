@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify';
-import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
+import { requireAuth, requireRole, requirePermission } from '../middleware/auth.middleware.js';
 import {
   getWarrantyEligibilityHandler,
   createWarrantyClaimHandler,
@@ -14,8 +14,8 @@ export async function warrantyRoutes(fastify: FastifyInstance) {
   fastify.post('/api/v1/customer/warranty-claims', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, createWarrantyClaimHandler);
   fastify.get('/api/v1/customer/warranty-claims', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, getCustomerWarrantyClaimsHandler);
 
-  fastify.get('/api/v1/admin/warranty-claims', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, getAdminWarrantyClaimsHandler);
-  fastify.patch('/api/v1/admin/warranty-claims/:id/status', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, updateAdminWarrantyClaimStatusHandler);
+  fastify.get('/api/v1/admin/warranty-claims', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF'), requirePermission('disputes:view')] }, getAdminWarrantyClaimsHandler);
+  fastify.patch('/api/v1/admin/warranty-claims/:id/status', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF'), requirePermission('disputes:edit')] }, updateAdminWarrantyClaimStatusHandler);
 
   fastify.post('/api/v1/worker/warranty-jobs/:id/complete', { preHandler: [requireAuth, requireRole('WORKER')] }, workerCompleteWarrantyReworkHandler);
 }

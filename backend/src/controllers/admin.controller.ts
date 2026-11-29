@@ -257,7 +257,19 @@ export async function getAdminDashboardHandler(request: FastifyRequest, reply: F
   const grossCapturedPaise = Number(revenueSums._sum?.amountPaise || 0);
   const refundsPaise = Number((refundSums as any)?._sum?.amountPaise || 0);
   const netCapturedPaise = Math.max(0, grossCapturedPaise - refundsPaise);
-  const workerPayoutsPaise = 0;
+  const payoutSums = typeof (prisma as any).workerPayout?.aggregate === 'function'
+    ? await (prisma as any).workerPayout.aggregate({
+        _sum: { amountPaise: true },
+        where: { status: 'PAID', ...dateFilter }
+      })
+    : ((prisma as any).workerPayout?.findMany
+        ? await (prisma as any).workerPayout.findMany({
+            where: { status: 'PAID', ...dateFilter }
+          }).then((pList: any[]) => ({
+            _sum: { amountPaise: pList.reduce((acc: bigint, p: any) => acc + BigInt(p.amountPaise || 0), BigInt(0)) }
+          }))
+        : { _sum: { amountPaise: BigInt(0) } });
+  const workerPayoutsPaise = Number((payoutSums as any)?._sum?.amountPaise || 0);
   const openDisputes = disputeCount as number;
   const pendingKyc = kycPendingCount as number;
   const failedPaymentsCount = prisma.payment?.count

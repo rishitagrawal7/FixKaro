@@ -144,7 +144,14 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
         if (where?.status) list = list.filter(p => p.status === where.status);
         return list.length;
       },
-      aggregate: async () => ({ _sum: { amountPaise: 0n } }),
+      aggregate: async ({ where }: any) => {
+        let list = Array.from(mockPayments.values());
+        if (where?.status === 'CAPTURED') list = list.filter(p => p.status === 'CAPTURED' || p.status === 'PAID');
+        else if (where?.status?.in) list = list.filter(p => where.status.in.includes(p.status));
+        else if (where?.status) list = list.filter(p => p.status === where.status);
+        const sum = list.reduce((acc, p) => acc + Number(p.amountPaise || 0), 0);
+        return { _sum: { amountPaise: BigInt(sum) } };
+      },
       update: async ({ where, data }: any) => {
         const existing = mockPayments.get(where.id);
         if (!existing) throw { code: 'P2025' };
@@ -257,11 +264,25 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       findMany: async () => [],
     },
     financialLedger: {
-      aggregate: async () => ({ _sum: { amountPaise: 0n } }),
+      aggregate: async ({ where }: any) => {
+        let list = Array.from(mockPayments.values());
+        if (where?.status === 'CAPTURED') list = list.filter(p => p.status === 'CAPTURED' || p.status === 'PAID');
+        else if (where?.status?.in) list = list.filter(p => where.status.in.includes(p.status));
+        else if (where?.status) list = list.filter(p => p.status === where.status);
+        const sum = list.reduce((acc, p) => acc + Number(p.amountPaise || 0), 0);
+        return { _sum: { amountPaise: BigInt(sum) } };
+      },
       findMany: async () => [],
     },
     workerPayout: {
-      aggregate: async () => ({ _sum: { amountPaise: 0n } }),
+      aggregate: async ({ where }: any) => {
+        let list = Array.from(mockPayments.values());
+        if (where?.status === 'CAPTURED') list = list.filter(p => p.status === 'CAPTURED' || p.status === 'PAID');
+        else if (where?.status?.in) list = list.filter(p => where.status.in.includes(p.status));
+        else if (where?.status) list = list.filter(p => p.status === where.status);
+        const sum = list.reduce((acc, p) => acc + Number(p.amountPaise || 0), 0);
+        return { _sum: { amountPaise: BigInt(sum) } };
+      },
       findMany: async () => [],
     },
     workerProfile: {

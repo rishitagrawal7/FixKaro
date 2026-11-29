@@ -126,7 +126,7 @@ import {
 } from '../controllers/worker.controller.js';
 
 
-function resolveModuleAndAction(path: string, method: string): { module: RbacModule | null; action: RbacAction } {
+export function resolveModuleAndAction(path: string, method: string): { module: RbacModule | null; action: RbacAction } {
   let action: RbacAction = 'view';
   if (path.includes('/reveal-pii') || path.includes('/reveal')) {
     action = 'reveal_pii';
@@ -166,7 +166,7 @@ function resolveModuleAndAction(path: string, method: string): { module: RbacMod
   else if (path.startsWith('/api/v1/admin/banners') || path.startsWith('/api/v1/admin/announcements')) mod = 'banners';
   else if (path.startsWith('/api/v1/admin/app-configs') || path.startsWith('/api/v1/app-config')) mod = 'app_config';
   else if (path.startsWith('/api/v1/admin/support')) mod = 'support';
-  else if (path.startsWith('/api/v1/admin/disputes') || path.startsWith('/api/v1/admin/incidents')) mod = 'disputes';
+  else if (path.startsWith('/api/v1/admin/disputes') || path.startsWith('/api/v1/admin/incidents') || path.startsWith('/api/v1/admin/warranty-claims')) mod = 'disputes';
   else if (path.startsWith('/api/v1/admin/governance/roles') || path.startsWith('/api/v1/admin/roles')) mod = 'roles';
   else if (path.startsWith('/api/v1/admin/governance/ip-allowlist')) mod = 'controls';
   else if (path.startsWith('/api/v1/admin/governance/sessions') || path.startsWith('/api/v1/admin/governance/login-history')) mod = 'staff';

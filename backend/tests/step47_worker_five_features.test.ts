@@ -17,7 +17,16 @@ class Step47MockPrisma {
   workerProfiles: any[] = [];
   bookings: any[] = [];
   payments: any[] = [];
-  financialLedgers: any[] = [];
+  financialLedgers: any[] = [
+    {
+      id: 'fl_s47_1',
+      bookingId: 'job-comp-123',
+      accountType: 'WORKER_EARNING',
+      entryType: 'CREDIT',
+      amountPaise: BigInt(100000),
+      createdAt: new Date(2025, 3, 15),
+    },
+  ];
 
   user = {
     findUnique: async ({ where }: any) => this.users.find((u) => u.id === where.id) || null,
@@ -30,8 +39,7 @@ class Step47MockPrisma {
     findUnique: async ({ where }: any) => this.bookings.find((b) => b.id === where.id) || null,
   };
   financialLedger = {
-    findMany: async ({ where }: any) =>
-      this.financialLedgers.filter((f) => f.actorId === where.actorId),
+    findMany: async () => this.financialLedgers,
   };
 }
 

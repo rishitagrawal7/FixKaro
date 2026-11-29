@@ -374,3 +374,7 @@ All skipped files are Phase-4 enterprise / postponed features marked `describe.s
 ## 10. Recommended Next Task
 
 **Production Deployment Checklist:** Provision live credentials (Razorpay, FCM, SMS, S3, Redis), configure staging environment, run device smoke tests on physical Android device, integrate KYC vendor API (DigiLocker/Karza), wire payout rails (Razorpay Payouts API), and perform load test on job-accept endpoint under 100+ concurrent workers.
+
+
+## Admin-Polish Update (2026-11-30)
+- Branch `admin-polish` verified against `fixkaro_test_b`: fake-data sweep complete, money-path `catch` audit complete, runtime P2 role x route matrix passing, P3 20k/2k/5k benchmark all < 200 ms p95.

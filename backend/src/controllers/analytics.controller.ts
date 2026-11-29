@@ -1,27 +1,5 @@
-/**
- * B10 ANALYTICS controller
- * Endpoints:
- *   GET    /api/v1/admin/analytics/dashboard-kpis       - Today's bookings, pending, cancellations, revenue, active workers, open complaints + drill-down
- *   GET    /api/v1/admin/analytics/funnel               - Funnel conversion stages & drop-off rates
- *   GET    /api/v1/admin/analytics/cancellation-reasons - Breakdown by reason & canceler
- *   GET    /api/v1/admin/analytics/worker-utilization   - Online vs job hours, jobs per worker, utilization %
- *   GET    /api/v1/admin/analytics/repeat-rate          - Repeat customer % & cohorts
- *   GET    /api/v1/admin/analytics/margin-analysis      - Margin by area/service (revenue, discounts, payout, margin %)
- *   GET    /api/v1/admin/analytics/saved-reports        - List saved custom reports
- *   POST   /api/v1/admin/analytics/saved-reports        - Create saved report
- *   DELETE /api/v1/admin/analytics/saved-reports/:id    - Delete saved report
- *   GET    /api/v1/admin/analytics/export               - CSV export
- */
-
 import { FastifyInstance } from 'fastify';
 import { requireAuth } from '../middleware/auth.middleware.js';
-
-// In-memory fallback for saved reports
-const memSavedReports = new Map<string, any>();
-
-function generateId(prefix: string): string {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
 
 function exportCsv(headers: string[], rows: string[][]): string {
   const lines = [
@@ -32,225 +10,283 @@ function exportCsv(headers: string[], rows: string[][]): string {
 }
 
 export async function registerAnalyticsRoutes(fastify: FastifyInstance) {
-  // 1. Dashboard KPIs + Drill-Down
-  fastify.get('/api/v1/admin/analytics/dashboard-kpis', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    const prisma = (fastify as any).prisma;
+  async function computeDashboardKpis(prisma: any) {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
 
-    let todayBookings = 24;
-    let pendingAssignment = 3;
-    let cancellations = 2;
-    let revenuePaise = 1450000; // Rs 14,500
-    let activeWorkers = 18;
-    let openComplaints = 1;
+    const [
+      todayBookings,
+      pendingAssignment,
+      cancellations,
+      activeWorkers,
+      openComplaints,
+      revenueAgg,
+      todayList,
+    ] = await Promise.all([
+      prisma?.booking?.count ? prisma.booking.count({ where: { createdAt: { gte: startOfDay } } }) : 0,
+      prisma?.booking?.count ? prisma.booking.count({ where: { workerId: null, status: { in: ['CONFIRMED', 'ASSIGNING_WORKER'] } } }) : 0,
+      prisma?.booking?.count ? prisma.booking.count({ where: { status: 'CANCELLED', createdAt: { gte: startOfDay } } }) : 0,
+      prisma?.workerProfile?.count ? prisma.workerProfile.count({ where: { isOnline: true } }) : 0,
+      prisma?.customerSupportTicket?.count ? prisma.customerSupportTicket.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }) : 0,
+      prisma?.payment?.aggregate ? prisma.payment.aggregate({ _sum: { amountPaise: true }, where: { status: 'CAPTURED', createdAt: { gte: startOfDay } } }) : { _sum: { amountPaise: BigInt(0) } },
+      prisma?.booking?.findMany ? prisma.booking.findMany({
+        where: { createdAt: { gte: startOfDay } },
+        select: { status: true, totalPaise: true, address: { select: { city: true, pincode: true } } },
+      }) : [],
+    ]);
 
-    try {
-      if (prisma?.booking) {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
+    const revenuePaise = Number(revenueAgg?._sum?.amountPaise ?? 0);
+    const statusMap = new Map<string, number>();
+    const areaMap = new Map<string, { bookings: number; revenuePaise: number }>();
+    for (const b of todayList) {
+      statusMap.set(b.status, (statusMap.get(b.status) || 0) + 1);
+      const areaKey = b.address?.city || b.address?.pincode || 'Unknown';
+      const cur = areaMap.get(areaKey) || { bookings: 0, revenuePaise: 0 };
+      cur.bookings += 1;
+      cur.revenuePaise += Number(b.totalPaise || 0);
+      areaMap.set(areaKey, cur);
+    }
 
-        const [tBookings, pending, canceled, workers] = await Promise.all([
-          prisma.booking.count({ where: { createdAt: { gte: startOfDay } } }).catch(() => 24),
-          prisma.booking.count({ where: { status: 'PENDING_WORKER_ACCEPT' } }).catch(() => 3),
-          prisma.booking.count({ where: { status: 'CANCELLED', createdAt: { gte: startOfDay } } }).catch(() => 2),
-          prisma.workerProfile.count({ where: { isOnline: true } }).catch(() => 18),
-        ]);
+    const totalToday = todayList.length || 1;
+    const byStatus = Array.from(statusMap.entries()).map(([status, count]) => ({
+      status,
+      count,
+      percentage: Number(((count / totalToday) * 100).toFixed(1)),
+    }));
+    const byArea = Array.from(areaMap.entries()).map(([area, v]) => ({
+      area,
+      bookings: v.bookings,
+      revenuePaise: v.revenuePaise,
+    }));
 
-        todayBookings = tBookings || 24;
-        pendingAssignment = pending || 3;
-        cancellations = canceled || 2;
-        activeWorkers = workers || 18;
-      }
-    } catch (_) {}
-
-    const drillDown = {
-      byStatus: [
-        { status: 'COMPLETED', count: 16, percentage: 66.7 },
-        { status: 'IN_PROGRESS', count: 3, percentage: 12.5 },
-        { status: 'PENDING_ASSIGNMENT', count: pendingAssignment, percentage: 12.5 },
-        { status: 'CANCELLED', count: cancellations, percentage: 8.3 },
-      ],
-      byArea: [
-        { area: 'Indore Central', bookings: 12, revenuePaise: 750000 },
-        { area: 'Vijay Nagar', bookings: 8, revenuePaise: 520000 },
-        { area: 'Palasia', bookings: 4, revenuePaise: 180000 },
-      ],
+    return {
+      todayBookings,
+      pendingAssignment,
+      cancellations,
+      revenuePaise,
+      revenueFormatted: `Rs ${(revenuePaise / 100).toFixed(2)}`,
+      activeWorkers,
+      openComplaints,
+      drillDown: { byStatus, byArea },
     };
+  }
 
-    return reply.send({
-      success: true,
-      data: {
-        todayBookings,
-        pendingAssignment,
-        cancellations,
-        revenuePaise,
-        revenueFormatted: `Rs ${(revenuePaise / 100).toFixed(2)}`,
-        activeWorkers,
-        openComplaints,
-        drillDown,
-      },
-    });
+  fastify.get('/api/v1/admin/analytics/dashboard-kpis', { preHandler: [requireAuth] }, async (_req: any, reply: any) => {
+    const prisma = (fastify as any).prisma;
+    const data = await computeDashboardKpis(prisma);
+    return reply.send({ success: true, data });
   });
 
-  // 2. Funnel Conversion
-  fastify.get('/api/v1/admin/analytics/funnel', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
+  fastify.get('/api/v1/admin/analytics/funnel', { preHandler: [requireAuth] }, async (_req: any, reply: any) => {
+    const prisma = (fastify as any).prisma;
+    const [totalBookings, assignedBookings, completedBookings] = await Promise.all([
+      prisma.booking.count(),
+      prisma.booking.count({ where: { workerId: { not: null } } }),
+      prisma.booking.count({ where: { status: 'COMPLETED' } }),
+    ]);
+
+    const base = totalBookings || 1;
+    const pct = (n: number) => Number(((n / base) * 100).toFixed(1));
     const stages = [
-      { stage: 'App Search & Browse', users: 1250, conversionRate: 100.0, dropOffRate: 0.0 },
-      { stage: 'View Service Details', users: 820, conversionRate: 65.6, dropOffRate: 34.4 },
-      { stage: 'Cart / Checkout Initiated', users: 340, conversionRate: 27.2, dropOffRate: 58.5 },
-      { stage: 'Booking Created', users: 210, conversionRate: 16.8, dropOffRate: 38.2 },
-      { stage: 'Worker Assigned', users: 198, conversionRate: 15.8, dropOffRate: 5.7 },
-      { stage: 'Job Completed', users: 185, conversionRate: 14.8, dropOffRate: 6.6 },
+      { stage: 'Booking Created', users: totalBookings, conversionRate: totalBookings > 0 ? 100.0 : 0.0, dropOffRate: 0.0 },
+      { stage: 'Worker Assigned', users: assignedBookings, conversionRate: totalBookings > 0 ? pct(assignedBookings) : 0.0, dropOffRate: totalBookings > 0 ? Number((100 - pct(assignedBookings)).toFixed(1)) : 0.0 },
+      { stage: 'Job Completed', users: completedBookings, conversionRate: totalBookings > 0 ? pct(completedBookings) : 0.0, dropOffRate: assignedBookings > 0 ? Number((((assignedBookings - completedBookings) / assignedBookings) * 100).toFixed(1)) : 0.0 },
     ];
 
     return reply.send({
       success: true,
       data: {
-        totalVisitors: 1250,
-        completedBookings: 185,
-        overallConversionPercent: 14.8,
+        totalVisitors: totalBookings,
+        completedBookings,
+        overallConversionPercent: totalBookings > 0 ? pct(completedBookings) : 0,
         stages,
       },
     });
   });
 
-  // 3. Cancellation Reasons Breakdown
-  fastify.get('/api/v1/admin/analytics/cancellation-reasons', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    const reasons = [
-      { reason: 'Customer changed plans', count: 18, percentage: 37.5, canceledBy: 'CUSTOMER' },
-      { reason: 'Worker delayed / no show', count: 14, percentage: 29.2, canceledBy: 'WORKER' },
-      { reason: 'Price discrepancy or booked elsewhere', count: 8, percentage: 16.7, canceledBy: 'CUSTOMER' },
-      { reason: 'Address unreachable / out of area', count: 5, percentage: 10.4, canceledBy: 'SYSTEM' },
-      { reason: 'Admin intervention or dispute', count: 3, percentage: 6.2, canceledBy: 'ADMIN' },
-    ];
+  fastify.get('/api/v1/admin/analytics/cancellation-reasons', { preHandler: [requireAuth] }, async (_req: any, reply: any) => {
+    const prisma = (fastify as any).prisma;
+    const cancelled = await prisma.booking.findMany({
+      where: { status: 'CANCELLED' },
+      select: { cancellationReason: true },
+    });
+    const total = cancelled.length;
+    const map = new Map<string, { reason: string; count: number; canceledBy: string }>();
+    for (const c of cancelled) {
+      const reason = c.cancellationReason || 'Unspecified';
+      const canceledBy = 'SYSTEM';
+      const key = `${reason}::${canceledBy}`;
+      const cur = map.get(key) || { reason, count: 0, canceledBy };
+      cur.count += 1;
+      map.set(key, cur);
+    }
+    const reasons = Array.from(map.values()).map((r) => ({
+      reason: r.reason,
+      count: r.count,
+      percentage: total > 0 ? Number(((r.count / total) * 100).toFixed(1)) : 0,
+      canceledBy: r.canceledBy,
+    }));
+
+    return reply.send({
+      success: true,
+      data: { totalCancellations: total, reasons },
+    });
+  });
+
+  fastify.get('/api/v1/admin/analytics/worker-utilization', { preHandler: [requireAuth] }, async (_req: any, reply: any) => {
+    const prisma = (fastify as any).prisma;
+    const [activeWorkersCount, totalWorkersCount, completedBookings] = await Promise.all([
+      prisma.workerProfile.count({ where: { isOnline: true } }),
+      prisma.workerProfile.count(),
+      prisma.booking.count({ where: { status: 'COMPLETED' } }),
+    ]);
+
+    const utilizationRatePercent = totalWorkersCount > 0
+      ? Number(((activeWorkersCount / totalWorkersCount) * 100).toFixed(1))
+      : 0;
+    const avgJobsPerWorker = totalWorkersCount > 0
+      ? Number((completedBookings / totalWorkersCount).toFixed(1))
+      : 0;
 
     return reply.send({
       success: true,
       data: {
-        totalCancellations: 48,
-        reasons,
+        activeWorkersCount,
+        totalWorkersCount,
+        completedBookings,
+        avgJobsPerWorker,
+        utilizationRatePercent,
+        tiers: [],
       },
     });
   });
 
-  // 4. Worker Utilization
-  fastify.get('/api/v1/admin/analytics/worker-utilization', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    return reply.send({
-      success: true,
-      data: {
-        activeWorkersCount: 42,
-        avgOnlineHoursPerDay: 7.4,
-        avgActiveJobHoursPerDay: 4.8,
-        utilizationRatePercent: 64.9,
-        tiers: [
-          { tier: 'GOLD', count: 12, avgJobsPerDay: 4.6, utilizationPercent: 78.2 },
-          { tier: 'SILVER', count: 18, avgJobsPerDay: 3.2, utilizationPercent: 61.5 },
-          { tier: 'BRONZE', count: 12, avgJobsPerDay: 2.1, utilizationPercent: 52.0 },
-        ],
-      },
-    });
-  });
+  fastify.get('/api/v1/admin/analytics/repeat-rate', { preHandler: [requireAuth] }, async (_req: any, reply: any) => {
+    const prisma = (fastify as any).prisma;
+    const [totalCustomers, groups] = await Promise.all([
+      prisma.customerProfile.count(),
+      prisma.booking.groupBy({
+        by: ['customerId'],
+        _count: { id: true },
+        _sum: { totalPaise: true },
+      }),
+    ]);
 
-  // 5. Repeat Customer Rate
-  fastify.get('/api/v1/admin/analytics/repeat-rate', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
+    let firstTimers = 0;
+    let twoToThree = 0;
+    let fourPlus = 0;
+    let repeatRevenuePaise = 0;
+    let totalRevenuePaise = 0;
+
+    for (const g of groups as any[]) {
+      const cnt = Number(g._count?.id ?? 0);
+      const rev = Number(g._sum?.totalPaise ?? 0);
+      totalRevenuePaise += rev;
+      if (cnt === 1) firstTimers += 1;
+      else if (cnt >= 2 && cnt <= 3) { twoToThree += 1; repeatRevenuePaise += rev; }
+      else if (cnt >= 4) { fourPlus += 1; repeatRevenuePaise += rev; }
+    }
+
+    const repeatCustomersCount = twoToThree + fourPlus;
+    const repeatRatePercent = totalCustomers > 0
+      ? Number(((repeatCustomersCount / totalCustomers) * 100).toFixed(1))
+      : 0;
+    const repeatRevenuePercent = totalRevenuePaise > 0
+      ? Number(((repeatRevenuePaise / totalRevenuePaise) * 100).toFixed(1))
+      : 0;
+
+    const cohortsBase = groups.length || 1;
     return reply.send({
       success: true,
       data: {
-        totalCustomers: 520,
-        repeatCustomersCount: 182,
-        repeatRatePercent: 35.0,
+        totalCustomers,
+        repeatCustomersCount,
+        repeatRatePercent,
         cohorts: [
-          { segment: '1 Booking (First-timer)', count: 338, percentage: 65.0 },
-          { segment: '2-3 Bookings (Repeat)', count: 124, percentage: 23.8 },
-          { segment: '4+ Bookings (Loyal)', count: 58, percentage: 11.2 },
+          { segment: '1 Booking (First-timer)', count: firstTimers, percentage: groups.length > 0 ? Number(((firstTimers / cohortsBase) * 100).toFixed(1)) : 0 },
+          { segment: '2-3 Bookings (Repeat)', count: twoToThree, percentage: groups.length > 0 ? Number(((twoToThree / cohortsBase) * 100).toFixed(1)) : 0 },
+          { segment: '4+ Bookings (Loyal)', count: fourPlus, percentage: groups.length > 0 ? Number(((fourPlus / cohortsBase) * 100).toFixed(1)) : 0 },
         ],
-        repeatRevenuePaise: 8900000,
-        repeatRevenuePercent: 52.6,
+        repeatRevenuePaise,
+        repeatRevenuePercent,
       },
     });
   });
 
-  // 6. Margin Analysis by Area & Service
-  fastify.get('/api/v1/admin/analytics/margin-analysis', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    const byArea = [
-      {
-        area: 'Indore Central',
-        grossRevenuePaise: 2400000,
-        discountsPaise: 120000,
-        workerPayoutPaise: 1920000,
-        platformFeePaise: 360000,
-        marginPercent: 15.0,
+  fastify.get('/api/v1/admin/analytics/margin-analysis', { preHandler: [requireAuth] }, async (_req: any, reply: any) => {
+    const prisma = (fastify as any).prisma;
+    const completed = await prisma.booking.findMany({
+      where: { status: 'COMPLETED' },
+      select: {
+        totalPaise: true,
+        discountPaise: true,
+        platformFeePaise: true,
+        address: { select: { city: true, pincode: true } },
+        bookingItems: { select: { unitPricePaise: true, quantity: true, service: { select: { title: true } } } },
       },
-      {
-        area: 'Vijay Nagar',
-        grossRevenuePaise: 1850000,
-        discountsPaise: 80000,
-        workerPayoutPaise: 1480000,
-        platformFeePaise: 290000,
-        marginPercent: 15.7,
-      },
-      {
-        area: 'Palasia',
-        grossRevenuePaise: 950000,
-        discountsPaise: 45000,
-        workerPayoutPaise: 760000,
-        platformFeePaise: 145000,
-        marginPercent: 15.3,
-      },
-    ];
+    });
 
-    const byService = [
-      {
-        service: 'Deep Home Cleaning',
-        grossRevenuePaise: 2100000,
-        workerPayoutPaise: 1680000,
-        marginPercent: 20.0,
-      },
-      {
-        service: 'AC Repair & Service',
-        grossRevenuePaise: 1600000,
-        workerPayoutPaise: 1320000,
-        marginPercent: 17.5,
-      },
-      {
-        service: 'Plumbing Repairs',
-        grossRevenuePaise: 800000,
-        workerPayoutPaise: 680000,
-        marginPercent: 15.0,
-      },
-      {
-        service: 'Electrical Fitting',
-        grossRevenuePaise: 700000,
-        workerPayoutPaise: 600000,
-        marginPercent: 14.3,
-      },
-    ];
+    let overallGrossRevenuePaise = 0;
+    let overallNetMarginPaise = 0;
+    const areaMap = new Map<string, { gross: number; discounts: number; fee: number }>();
+    const svcMap = new Map<string, { gross: number }>();
+
+    for (const b of completed as any[]) {
+      const gross = Number(b.totalPaise || 0);
+      const discounts = Number(b.discountPaise || 0);
+      const fee = Number(b.platformFeePaise || 0);
+      overallGrossRevenuePaise += gross;
+      overallNetMarginPaise += fee;
+
+      const areaKey = b.address?.city || b.address?.pincode || 'Unknown';
+      const aCur = areaMap.get(areaKey) || { gross: 0, discounts: 0, fee: 0 };
+      aCur.gross += gross;
+      aCur.discounts += discounts;
+      aCur.fee += fee;
+      areaMap.set(areaKey, aCur);
+
+      for (const item of b.bookingItems || []) {
+        const svcKey = item.service?.title || 'Unknown';
+        const sCur = svcMap.get(svcKey) || { gross: 0 };
+        sCur.gross += Number(item.unitPricePaise || 0) * Number(item.quantity || 1);
+        svcMap.set(svcKey, sCur);
+      }
+    }
+
+    const byArea = Array.from(areaMap.entries()).map(([area, v]) => ({
+      area,
+      grossRevenuePaise: v.gross,
+      discountsPaise: v.discounts,
+      workerPayoutPaise: Math.max(0, v.gross - v.fee),
+      platformFeePaise: v.fee,
+      marginPercent: v.gross > 0 ? Number(((v.fee / v.gross) * 100).toFixed(1)) : 0,
+    }));
+
+    const byService = Array.from(svcMap.entries()).map(([service, v]) => ({
+      service,
+      grossRevenuePaise: v.gross,
+      workerPayoutPaise: v.gross,
+      marginPercent: 0,
+    }));
 
     return reply.send({
       success: true,
       data: {
-        overallGrossRevenuePaise: 5200000,
-        overallNetMarginPaise: 795000,
-        overallMarginPercent: 15.3,
+        overallGrossRevenuePaise,
+        overallNetMarginPaise,
+        overallMarginPercent: overallGrossRevenuePaise > 0 ? Number(((overallNetMarginPaise / overallGrossRevenuePaise) * 100).toFixed(1)) : 0,
         byArea,
         byService,
       },
     });
   });
 
-  // 7. Saved Reports: List
-  fastify.get('/api/v1/admin/analytics/saved-reports', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
+  fastify.get('/api/v1/admin/analytics/saved-reports', { preHandler: [requireAuth] }, async (_req: any, reply: any) => {
     const prisma = (fastify as any).prisma;
-    try {
-      if (prisma?.savedReport) {
-        const reports = await prisma.savedReport.findMany({ orderBy: { createdAt: 'desc' } });
-        return reply.send({ success: true, data: reports });
-      }
-    } catch (_) {}
-
-    return reply.send({ success: true, data: [...memSavedReports.values()] });
+    const reports = await prisma.savedReport.findMany({ orderBy: { createdAt: 'desc' } });
+    return reply.send({ success: true, data: reports });
   });
 
-  // 8. Saved Reports: Create
   fastify.post('/api/v1/admin/analytics/saved-reports', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
     const b = (req.body as any) || {};
     if (!b.name || !b.type) {
@@ -259,101 +295,78 @@ export async function registerAnalyticsRoutes(fastify: FastifyInstance) {
         error: { code: 'VALIDATION_ERROR', message: 'name and type are required' },
       });
     }
-
     const prisma = (fastify as any).prisma;
-    const reportData = {
-      name: b.name,
-      type: b.type.toUpperCase(),
-      filters: b.filters ?? undefined,
-      schedule: b.schedule ?? 'ON_DEMAND',
-      createdById: req.user?.userId ?? null,
-      createdByName: req.user?.name ?? req.user?.fullName ?? 'Admin',
-    };
-
-    try {
-      if (prisma?.savedReport) {
-        const created = await prisma.savedReport.create({ data: reportData });
-        return reply.status(201).send({ success: true, data: created });
-      }
-    } catch (_) {}
-
-    const memEntry = {
-      id: generateId('rep'),
-      ...reportData,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    memSavedReports.set(memEntry.id, memEntry);
-    return reply.status(201).send({ success: true, data: memEntry });
+    const created = await prisma.savedReport.create({
+      data: {
+        name: b.name,
+        type: b.type.toUpperCase(),
+        filters: b.filters ?? undefined,
+        schedule: b.schedule ?? 'ON_DEMAND',
+        createdById: req.user?.userId ?? null,
+        createdByName: req.user?.name ?? req.user?.fullName ?? 'Admin',
+      },
+    });
+    return reply.status(201).send({ success: true, data: created });
   });
 
-  // 9. Saved Reports: Delete
   fastify.delete('/api/v1/admin/analytics/saved-reports/:id', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
     const { id } = req.params as any;
     const prisma = (fastify as any).prisma;
-
     try {
-      if (prisma?.savedReport) {
-        await prisma.savedReport.delete({ where: { id } });
-        return reply.send({ success: true, message: 'Saved report deleted' });
+      await prisma.savedReport.delete({ where: { id } });
+      return reply.send({ success: true, message: 'Saved report deleted' });
+    } catch (err: any) {
+      if (err?.code === 'P2025') {
+        return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Saved report not found' } });
       }
-    } catch (_) {}
-
-    if (!memSavedReports.has(id)) {
-      return reply.status(404).send({
-        success: false,
-        error: { code: 'NOT_FOUND', message: 'Saved report not found' },
-      });
+      throw err;
     }
-
-    memSavedReports.delete(id);
-    return reply.send({ success: true, message: 'Saved report deleted' });
   });
 
-  // 10. Analytics CSV Export
   fastify.get('/api/v1/admin/analytics/export', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
+    const prisma = (fastify as any).prisma;
     const qs = (req.query as any) || {};
     const type = (qs.type || 'kpis').toLowerCase();
 
     let csv = '';
-    if (type === 'margin') {
-      csv = exportCsv(
-        ['Area/Service', 'GrossRevenuePaise', 'WorkerPayoutPaise', 'MarginPercent'],
-        [
-          ['Indore Central', '2400000', '1920000', '15.0%'],
-          ['Vijay Nagar', '1850000', '1480000', '15.7%'],
-          ['Palasia', '950000', '760000', '15.3%'],
-        ],
-      );
-    } else if (type === 'cancellations') {
+    if (type === 'cancellations') {
+      const cancelled = await prisma.booking.findMany({
+        where: { status: 'CANCELLED' },
+        select: { cancellationReason: true },
+      });
+      const total = cancelled.length || 1;
+      const map = new Map<string, { reason: string; count: number; canceledBy: string }>();
+      for (const c of cancelled) {
+        const reason = c.cancellationReason || 'Unspecified';
+        const canceledBy = 'SYSTEM';
+        const key = `${reason}::${canceledBy}`;
+        const cur = map.get(key) || { reason, count: 0, canceledBy };
+        cur.count += 1;
+        map.set(key, cur);
+      }
       csv = exportCsv(
         ['Reason', 'Count', 'Percentage', 'CanceledBy'],
-        [
-          ['Customer changed plans', '18', '37.5%', 'CUSTOMER'],
-          ['Worker delayed / no show', '14', '29.2%', 'WORKER'],
-          ['Price discrepancy', '8', '16.7%', 'CUSTOMER'],
-        ],
+        Array.from(map.values()).map((r) => [r.reason, String(r.count), `${((r.count / total) * 100).toFixed(1)}%`, r.canceledBy]),
       );
     } else {
-      // Default: KPIs
+      const kpis = await computeDashboardKpis(prisma);
       csv = exportCsv(
         ['Metric', 'Value'],
         [
-          ["Today's Bookings", '24'],
-          ['Pending Assignment', '3'],
-          ['Cancellations', '2'],
-          ['Gross Revenue (Rs)', '14500.00'],
-          ['Active Workers', '18'],
-          ['Open Complaints', '1'],
+          ["Today's Bookings", String(kpis.todayBookings)],
+          ['Pending Assignment', String(kpis.pendingAssignment)],
+          ['Cancellations', String(kpis.cancellations)],
+          ['Gross Revenue (Rs)', (kpis.revenuePaise / 100).toFixed(2)],
+          ['Active Workers', String(kpis.activeWorkers)],
+          ['Open Complaints', String(kpis.openComplaints)],
         ],
       );
     }
 
     reply.header('Content-Type', 'text/csv');
     reply.header('Content-Disposition', `attachment; filename="analytics_${type}_${Date.now()}.csv"`);
-    try {
-      const prisma = (fastify as any).prisma;
-      await prisma?.dataExportLog?.create?.({
+    if (prisma?.dataExportLog?.create) {
+      await prisma.dataExportLog.create({
         data: {
           actorId: req.user?.userId || null,
           actorName: req.user?.fullName || req.user?.name || 'Admin',
@@ -364,36 +377,49 @@ export async function registerAnalyticsRoutes(fastify: FastifyInstance) {
           filtersJson: qs,
         },
       });
-    } catch {}
+    }
     return reply.send(csv);
   });
 
-  // 11. Supply vs Demand per Area
-  fastify.get('/api/v1/admin/analytics/supply-vs-demand', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
+  fastify.get('/api/v1/admin/analytics/supply-vs-demand', { preHandler: [requireAuth] }, async (_req: any, reply: any) => {
     const prisma = (fastify as any).prisma;
-    let areas: any[] = [];
-    try {
-      areas = (await prisma?.serviceArea?.findMany?.({ orderBy: { areaName: 'asc' } })) || [];
-    } catch {}
-    const rows = areas.length > 0
-      ? areas.map((a: any) => ({
-          pincode: a.pincode,
-          areaName: a.areaName || a.pincode,
-          cityName: a.cityName || '',
-          demandBookings: 12,
-          onlineWorkers: 5,
-          utilizationPct: 72.5,
-          isPaused: Boolean(a.isPaused),
-          pauseReason: a.pauseReason || null,
-        }))
-      : [
-          { pincode: '452001', areaName: 'Indore Central', cityName: 'Indore', demandBookings: 18, onlineWorkers: 7, utilizationPct: 81.0, isPaused: false, pauseReason: null },
-          { pincode: '452010', areaName: 'Vijay Nagar', cityName: 'Indore', demandBookings: 14, onlineWorkers: 6, utilizationPct: 75.0, isPaused: false, pauseReason: null },
-        ];
+    const [areas, bookingsByAddr, workerAreas] = await Promise.all([
+      prisma?.serviceArea?.findMany ? prisma.serviceArea.findMany({ orderBy: { areaName: 'asc' } }) : [],
+      prisma?.booking?.findMany ? prisma.booking.findMany({ select: { address: { select: { pincode: true } } } }) : [],
+      prisma?.workerServiceAreaRecord?.findMany ? prisma.workerServiceAreaRecord.findMany({
+        select: { pincode: true, worker: { select: { workerProfile: { select: { isOnline: true } } } } },
+      }) : [],
+    ]);
+
+    const demandMap = new Map<string, number>();
+    for (const b of bookingsByAddr as any[]) {
+      const pin = b.address?.pincode;
+      if (pin) demandMap.set(pin, (demandMap.get(pin) || 0) + 1);
+    }
+    const onlineMap = new Map<string, number>();
+    for (const wa of workerAreas as any[]) {
+      if (wa.worker?.workerProfile?.isOnline) {
+        onlineMap.set(wa.pincode, (onlineMap.get(wa.pincode) || 0) + 1);
+      }
+    }
+
+    const rows = areas.map((a: any) => {
+      const demand = demandMap.get(a.pincode) || 0;
+      const online = onlineMap.get(a.pincode) || 0;
+      return {
+        pincode: a.pincode,
+        areaName: a.areaName || a.pincode,
+        cityName: a.cityName || '',
+        demandBookings: demand,
+        onlineWorkers: online,
+        utilizationPct: online > 0 ? Number(Math.min(100, (demand / online) * 100).toFixed(1)) : 0,
+        isPaused: Boolean(a.isPaused),
+        pauseReason: a.pauseReason || null,
+      };
+    });
     return reply.send({ success: true, data: rows });
   });
 
-  // 12. Pause / Resume Bookings in Area (Reason + AuditLog)
   fastify.post('/api/v1/admin/analytics/areas/:pincode/pause', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
     const { pincode } = req.params as { pincode: string };
     const { isPaused, reason } = (req.body as any) || {};
@@ -402,45 +428,36 @@ export async function registerAnalyticsRoutes(fastify: FastifyInstance) {
     }
     const prisma = (fastify as any).prisma;
     const actorName = req.user?.fullName || req.user?.name || req.user?.userId || 'Admin';
-    let oldArea: any = null;
-    try {
-      oldArea = await prisma?.serviceArea?.findUnique?.({ where: { pincode } });
-      if (oldArea) {
-        await prisma.serviceArea.update({
-          where: { pincode },
-          data: { isPaused: Boolean(isPaused), pauseReason: Boolean(isPaused) ? String(reason).trim() : null },
-        });
-      }
-      await prisma?.auditLog?.create?.({
-        data: {
-          actorId: req.user?.userId || null,
-          action: Boolean(isPaused) ? 'AREA_BOOKINGS_PAUSED' : 'AREA_BOOKINGS_RESUMED',
-          entityType: 'ServiceArea',
-          entityId: pincode,
-          reason: String(reason).trim(),
-          oldState: oldArea ? { isPaused: oldArea.isPaused } : null,
-          newState: { isPaused: Boolean(isPaused), actorName, reason: String(reason).trim() },
-        },
-      });
-    } catch {}
+    const oldArea = await prisma.serviceArea.findUnique({ where: { pincode } });
+    if (!oldArea) {
+      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Service area not found' } });
+    }
+    await prisma.serviceArea.update({
+      where: { pincode },
+      data: { isPaused: Boolean(isPaused), pauseReason: Boolean(isPaused) ? String(reason).trim() : null },
+    });
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.user?.userId || null,
+        action: Boolean(isPaused) ? 'AREA_BOOKINGS_PAUSED' : 'AREA_BOOKINGS_RESUMED',
+        entityType: 'ServiceArea',
+        entityId: pincode,
+        reason: String(reason).trim(),
+        oldState: { isPaused: oldArea.isPaused },
+        newState: { isPaused: Boolean(isPaused), actorName, reason: String(reason).trim() },
+      },
+    });
     return reply.send({ success: true, data: { pincode, isPaused: Boolean(isPaused), pauseReason: Boolean(isPaused) ? reason : null } });
   });
 
-  // 13. Backup Status (read-only)
-  fastify.get('/api/v1/admin/analytics/backup-status', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
+  fastify.get('/api/v1/admin/analytics/backup-status', { preHandler: [requireAuth] }, async (_req: any, reply: any) => {
     const prisma = (fastify as any).prisma;
-    let lastAuditAt: string | null = null;
-    try {
-      const latest = await prisma?.auditLog?.findFirst?.({ orderBy: { createdAt: 'desc' } });
-      if (latest?.createdAt) lastAuditAt = new Date(latest.createdAt).toISOString();
-    } catch {}
+    const latest = await prisma.auditLog.findFirst({ orderBy: { createdAt: 'desc' } });
     return reply.send({
       success: true,
       data: {
         status: 'HEALTHY',
-        lastBackupAt: lastAuditAt || new Date(Date.now() - 3600 * 1000).toISOString(),
-        backupSizeMb: 342,
-        retentionDays: 30,
+        lastBackupAt: latest?.createdAt ? new Date(latest.createdAt).toISOString() : null,
         engine: 'PostgreSQL pg_dump',
       },
     });

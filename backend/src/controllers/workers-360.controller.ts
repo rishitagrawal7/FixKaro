@@ -154,8 +154,8 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
           payoutMethods: memoryPayoutMethods.get(id) || [],
           performanceStats: {
             totalJobs: worker.totalJobs || 0,
-            completionRate: 98.5,
-            ratingAvg: Number(worker.ratingAvg || 4.8),
+            completionRate: Number(worker.completionRate || 0),
+            ratingAvg: Number(worker.ratingAvg || 0),
             activePenaltiesPaise: 0,
           },
         },

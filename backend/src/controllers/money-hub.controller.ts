@@ -1192,24 +1192,42 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
   });
 
   // ====================================================
-  // 12. Commission Simulator (stateless, no DB)
+  // 12. Commission Simulator (DB-backed baseline)
   // ====================================================
   fastify.post('/api/v1/admin/money-hub/commissions/simulate', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
     const { ratePercent = 15.0, scope = 'GLOBAL' } = (req.body as any) || {};
-    const baselineGtvPaise = 18500000;
-    const baselineCommissionPaise = Math.round(baselineGtvPaise * 0.15);
+    const [paymentAgg, activeRule] = await Promise.all([
+      typeof prisma.payment?.aggregate === 'function'
+        ? prisma.payment.aggregate({ _sum: { amountPaise: true }, where: { status: 'CAPTURED' } })
+        : (typeof prisma.payment?.findMany === 'function'
+            ? prisma.payment.findMany({ where: { status: 'CAPTURED' } }).then((list: any[]) => ({
+                _sum: { amountPaise: list.reduce((acc: bigint, p: any) => acc + BigInt(p.amountPaise || 0), BigInt(0)) }
+              }))
+            : Promise.resolve({ _sum: { amountPaise: BigInt(0) } })),
+      typeof prisma.commissionRule?.findFirst === 'function'
+        ? prisma.commissionRule.findFirst({ where: { isActive: true }, orderBy: { createdAt: 'desc' } })
+        : Promise.resolve(null),
+    ]);
+    const baselineGtvPaise = Number(paymentAgg?._sum?.amountPaise ?? 0);
+    const currentRatePercent = activeRule ? Number(activeRule.ratePercent) : 15.0;
+    const baselineCommissionPaise = Math.round(baselineGtvPaise * (currentRatePercent / 100.0));
     const projectedCommissionPaise = Math.round(baselineGtvPaise * (Number(ratePercent) / 100.0));
     const deltaPaise = projectedCommissionPaise - baselineCommissionPaise;
+    const pctChange = baselineCommissionPaise > 0
+      ? ((deltaPaise / baselineCommissionPaise) * 100).toFixed(2)
+      : '0.00';
     return reply.send({
       success: true,
       data: {
         scope,
-        currentRatePercent: 15.0,
+        currentRatePercent,
         simulatedRatePercent: ratePercent,
+        baselineGtvPaise,
         baselineCommissionPaise,
         projectedCommissionPaise,
         deltaPaise,
-        pctChange: ((projectedCommissionPaise - baselineCommissionPaise) / baselineCommissionPaise * 100).toFixed(2),
+        pctChange,
         notice: 'Simulation only: actual commission applies strictly to new bookings created after effective date.',
       },
     });

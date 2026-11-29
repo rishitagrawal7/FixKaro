@@ -3664,12 +3664,13 @@ export async function getWorkerEarningsHistoryHandler(request: FastifyRequest, r
   totalWithdrawnPaise = payouts.filter(p => p.status === 'PAID').reduce((sum, p) => sum + p.amountPaise, 0);
   const pendingPayoutPaise = payouts.filter(p => p.status === 'REQUESTED' || p.status === 'PROCESSING').reduce((sum, p) => sum + p.amountPaise, 0);
 
+  const bizConfig = await getBusinessConfig().catch(() => null);
+  const commRate = (bizConfig?.workerCommissionPercent ?? 20) / 100;
   const transactions = ledgerEntries.map(entry => {
     const amount = Number(entry.amountPaise);
     if (entry.entryType === 'CREDIT') {
       totalGrossEarnedPaise += amount;
-      // 20% platform commission convention
-      totalPlatformCommissionPaise += Math.round(amount * 0.25);
+      totalPlatformCommissionPaise += Math.round(amount * commRate);
     }
     return {
       id: entry.id,
@@ -9014,9 +9015,9 @@ export async function getWorkerTaxDocumentsHandler(request: FastifyRequest, repl
     try {
       const records = await prisma.financialLedger.findMany({
         where: {
-          actorId: workerUserId,
           accountType: 'WORKER_EARNING',
-          entryType: 'CREDIT'
+          entryType: 'CREDIT',
+          booking: { assignedWorker: { userId: workerUserId } }
         }
       });
       totalLedgerCredits = records.reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
@@ -9026,7 +9027,6 @@ export async function getWorkerTaxDocumentsHandler(request: FastifyRequest, repl
   if (totalLedgerCredits === 0) {
     const memLedger = workerLedgerStore.get(workerUserId) || [];
     totalLedgerCredits = memLedger.reduce((sum, l) => sum + (l.amountPaise > 0 ? l.amountPaise : 0), 0);
-    if (totalLedgerCredits === 0) totalLedgerCredits = 14500000; // ₹1,45,000 baseline
   }
 
   const currentYearGross = totalLedgerCredits;
@@ -9051,7 +9051,7 @@ export async function getWorkerTaxDocumentsHandler(request: FastifyRequest, repl
       tdsDeductedRupees: Number((tdsPaise / 100).toFixed(2)),
       netPaidPaise,
       netPaidRupees: Number((netPaidPaise / 100).toFixed(2)),
-      totalJobsCompleted: workerProfile?.totalJobs || 38,
+      totalJobsCompleted: workerProfile?.totalJobs ?? 0,
       downloadUrl: `/api/v1/worker/tax-documents/2025-2026/download`
     },
     {
@@ -9091,23 +9091,52 @@ export async function getWorkerTaxDocumentByYearHandler(request: FastifyRequest,
   const prisma = (request as any).server?.prisma || getPrisma();
 
   const config = await getBusinessConfig();
+  const commRate = (config.workerCommissionPercent ?? 20) / 100;
+  const startYearMatch = year.match(/\d{4}/);
+  const startYear = startYearMatch ? Number(startYearMatch[0]) : new Date().getFullYear();
+  const fyStart = new Date(startYear, 3, 1);
+  const fyEnd = new Date(startYear + 1, 3, 1);
 
-  // Authoritative figures for the specified year
-  const isCurrentYear = year.includes('2025') || year.includes('2026');
-  const grossPaise = isCurrentYear ? 14500000 : 9800000;
-  const commissionPaise = Math.round(grossPaise * ((config.workerCommissionPercent ?? 20) / 100));
+  const ledgerRecords = prisma?.financialLedger?.findMany
+    ? await prisma.financialLedger.findMany({
+        where: {
+          accountType: 'WORKER_EARNING',
+          entryType: 'CREDIT',
+          booking: { assignedWorker: { userId: workerUserId } },
+          createdAt: { gte: fyStart, lt: fyEnd }
+        }
+      })
+    : [];
+
+  const monthNames = ['April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'January', 'February', 'March'];
+  const monthBuckets = new Map<string, { grossPaise: number; jobs: number }>();
+  for (const m of monthNames) monthBuckets.set(m, { grossPaise: 0, jobs: 0 });
+
+  let grossPaise = 0;
+  for (const rec of ledgerRecords as any[]) {
+    const amt = Number(rec.amountPaise || 0);
+    grossPaise += amt;
+    const d = new Date(rec.createdAt);
+    const fyIdx = (d.getMonth() + 9) % 12;
+    const bucket = monthBuckets.get(monthNames[fyIdx])!;
+    bucket.grossPaise += amt;
+    bucket.jobs += 1;
+  }
+
+  const commissionPaise = Math.round(grossPaise * commRate);
   const tdsPaise = Math.round(grossPaise * 0.01);
-  const netPaise = grossPaise - commissionPaise - tdsPaise;
+  const netPaise = Math.max(0, grossPaise - commissionPaise - tdsPaise);
 
-  const months = [
-    { month: 'April', grossPaise: Math.round(grossPaise * 0.1), tdsPaise: Math.round(grossPaise * 0.001), platformFeePaise: Math.round(commissionPaise * 0.1), jobs: 4 },
-    { month: 'May', grossPaise: Math.round(grossPaise * 0.12), tdsPaise: Math.round(grossPaise * 0.0012), platformFeePaise: Math.round(commissionPaise * 0.12), jobs: 5 },
-    { month: 'June', grossPaise: Math.round(grossPaise * 0.14), tdsPaise: Math.round(grossPaise * 0.0014), platformFeePaise: Math.round(commissionPaise * 0.14), jobs: 6 },
-    { month: 'July', grossPaise: Math.round(grossPaise * 0.11), tdsPaise: Math.round(grossPaise * 0.0011), platformFeePaise: Math.round(commissionPaise * 0.11), jobs: 4 },
-    { month: 'August', grossPaise: Math.round(grossPaise * 0.15), tdsPaise: Math.round(grossPaise * 0.0015), platformFeePaise: Math.round(commissionPaise * 0.15), jobs: 7 },
-    { month: 'September', grossPaise: Math.round(grossPaise * 0.13), tdsPaise: Math.round(grossPaise * 0.0013), platformFeePaise: Math.round(commissionPaise * 0.13), jobs: 5 },
-    { month: 'October', grossPaise: Math.round(grossPaise * 0.15), tdsPaise: Math.round(grossPaise * 0.0015), platformFeePaise: Math.round(commissionPaise * 0.15), jobs: 6 },
-  ];
+  const months = monthNames.map((month) => {
+    const b = monthBuckets.get(month)!;
+    return {
+      month,
+      grossPaise: b.grossPaise,
+      tdsPaise: Math.round(b.grossPaise * 0.01),
+      platformFeePaise: Math.round(b.grossPaise * commRate),
+      jobs: b.jobs,
+    };
+  });
 
   return reply.status(200).send({
     success: true,
@@ -11258,7 +11287,7 @@ export async function updateExtraWorkQuoteStatusHandler(request: FastifyRequest,
       if (prisma?.financialLedger?.findUnique) {
         const existing = await prisma.financialLedger.findUnique({
           where: { id: ledgerId }
-        }).catch(() => null);
+        });
         if (existing) {
           quote.status = 'EXECUTED';
           quote.ledgerTransactionId = existing.id;

@@ -347,3 +347,10 @@ Verification on 2026-11-28: backend typecheck and build passed; the full backend
 > **Prompt for Batch 5:**  
 > "Audit all 22 backend test files containing `describe.skip` in `backend/src/tests/` (including `step43_admin_ops_consoles.test.ts`, `admin-feature-flags-view-as.test.ts`, and `step46_admin_feature_flags.test.ts`). Unskip suites, configure necessary mock fixtures, and ensure all tests pass cleanly under Jest. In `backend/prisma/migrations/20261108000000_seed_customer_services/migration.sql`, wrap all `INSERT INTO \"Service\"` statements with `ON CONFLICT (\"id\") DO NOTHING;` to guarantee migration idempotency."
 
+
+
+## Admin-Polish Verification (2026-11-30, branch `admin-polish`, DB `fixkaro_test_b`)
+- **Today at a glance (`GET /api/v1/admin/today` & `admin_dashboard_view.dart`)**: All 9 counts verified against real DB rows (`bookingsToday`, `unassignedBookings`, `lateBookings`, `onlineWorkers`, `openSos`, `failedRefunds`, `cashDuePaise`, `pendingKyc`, `ticketsBreachingSla`) in `backend/tests/admin_polish_real_db.test.ts`.
+- **Fake-data sweep**: Removed synthetic/hardcoded figures from `admin.controller.ts` (`workerPayoutsPaise`), `money-hub.controller.ts` (`commissions/simulate`), `analytics.controller.ts` (all KPI/funnel/cancellation/utilization/repeat/margin/supply-demand/export handlers), `workers-360.controller.ts` (`completionRate`/`ratingAvg` fallback), `worker.controller.ts` (commission rate, tax-document ledger baseline & monthly breakdown), and `dev.routes.ts` (`serviceCategory`).
+- **P2 Runtime Role x Route Matrix**: Audited every ON `/api/v1/admin/*` route via `backend/tests/p2_runtime_rbac_matrix.test.ts`; fixed `attendance.routes.ts`, `warranty.routes.ts`, `admin.routes.ts`, and `rbac.helper.ts`.
+- **P3 Benchmark (20,000 bookings / 2,000 workers / 5,000 tickets on `fixkaro_test_b`)**: All 8 main admin endpoints < 200 ms (p50 3.1–163.3 ms, p95 3.9–180.0 ms).
