@@ -1165,7 +1165,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
 
     const exportsDir = path.resolve(getExportsDir());
     const targetPath = path.resolve(job.filePath);
-    if (!targetPath.startsWith(exportsDir)) {
+    if (!targetPath.startsWith(exportsDir + path.sep)) {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Invalid file path.' } });
     }
 

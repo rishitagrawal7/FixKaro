@@ -163,8 +163,11 @@ export function decryptTotpSecret(encrypted: string, jwtSecret: string): string 
   const key = deriveKey(jwtSecret);
   const iv = Buffer.from(parts[0], 'hex');
   const tag = Buffer.from(parts[1], 'hex');
+  if (tag.length !== 16) {
+    throw new Error('Invalid TOTP GCM auth tag length');
+  }
   const data = Buffer.from(parts.slice(2).join(':'), 'hex');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
   decipher.setAuthTag(tag);
   return decipher.update(data).toString('utf8') + decipher.final('utf8');
 }
