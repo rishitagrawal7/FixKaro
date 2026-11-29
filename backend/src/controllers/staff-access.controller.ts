@@ -1,5 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
+import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 import {
   RBAC_MODULES,
   RBAC_ACTIONS,
@@ -287,6 +288,7 @@ export async function getAdminStaffDetailHandler(request: FastifyRequest, reply:
       }
     });
   } catch (err: any) {
+    rethrowIfPrismaError(err);
     return reply.status(500).send({
       success: false,
       error: { code: 'STAFF_DETAIL_FAILED', message: err?.message || 'Failed to fetch staff detail.', requestId: request.id }

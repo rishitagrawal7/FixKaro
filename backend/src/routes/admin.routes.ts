@@ -1415,7 +1415,14 @@ export async function adminRoutes(fastify: FastifyInstance) {
 
   fastify.post('/api/v1/admin/approvals/requests/:id/process', { preHandler: [requireAuth, requireRole('ADMIN')] }, async (request: any, reply: any) => {
     const { id } = request.params as any;
-    const { decision, rejectionReason } = (request.body as any) || {};
+    const { decision: rawDecision, rejectionReason } = (request.body as any) || {};
+    const decision = typeof rawDecision === 'string' ? rawDecision.trim().toUpperCase() : '';
+    if (!['APPROVED', 'REJECTED'].includes(decision)) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'decision must be APPROVED or REJECTED', requestId: request.id }
+      });
+    }
     const prisma = (fastify as any).prisma || (request as any).server?.prisma || (request as any).prisma;
     const currentUserId = request.user?.userId || request.user?.id;
 
@@ -3702,7 +3709,7 @@ fastify.patch('/api/v1/admin/incidents/response-center/:id/status', { preHandler
   const { id } = request.params as any;
   const b = (request.body as any) || {};
   const prisma = (fastify as any).prisma;
-  await (prisma as any)?.auditLog?.create?.({ data: { action: 'INCIDENT_STATUS_UPDATED', entityId: id, timestamp: new Date() } });
+  await (prisma as any)?.auditLog?.create?.({ data: { actorId: request.user?.userId || request.user?.id, action: 'INCIDENT_STATUS_UPDATED', entityType: 'Incident', entityId: id, newState: { status: b.status, note: b.note } } }).catch(() => {});
   return reply.send({ success: true, data: { id, status: b.status, note: b.note } });
 });
 
@@ -3710,7 +3717,7 @@ fastify.post('/api/v1/admin/incidents/response-center/:id/postmortem', { preHand
   const { id } = request.params as any;
   const b = (request.body as any) || {};
   const prisma = (fastify as any).prisma;
-  await (prisma as any)?.auditLog?.create?.({ data: { action: 'INCIDENT_POSTMORTEM_SUBMITTED', entityId: id, timestamp: new Date() } });
+  await (prisma as any)?.auditLog?.create?.({ data: { actorId: request.user?.userId || request.user?.id, action: 'INCIDENT_POSTMORTEM_SUBMITTED', entityType: 'Incident', entityId: id, newState: b } }).catch(() => {});
   return reply.send({ success: true, data: { id, postmortem: b, submittedAt: new Date() } });
 });
 

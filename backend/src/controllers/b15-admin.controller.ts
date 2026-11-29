@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import crypto from 'crypto';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
+import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 
 export async function registerB15AdminRoutes(fastify: FastifyInstance) {
   const prisma = (fastify as any).prisma;
@@ -294,7 +295,7 @@ export async function registerB15AdminRoutes(fastify: FastifyInstance) {
       });
       await writeAudit(request, 'UPDATE_SERVICE_AREA_OPS', 'ServiceArea', id, old, updated, reason || pauseReason || 'Area ops updated');
       return reply.send({ success: true, data: updated });
-    } catch (e: any) { return reply.status(500).send({ success: false, error: e.message }); }
+    } catch (e: any) { rethrowIfPrismaError(e); return reply.status(500).send({ success: false, error: e.message }); }
   });
 
   fastify.post('/api/v1/admin/service-areas-ops/check-booking-allowed', { preHandler: [requireAuth] }, async (request: any, reply: any) => {
@@ -369,7 +370,7 @@ export async function registerB15AdminRoutes(fastify: FastifyInstance) {
       });
       await writeAudit(request, 'UPDATE_SERVICE_PRICING_NOTES', 'Service', id, { competitorNotes: old.competitorNotes }, { competitorNotes }, reason || 'Updated competitor notes');
       return reply.send({ success: true, data: { id: updated.id, competitorNotes: updated.competitorNotes, minMarginPct: updated.minMarginPct } });
-    } catch (e: any) { return reply.status(500).send({ success: false, error: e.message }); }
+    } catch (e: any) { rethrowIfPrismaError(e); return reply.status(500).send({ success: false, error: e.message }); }
   });
 
   // =========================================================================

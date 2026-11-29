@@ -599,9 +599,28 @@ export async function registerB17AppControlExtendedRoutes(fastify: FastifyInstan
   });
 
   // ── 11. CONFIG LIFECYCLE ─────────────────────────────────────────────────
+  const ensureConfigLifecycleTable = async () => {
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS config_lifecycle (
+        id TEXT PRIMARY KEY,
+        config_key TEXT UNIQUE NOT NULL,
+        draft_values TEXT,
+        published_values TEXT,
+        version INT DEFAULT 0,
+        status TEXT DEFAULT 'DRAFT',
+        scheduled_publish_at TEXT,
+        approve_required BOOLEAN DEFAULT FALSE,
+        approved_by TEXT,
+        created_by TEXT,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `;
+  };
+
   fastify.get('/api/v1/admin/config-lifecycle', {
     preHandler: [requireAuth, requirePermission('app_config:view')]
   }, async (req: any, reply) => {
+    await ensureConfigLifecycleTable();
     const { configKey } = req.query as any;
     const rows = configKey
       ? await prisma.$queryRaw`SELECT * FROM config_lifecycle WHERE config_key=${configKey} ORDER BY updated_at DESC LIMIT 50`
@@ -613,11 +632,15 @@ export async function registerB17AppControlExtendedRoutes(fastify: FastifyInstan
     preHandler: [requireAuth, requirePermission('app_config:edit')]
   }, async (req: any, reply) => {
     const { configKey } = req.params;
-    const { draftValues, scheduledPublishAt, approveRequired } = req.body as any;
+    const { draftValues, scheduledPublishAt, approveRequired } = (req.body as any) || {};
+    if (!draftValues || typeof draftValues !== 'object') {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'draftValues object is required' } });
+    }
+    await ensureConfigLifecycleTable();
     await prisma.$executeRaw`
       INSERT INTO config_lifecycle (id, config_key, draft_values, status, scheduled_publish_at, approve_required, created_by, updated_at)
-      VALUES (gen_random_uuid()::text, ${configKey}, ${JSON.stringify(draftValues ?? {})}, 'DRAFT', ${scheduledPublishAt ?? null}, ${approveRequired ?? false}, ${req.user?.name || 'Admin'}, NOW())
-      ON CONFLICT (config_key) DO UPDATE SET draft_values=${JSON.stringify(draftValues ?? {})}, status='DRAFT', scheduled_publish_at=${scheduledPublishAt ?? null}, approve_required=${approveRequired ?? false}, created_by=${req.user?.name || 'Admin'}, updated_at=NOW()
+      VALUES (gen_random_uuid()::text, ${configKey}, ${JSON.stringify(draftValues)}, 'DRAFT', ${scheduledPublishAt ?? null}, ${approveRequired ?? false}, ${req.user?.name || 'Admin'}, NOW())
+      ON CONFLICT (config_key) DO UPDATE SET draft_values=${JSON.stringify(draftValues)}, status='DRAFT', scheduled_publish_at=${scheduledPublishAt ?? null}, approve_required=${approveRequired ?? false}, created_by=${req.user?.name || 'Admin'}, updated_at=NOW()
     `;
     return reply.send({ success: true });
   });

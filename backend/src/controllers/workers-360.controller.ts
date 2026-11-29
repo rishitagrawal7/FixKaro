@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 
 // In-memory fallback stores for test isolation and unmigrated test DBs
 const memoryWorkers: Map<string, any> = new Map();
@@ -745,6 +746,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
       }).catch(() => {});
       return reply.send({ success: true, message: 'Worker sessions revoked' });
     } catch (err: any) {
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -762,6 +764,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
       }).catch(() => {});
       return reply.send({ success: true, message: 'Worker device tokens reset' });
     } catch (err: any) {
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });

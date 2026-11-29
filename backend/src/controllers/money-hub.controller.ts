@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -460,6 +461,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       reply.header('Content-Disposition', `attachment; filename="bank-transfer-${batch.batchNumber}.csv"`);
       return reply.send(csv);
     } catch (err: any) {
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -671,6 +673,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       reply.header('Content-Disposition', `attachment; filename="money-hub-${type}-${Date.now()}.csv"`);
       return reply.send(csv);
     } catch (err: any) {
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -830,6 +833,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) } });
     } catch (err: any) {
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -852,6 +856,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) } });
     } catch (err: any) {
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -865,6 +870,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) }, message: 'Gateway status verified and synchronized' });
     } catch (err: any) {
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });

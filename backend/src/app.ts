@@ -306,18 +306,59 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     app.register(devOtpRoutes);
   }
 
+  const registeredRoutes: Array<{ method: string; url: string }> = [];
+  app.addHook('onRoute', (routeOptions) => {
+    const methods = Array.isArray(routeOptions.method) ? routeOptions.method : [routeOptions.method];
+    for (const m of methods) {
+      if (m !== 'HEAD') {
+        registeredRoutes.push({ method: String(m).toUpperCase(), url: routeOptions.url });
+      }
+    }
+  });
+  app.decorate('registeredRoutes', registeredRoutes);
+
   // Global Structured Error Handler
   app.setErrorHandler((error: any, request, reply) => {
-    const statusCode = error?.statusCode || 500;
+    let statusCode = error?.statusCode || 500;
 
     // Sanitize Prisma/DB errors — never leak SQL, schema, or connection details
     const isPrismaError = error?.constructor?.name?.startsWith('Prisma') ||
       error?.code?.startsWith('P') ||
       error?.meta != null;
 
-    const safeCode = isPrismaError
+    let safeCode = isPrismaError
       ? 'DATABASE_ERROR'
       : (error?.code || (statusCode === 429 ? 'RATE_LIMIT_EXCEEDED' : 'INTERNAL_SERVER_ERROR'));
+
+    let rawMessage = (statusCode >= 500 || isPrismaError) && env.NODE_ENV === 'production'
+      ? 'An internal server error occurred.'
+      : (isPrismaError ? 'A database error occurred.' : (error?.message || 'An error occurred'));
+
+    if (error?.code === 'P2023') {
+      statusCode = 400;
+      safeCode = 'INVALID_ID';
+      rawMessage = 'Invalid identifier format.';
+    } else if (error?.code === 'P2025') {
+      statusCode = 404;
+      safeCode = 'NOT_FOUND';
+      rawMessage = 'Requested resource was not found.';
+    } else if (error?.code === 'P2002') {
+      statusCode = 409;
+      safeCode = 'CONFLICT';
+      rawMessage = 'Resource already exists.';
+    } else if (error?.code === 'P2000') {
+      statusCode = 400;
+      safeCode = 'VALIDATION_ERROR';
+      rawMessage = 'Input value exceeds maximum allowed length.';
+    } else if (error?.code === 'P2003') {
+      statusCode = 400;
+      safeCode = 'INVALID_REFERENCE';
+      rawMessage = 'Referenced resource does not exist.';
+    } else if (error?.validation || error?.name === 'ZodError') {
+      statusCode = 400;
+      safeCode = 'VALIDATION_ERROR';
+      rawMessage = 'Invalid request parameters.';
+    }
 
     const sanitizeMessage = (msg: string): string => {
       if (!msg) return 'An error occurred.';
@@ -325,10 +366,6 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
         .replace(/(password|secret|jwt|token|otp|api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|authorization|access[_-]?code|gate[_-]?code|phone|phone[_-]?number)=[\w\-\.\:\+\/]+/gi, '$1=[REDACTED]')
         .replace(/("(?:password|secret|jwt|token|otp|apiKey|api_key|authToken|accessToken|refreshToken|authorization|accessCode|gateCode|phone|phoneNumber|panNumber|aadharNumber)"):\s*"[^"]+"/gi, '$1: "[REDACTED]"');
     };
-
-    const rawMessage = (statusCode >= 500 || isPrismaError) && env.NODE_ENV === 'production'
-      ? 'An internal server error occurred.'
-      : (isPrismaError ? 'A database error occurred.' : (error?.message || 'An error occurred'));
 
     const safeMessage = sanitizeMessage(rawMessage);
 

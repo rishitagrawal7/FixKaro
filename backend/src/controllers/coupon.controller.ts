@@ -2,6 +2,7 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { z } from 'zod';
+import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 
 // ─── In-memory fallback (used only when DB table doesn't exist yet) ───────────
 export interface CouponData {
@@ -348,6 +349,7 @@ export async function adminGetCouponRedemptionsHandler(request: FastifyRequest, 
     });
     return reply.status(200).send({ success: true, data: redemptions });
   } catch (err: any) {
+    rethrowIfPrismaError(err);
     return reply.status(500).send({ success: false, error: { code: 'DB_ERROR', message: err.message } });
   }
 }

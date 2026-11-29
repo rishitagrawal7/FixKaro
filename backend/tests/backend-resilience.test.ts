@@ -380,8 +380,9 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { status: 'EXECUTED' },
     });
 
-    // Unrelated constraint violation MUST rethrow (500) rather than returning 409 ALREADY_EXECUTED
-    expect(res.statusCode).toBe(500);
+    // Unrelated constraint violation MUST rethrow to global P2002 handler (409 CONFLICT) rather than returning 409 ALREADY_EXECUTED
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.payload).error?.code).toBe('CONFLICT');
     mockPrisma.simulateUnrelatedP2002 = false;
   });
 
@@ -464,8 +465,11 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
     };
     const shutdownC = createGracefulShutdown(mockAppC as any, mockPrismaA as any, mockExit, 50); // 50ms timeout
     const shutdownPromiseC = shutdownC('SIGTERM');
-    // Wait 70ms for timer
-    await new Promise((r) => setTimeout(r, 70));
+    // Wait for graceful shutdown timer (bounded poll, resilient under load)
+    const deadline = Date.now() + 2000;
+    while (exitCode === null && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
     expect(exitCode).toBe(1);
     hangResolve!();
     await shutdownPromiseC;
