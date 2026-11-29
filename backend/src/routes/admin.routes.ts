@@ -143,7 +143,7 @@ function resolveModuleAndAction(path: string, method: string): { module: RbacMod
   }
 
   let mod: RbacModule | null = null;
-  if (path.startsWith('/api/v1/admin/dashboard')) mod = 'dashboard';
+  if (path.startsWith('/api/v1/admin/dashboard') || path.startsWith('/api/v1/admin/alerts')) mod = 'dashboard';
   else if (path.startsWith('/api/v1/admin/bookings') || path.startsWith('/api/v1/admin/bookings-center')) mod = 'bookings';
   else if (path.startsWith('/api/v1/admin/dispatch') || path.startsWith('/api/v1/admin/operations')) mod = 'dispatch';
   else if (path.startsWith('/api/v1/admin/kyc')) mod = 'kyc';

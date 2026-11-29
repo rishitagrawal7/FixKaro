@@ -210,6 +210,7 @@ export function getPresetPermissions(role: string): string[] {
     perms.add('customers:view');
     perms.add('dashboard:view');
     perms.add('audit:view');
+    perms.add('audit_logs:view');
     perms.add('reports:view');
     perms.add('services:view');
     perms.add('settings:view');
@@ -249,7 +250,7 @@ export function hasPermission(userPerms: Set<string>, requestedPerm: string): bo
   if (userPerms.has('payments:refund') && (requestedPerm === 'refunds:create' || requestedPerm === 'refunds:approve' || requestedPerm === 'payments:refund')) return true;
   if (userPerms.has('services:manage') && requestedPerm.startsWith('services:')) return true;
   if (userPerms.has('bookings:manage') && requestedPerm.startsWith('bookings:')) return true;
-  if (userPerms.has('workers:manage') && requestedPerm.startsWith('workers:')) return true;
+  if (userPerms.has('workers:manage') && requestedPerm.startsWith('workers:') && requestedPerm !== 'workers:payouts') return true;
   if (userPerms.has('customers:manage') && requestedPerm.startsWith('customers:')) return true;
   if (userPerms.has('staff:manage') && requestedPerm.startsWith('staff:')) return true;
 

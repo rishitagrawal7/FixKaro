@@ -835,7 +835,7 @@ export async function getAdminWorkersHandler(request: FastifyRequest, reply: Fas
 }
 
 export async function adminUpdateWorkerVerificationHandler(request: FastifyRequest, reply: FastifyReply) {
-  if (request.user?.role !== 'ADMIN') {
+  if (!request.user || !['SUPER_ADMIN', 'ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
     return reply.status(403).send({
       success: false,
       error: {
