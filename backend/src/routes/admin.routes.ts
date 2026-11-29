@@ -561,8 +561,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/admin/operations/command-center', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminOperationsCommandCenterHandler as any));
 
   // 2. Dispatch / Assignment Board
-  fastify.get('/api/v1/admin/dispatch/board', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminDispatchBoardHandler as any));
-  fastify.post('/api/v1/admin/dispatch/assign', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (adminDispatchAssignWorkerHandler as any));
+  fastify.get('/api/v1/admin/dispatch/board', { preHandler: [requireAuth, requirePermission('dispatch:view')] }, (getAdminDispatchBoardHandler as any));
+  fastify.post('/api/v1/admin/dispatch/assign', { preHandler: [requireAuth, requirePermission('bookings:assign')] }, (adminDispatchAssignWorkerHandler as any));
 
   // 3. Dispute & Escalation Center
   fastify.get('/api/v1/admin/disputes/queue', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminDisputesQueueHandler as any));

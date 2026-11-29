@@ -297,6 +297,7 @@ class CrossAppMockPrisma {
     }
     return fn;
   };
+  $queryRaw = async () => [];
 }
 
 describe('FIXKARO — Cross-App Production Integration Audit (P0 & P1)', () => {
@@ -358,8 +359,10 @@ describe('FIXKARO — Cross-App Production Integration Audit (P0 & P1)', () => {
         userId: workerAUserId,
         fullName: 'Vikram Singh',
         verificationStatus: VerificationStatus.VERIFIED,
+        accountStatus: 'ACTIVE',
         isOnline: true,
         ratingAvg: 4.8,
+        maxConcurrentJobs: 1,
         totalJobs: 12,
         todayEarnings: 0,
         weeklyEarnings: 0,
@@ -370,8 +373,10 @@ describe('FIXKARO — Cross-App Production Integration Audit (P0 & P1)', () => {
         userId: workerBUserId,
         fullName: 'Ramesh Kumar',
         verificationStatus: VerificationStatus.VERIFIED,
+        accountStatus: 'ACTIVE',
         isOnline: true,
         ratingAvg: 4.5,
+        maxConcurrentJobs: 1,
         totalJobs: 5,
         todayEarnings: 0,
         weeklyEarnings: 0,
@@ -547,6 +552,7 @@ describe('FIXKARO — Cross-App Production Integration Audit (P0 & P1)', () => {
       payload: {
         bookingId: conflictBooking.id,
         workerId: workerAProfileId,
+        reason: 'Automated overlap regression check',
       },
     });
 

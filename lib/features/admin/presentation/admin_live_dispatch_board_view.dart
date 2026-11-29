@@ -47,8 +47,8 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
     }
   }
 
-  Future<void> _handleManualAssign(String bookingId, String bookingRef) async {
-    final workers = (_boardData?['workerWorkload'] as List? ?? []);
+  Future<void> _handleManualAssign(String bookingId, String bookingRef, [List? suggestions]) async {
+    final workers = suggestions ?? (_boardData?['workerWorkload'] as List? ?? []);
     String? selectedWorkerId;
     final reasonCtrl = TextEditingController();
     String? err;
@@ -71,11 +71,19 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                   hint: const Text('Select eligible worker (no default)', style: TextStyle(color: Colors.white54)),
                   dropdownColor: const Color(0xFF0F172A),
                   style: const TextStyle(color: Colors.white),
-                  items: workers.map<DropdownMenuItem<String>>((w) {
+                  items: workers.where((w) {
+                    final currentJobs = int.tryParse((w['currentJobs'] ?? w['activeJobCount'] ?? 0).toString()) ?? 0;
+                    final maxJobs = int.tryParse((w['maxConcurrentJobs'] ?? 0).toString()) ?? 0;
+                    return maxJobs > currentJobs;
+                  }).map<DropdownMenuItem<String>>((w) {
                     final wid = (w['workerId'] ?? w['id'] ?? '').toString();
+                    final distance = w['distanceKm'] == null ? '' : ' • ${(w['distanceKm'] as num).toStringAsFixed(1)} km';
                     return DropdownMenuItem(
                       value: wid,
-                      child: Text('${w['fullName'] ?? 'Technician'} (${w['activeJobCount'] ?? 0} active)'),
+                      child: Text(
+                        '${w['fullName'] ?? 'Technician'} • ${w['currentJobs'] ?? w['activeJobCount'] ?? 0}/${w['maxConcurrentJobs']} jobs • ${w['isOnline'] == true ? 'online' : 'offline'} • ★ ${w['ratingAvg'] ?? 0}$distance',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   }).toList(),
                   onChanged: (v) => setD(() => selectedWorkerId = v),
@@ -112,7 +120,7 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                         if (!ok) throw Exception('Assignment failed');
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Assigned & customer notified')));
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Booking assigned')));
                         }
                         _loadBoard();
                       } catch (e) {
@@ -293,7 +301,11 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                                 SizedBox(
                                   width: double.infinity,
                                   child: ElevatedButton(
-                                    onPressed: () => _handleManualAssign(id, ref),
+                                    onPressed: () => _handleManualAssign(
+                                      id,
+                                      ref,
+                                      item['suggestedWorkers'] is List ? item['suggestedWorkers'] as List : null,
+                                    ),
                                     child: const Text('Assign', style: TextStyle(fontSize: 11)),
                                   ),
                                 ),
@@ -321,7 +333,7 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
     final issues = (b['issuesQueue'] as List? ?? b['lateAlerts'] as List? ?? []);
     final workers = (b['workerWorkload'] as List? ?? []).where((w) {
       if (_workerFilter == 'ONLINE') return w['isOnline'] == true;
-      if (_workerFilter == 'IDLE') return (w['activeJobCount'] ?? 0) == 0;
+      if (_workerFilter == 'IDLE') return (w['currentJobs'] ?? w['activeJobCount'] ?? 0) == 0;
       return true;
     }).toList();
 
@@ -381,7 +393,11 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                   ElevatedButton(
                     onPressed: () {
                       final first = issues.first as Map? ?? {};
-                      _handleManualAssign((first['id'] ?? '').toString(), (first['bookingReference'] ?? '').toString());
+                      _handleManualAssign(
+                        (first['id'] ?? '').toString(),
+                        (first['bookingReference'] ?? '').toString(),
+                        first['suggestedWorkers'] is List ? first['suggestedWorkers'] as List : null,
+                      );
                     },
                     child: const Text('1-Click Reassign + Notify'),
                   ),

@@ -3980,21 +3980,44 @@ export async function getAdminOperationsCommandCenterHandler(request: FastifyReq
 }
 
 // ── 2. DISPATCH / ASSIGNMENT BOARD ─────────────────────────────────────────
+function dispatchDistanceKm(
+  fromLatitude: number | null | undefined,
+  fromLongitude: number | null | undefined,
+  toLatitude: number | null | undefined,
+  toLongitude: number | null | undefined
+): number | null {
+  if ([fromLatitude, fromLongitude, toLatitude, toLongitude].some(value => value == null || !Number.isFinite(value))) {
+    return null;
+  }
+
+  const radians = (value: number) => value * Math.PI / 180;
+  const latitudeDelta = radians(toLatitude! - fromLatitude!);
+  const longitudeDelta = radians(toLongitude! - fromLongitude!);
+  const a = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(fromLatitude!)) * Math.cos(radians(toLatitude!)) * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export async function getAdminDispatchBoardHandler(request: FastifyRequest, reply: FastifyReply) {
-  if (!request.user || !['SUPER_ADMIN', 'ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
+  if (!request.user || !['SUPER_ADMIN', 'ADMIN', 'STAFF', 'OPS'].includes(request.user.role)) {
     return reply.status(403).send({
       success: false,
-      error: { code: 'FORBIDDEN', message: 'Admin or Staff access required.', requestId: request.id }
+      error: { code: 'FORBIDDEN', message: 'Dispatch view permission required.', requestId: request.id }
     });
   }
 
   const prisma = getPrisma();
+  const activeStatuses: BookingStatus[] = [
+    BookingStatus.ASSIGNED,
+    BookingStatus.WORKER_EN_ROUTE,
+    BookingStatus.WORK_IN_PROGRESS
+  ];
 
-  const [unassignedBookings, allActiveBookings, workers, serviceAreas] = await Promise.all([
+  const [unassignedBookings, workers] = await Promise.all([
     prisma.booking.findMany({
       where: {
-        // Unassigned = CONFIRMED or ASSIGNING_WORKER, no active worker found via auditLog
-        status: { in: ['CONFIRMED', 'ASSIGNING_WORKER', 'PENDING_PAYMENT'] }
+        status: { in: ['CONFIRMED', 'ASSIGNING_WORKER'] },
+        workerId: null
       },
       include: {
         customer: true,
@@ -4002,49 +4025,25 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
         bookingItems: { include: { service: true } }
       },
       orderBy: { scheduledStartTime: 'asc' }
-    }).catch(() => []),
-    prisma.booking.findMany({
-      where: {
-        status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] }
-      },
-      select: { id: true, scheduledStartTime: true, status: true }
-    }).catch(() => []),
+    }),
     prisma.workerProfile.findMany({
       where: {
-        verificationStatus: 'VERIFIED'
+        verificationStatus: 'VERIFIED',
+        accountStatus: 'ACTIVE'
       },
-      include: { user: true }
-    }).catch(() => []),
-    (prisma as any).workerServiceAreaRecord?.findMany ? (prisma as any).workerServiceAreaRecord.findMany().catch(() => []) : []
+      include: {
+        user: true,
+        assignedBookings: {
+          where: { status: { in: activeStatuses } },
+          select: { id: true }
+        }
+      },
+      orderBy: [{ isOnline: 'desc' }, { ratingAvg: 'desc' }]
+    })
   ]);
 
-  // Derive per-worker active job count from auditLog (Booking has no workerId field)
-  // Get the most recent dispatch assignment audit entries for active booking IDs
-  const activeBookingIds = (allActiveBookings as any[]).map((b: any) => b.id);
-  let workerActiveJobMap: Record<string, number> = {};
-  if (activeBookingIds.length > 0) {
-    try {
-      const assignmentLogs = await prisma.auditLog.findMany({
-        where: {
-          entityId: { in: activeBookingIds },
-          action: { in: ['WORKER_DISPATCH_ASSIGNED', 'ADMIN_WORKER_ASSIGNED', 'WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
-      });
-      // Keep only latest assignment per booking
-      const seen = new Set<string>();
-      for (const log of assignmentLogs) {
-        if (!log.entityId || seen.has(log.entityId)) continue;
-        seen.add(log.entityId);
-        const wProfileId = (log.newState as any)?.workerProfileId;
-        if (wProfileId) workerActiveJobMap[wProfileId] = (workerActiveJobMap[wProfileId] || 0) + 1;
-      }
-    } catch { /* auditLog may not exist in all envs */ }
-  }
-
-  // Compute workload per worker
   const workerWorkload = workers.map((w: any) => {
-    const workerAreas = (serviceAreas as any[]).filter((a: any) => a.workerId === w.userId);
+    const currentJobs = w.assignedBookings?.length ?? 0;
     return {
       workerId: w.id,
       userId: w.userId,
@@ -4052,10 +4051,13 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
       phone: w.user?.phone ? `••••••${w.user.phone.slice(-4)}` : null,
       verificationStatus: w.verificationStatus,
       isOnline: w.isOnline,
-      currentJobs: workerActiveJobMap[w.id] || 0,
-      maxConcurrentJobs: 3,
-      ratingAvg: Number(w.ratingAvg || 5.0),
-      serviceAreas: workerAreas.map((a: any) => a.pincode || a.areaName)
+      currentJobs,
+      activeJobCount: currentJobs,
+      maxConcurrentJobs: w.maxConcurrentJobs,
+      ratingAvg: Number(w.ratingAvg),
+      currentLat: w.currentLat,
+      currentLng: w.currentLng,
+      serviceAreas: [w.pincode, w.city].filter(Boolean)
     };
   });
 
@@ -4065,11 +4067,26 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
     status: b.status,
     scheduledStartTime: b.scheduledStartTime,
     customerName: b.customer?.fullName || 'Customer',
-    serviceTitle: b.bookingItems?.[0]?.service?.title || 'General Maintenance',
-    city: b.address?.city || 'Bangalore',
+    serviceTitle: b.bookingItems?.[0]?.service?.title || 'Service',
+    city: b.address?.city || '',
     pincode: b.address?.pincode || '',
     addressLine: b.address?.addressLine1 || '',
-    totalRupees: (Number(b.totalPaise || 0) / 100)
+    totalRupees: Number(b.totalPaise || 0) / 100,
+    suggestedWorkers: workerWorkload.map((worker: any) => ({
+      ...worker,
+      distanceKm: dispatchDistanceKm(
+        b.address?.latitude,
+        b.address?.longitude,
+        worker.currentLat,
+        worker.currentLng
+      )
+    })).sort((a: any, b: any) =>
+      Number(b.isOnline) - Number(a.isOnline)
+      || Number(a.currentJobs >= a.maxConcurrentJobs) - Number(b.currentJobs >= b.maxConcurrentJobs)
+      || (a.distanceKm ?? Number.POSITIVE_INFINITY) - (b.distanceKm ?? Number.POSITIVE_INFINITY)
+      || b.ratingAvg - a.ratingAvg
+      || a.currentJobs - b.currentJobs
+    )
   }));
 
   return reply.status(200).send({
@@ -4083,25 +4100,28 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
 }
 
 export async function adminDispatchAssignWorkerHandler(request: FastifyRequest, reply: FastifyReply) {
-  if (!request.user || !['SUPER_ADMIN', 'ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
+  if (!request.user || !['SUPER_ADMIN', 'ADMIN', 'STAFF', 'OPS'].includes(request.user.role)) {
     return reply.status(403).send({
       success: false,
-      error: { code: 'FORBIDDEN', message: 'Admin or Staff access required.', requestId: request.id }
+      error: { code: 'FORBIDDEN', message: 'Booking assignment permission required.', requestId: request.id }
     });
   }
 
-  const { bookingId, workerId, reason, reassignment } = (request.body as any) || {};
-
-  if (!bookingId || !workerId) {
+  const parsed = z.object({
+    bookingId: z.string().uuid(),
+    workerId: z.string().uuid(),
+    reason: z.string().trim().min(3).max(500),
+    reassignment: z.boolean().default(false)
+  }).safeParse(request.body);
+  if (!parsed.success) {
     return reply.status(400).send({
       success: false,
-      error: { code: 'INVALID_INPUT', message: 'bookingId and workerId are required.', requestId: request.id }
+      error: { code: 'INVALID_INPUT', message: 'Valid bookingId, workerId, and a reason of at least 3 characters are required.', requestId: request.id }
     });
   }
+  const { bookingId, workerId, reason, reassignment } = parsed.data;
 
   const prisma = getPrisma();
-
-  // Validate Worker
   const worker = await prisma.workerProfile.findUnique({
     where: { id: workerId }
   });
@@ -4113,20 +4133,19 @@ export async function adminDispatchAssignWorkerHandler(request: FastifyRequest, 
     });
   }
 
-  if (worker.verificationStatus === 'SUSPENDED' || (worker as any).accountStatus === 'SUSPENDED' || (worker as any).accountStatus === 'BANNED') {
+  if (worker.verificationStatus === 'SUSPENDED' || worker.accountStatus !== 'ACTIVE') {
     return reply.status(400).send({
       success: false,
       error: { code: 'WORKER_SUSPENDED', message: 'Cannot assign a suspended or banned worker.', requestId: request.id }
     });
   }
-  if (worker.verificationStatus !== 'VERIFIED' && (worker.verificationStatus as any) !== 'APPROVED') {
+  if (worker.verificationStatus !== 'VERIFIED') {
     return reply.status(400).send({
       success: false,
       error: { code: 'WORKER_KYC_NOT_APPROVED', message: 'Cannot assign a worker whose KYC is not approved.', requestId: request.id }
     });
   }
 
-  // Validate Booking
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId }
   });
@@ -4138,80 +4157,108 @@ export async function adminDispatchAssignWorkerHandler(request: FastifyRequest, 
     });
   }
 
-  // Prevent assignment to a non-assignable status booking
-  if (['COMPLETED', 'CANCELLED'].includes(booking.status)) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'TERMINAL_BOOKING', message: 'Cannot assign a worker to a completed or cancelled booking.', requestId: request.id }
+  if (booking.workerId === worker.id && booking.status === BookingStatus.ASSIGNED) {
+    return reply.status(200).send({
+      success: true,
+      message: `Technician ${worker.fullName} is already assigned.`,
+      data: { bookingId: booking.id, workerId: worker.id, assignedWorkerProfileId: worker.id, status: booking.status }
     });
   }
 
-  // Prevent assignment conflict: Check if worker has an active job with overlapping time slot (+-60 mins)
-  if (booking.scheduledStartTime) {
-    const bookingTime = new Date(booking.scheduledStartTime).getTime();
-    const sixtyMinutesMs = 60 * 60 * 1000;
-    // Check auditLog for recent assignment of this worker to another active booking
-    const recentAssignment = typeof prisma.auditLog?.findFirst === 'function'
-      ? await prisma.auditLog.findFirst({
-          where: {
-            action: { in: ['ADMIN_WORKER_ASSIGNED', 'WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_REASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] },
-            newState: { path: ['workerProfileId'], equals: worker.id }
-          },
-          orderBy: { createdAt: 'desc' }
-        }).catch(() => null)
-      : null;
-    const conflictingBooking = (recentAssignment && recentAssignment.entityId) ? await prisma.booking.findFirst({
-      where: {
-        id: recentAssignment.entityId,
-        status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] }
-      }
-    }).catch(() => null) : null;
-
-    if (conflictingBooking) {
-      return reply.status(409).send({
-        success: false,
-        error: {
-          code: 'ASSIGNMENT_CONFLICT',
-          message: `Technician has a scheduling conflict with booking #${conflictingBooking.bookingReference}.`,
-          requestId: request.id
-        }
-      });
-    }
+  if (!['CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED'].includes(booking.status)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'BOOKING_NOT_ASSIGNABLE', message: 'Booking is not in an assignable state.', requestId: request.id }
+    });
   }
 
-  // Perform assignment: update booking status only (no workerId column on Booking)
-  const updatedBooking = await prisma.booking.update({
-    where: { id: bookingId },
-    data: { status: BookingStatus.ASSIGNED }
-  });
+  if (booking.workerId && (!reassignment || booking.status !== BookingStatus.ASSIGNED)) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'ALREADY_ASSIGNED', message: 'Use reassignment for a booking that already has a worker.', requestId: request.id }
+    });
+  }
 
-  // Audit trail — workerProfileId stored in newState for future lookups
-  if (typeof prisma.auditLog?.create === 'function') {
-    await prisma.auditLog.create({
+  const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM worker_profiles WHERE id = ${worker.id}::uuid FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    const currentWorker = await tx.workerProfile.findUnique({ where: { id: worker.id } });
+    const currentBooking = await tx.booking.findUnique({ where: { id: bookingId } });
+
+    if (!currentWorker || currentWorker.verificationStatus !== 'VERIFIED'
+        || currentWorker.accountStatus !== 'ACTIVE') {
+      return { error: { status: 400, code: 'WORKER_NOT_ELIGIBLE', message: 'Selected worker is no longer eligible for assignment.' } };
+    }
+    if (!currentBooking) {
+      return { error: { status: 404, code: 'BOOKING_NOT_FOUND', message: 'Target booking no longer exists.' } };
+    }
+    if (currentBooking.status !== booking.status || currentBooking.workerId !== booking.workerId) {
+      return { error: { status: 409, code: 'BOOKING_CHANGED', message: 'Booking changed while assignment was being processed.' } };
+    }
+
+    const activeStatuses = [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS];
+    const overlappingBookings = await tx.booking.findMany({
+      where: {
+        workerId: worker.id,
+        id: { not: booking.id },
+        status: { in: activeStatuses },
+        scheduledStartTime: { lt: booking.scheduledEndTime },
+        scheduledEndTime: { gt: booking.scheduledStartTime }
+      },
+      select: { id: true, bookingReference: true }
+    });
+    if (overlappingBookings.length >= currentWorker.maxConcurrentJobs) {
+      const conflictingBooking = overlappingBookings[0];
+      return {
+        error: {
+          status: 409,
+          code: 'ASSIGNMENT_CONFLICT',
+          message: conflictingBooking
+            ? `Technician has no capacity for this time slot because of booking #${conflictingBooking.bookingReference}.`
+            : 'Technician has no capacity for this time slot.'
+        }
+      };
+    }
+
+    await transitionBookingStatus(tx as any, bookingId, BookingStatus.ASSIGNED, request.user!.userId, reason);
+    const updatedBooking = await tx.booking.update({
+      where: { id: bookingId },
+      data: { workerId: worker.id }
+    });
+    await tx.auditLog.create({
       data: {
         actorId: request.user!.userId,
         action: reassignment ? 'ADMIN_WORKER_REASSIGNED' : 'ADMIN_WORKER_ASSIGNED',
         entityType: 'Booking',
         entityId: bookingId,
-        oldState: { status: booking.status },
+        oldState: { status: booking.status, workerId: booking.workerId },
         newState: {
+          workerId: worker.id,
           workerProfileId: worker.id,
           workerUserId: worker.userId,
           status: BookingStatus.ASSIGNED,
-          reason: reason || 'Admin dispatch board'
+          reason
         }
       }
-    }).catch(() => {});
+    });
+    return { updatedBooking };
+  });
+
+  if ('error' in result && result.error) {
+    return reply.status(result.error.status).send({
+      success: false,
+      error: { code: result.error.code, message: result.error.message, requestId: request.id }
+    });
   }
 
   return reply.status(200).send({
     success: true,
     message: `Technician ${worker.fullName} successfully assigned.`,
     data: {
-      bookingId: updatedBooking.id,
+      bookingId: result.updatedBooking.id,
       workerId: worker.id,
       assignedWorkerProfileId: worker.id,
-      status: updatedBooking.status
+      status: result.updatedBooking.status
     }
   });
 }

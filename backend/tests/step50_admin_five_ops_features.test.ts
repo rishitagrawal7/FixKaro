@@ -62,6 +62,9 @@ class Step50AdminMockPrisma {
     },
   };
 
+  $queryRaw = async () => [];
+  $transaction = async (execute: (tx: any) => Promise<any>) => execute(this);
+
   payment = {
     findUnique: async ({ where }: any) => this.payments.find((p) => p.id === where.id) || null,
     findFirst: async ({ where }: any) => this.payments.find((p) => p.bookingId === where.bookingId) || null,
@@ -123,8 +126,10 @@ describe('Step 50: 5 New Admin/Ops Features Integration Tests', () => {
       userId: uuid('w-u1'),
       fullName: 'Vikram Singh',
       verificationStatus: VerificationStatus.VERIFIED,
+      accountStatus: 'ACTIVE',
       isOnline: true,
       ratingAvg: 4.85,
+      maxConcurrentJobs: 3,
     });
 
     mockPrisma.services.push({

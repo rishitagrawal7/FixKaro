@@ -347,6 +347,75 @@ describe('Item 1 – Pilot-Critical Admin Mutations Smoke Tests (Real DB)', () =
     expect(log).toBeTruthy();
   });
 
+  it('3a. Dispatch assignment persists the worker and audit record on the booking', async () => {
+    const previous = await prisma.booking.findUnique({ where: { id: BOOKING_ID } });
+    await prisma.booking.update({
+      where: { id: BOOKING_ID },
+      data: { status: 'CONFIRMED', workerId: null },
+    });
+
+    try {
+      const forbidden = await app.inject({
+        method: 'POST',
+        url: '/api/v1/admin/dispatch/assign',
+        headers: { authorization: `Bearer ${custToken}` },
+        payload: { bookingId: BOOKING_ID, workerId: WRK_PRF_ID, reason: 'Unauthorized attempt' },
+      });
+      expect(forbidden.statusCode).toBe(403);
+
+      const invalid = await app.inject({
+        method: 'POST',
+        url: '/api/v1/admin/dispatch/assign',
+        headers: { authorization: `Bearer ${opsToken}` },
+        payload: { bookingId: BOOKING_ID, workerId: WRK_PRF_ID },
+      });
+      expect(invalid.statusCode).toBe(400);
+
+      const boardResponse = await app.inject({
+        method: 'GET',
+        url: '/api/v1/admin/dispatch/board',
+        headers: { authorization: `Bearer ${opsToken}` },
+      });
+      expect(boardResponse.statusCode).toBe(200);
+      const boardData = boardResponse.json().data;
+      const dispatchBooking = boardData.unassignedBookings.find((booking: any) => booking.id === BOOKING_ID);
+      expect(dispatchBooking).toBeDefined();
+      const suggestion = dispatchBooking.suggestedWorkers.find((worker: any) => worker.workerId === WRK_PRF_ID);
+      expect(suggestion).toMatchObject({
+        currentJobs: expect.any(Number),
+        activeJobCount: expect.any(Number),
+        maxConcurrentJobs: expect.any(Number),
+      });
+      expect(suggestion.distanceKm).toBeNull();
+
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/v1/admin/dispatch/assign',
+        headers: { authorization: `Bearer ${opsToken}` },
+        payload: {
+          bookingId: BOOKING_ID,
+          workerId: WRK_PRF_ID,
+          reason: 'Real database dispatch regression test',
+        },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const booking = await prisma.booking.findUnique({ where: { id: BOOKING_ID } });
+      expect(booking?.workerId).toBe(WRK_PRF_ID);
+      expect(booking?.status).toBe('ASSIGNED');
+      const log = await prisma.auditLog.findFirst({
+        where: { entityId: BOOKING_ID, action: 'ADMIN_WORKER_ASSIGNED', actorId: OPS_ID },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(log?.newState).toMatchObject({ workerId: WRK_PRF_ID, reason: 'Real database dispatch regression test' });
+    } finally {
+      await prisma.booking.update({
+        where: { id: BOOKING_ID },
+        data: { status: previous!.status, workerId: previous!.workerId },
+      });
+    }
+  });
+
   it('4. Refund issue and retry: ADMIN & FINANCE succeed, OPS/CUSTOMER 403, DB & AuditLog updated', async () => {
     const custRes = await app.inject({
       method: 'POST',
