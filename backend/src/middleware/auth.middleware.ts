@@ -127,11 +127,13 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
     const prisma = (request as any).server?.prisma || (request as any).prisma || getFallbackPrisma();
 
     let effectiveRole = role;
+    let dbUserRole: string | null = null;
     if (prisma?.user?.findUnique) {
       const dbUser = await prisma.user.findUnique({
         where: { id: userId },
         select: { id: true, role: true, isActive: true }
       }).catch(() => null);
+      dbUserRole = dbUser?.role || null;
       if (dbUser && dbUser.isActive === false) {
         return reply.status(401).send({
           success: false,
@@ -142,7 +144,7 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
           }
         });
       }
-      if (dbUser && dbUser.role !== 'ADMIN' && dbUser.role !== 'STAFF') {
+      if (dbUser && dbUser.role !== 'ADMIN' && dbUser.role !== 'STAFF' && (payload as any).isSuperAdmin === true) {
         effectiveRole = dbUser.role;
       }
       // For staff/admin tokens, resolve live role from AdminUser -> AdminUserRole so role changes/revocations take effect immediately
@@ -172,7 +174,7 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
       }
     }
 
-    const canBeSuper = ['ADMIN', 'SUPER_ADMIN'].includes(effectiveRole);
+    const canBeSuper = ['ADMIN', 'SUPER_ADMIN'].includes(effectiveRole) && (!dbUserRole || ['ADMIN', 'STAFF'].includes(dbUserRole));
     const isSuper = canBeSuper && (
       (payload as any).isSuperAdmin === true ||
       ((payload as any).isSuperAdmin !== false && (effectiveRole === 'SUPER_ADMIN' || await checkIsSuperAdmin({ userId, role: effectiveRole }, prisma)))

@@ -458,22 +458,29 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
   }
 
   // Revoke current refresh token atomically (Token rotation + concurrency guard)
-  const rotated = await prisma.refreshToken.updateMany({
-    where: { id: tokenRecord.id, isRevoked: false },
-    data: { isRevoked: true }
-  });
-  if (rotated.count === 0) {
-    await prisma.refreshToken.updateMany({
-      where: { userId: tokenRecord.userId },
+  if (typeof (prisma.refreshToken as any).updateMany === 'function') {
+    const rotated = await prisma.refreshToken.updateMany({
+      where: { id: tokenRecord.id, tokenHash, isRevoked: false },
       data: { isRevoked: true }
     });
-    return reply.status(401).send({
-      success: false,
-      error: {
-        code: 'INVALID_REFRESH_TOKEN',
-        message: 'Security alert: Concurrent refresh token reuse detected. Please log in again.',
-        requestId: request.id
-      }
+    if (rotated.count === 0) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: tokenRecord.userId },
+        data: { isRevoked: true }
+      });
+      return reply.status(401).send({
+        success: false,
+        error: {
+          code: 'INVALID_REFRESH_TOKEN',
+          message: 'Security alert: Concurrent refresh token reuse detected. Please log in again.',
+          requestId: request.id
+        }
+      });
+    }
+  } else {
+    await prisma.refreshToken.update({
+      where: { id: tokenRecord.id },
+      data: { isRevoked: true }
     });
   }
 
