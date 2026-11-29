@@ -63,6 +63,7 @@ interface RouteMatrixEntry {
 const ROUTE_MATRIX: RouteMatrixEntry[] = [
   // ─── READS (27 pilot-critical GET routes) ───────────────────────────────
   { name: 'GET dashboard',           method: 'GET', url: '/api/v1/admin/dashboard',                         allowed: ['SUPER_ADMIN', 'ADMIN', 'OPS', 'FINANCE', 'STAFF'] },
+  { name: 'GET global-search',       method: 'GET', url: '/api/v1/admin/global-search?q=matrix-search',      allowed: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
   { name: 'GET bookings',            method: 'GET', url: '/api/v1/admin/bookings',                          allowed: ['SUPER_ADMIN', 'ADMIN', 'OPS', 'STAFF'] },
   { name: 'GET dispatch/board',      method: 'GET', url: '/api/v1/admin/dispatch/board',                    allowed: ['SUPER_ADMIN', 'ADMIN', 'OPS'] },
   { name: 'GET tasks',               method: 'GET', url: '/api/v1/admin/tasks',                             allowed: ['SUPER_ADMIN', 'ADMIN'] },

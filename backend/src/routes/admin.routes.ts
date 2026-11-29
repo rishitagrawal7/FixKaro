@@ -39,6 +39,7 @@ import path from 'path';
 import { getEnv } from '../config/env.js';
 import { requireAuth, requireRole, requirePermission } from '../middleware/auth.middleware.js';
 import { createRateLimiter } from '../middleware/rate-limit.middleware.js';
+import { maskPhone } from '../utils/crypto.js';
 import {
   adminLoginHandler,
   adminChangePasswordHandler,
@@ -3969,17 +3970,81 @@ fastify.post('/api/v1/admin/data-hygiene/disable-test', { preHandler: [requireAu
   return reply.send({ success: true, data: { workersDisabled: workersRes.count, customersDisabled: customersRes.count } });
 });
 
-// Global Search across bookings, workers, customers (PII masked)
+// Global Search across bookings, workers, customers, and support tickets
 fastify.get('/api/v1/admin/global-search', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const role = String(request.user?.role || '').toUpperCase();
+  if (!['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(role)) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Global search is restricted to Admin and Staff roles.' },
+    });
+  }
   const prisma = (request.server as any).prisma || (fastify as any).prisma;
   const q = String((request.query as any)?.q || '').trim();
-  if (!q) return reply.send({ success: true, data: { bookings: [], workers: [], customers: [] } });
-  const [bookings, workers, customers] = await Promise.all([
-    prisma.booking.findMany({ where: { OR: [{ id: { contains: q } }, { bookingReference: { contains: q, mode: 'insensitive' } }] }, take: 5, select: { id: true, bookingReference: true, status: true } }).catch(() => []),
-    prisma.workerProfile.findMany({ where: { fullName: { contains: q, mode: 'insensitive' } }, take: 5, select: { id: true, fullName: true, accountStatus: true } }).catch(() => []),
-    prisma.customerProfile.findMany({ where: { fullName: { contains: q, mode: 'insensitive' } }, take: 5, select: { id: true, fullName: true, isBlocked: true } }).catch(() => []),
+  if (!q) return reply.send({ success: true, data: { bookings: [], workers: [], customers: [], tickets: [] } });
+  if (q.length > 100) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_QUERY', message: 'Search query must be 100 characters or fewer.' },
+    });
+  }
+
+  const isBookingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q);
+  const [bookings, workers, customers, tickets] = await Promise.all([
+    prisma.booking.findMany({
+      where: isBookingId ? { id: q } : { bookingReference: { contains: q, mode: 'insensitive' } },
+      take: 5,
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, bookingReference: true, status: true },
+    }),
+    prisma.workerProfile.findMany({
+      where: {
+        OR: [
+          { fullName: { contains: q, mode: 'insensitive' } },
+          { user: { phone: { contains: q } } },
+        ],
+      },
+      take: 5,
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, fullName: true, accountStatus: true, user: { select: { phone: true } } },
+    }),
+    prisma.customerProfile.findMany({
+      where: {
+        OR: [
+          { fullName: { contains: q, mode: 'insensitive' } },
+          { user: { phone: { contains: q } } },
+        ],
+      },
+      take: 5,
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, fullName: true, isBlocked: true, user: { select: { phone: true } } },
+    }),
+    prisma.customerSupportTicket.findMany({
+      where: { id: { contains: q, mode: 'insensitive' } },
+      take: 5,
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, subject: true, status: true, bookingId: true },
+    }),
   ]);
-  return reply.send({ success: true, data: { bookings, workers, customers } });
+  return reply.send({
+    success: true,
+    data: {
+      bookings,
+      workers: workers.map((worker: { id: string; fullName: string; accountStatus: string; user: { phone: string } }) => ({
+        id: worker.id,
+        fullName: worker.fullName,
+        accountStatus: worker.accountStatus,
+        phone: maskPhone(worker.user.phone),
+      })),
+      customers: customers.map((customer: { id: string; fullName: string; isBlocked: boolean; user: { phone: string } }) => ({
+        id: customer.id,
+        fullName: customer.fullName,
+        isBlocked: customer.isBlocked,
+        phone: maskPhone(customer.user.phone),
+      })),
+      tickets,
+    },
+  });
 });
 
 fastify.get('/api/v1/admin/notifications/reliability-metrics', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
