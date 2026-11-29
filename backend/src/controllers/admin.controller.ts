@@ -1,7 +1,7 @@
 import { getEffectivePermissions, getPresetPermissions, checkIsSuperAdmin, hasPermission } from '../utils/rbac.helper.js';
 import crypto from 'node:crypto';
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { PrismaClient, BookingStatus, VerificationStatus, UserRole } from '@prisma/client';
+import { Prisma, PrismaClient, BookingStatus, VerificationStatus, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { getCounters, getCriticalLogs } from '../services/observability.service.js';
@@ -1138,7 +1138,20 @@ export async function adminCreateServiceHandler(request: FastifyRequest, reply: 
   });
 }
 
-export async function adminUpdateServiceHandler(request, reply) {
+export async function adminUpdateServiceHandler(
+  request: FastifyRequest<{
+    Params: { id: string };
+    Body: {
+      title?: string;
+      description?: string;
+      basePricePaise?: number;
+      durationMinutes?: number;
+      isActive?: boolean;
+      reason?: string;
+    };
+  }>,
+  reply: FastifyReply
+) {
   const userRole = (request.user && request.user.role || "").toUpperCase();
   const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
   if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS", "FINANCE"].includes(userRole))) {
@@ -1148,7 +1161,7 @@ export async function adminUpdateServiceHandler(request, reply) {
     });
   }
   const { id: serviceId } = request.params;
-  const body = request.body || {};
+  const body = request.body;
   const { title, description, basePricePaise, durationMinutes, isActive, reason } = body;
   const prisma = getPrisma();
   const service = await prisma.service.findUnique({ where: { id: serviceId } });
@@ -1158,21 +1171,14 @@ export async function adminUpdateServiceHandler(request, reply) {
       error: { code: "NOT_FOUND", message: "Service not found.", requestId: request.id }
     });
   }
-  const updateData = {};
+  const updateData: Prisma.ServiceUpdateInput = {};
   if (title !== undefined) updateData.title = title;
   if (description !== undefined) updateData.description = description;
   if (basePricePaise !== undefined) updateData.basePricePaise = BigInt(basePricePaise);
   if (durationMinutes !== undefined) updateData.durationMinutes = durationMinutes;
   if (isActive !== undefined) updateData.isActive = isActive;
   const updated = await prisma.service.update({ where: { id: serviceId }, data: updateData });
-  let actorName = request.user.fullName || request.user.name;
-  if (!actorName && request.user.userId) {
-    try {
-      const u = await prisma.user.findUnique({ where: { id: request.user.userId } });
-      if (u) actorName = u.fullName || u.name;
-    } catch (_) {}
-  }
-  if (!actorName) actorName = "Admin";
+  const actorName = request.user.fullName || "Admin";
   const defaultReason = isActive !== undefined ? (isActive ? "Service enabled via Admin Console" : "Service disabled via Admin Console") : "Service updated via Admin Console";
   await prisma.auditLog.create({
     data: {
@@ -1181,7 +1187,15 @@ export async function adminUpdateServiceHandler(request, reply) {
       entityType: "Service",
       entityId: serviceId,
       oldState: { isActive: service.isActive, title: service.title, basePricePaise: Number(service.basePricePaise) },
-      newState: { ...updateData, basePricePaise: updateData.basePricePaise ? Number(updateData.basePricePaise) : undefined, actorName, reason: reason || defaultReason }
+      newState: {
+        ...(title !== undefined ? { title } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(basePricePaise !== undefined ? { basePricePaise } : {}),
+        ...(durationMinutes !== undefined ? { durationMinutes } : {}),
+        ...(isActive !== undefined ? { isActive } : {}),
+        actorName,
+        reason: reason || defaultReason
+      }
     }
   }).catch(() => {});
   return reply.status(200).send({
@@ -1192,7 +1206,10 @@ export async function adminUpdateServiceHandler(request, reply) {
 }
 
 // -- GET /api/v1/admin/services/:id/price-history
-export async function getServicePriceHistoryHandler(request, reply) {
+export async function getServicePriceHistoryHandler(
+  request: FastifyRequest<{ Params: { id: string } }>,
+  reply: FastifyReply
+) {
   const userRole = (request.user && request.user.role || "").toUpperCase();
   const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
   if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS", "FINANCE"].includes(userRole))) {
@@ -1204,21 +1221,35 @@ export async function getServicePriceHistoryHandler(request, reply) {
     const rows = await prisma.servicePriceHistory.findMany({ where: { serviceId }, orderBy: { createdAt: "desc" }, take: 50 });
     return reply.status(200).send({ success: true, data: rows.map((r) => ({ id: r.id, oldPricePaise: Number(r.oldPricePaise), newPricePaise: Number(r.newPricePaise), reason: r.reason, changedBy: r.changedBy, effectiveFrom: r.effectiveFrom, createdAt: r.createdAt })) });
   } catch (err) {
-    return reply.status(500).send({ success: false, error: { code: "PRICE_HISTORY_FETCH_FAILED", message: err && err.message, requestId: request.id } });
+    return reply.status(500).send({ success: false, error: { code: "PRICE_HISTORY_FETCH_FAILED", message: err instanceof Error ? err.message : "Unexpected error", requestId: request.id } });
   }
 }
 
 // -- PATCH /api/v1/admin/services/:id/price
-export async function updateServicePriceHandler(request: any, reply: any) {
+export async function updateServicePriceHandler(
+  request: FastifyRequest<{
+    Params: { id: string };
+    Body: {
+      newPricePaise?: number;
+      basePricePaise?: number;
+      reason?: string;
+      effectiveFrom?: string;
+    };
+  }>,
+  reply: FastifyReply
+) {
   const prisma = getPrisma();
-  const isSuper = await checkIsSuperAdmin(request.user, prisma);
+  const actor = request.user;
+  if (!actor) {
+    return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Authentication required.", requestId: request.id } });
+  }
+  const isSuper = await checkIsSuperAdmin(actor, prisma);
   
   // Permission-based: SUPER_ADMIN or pricing:edit permission allowed
   let allowed = isSuper;
   if (!allowed) {
-    const role = (request.user?.role || '').toUpperCase();
-    const customPerms = request.user?.customPermissions || [];
-    const perms = request.user?.permissions || getEffectivePermissions(role, customPerms);
+    const role = actor.role.toUpperCase();
+    const perms = actor.permissions || getEffectivePermissions(role);
     allowed = hasPermission(perms, 'pricing:edit');
   }
 
@@ -1227,7 +1258,7 @@ export async function updateServicePriceHandler(request: any, reply: any) {
   }
 
   const { id: serviceId } = request.params;
-  const { newPricePaise, basePricePaise, reason, effectiveFrom } = request.body || {};
+  const { newPricePaise, basePricePaise, reason, effectiveFrom } = request.body;
   const priceToSet = newPricePaise !== undefined ? newPricePaise : basePricePaise;
   if (typeof priceToSet !== "number" || priceToSet < 0) {
     return reply.status(400).send({ success: false, error: { code: "BAD_REQUEST", message: "newPricePaise or basePricePaise (non-negative integer) is required.", requestId: request.id } });
@@ -1259,7 +1290,7 @@ export async function updateServicePriceHandler(request: any, reply: any) {
         diffPaise,
         percentChange: Number(percentChange.toFixed(2)),
         reason: reason.trim(),
-        requesterId: request.user.userId || request.user.id,
+        requesterId: actor.userId,
         status: 'PENDING_APPROVAL',
         createdAt: new Date().toISOString()
       };
@@ -1276,7 +1307,7 @@ export async function updateServicePriceHandler(request: any, reply: any) {
               priority: 1,
               isActive: true,
               approvalStatus: 'PENDING_APPROVAL',
-              approvedBy: request.user.userId || request.user.id
+              approvedBy: actor.userId
             }
           });
         } catch (_) {}
@@ -1285,7 +1316,7 @@ export async function updateServicePriceHandler(request: any, reply: any) {
       if ((prisma as any).auditLog?.create) {
         await (prisma as any).auditLog.create({
           data: {
-            actorId: request.user.userId || request.user.id,
+            actorId: actor.userId,
             action: 'PRICE_CHANGE_ROUTED_FOR_APPROVAL',
             entityType: 'SERVICE',
             entityId: serviceId,
@@ -1317,24 +1348,20 @@ export async function updateServicePriceHandler(request: any, reply: any) {
       oldPricePaise: BigInt(oldPricePaise),
       newPricePaise: BigInt(priceToSet),
       reason: reason.trim(),
-      changedBy: request.user.userId || request.user.id,
+      changedBy: actor.userId,
       effectiveFrom: effectiveFrom ? new Date(effectiveFrom) : new Date(),
     }
   });
-  let actorName = request.user.fullName || request.user.name;
-  if (!actorName && request.user.userId) {
-    try {
-      const u = await prisma.user.findUnique({ where: { id: request.user.userId } });
-      if (u) actorName = u.fullName || u.name;
-    } catch (_) {}
-  }
-  if (!actorName) actorName = "Admin";
-  await prisma.auditLog.create({ data: { actorId: request.user.userId || request.user.id, action: "ADMIN_SERVICE_PRICE_UPDATED", entityType: "Service", entityId: serviceId, oldState: { basePricePaise: oldPricePaise }, newState: { basePricePaise: priceToSet, reason: reason.trim(), actorName } } }).catch(() => {});
+  const actorName = actor.fullName || "Admin";
+  await prisma.auditLog.create({ data: { actorId: actor.userId, action: "ADMIN_SERVICE_PRICE_UPDATED", entityType: "Service", entityId: serviceId, oldState: { basePricePaise: oldPricePaise }, newState: { basePricePaise: priceToSet, reason: reason.trim(), actorName } } }).catch(() => {});
   return reply.status(200).send({ success: true, message: "Price updated. Applies to new bookings only.", data: { serviceId, oldPricePaise, newPricePaise: priceToSet } });
 }
 
 // -- GET /api/v1/admin/services/:id/area-prices
-export async function getServiceAreaPricesHandler(request, reply) {
+export async function getServiceAreaPricesHandler(
+  request: FastifyRequest<{ Params: { id: string } }>,
+  reply: FastifyReply
+) {
   const userRole = (request.user && request.user.role || "").toUpperCase();
   const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
   if (!request.user || (!isSuper && !["ADMIN", "STAFF", "OPS", "FINANCE"].includes(userRole))) {
@@ -1346,19 +1373,26 @@ export async function getServiceAreaPricesHandler(request, reply) {
     const rows = await prisma.areaServicePrice.findMany({ where: { serviceId }, orderBy: { pincode: "asc" } });
     return reply.status(200).send({ success: true, data: rows.map((r) => ({ id: r.id, pincode: r.pincode, customPricePaise: r.customPricePaise !== null ? Number(r.customPricePaise) : null, isAvailable: r.isAvailable })) });
   } catch (err) {
-    return reply.status(500).send({ success: false, error: { code: "AREA_PRICES_FETCH_FAILED", message: err && err.message, requestId: request.id } });
+    return reply.status(500).send({ success: false, error: { code: "AREA_PRICES_FETCH_FAILED", message: err instanceof Error ? err.message : "Unexpected error", requestId: request.id } });
   }
 }
 
 // -- PUT /api/v1/admin/services/:id/area-prices/:pincode
-export async function upsertServiceAreaPriceHandler(request, reply) {
-  const userRole = (request.user && request.user.role || "").toUpperCase();
-  const isSuper = (request.user && request.user.isSuperAdmin) || userRole === "SUPER_ADMIN";
-  if (!request.user || (!isSuper && userRole !== "ADMIN")) {
+export async function upsertServiceAreaPriceHandler(
+  request: FastifyRequest<{
+    Params: { id: string; pincode: string };
+    Body: { customPricePaise?: number | null; isAvailable?: boolean };
+  }>,
+  reply: FastifyReply
+) {
+  const actor = request.user;
+  const userRole = (actor?.role || "").toUpperCase();
+  const isSuper = (actor && actor.isSuperAdmin) || userRole === "SUPER_ADMIN";
+  if (!actor || (!isSuper && userRole !== "ADMIN")) {
     return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "SUPER_ADMIN required.", requestId: request.id } });
   }
   const { id: serviceId, pincode } = request.params;
-  const { customPricePaise, isAvailable } = request.body || {};
+  const { customPricePaise, isAvailable } = request.body;
   const prisma = getPrisma();
   try {
     const record = await prisma.areaServicePrice.upsert({
@@ -1366,11 +1400,11 @@ export async function upsertServiceAreaPriceHandler(request, reply) {
       update: { ...(customPricePaise !== undefined ? { customPricePaise: customPricePaise !== null ? BigInt(customPricePaise) : null } : {}), ...(isAvailable !== undefined ? { isAvailable } : {}) },
       create: { serviceId, pincode, customPricePaise: (customPricePaise !== null && customPricePaise !== undefined) ? BigInt(customPricePaise) : null, isAvailable: isAvailable !== undefined ? isAvailable : true }
     });
-    const actorName2 = request.user.fullName || request.user.name || "Admin";
-    await prisma.auditLog.create({ data: { actorId: request.user.userId, action: "ADMIN_AREA_PRICE_UPSERTED", entityType: "AreaServicePrice", entityId: record.id, newState: { serviceId, pincode, customPricePaise, isAvailable, actorName: actorName2 } } }).catch(() => {});
+    const actorName2 = actor.fullName || "Admin";
+    await prisma.auditLog.create({ data: { actorId: actor.userId, action: "ADMIN_AREA_PRICE_UPSERTED", entityType: "AreaServicePrice", entityId: record.id, newState: { serviceId, pincode, customPricePaise, isAvailable, actorName: actorName2 } } }).catch(() => {});
     return reply.status(200).send({ success: true, data: { ...record, customPricePaise: record.customPricePaise !== null ? Number(record.customPricePaise) : null } });
   } catch (err) {
-    return reply.status(500).send({ success: false, error: { code: "AREA_PRICE_UPSERT_FAILED", message: err && err.message, requestId: request.id } });
+    return reply.status(500).send({ success: false, error: { code: "AREA_PRICE_UPSERT_FAILED", message: err instanceof Error ? err.message : "Unexpected error", requestId: request.id } });
   }
 }
 
@@ -1443,12 +1477,23 @@ export async function getServiceFutureBookingsHandler(request: FastifyRequest, r
       where: {
         serviceId,
         booking: {
-          status: { in: ['PENDING', 'CONFIRMED', 'ASSIGNED', 'IN_PROGRESS'] }
+          status: {
+            in: [
+              BookingStatus.CREATED,
+              BookingStatus.PENDING_PAYMENT,
+              BookingStatus.CONFIRMED,
+              BookingStatus.ASSIGNING_WORKER,
+              BookingStatus.ASSIGNED,
+              BookingStatus.WORKER_EN_ROUTE,
+              BookingStatus.WORK_IN_PROGRESS,
+            ],
+          },
+          scheduledStartTime: { gte: new Date() },
         }
       },
       include: {
         booking: {
-          select: { id: true, bookingReference: true, status: true, scheduledAt: true }
+          select: { id: true, bookingReference: true, status: true, scheduledStartTime: true }
         }
       }
     });
@@ -1457,13 +1502,13 @@ export async function getServiceFutureBookingsHandler(request: FastifyRequest, r
       success: true,
       data: {
         count: bookingItems.length,
-        bookings: bookingItems.map((bi: any) => bi.booking)
+        bookings: bookingItems.map((bi) => bi.booking)
       }
     });
-  } catch (err: any) {
+  } catch (err) {
     return reply.status(500).send({
       success: false,
-      error: { code: 'FUTURE_BOOKINGS_ERROR', message: err.message, requestId: request.id }
+      error: { code: 'FUTURE_BOOKINGS_ERROR', message: err instanceof Error ? err.message : 'Unexpected error', requestId: request.id }
     });
   }
 }

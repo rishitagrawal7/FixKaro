@@ -56,7 +56,7 @@ describe('Admin Services Persistence & Catalog Lifecycle End-to-End', () => {
     mockPriceHistory = [];
     mockAuditLogs = [];
     mockBookings = [
-      { id: 'b-1', bookingReference: 'BK-1001', status: 'CONFIRMED', scheduledAt: new Date(Date.now() + 86400000) }
+      { id: 'b-1', bookingReference: 'BK-1001', status: 'CONFIRMED', scheduledStartTime: new Date(Date.now() + 86400000) }
     ];
     mockBookingItems = [
       { id: 'bi-1', bookingId: 'b-1', serviceId: 'svc-1' }

@@ -1,7 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { getEnv } from '../config/env.js';
 import { maskPhone } from '../utils/crypto.js';
 
 let prismaClient: PrismaClient | null = null;
@@ -25,15 +24,18 @@ export async function dispatchFcmHttpWithRetry(
   token: string,
   payload: { title: string; body: string; data?: Record<string, string> },
   maxRetries = 2,
-  timeoutMs = 5000
+  timeoutMs = 5000,
+  serverKey = process.env.FCM_SERVER_KEY
 ): Promise<boolean> {
+  if (!serverKey) return false;
+
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       const response = await fetch('https://fcm.googleapis.com/fcm/send', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'key=test-fcm-key'
+          'Authorization': `key=${serverKey}`
         },
         body: JSON.stringify({
           to: token,
@@ -42,7 +44,19 @@ export async function dispatchFcmHttpWithRetry(
         }),
         signal: AbortSignal.timeout(timeoutMs)
       });
-      if (response.ok) return true;
+      if (response.ok) {
+        const result: unknown = await response.json();
+        if (
+          typeof result === 'object' &&
+          result !== null &&
+          'success' in result &&
+          result.success === 1 &&
+          'failure' in result &&
+          result.failure === 0
+        ) {
+          return true;
+        }
+      }
     } catch {
       if (attempt === maxRetries) return false;
     }
@@ -56,22 +70,20 @@ export async function sendFcmNotificationToCustomer(
 ): Promise<boolean> {
   let token = customerFcmTokenStore.get(customerUserId);
   if (!token && prismaClient) {
-    try {
-      const record = await (prismaClient as any).deviceFcmToken.findUnique({
+    const tokenModel = prismaClient.deviceFcmToken;
+    if (tokenModel && typeof tokenModel.findUnique === 'function') {
+      const record = await tokenModel.findUnique({
         where: { userId: customerUserId }
       });
       if (record?.token) {
         token = record.token;
-        customerFcmTokenStore.set(customerUserId, token!);
+        customerFcmTokenStore.set(customerUserId, token);
       }
-    } catch (_) {}
+    }
   }
 
   if (!token) return false;
-  if (getEnv().NODE_ENV !== 'production') {
-    console.log(`[CUSTOMER-FCM-DISPATCH] Push notification triggered for customer ${customerUserId}: ${payload.title}`);
-  }
-  return true;
+  return dispatchFcmHttpWithRetry(token, payload);
 }
 
 const updateProfileSchema = z.object({

@@ -11,7 +11,7 @@ async function checkPlatformFeeColumnsSupport(prisma: any): Promise<boolean> {
   return _supportsPlatformFeeCols;
 }
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { PrismaClient, BookingStatus } from '@prisma/client';
+import { Prisma, PrismaClient, BookingStatus } from '@prisma/client';
 import { z } from 'zod';
 import { enforceBookingRules, enforcePaymentRules } from './b17-app-control-extended.controller.js';
 import { calculateAuthoritativeQuote } from '../services/pricing.service.js';
@@ -1619,10 +1619,10 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
 
   const { startTime, endTime } = parseSlotToDateTimes(newScheduledDate, newScheduledSlot);
 
-  const updatedBooking = await prisma.$transaction(async (tx) => {
-    try {
+  const updatedBooking = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    if (typeof tx.$executeRaw === 'function') {
       await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
-    } catch (_) {}
+    }
 
     return await tx.booking.update({
       where: { id: booking.id },

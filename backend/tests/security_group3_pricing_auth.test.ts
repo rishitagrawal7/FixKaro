@@ -203,11 +203,8 @@ describe('Item 17 — IDOR sweep and verifyResourceOwnership shared helper', () 
       booking: {
         findUnique: vi.fn().mockResolvedValue({
           id: 'job-1',
-          assignedWorkerId: 'worker-user-1',
+          assignedWorker: { userId: 'worker-user-1' },
         }),
-      },
-      workerProfile: {
-        findUnique: vi.fn().mockResolvedValue({ id: 'wp-1' }),
       },
     });
 
@@ -222,6 +219,10 @@ describe('Item 17 — IDOR sweep and verifyResourceOwnership shared helper', () 
       role: 'WORKER',
     });
     expect(intruder.allowed).toBe(false);
+    expect(prisma.booking.findUnique).toHaveBeenCalledWith({
+      where: { id: 'job-1' },
+      include: { assignedWorker: true },
+    });
   });
 
   it('kycDoc: allows document owner and denies other workers', async () => {

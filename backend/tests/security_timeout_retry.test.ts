@@ -70,6 +70,21 @@ describe('Item 8: Timeouts and Limited Retries for Razorpay and FCM External Cal
   });
 
   describe('FCM dispatch timeouts and retries', () => {
+    it('does not report delivery when the provider is not configured', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+      const success = await dispatchFcmHttpWithRetry(
+        'fcm-target-token-xyz',
+        { title: 'Test Title', body: 'Test Body' },
+        2,
+        100,
+        ''
+      );
+
+      expect(success).toBe(false);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
     it('dispatchFcmHttpWithRetry retries on initial timeout and returns true on second attempt', async () => {
       let callCount = 0;
       globalThis.fetch = vi.fn().mockImplementation(async (_url: string, opts: any) => {
@@ -89,7 +104,8 @@ describe('Item 8: Timeouts and Limited Retries for Razorpay and FCM External Cal
         'fcm-target-token-xyz',
         { title: 'Test Title', body: 'Test Body' },
         2,
-        100
+        100,
+        'mock-fcm-server-key'
       );
 
       expect(success).toBe(true);
@@ -108,7 +124,8 @@ describe('Item 8: Timeouts and Limited Retries for Razorpay and FCM External Cal
         'fcm-target-token-xyz',
         { title: 'Test Title', body: 'Test Body' },
         2,
-        50
+        50,
+        'mock-fcm-server-key'
       );
 
       expect(success).toBe(false);

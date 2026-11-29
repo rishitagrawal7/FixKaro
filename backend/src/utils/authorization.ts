@@ -105,15 +105,10 @@ export async function verifyResourceOwnership(
       case 'workerJob': {
         const job = await prisma.booking.findUnique({
           where: { id: resourceId },
-          include: { worker: true }
+          include: { assignedWorker: true }
         });
         if (!job) return { allowed: false, reason: 'NOT_FOUND' };
-        const workerProf = await prisma.workerProfile.findUnique({ where: { userId: user.userId } });
-        if (
-          (job as any).assignedWorkerId === user.userId ||
-          (job as any).workerId === workerProf?.id ||
-          (job as any).worker?.userId === user.userId
-        ) {
+        if (job.assignedWorker?.userId === user.userId) {
           return { allowed: true };
         }
         return { allowed: false, reason: 'FORBIDDEN' };
