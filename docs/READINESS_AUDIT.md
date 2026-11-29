@@ -1,5 +1,14 @@
 # FixKaro Production Readiness Audit
 
+## Current Admin Verification Addendum
+
+- Branch under verification: `admin-polish`; database writes in the new real-DB proof are guarded to `fixkaro_test_b`.
+- `backend/tests/admin-day-in-life.test.ts` exercises persisted assignment, KYC approval, partial refund, dispute resolution, payout status, cash settlement and void ledger entries, price history, CSV export, dashboard deltas and audit records. The test requires the `dev` payment gateway and does not call live providers.
+- Cash settlement and void now write schema-valid `FinancialLedger` records and audit rows transactionally. The prior implementation supplied unsupported ledger/audit fields and silently swallowed failures.
+- Global-search coverage from the preceding batch remains DB-backed and role-guarded. The existing role x route matrix is still sampled; it does not cover every enabled admin route.
+- The full W1-W11 re-audit and daily operating limitations are recorded in `ADMIN_AUDIT.md`. P2's complete role matrix and P3's specified 20,000/2,000/5,000 load test remain unverified.
+- Docker is not installed in the current environment. No Docker image build, live provider test, browser/device smoke test, deployment or live-database write was performed for this addendum.
+
 **Audit Date:** November 28, 2026 (Evidence-based readiness audit)
 **Auditor:** Agent B (Security & Quality Verification)
 **Branch:** `agent-b-client` (ff-merged into `fixkaro_app/security-hardening`)

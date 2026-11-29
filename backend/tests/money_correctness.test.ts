@@ -37,7 +37,11 @@ describe('Money Correctness Tests', () => {
     createdUserIds.push(user.id);
 
     const profile = await prisma.customerProfile.create({
-      data: { userId: testCustomerUserId, fullName: 'Money Test Customer', referralCode: `MCT${Date.now().toString().slice(-5)}` },
+      data: {
+        userId: testCustomerUserId,
+        fullName: 'Money Test Customer',
+        referralCode: `MCT${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`,
+      },
     });
     testCustomerProfileId = profile.id;
   });

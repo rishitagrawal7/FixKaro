@@ -244,31 +244,24 @@ export async function adminSettleCashHandler(request: FastifyRequest, reply: Fas
         }
       });
 
-      // 3. Ledger entry (settling cash)
-      try {
-        await tx.financialLedger.create({
-          data: {
-            accountType: 'WORKER_EARNING',
-            entryType: 'CREDIT',
-            amountPaise: BigInt(amountPaise),
-            referenceId: settlement.id,
-            description: `Cash settlement (${method}): ₹${(amountPaise / 100).toFixed(2)} for worker ${workerId}`
-          }
-        });
-      } catch (_) {}
+      await tx.financialLedger.create({
+        data: {
+          accountType: 'WORKER_EARNING',
+          entryType: 'CREDIT',
+          amountPaise: BigInt(amountPaise),
+          description: `Cash settlement ${settlement.id} (${method}): Rs ${(amountPaise / 100).toFixed(2)} for worker ${workerId}`
+        }
+      });
 
-      // 4. Audit Log
-      try {
-        await tx.auditLog.create({
-          data: {
-            actorId: adminId,
-            action: 'SETTLE_CASH_COLLECTION',
-            entityType: 'CashSettlement',
-            entityId: settlement.id,
-            newState: { ...settlement, reason }
-          }
-        });
-      } catch (_) {}
+      await tx.auditLog.create({
+        data: {
+          actorId: adminId,
+          action: 'SETTLE_CASH_COLLECTION',
+          entityType: 'CashSettlement',
+          entityId: settlement.id,
+          newState: { ...settlement, reason }
+        }
+      });
 
       return settlement;
     });
@@ -321,33 +314,25 @@ export async function adminVoidCashSettlementHandler(request: FastifyRequest, re
         }
       });
 
-      // Reversing ledger entry
-      try {
-        await tx.financialLedger.create({
-          data: {
-            accountType: 'WORKER_EARNING',
-            entryType: 'DEBIT',
-            amountPaise: BigInt(existing.amountPaise),
-            referenceId: voided.id,
-            description: `REVERSAL: Voided cash settlement ${id}: ₹${(existing.amountPaise / 100).toFixed(2)}`
-          }
-        });
-      } catch (_) {}
+      await tx.financialLedger.create({
+        data: {
+          accountType: 'WORKER_EARNING',
+          entryType: 'DEBIT',
+          amountPaise: BigInt(existing.amountPaise),
+          description: `Reversal of cash settlement ${id}: Rs ${(existing.amountPaise / 100).toFixed(2)}`
+        }
+      });
 
-      // Audit Log
-      try {
-        await tx.auditLog.create({
-          data: {
-            actorId: adminId,
-            action: 'VOID_CASH_SETTLEMENT',
-            entityType: 'CashSettlement',
-            entityId: id,
-            oldState: existing,
-            newState: voided,
-            reason
-          }
-        });
-      } catch (_) {}
+      await tx.auditLog.create({
+        data: {
+          actorId: adminId,
+          action: 'VOID_CASH_SETTLEMENT',
+          entityType: 'CashSettlement',
+          entityId: id,
+          oldState: existing,
+          newState: { ...voided, reason }
+        }
+      });
 
       return voided;
     });
