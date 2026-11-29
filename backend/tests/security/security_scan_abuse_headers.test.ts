@@ -314,4 +314,114 @@ describe('Security Scan: Custom Abuse & Headers/Config Suite (Real DB)', () => {
     expect(errRes.body).not.toContain('PrismaClient');
     expect(errRes.body).not.toContain('at Object.');
   });
+
+  it('handles idempotency key reuse with altered body & blocks coupon stacking/reuse', async () => {
+    const idemKey = `idem-sec-${Date.now()}`;
+    const r1 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/bookings',
+      headers: { authorization: `Bearer ${c1Token}`, 'idempotency-key': idemKey },
+      payload: {
+        items: [{ serviceId, quantity: 1 }],
+        addressId: address1Id,
+        scheduledStartTime: new Date(Date.now() + 86400_000).toISOString(),
+      },
+    });
+    expect([200, 201]).toContain(r1.statusCode);
+
+    const r2 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/bookings',
+      headers: { authorization: `Bearer ${c1Token}`, 'idempotency-key': idemKey },
+      payload: {
+        items: [{ serviceId, quantity: 3 }],
+        addressId: address1Id,
+        scheduledStartTime: new Date(Date.now() + 86400_000).toISOString(),
+      },
+    });
+    expect(r2.statusCode).toBeLessThan(500);
+    if (r2.statusCode === 200 || r2.statusCode === 201) {
+      expect(r2.json().data.id).toBe(r1.json().data.id);
+    }
+
+    const stacked = await app.inject({
+      method: 'POST',
+      url: '/api/v1/bookings',
+      headers: { authorization: `Bearer ${c1Token}` },
+      payload: {
+        items: [{ serviceId, quantity: 1 }],
+        addressId: address1Id,
+        couponCode: 'COUPON1,COUPON2',
+        scheduledStartTime: new Date(Date.now() + 172800_000).toISOString(),
+      },
+    });
+    expect([400, 404]).toContain(stacked.statusCode);
+  });
+
+  it('blocks polyglot image+script upload and handles oversized headers safely', async () => {
+    const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const polyglot = Buffer.concat([pngHeader, Buffer.from('<script>alert(1)</script>')]);
+    const polyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/worker/kyc/documents',
+      headers: { authorization: `Bearer ${w1Token}` },
+      payload: {
+        documentType: 'AADHAAR',
+        fileName: '../../etc/passwd.png',
+        mimeType: 'image/png',
+        contentBase64: polyglot.toString('base64'),
+      },
+    });
+    expect([400, 403, 415]).toContain(polyRes.statusCode);
+
+    const bigHeaderRes = await app.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { 'x-oversized-probe': 'A'.repeat(20000) },
+    });
+    expect([200, 400, 431]).toContain(bigHeaderRes.statusCode);
+  });
+
+  it('safely rejects or parameterizes injection strings across booking, address, profile, support, and coupon fields', async () => {
+    const sqli = "' OR '1'='1; DROP TABLE users;--";
+    const cmdi = '$(id); rm -rf /';
+
+    const addrInj = await app.inject({
+      method: 'POST',
+      url: '/api/v1/customer/addresses',
+      headers: { authorization: `Bearer ${c1Token}` },
+      payload: { label: sqli, houseFlat: cmdi, streetArea: sqli, city: 'Noida', state: 'UP', pincode: testPincode },
+    });
+    expect(addrInj.statusCode).toBeLessThan(500);
+
+    const profInj = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/worker/profile',
+      headers: { authorization: `Bearer ${w1Token}` },
+      payload: { fullName: sqli, address: cmdi },
+    });
+    expect(profInj.statusCode).toBeLessThan(500);
+
+    const supInj = await app.inject({
+      method: 'POST',
+      url: '/api/v1/worker/support/tickets',
+      headers: { authorization: `Bearer ${w1Token}` },
+      payload: { category: 'OTHER', subject: sqli, description: cmdi },
+    });
+    expect(supInj.statusCode).toBeLessThan(500);
+
+    const cpnInj = await app.inject({
+      method: 'POST',
+      url: '/api/v1/bookings',
+      headers: { authorization: `Bearer ${c1Token}` },
+      payload: {
+        items: [{ serviceId, quantity: 1 }],
+        addressId: address1Id,
+        couponCode: sqli,
+        notes: cmdi,
+        scheduledStartTime: new Date(Date.now() + 259200_000).toISOString(),
+      },
+    });
+    expect(cpnInj.statusCode).toBeLessThan(500);
+  });
 });
