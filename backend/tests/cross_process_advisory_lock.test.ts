@@ -12,22 +12,41 @@ import {
 
 const prisma = new PrismaClient();
 
-function spawnLockWorker(lockId: bigint, holdMs: number): Promise<{ acquired: boolean; stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
+function spawnLockWorker(
+  lockId: bigint,
+  holdUntilReleased = false
+): {
+  result: Promise<{ acquired: boolean; stdout: string; stderr: string }>;
+  acquired: Promise<void>;
+  release: () => void;
+} {
+  let markAcquired!: () => void;
+  const acquired = new Promise<void>((res) => {
+    markAcquired = res;
+  });
+  let releaseFn = () => {};
+
+  const result = new Promise<{ acquired: boolean; stdout: string; stderr: string }>((resolve, reject) => {
     const script = `
       import { PrismaClient } from '@prisma/client';
       const prisma = new PrismaClient();
       const lockId = BigInt(${lockId.toString()});
-      const holdMs = ${holdMs};
+      const holdUntilReleased = ${holdUntilReleased};
       try {
         const res = await prisma.$transaction(async (tx) => {
           const rows = await tx.$queryRaw\`SELECT pg_try_advisory_xact_lock(\${lockId}) AS locked\`;
           const locked = Boolean(rows?.[0]?.locked);
           if (!locked) return { acquired: false };
           console.log('LOCK_ACQUIRED');
-          await new Promise((r) => setTimeout(r, holdMs));
+          if (holdUntilReleased) {
+            await new Promise((r) => {
+              process.stdin.resume();
+              process.stdin.once('end', r);
+              setTimeout(r, 15000);
+            });
+          }
           return { acquired: true };
-        }, { maxWait: 5000, timeout: holdMs + 5000 });
+        }, { maxWait: 10000, timeout: 20000 });
         console.log('RESULT:' + JSON.stringify(res));
       } finally {
         await prisma.$disconnect();
@@ -40,20 +59,35 @@ function spawnLockWorker(lockId: bigint, holdMs: number): Promise<{ acquired: bo
       {
         cwd: path.resolve(process.cwd()),
         env: { ...process.env },
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
       }
     );
+
+    releaseFn = () => {
+      try {
+        child.stdin.end();
+      } catch {
+        // ignore if already closed
+      }
+    };
 
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => {
       stdout += d.toString();
+      if (stdout.includes('LOCK_ACQUIRED')) {
+        markAcquired();
+      }
     });
     child.stderr.on('data', (d) => {
       stderr += d.toString();
     });
-    child.on('error', reject);
+    child.on('error', (err) => {
+      markAcquired();
+      reject(err);
+    });
     child.on('close', (code) => {
+      markAcquired();
       if (code !== 0) {
         return reject(new Error(`Worker exited with code ${code}: ${stderr}\n${stdout}`));
       }
@@ -64,6 +98,8 @@ function spawnLockWorker(lockId: bigint, holdMs: number): Promise<{ acquired: bo
       resolve({ acquired: JSON.parse(match[1]).acquired, stdout, stderr });
     });
   });
+
+  return { result, acquired, release: releaseFn };
 }
 
 describe('Item 6: PostgreSQL advisory lock across two processes', () => {
@@ -72,31 +108,33 @@ describe('Item 6: PostgreSQL advisory lock across two processes', () => {
   });
 
   it('allows only one of two concurrent processes to acquire UNPAID_EXPIRY_LOCK_ID', async () => {
-    // Spawn Process A holding the advisory lock for 600ms
-    const p1 = spawnLockWorker(UNPAID_EXPIRY_LOCK_ID, 600);
-    // Give Process A a short head start to enter the transaction and acquire the lock
-    await new Promise((r) => setTimeout(r, 200));
-    // Spawn Process B attempting the same advisory lock concurrently
-    const p2 = spawnLockWorker(UNPAID_EXPIRY_LOCK_ID, 100);
+    const p1 = spawnLockWorker(UNPAID_EXPIRY_LOCK_ID, true);
+    await p1.acquired;
+    const p2 = spawnLockWorker(UNPAID_EXPIRY_LOCK_ID, false);
+    const r2 = await p2.result;
+    p1.release();
+    const r1 = await p1.result;
 
-    const [r1, r2] = await Promise.all([p1, p2]);
     expect(r1.acquired).toBe(true);
     expect(r2.acquired).toBe(false);
 
     // After Process A commits and releases the lock, Process C can acquire it again
-    const r3 = await spawnLockWorker(UNPAID_EXPIRY_LOCK_ID, 50);
+    const p3 = spawnLockWorker(UNPAID_EXPIRY_LOCK_ID, false);
+    const r3 = await p3.result;
     expect(r3.acquired).toBe(true);
-  }, 15000);
+  }, 30000);
 
   it('allows only one of two concurrent processes to acquire ASSIGNMENT_TIMEOUT_LOCK_ID', async () => {
-    const p1 = spawnLockWorker(ASSIGNMENT_TIMEOUT_LOCK_ID, 600);
-    await new Promise((r) => setTimeout(r, 200));
-    const p2 = spawnLockWorker(ASSIGNMENT_TIMEOUT_LOCK_ID, 100);
+    const p1 = spawnLockWorker(ASSIGNMENT_TIMEOUT_LOCK_ID, true);
+    await p1.acquired;
+    const p2 = spawnLockWorker(ASSIGNMENT_TIMEOUT_LOCK_ID, false);
+    const r2 = await p2.result;
+    p1.release();
+    const r1 = await p1.result;
 
-    const [r1, r2] = await Promise.all([p1, p2]);
     expect(r1.acquired).toBe(true);
     expect(r2.acquired).toBe(false);
-  }, 15000);
+  }, 30000);
 
   it('runs unpaid expiry and assignment timeout jobs cleanly inside runWithAdvisoryLock', async () => {
     const expiryRes = await runWithAdvisoryLock(
