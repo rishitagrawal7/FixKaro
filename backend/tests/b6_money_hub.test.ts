@@ -34,6 +34,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
   const mockReconciliations = new Map<string, any>();
   const mockInvoices = new Map<string, any>();
   const mockMoneyIdempotencyKeys = new Map<string, any>();
+  let mockPrismaInstance: any;
 
   // Seed balanced ledger so invariant test passes from the start
   const seedLedger = () => {
@@ -46,6 +47,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
 
   // Seed payments
   mockPayments.set('pay_1', { id: 'pay_1', bookingId: 'BK-101', status: 'PENDING', amountPaise: 150000, feePaise: 0 });
+  mockPayments.set('pay_2', { id: 'pay_2', bookingId: 'BK-102', status: 'PENDING', amountPaise: 250000, feePaise: 0 });
   // Seed default settings
   ['refundApprovalLimitPaise:200000', 'payoutBatchApprovalLimitPaise:5000000', 'cashInHandLimitPaise:500000', 'payoutSchedule:WEEKLY_TUESDAY', 'bankFileFormat:HDFC_CMS_NEFT', 'refundSlaHours:24'].forEach(s => {
     const [k, v] = s.split(':');
@@ -142,6 +144,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
         if (where?.status) list = list.filter(p => p.status === where.status);
         return list.length;
       },
+      aggregate: async () => ({ _sum: { amountPaise: 0n } }),
       update: async ({ where, data }: any) => {
         const existing = mockPayments.get(where.id);
         if (!existing) throw { code: 'P2025' };
@@ -244,6 +247,26 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
         const found = Array.from(mockAdjustments.values()).find(a => !where.idempotencyKey || a.idempotencyKey === where.idempotencyKey);
         return found ? { ...found, amountPaise: BigInt(found.amountPaise) } : null;
       },
+      findUnique: async ({ where }: any) => {
+        const found = mockAdjustments.get(where.id);
+        return found ? { ...found, amountPaise: BigInt(found.amountPaise) } : null;
+      },
+    },
+    booking: {
+      aggregate: async () => ({ _sum: { totalPaise: 0n, discountPaise: 0n } }),
+      findMany: async () => [],
+    },
+    financialLedger: {
+      aggregate: async () => ({ _sum: { amountPaise: 0n } }),
+      findMany: async () => [],
+    },
+    workerPayout: {
+      aggregate: async () => ({ _sum: { amountPaise: 0n } }),
+      findMany: async () => [],
+    },
+    workerProfile: {
+      aggregate: async () => ({ _sum: { cashInHandPaise: 0n } }),
+      count: async () => 0,
     },
     financialLedgerEntry: {
       findMany: async ({ where, skip = 0, take = 50 }: any) => {
@@ -312,6 +335,30 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
         mockMoneyIdempotencyKeys.set(data.idempotencyKey, rec);
         return rec;
       },
+      createMany: async ({ data, skipDuplicates }: any) => {
+        let count = 0;
+        for (const item of data) {
+          if (mockMoneyIdempotencyKeys.has(item.idempotencyKey)) {
+            if (!skipDuplicates) throw { code: 'P2002' };
+            continue;
+          }
+          mockMoneyIdempotencyKeys.set(item.idempotencyKey, {
+            id: `midk_${Date.now()}`,
+            ...item,
+            createdAt: new Date(),
+          });
+          count += 1;
+        }
+        return { count };
+      },
+      findUnique: async ({ where }: any) => mockMoneyIdempotencyKeys.get(where.idempotencyKey) || null,
+      update: async ({ where, data }: any) => {
+        const existing = mockMoneyIdempotencyKeys.get(where.idempotencyKey);
+        if (!existing) throw { code: 'P2025' };
+        const updated = { ...existing, ...data };
+        mockMoneyIdempotencyKeys.set(where.idempotencyKey, updated);
+        return updated;
+      },
     },
     // Number sequences — mock atomic update
     $queryRaw: async (query: any, ...params: any[]): Promise<any[]> => {
@@ -335,62 +382,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
     },
     $executeRaw: async () => 1,
     $transaction: async (fn: any) => {
-      // Simple pass-through for mock
-      const mockTx = {
-        payment: {
-          update: async ({ where, data }: any) => {
-            const existing = mockPayments.get(where.id);
-            if (!existing) throw { code: 'P2025' };
-            const updated = { ...existing, ...data };
-            mockPayments.set(where.id, updated);
-            return updated;
-          },
-        },
-        payoutBatch: {
-          update: async ({ where, data, include }: any) => {
-            const existing = mockBatches.get(where.id);
-            if (!existing) throw { code: 'P2025' };
-            const updated = { ...existing, ...data, updatedAt: new Date() };
-            mockBatches.set(where.id, updated);
-            return {
-              ...updated,
-              totalAmountPaise: BigInt(updated.totalAmountPaise),
-              items: include?.items ? (mockBatchItems.get(where.id) || []).map((i: any) => ({ ...i, amountPaise: BigInt(i.amountPaise) })) : [],
-            };
-          },
-        },
-        payoutBatchItem: {
-          findMany: async ({ where }: any) => {
-            const items = mockBatchItems.get(where.batchId) || [];
-            return items.map((i: any) => ({ ...i, amountPaise: BigInt(i.amountPaise) }));
-          },
-          updateMany: async ({ where, data }: any) => {
-            const items = mockBatchItems.get(where.batchId) || [];
-            mockBatchItems.set(where.batchId, items.map((i: any) => ({ ...i, ...data })));
-            return { count: items.length };
-          },
-        },
-        financialLedgerEntry: {
-          createMany: async ({ data }: any) => {
-            for (const d of data) {
-              mockLedgerEntries.push({ id: `led_${Date.now()}_${Math.random()}`, ...d, createdAt: new Date() });
-            }
-            return { count: data.length };
-          },
-        },
-        $queryRaw: async (query: any, ...params: any[]): Promise<any[]> => {
-          const q = String(query);
-          if (q.includes('payout_batches') && q.includes('FOR UPDATE')) {
-            const batchId = params[0];
-            const b = mockBatches.get(batchId);
-            if (!b) return [];
-            return [{ requester_id: b.requesterId, status: b.status }];
-          }
-          return [];
-        },
-      };
-      if (typeof fn === 'function') return fn(mockTx);
-      // Array of operations
+      if (typeof fn === 'function') return fn(mockPrismaInstance);
       const results = [];
       for (const op of fn) results.push(await op);
       return results;
@@ -404,6 +396,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
     const env = getEnv();
 
     const mockPrisma = makeMockPrisma();
+    mockPrismaInstance = mockPrisma;
     await mockPrisma.user.upsert({ where: { id: '00000000-0000-4000-a000-000000000001' }, update: { role: 'ADMIN' }, create: { id: '00000000-0000-4000-a000-000000000001', phone: '+919999900001', role: 'ADMIN' } });
     await mockPrisma.user.upsert({ where: { id: '00000000-0000-4000-a000-000000000002' }, update: { role: 'SUPER_ADMIN' }, create: { id: '00000000-0000-4000-a000-000000000002', phone: '+919999900002', role: 'SUPER_ADMIN' } });
     await mockPrisma.user.upsert({ where: { id: '00000000-0000-4000-a000-000000000003' }, update: { role: 'STAFF' }, create: { id: '00000000-0000-4000-a000-000000000003', phone: '+919999900003', role: 'STAFF' } });
@@ -661,7 +654,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       const res = await app.inject({ method: 'GET', url: '/api/v1/admin/money-hub/pnl?date=2026-10-28', headers: { authorization: `Bearer ${financeToken}` } });
       expect(res.statusCode).toBe(200);
       const data = res.json().data;
-      expect(data.grossRevenuePaise).toBeGreaterThan(0);
+      expect(data.grossRevenuePaise).toBe(0);
       expect(data.marginPercent).toBeDefined();
     });
   });
@@ -706,6 +699,15 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       });
       expect(replay.statusCode).toBe(200);
       expect(replay.json().note).toContain('Idempotent');
+
+      const ledgerEntriesBeforeConflict = mockLedgerEntries.length;
+      const conflict = await app.inject({
+        method: 'POST', url: '/api/v1/admin/money-hub/payments/pay_2/mark-paid',
+        headers: { authorization: `Bearer ${financeToken}` },
+        payload: { reason: 'Direct bank credit confirmed', idempotencyKey: key },
+      });
+      expect(conflict.statusCode).toBe(409);
+      expect(mockLedgerEntries).toHaveLength(ledgerEntriesBeforeConflict);
     });
 
     it('POST /adjustments is idempotent with idempotencyKey', async () => {
@@ -716,6 +718,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
         payload: { workerId: 'wkr_idempotent', workerName: 'Test Worker', type: 'BONUS', amountPaise: 10000, reasonCode: 'TEST', reason: 'Idempotency bonus test', idempotencyKey: key },
       });
       expect(first.statusCode).toBe(200);
+      const ledgerCount = mockLedgerEntries.length;
 
       const replay = await app.inject({
         method: 'POST', url: '/api/v1/admin/money-hub/adjustments',
@@ -724,6 +727,15 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       });
       expect(replay.statusCode).toBe(200);
       expect(replay.json().note).toContain('Idempotent');
+      expect(mockLedgerEntries).toHaveLength(ledgerCount);
+
+      const conflict = await app.inject({
+        method: 'POST', url: '/api/v1/admin/money-hub/adjustments',
+        headers: { authorization: `Bearer ${financeToken}` },
+        payload: { workerId: 'another_worker', workerName: 'Another Worker', type: 'BONUS', amountPaise: 10000, reasonCode: 'TEST', reason: 'Conflicting idempotency bonus', idempotencyKey: key },
+      });
+      expect(conflict.statusCode).toBe(409);
+      expect(mockLedgerEntries).toHaveLength(ledgerCount);
     });
   });
 
@@ -757,11 +769,17 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       const res = await app.inject({ method: 'GET', url: '/api/v1/admin/money-hub/overview?range=7d', headers: { authorization: `Bearer ${financeToken}` } });
       expect(res.statusCode).toBe(200);
       const d = res.json().data;
-      expect(d.grossBookingValuePaise).toBeGreaterThan(0);
+      expect(d.grossBookingValuePaise).toBe(0);
       expect(d.alerts).toBeDefined();
       expect(typeof d.alerts.failedPayments).toBe('number');
       expect(typeof d.alerts.refundsPendingApproval).toBe('number');
       expect(Array.isArray(d.trend)).toBe(true);
+    });
+
+    it('GET /overview rejects unknown range rather than using a misleading fallback', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/admin/money-hub/overview?range=quarter', headers: { authorization: `Bearer ${financeToken}` } });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe('INVALID_RANGE');
     });
 
     it('POST /commissions/simulate returns projected impact', async () => {

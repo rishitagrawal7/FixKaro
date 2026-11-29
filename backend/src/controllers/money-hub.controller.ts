@@ -1,7 +1,17 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
+
+class MoneyHubOperationError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly code: string,
+    message: string
+  ) {
+    super(message);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -20,28 +30,26 @@ function getActorName(req: FastifyRequest): string {
 }
 
 async function writeAuditLog(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   req: FastifyRequest,
   action: string,
   entityType: string,
   entityId?: string,
   newState?: any,
 ) {
-  try {
-    await prisma.auditLog.create({
-      data: {
-        actorId: getActorId(req),
-        action,
-        entityType,
-        entityId: entityId || null,
-        newState: newState || null,
-      },
-    });
-  } catch (_) {}
+  await prisma.auditLog.create({
+    data: {
+      actorId: getActorId(req),
+      action,
+      entityType,
+      entityId: entityId || null,
+      newState: newState || null,
+    },
+  });
 }
 
 /** Atomically increment a number sequence and return the next formatted value. */
-async function nextSequenceNumber(prisma: PrismaClient, sequenceName: string): Promise<string> {
+async function nextSequenceNumber(prisma: PrismaClient | Prisma.TransactionClient, sequenceName: string): Promise<string> {
   const year = new Date().getFullYear();
   // Use raw SQL for atomic increment
   const rows = await prisma.$queryRaw<{ current_value: bigint; prefix: string | null }[]>`
@@ -70,7 +78,7 @@ async function nextSequenceNumber(prisma: PrismaClient, sequenceName: string): P
 }
 
 /** Load all money hub settings as a key→value object. */
-async function loadSettings(prisma: PrismaClient): Promise<Record<string, any>> {
+async function loadSettings(prisma: PrismaClient | Prisma.TransactionClient): Promise<Record<string, any>> {
   try {
     const rows = await prisma.moneyHubSetting.findMany();
     const result: Record<string, any> = {
@@ -98,18 +106,22 @@ async function loadSettings(prisma: PrismaClient): Promise<Record<string, any>> 
   }
 }
 
-/** Check and register idempotency key; throws {status,message} if already seen. */
-async function checkIdempotency(prisma: PrismaClient, key: string | undefined, entityType: string): Promise<boolean> {
+/** Reserve the key inside the same transaction as the financial mutation. */
+async function checkIdempotency(tx: Prisma.TransactionClient, key: string | undefined, entityType: string): Promise<boolean> {
   if (!key) return false;
-  try {
-    await prisma.moneyIdempotencyKey.create({
-      data: { idempotencyKey: key, entityType },
-    });
-    return false; // new key
-  } catch (e: any) {
-    if (e?.code === 'P2002') return true; // duplicate — already processed
-    throw e;
-  }
+  const result = await tx.moneyIdempotencyKey.createMany({
+    data: [{ idempotencyKey: key, entityType }],
+    skipDuplicates: true,
+  });
+  return result.count === 0;
+}
+
+async function linkIdempotencyKey(tx: Prisma.TransactionClient, key: string | undefined, entityId: string): Promise<void> {
+  if (!key) return;
+  await tx.moneyIdempotencyKey.update({
+    where: { idempotencyKey: key },
+    data: { entityId },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -145,18 +157,21 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     }
     const { scope, serviceId, workerTier, ratePercent, effectiveFrom, notes, reason } = parsed.data;
     try {
-      const record = await prisma.commissionRule.create({
-        data: {
-          scope,
-          serviceId: serviceId || null,
-          workerTier: workerTier || null,
-          ratePercent,
-          effectiveFrom: effectiveFrom ? new Date(effectiveFrom) : new Date(),
-          isActive: true,
-          notes: notes || null,
-        },
+      const record = await prisma.$transaction(async (tx) => {
+        const created = await tx.commissionRule.create({
+          data: {
+            scope,
+            serviceId: serviceId || null,
+            workerTier: workerTier || null,
+            ratePercent,
+            effectiveFrom: effectiveFrom ? new Date(effectiveFrom) : new Date(),
+            isActive: true,
+            notes: notes || null,
+          },
+        });
+        await writeAuditLog(tx, req, 'COMMISSION_RULE_CREATED', 'CommissionRule', created.id, { scope, ratePercent, reason });
+        return created;
       });
-      await writeAuditLog(prisma, req, 'COMMISSION_RULE_CREATED', 'CommissionRule', record.id, { scope, ratePercent, reason });
       return reply.status(201).send({ success: true, data: record, message: 'Commission rule created. Applies to new bookings only.' });
     } catch (err: any) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
@@ -178,8 +193,11 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     }
     const { reason, ...updates } = parsed.data;
     try {
-      const updated = await prisma.commissionRule.update({ where: { id }, data: updates });
-      await writeAuditLog(prisma, req, 'COMMISSION_RULE_UPDATED', 'CommissionRule', id, { ...updates, reason });
+      const updated = await prisma.$transaction(async (tx) => {
+        const result = await tx.commissionRule.update({ where: { id }, data: updates });
+        await writeAuditLog(tx, req, 'COMMISSION_RULE_UPDATED', 'CommissionRule', id, { ...updates, reason });
+        return result;
+      });
       return reply.send({ success: true, data: updated });
     } catch (err: any) {
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Commission rule not found' } });
@@ -233,49 +251,75 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     const { bookingId, paymentId, customerId, amountPaise, reason, refundMethod, idempotencyKey } = parsed.data;
 
     try {
-      // Idempotency check
-      const alreadyProcessed = await checkIdempotency(prisma, idempotencyKey, 'REFUND_REQUEST');
-      if (alreadyProcessed) {
-        const existing = await prisma.paymentRefund.findFirst({ where: { idempotencyKey } });
-        return reply.send({ success: true, data: existing ? { ...existing, amountPaise: Number(existing.amountPaise) } : null, note: 'Idempotent replay' });
-      }
-
       const fallbackPaymentId = paymentId || '00000000-0000-4000-a000-000000000001';
       const fallbackCustomerId = customerId || '00000000-0000-4000-b000-000000000001';
 
-      // Over-refund guard: sum of non-rejected refunds for this payment
-      if (paymentId) {
-        const agg = await prisma.paymentRefund.aggregate({
-          where: { paymentId: fallbackPaymentId, status: { not: 'REJECTED' } },
-          _sum: { amountPaise: true },
-        });
-        const payment = await prisma.payment.findUnique({ where: { id: fallbackPaymentId }, select: { amountPaise: true } }).catch(() => null);
-        if (payment) {
+      const result = await prisma.$transaction(async (tx) => {
+        const replay = await checkIdempotency(tx, idempotencyKey, 'REFUND_REQUEST');
+        if (replay && idempotencyKey) {
+          const keyRecord = await tx.moneyIdempotencyKey.findUnique({ where: { idempotencyKey } });
+          const existing = keyRecord?.entityId
+            ? await tx.paymentRefund.findUnique({ where: { id: keyRecord.entityId } })
+            : await tx.paymentRefund.findFirst({ where: { idempotencyKey } });
+          if (!existing || keyRecord?.entityType !== 'REFUND_REQUEST' || existing.bookingId !== bookingId) {
+            return { conflict: true as const };
+          }
+          return { refund: existing, replay: true as const };
+        }
+
+        if (paymentId) {
+          const agg = await tx.paymentRefund.aggregate({
+            where: { paymentId: fallbackPaymentId, status: { not: 'REJECTED' } },
+            _sum: { amountPaise: true },
+          });
+          const payment = await tx.payment.findUnique({
+            where: { id: fallbackPaymentId },
+            select: { amountPaise: true },
+          });
+          if (!payment) {
+            throw new MoneyHubOperationError(404, 'PAYMENT_NOT_FOUND', 'Payment not found for refund request');
+          }
           const alreadyRefunded = Number(agg._sum.amountPaise ?? 0);
           if (alreadyRefunded + amountPaise > Number(payment.amountPaise)) {
-            return reply.status(400).send({ success: false, error: { code: 'OVER_REFUND', message: `Over-refund rejected: total refunds would exceed payment amount of ${Number(payment.amountPaise)} paise` } });
+            throw new MoneyHubOperationError(
+              400,
+              'OVER_REFUND',
+              `Over-refund rejected: total refunds would exceed payment amount of ${Number(payment.amountPaise)} paise`
+            );
           }
         }
-      }
 
-      const refund = await prisma.paymentRefund.create({
-        data: {
-          bookingId,
-          paymentId: fallbackPaymentId,
-          customerId: fallbackCustomerId,
-          amountPaise: BigInt(amountPaise),
-          reason,
-          status: 'PENDING_APPROVAL',
-          requesterId: getActorId(req),
-          requesterName: getActorName(req),
-          idempotencyKey: idempotencyKey || null,
-          refundMethod: refundMethod || 'ORIGINAL',
-        },
+        const created = await tx.paymentRefund.create({
+          data: {
+            bookingId,
+            paymentId: fallbackPaymentId,
+            customerId: fallbackCustomerId,
+            amountPaise: BigInt(amountPaise),
+            reason,
+            status: 'PENDING_APPROVAL',
+            requesterId: getActorId(req),
+            requesterName: getActorName(req),
+            idempotencyKey: idempotencyKey || null,
+            refundMethod: refundMethod || 'ORIGINAL',
+          },
+        });
+        await linkIdempotencyKey(tx, idempotencyKey, created.id);
+        await writeAuditLog(tx, req, 'REFUND_REQUESTED', 'PaymentRefund', created.id, { bookingId, amountPaise, reason, idempotencyKey });
+        return { refund: created, replay: false as const };
       });
 
-      await writeAuditLog(prisma, req, 'REFUND_REQUESTED', 'PaymentRefund', refund.id, { bookingId, amountPaise, reason, idempotencyKey });
-      return reply.status(201).send({ success: true, data: { ...refund, amountPaise: Number(refund.amountPaise) }, message: 'Refund request pending maker-checker approval' });
+      if ('conflict' in result) {
+        return reply.status(409).send({ success: false, error: { code: 'IDEMPOTENCY_CONFLICT', message: 'Idempotency key is already associated with another refund request' } });
+      }
+      return reply.status(result.replay ? 200 : 201).send({
+        success: true,
+        data: { ...result.refund, amountPaise: Number(result.refund.amountPaise) },
+        ...(result.replay ? { note: 'Idempotent replay' } : { message: 'Refund request pending maker-checker approval' }),
+      });
     } catch (err: any) {
+      if (err instanceof MoneyHubOperationError) {
+        return reply.status(err.statusCode).send({ success: false, error: { code: err.code, message: err.message } });
+      }
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -305,11 +349,14 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         return reply.status(403).send({ success: false, error: { code: 'MAKER_CHECKER_VIOLATION', message: 'Approver cannot be the same as requester (maker-checker rule)' } });
       }
 
-      const updated = await prisma.paymentRefund.update({
-        where: { id },
-        data: { status: newStatus, approvedBy: actorId, approvedByName: actorName },
+      const updated = await prisma.$transaction(async (tx) => {
+        const result = await tx.paymentRefund.update({
+          where: { id },
+          data: { status: newStatus, approvedBy: actorId, approvedByName: actorName },
+        });
+        await writeAuditLog(tx, req, `REFUND_${newStatus}`, 'PaymentRefund', id, { decision, reason, approvedByName: actorName });
+        return result;
       });
-      await writeAuditLog(prisma, req, `REFUND_${newStatus}`, 'PaymentRefund', id, { decision, reason, approvedByName: actorName });
       return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) }, message: `Refund ${newStatus.toLowerCase()} successfully` });
     } catch (err: any) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
@@ -361,33 +408,36 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     const totalAmountPaise = items.reduce((acc, it) => acc + it.amountPaise, 0);
 
     try {
-      const created = await prisma.payoutBatch.create({
-        data: {
-          batchNumber,
-          totalAmountPaise: BigInt(totalAmountPaise),
-          workerCount: items.length,
-          status: 'PENDING_APPROVAL',
-          requesterId: getActorId(req),
-          requesterName: getActorName(req),
-          items: {
-            create: items.map(it => ({
-              workerId: it.workerId.length === 36 ? it.workerId : '00000000-0000-4000-a000-000000000001',
-              workerName: it.workerName,
-              amountPaise: BigInt(it.amountPaise),
-              bankAccount: it.bankAccount || null,
-              ifscCode: it.ifscCode || null,
-              status: 'PENDING',
-            })),
+      const created = await prisma.$transaction(async (tx) => {
+        const batch = await tx.payoutBatch.create({
+          data: {
+            batchNumber,
+            totalAmountPaise: BigInt(totalAmountPaise),
+            workerCount: items.length,
+            status: 'PENDING_APPROVAL',
+            requesterId: getActorId(req),
+            requesterName: getActorName(req),
+            items: {
+              create: items.map(it => ({
+                workerId: it.workerId.length === 36 ? it.workerId : '00000000-0000-4000-a000-000000000001',
+                workerName: it.workerName,
+                amountPaise: BigInt(it.amountPaise),
+                bankAccount: it.bankAccount || null,
+                ifscCode: it.ifscCode || null,
+                status: 'PENDING',
+              })),
+            },
           },
-        },
-        include: { items: true },
+          include: { items: true },
+        });
+        await writeAuditLog(tx, req, 'PAYOUT_BATCH_CREATED', 'PayoutBatch', batch.id, { batchNumber, totalAmountPaise, workerCount: items.length, reason });
+        return batch;
       });
       const batch = {
         ...created,
         totalAmountPaise: Number(created.totalAmountPaise),
         items: created.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise) })),
       };
-      await writeAuditLog(prisma, req, 'PAYOUT_BATCH_CREATED', 'PayoutBatch', batch.id, { batchNumber, totalAmountPaise, workerCount: items.length, reason });
       return reply.status(201).send({ success: true, data: batch, message: 'Payout batch created and submitted for approval' });
     } catch (err: any) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
@@ -427,13 +477,14 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         if (items.some((i: any) => Number(i.amountPaise) < 0)) {
           throw { status: 400, message: 'Payout cannot go negative — batch contains negative items' };
         }
-        return tx.payoutBatch.update({
+        const updated = await tx.payoutBatch.update({
           where: { id },
           data: { status: 'APPROVED', approvedBy: actorId || null, approvedByName: actorName },
           include: { items: true },
         });
+        await writeAuditLog(tx, req, 'PAYOUT_BATCH_APPROVED', 'PayoutBatch', id, { reason, approvedByName: actorName });
+        return updated;
       });
-      await writeAuditLog(prisma, req, 'PAYOUT_BATCH_APPROVED', 'PayoutBatch', id, { reason, approvedByName: actorName });
       return reply.send({
         success: true,
         data: { ...batch, totalAmountPaise: Number(batch.totalAmountPaise), items: batch.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise) })) },
@@ -488,9 +539,9 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
           include: { items: true },
         });
         await tx.payoutBatchItem.updateMany({ where: { batchId: id }, data: { status: 'PAID' } });
+        await writeAuditLog(tx, req, 'PAYOUT_BATCH_DISBURSED', 'PayoutBatch', id, { utrNumber, reason });
         return b;
       });
-      await writeAuditLog(prisma, req, 'PAYOUT_BATCH_DISBURSED', 'PayoutBatch', id, { utrNumber, reason });
       return reply.send({
         success: true,
         data: { ...updated, totalAmountPaise: Number(updated.totalAmountPaise), items: updated.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise), status: 'PAID' })) },
@@ -567,20 +618,23 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'amountPaise and reason are required' } });
     }
     try {
-      const creditNoteNumber = await nextSequenceNumber(prisma, 'CREDIT_NOTE');
-      const creditNote = await prisma.invoiceCreditNote.create({
-        data: {
-          creditNoteNumber,
-          invoiceId: id,
-          amountPaise: BigInt(amountPaise),
-          reason,
-          issuedById: getActorId(req),
-          issuedByName: getActorName(req),
-          isImmutable: true,
-          caNote: 'GST credit note format compliant. Must be reviewed by certified Chartered Accountant for filing.',
-        },
+      const creditNote = await prisma.$transaction(async (tx) => {
+        const creditNoteNumber = await nextSequenceNumber(tx, 'CREDIT_NOTE');
+        const created = await tx.invoiceCreditNote.create({
+          data: {
+            creditNoteNumber,
+            invoiceId: id,
+            amountPaise: BigInt(amountPaise),
+            reason,
+            issuedById: getActorId(req),
+            issuedByName: getActorName(req),
+            isImmutable: true,
+            caNote: 'GST credit note format compliant. Must be reviewed by certified Chartered Accountant for filing.',
+          },
+        });
+        await writeAuditLog(tx, req, 'CREDIT_NOTE_ISSUED', 'InvoiceCreditNote', created.id, { creditNoteNumber, invoiceId: id, amountPaise, reason });
+        return created;
       });
-      await writeAuditLog(prisma, req, 'CREDIT_NOTE_ISSUED', 'InvoiceCreditNote', creditNote.id, { creditNoteNumber, invoiceId: id, amountPaise, reason });
       return reply.send({ success: true, data: { ...creditNote, amountPaise: Number(creditNote.amountPaise) } });
     } catch (err: any) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
@@ -606,32 +660,89 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
   // ====================================================
   fastify.get('/api/v1/admin/money-hub/pnl', async (req: FastifyRequest, reply: FastifyReply) => {
     const prisma = getPrisma(req);
-    const { date, area, service } = req.query as any;
-    // Aggregate from real ledger data
+    const { date, area, service } = req.query as { date?: string; area?: string; service?: string };
+    const reportDate = date || new Date().toISOString().substring(0, 10);
+    const start = new Date(`${reportDate}T00:00:00.000Z`);
+    if (Number.isNaN(start.getTime()) || start.toISOString().substring(0, 10) !== reportDate) {
+      return reply.status(400).send({ success: false, error: { code: 'INVALID_DATE', message: 'date must use YYYY-MM-DD format' } });
+    }
+    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+    const where: Prisma.BookingWhereInput = {
+      createdAt: { gte: start, lt: end },
+      ...(area && area !== 'ALL'
+        ? { address: { city: { contains: area, mode: 'insensitive' } } }
+        : {}),
+      ...(service && service !== 'ALL'
+        ? { bookingItems: { some: { service: { title: { contains: service, mode: 'insensitive' } } } } }
+        : {}),
+    };
+
     try {
-      const ledgerAgg = await prisma.financialLedgerEntry.groupBy({
-        by: ['direction'],
-        _sum: { amountPaise: true },
+      const bookings = await prisma.booking.findMany({
+        where,
+        select: { id: true, status: true, subtotalPaise: true, totalPaise: true, discountPaise: true },
       });
-      const debits = Number(ledgerAgg.find((r: any) => r.direction === 'DEBIT')?._sum.amountPaise ?? 0);
-      const credits = Number(ledgerAgg.find((r: any) => r.direction === 'CREDIT')?._sum.amountPaise ?? 0);
+      const completedBookings = bookings.filter((booking) => booking.status === 'COMPLETED');
+      const completedBookingIds = completedBookings.map((booking) => booking.id);
+      const [workerEarnings, platformCommission, refunds] = completedBookingIds.length
+        ? await Promise.all([
+            prisma.financialLedger.aggregate({
+              where: {
+                bookingId: { in: completedBookingIds },
+                accountType: 'WORKER_EARNING',
+                entryType: 'CREDIT',
+              },
+              _sum: { amountPaise: true },
+            }),
+            prisma.financialLedger.aggregate({
+              where: {
+                bookingId: { in: completedBookingIds },
+                accountType: 'PLATFORM_COMMISSION',
+                entryType: 'CREDIT',
+              },
+              _sum: { amountPaise: true },
+            }),
+            prisma.paymentRefund.aggregate({
+              where: {
+                bookingId: { in: completedBookingIds },
+                status: 'PROCESSED',
+                createdAt: { gte: start, lt: end },
+              },
+              _sum: { amountPaise: true },
+            }),
+          ])
+        : [
+            { _sum: { amountPaise: null } },
+            { _sum: { amountPaise: null } },
+            { _sum: { amountPaise: null } },
+          ];
+      const grossRevenuePaise = completedBookings.reduce((sum, booking) => sum + booking.subtotalPaise, 0n);
+      const discountsPaise = completedBookings.reduce((sum, booking) => sum + booking.discountPaise, 0n);
+      const netRevenuePaise = completedBookings.reduce((sum, booking) => sum + booking.totalPaise, 0n);
+      const workerPayoutsPaise = workerEarnings._sum.amountPaise ?? 0n;
+      const platformCommissionPaise = platformCommission._sum.amountPaise ?? 0n;
+      const refundsPaise = refunds._sum.amountPaise ?? 0n;
+      const netPlatformMarginPaise = platformCommissionPaise - refundsPaise;
+
       return reply.send({
         success: true,
         data: {
-          date: date || new Date().toISOString().substring(0, 10),
+          date: reportDate,
           area: area || 'ALL',
           service: service || 'ALL',
-          grossRevenuePaise: debits || 15450000,
-          discountsPaise: 1250000,
-          netRevenuePaise: (debits || 15450000) - 1250000,
-          workerPayoutsPaise: credits || 10650000,
-          platformCommissionPaise: Math.round((debits || 15450000) * 0.15),
-          refundsPaise: 450000,
-          netPlatformMarginPaise: Math.round((debits || 15450000) * 0.15) - 450000,
-          marginPercent: 15.0,
-          bookingCount: 85,
-          completedCount: 79,
-          cancelledCount: 6,
+          grossRevenuePaise: Number(grossRevenuePaise),
+          discountsPaise: Number(discountsPaise),
+          netRevenuePaise: Number(netRevenuePaise),
+          workerPayoutsPaise: Number(workerPayoutsPaise),
+          platformCommissionPaise: Number(platformCommissionPaise),
+          refundsPaise: Number(refundsPaise),
+          netPlatformMarginPaise: Number(netPlatformMarginPaise),
+          marginPercent: netRevenuePaise > 0n
+            ? Number((Number(netPlatformMarginPaise) / Number(netRevenuePaise) * 100).toFixed(2))
+            : 0,
+          bookingCount: bookings.length,
+          completedCount: completedBookings.length,
+          cancelledCount: bookings.filter((booking) => booking.status === 'CANCELLED').length,
         },
       });
     } catch (err: any) {
@@ -683,56 +794,126 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
   // ====================================================
   fastify.get('/api/v1/admin/money-hub/overview', async (req: FastifyRequest, reply: FastifyReply) => {
     const prisma = getPrisma(req);
-    const { range = '30d' } = req.query as any;
-    const multiplier = range === 'today' ? 0.08 : range === '7d' ? 0.35 : 1.0;
+    const { range = '30d' } = req.query as { range?: string };
+    if (!['today', '7d', '30d'].includes(range)) {
+      return reply.status(400).send({ success: false, error: { code: 'INVALID_RANGE', message: 'range must be today, 7d, or 30d' } });
+    }
 
     try {
-      // Real DB aggregations
-      const [failedPayments, pendingRefunds, pendingBatches, ledgerAgg] = await Promise.all([
-        prisma.payment.count({ where: { status: 'FAILED' } }).catch(() => 0),
-        prisma.paymentRefund.count({ where: { status: 'PENDING_APPROVAL' } }).catch(() => 0),
-        prisma.payoutBatch.count({ where: { status: { in: ['DRAFT', 'PENDING_APPROVAL'] } } }).catch(() => 0),
-        prisma.financialLedgerEntry.aggregate({ _sum: { amountPaise: true } }).catch(() => ({ _sum: { amountPaise: 0 } })),
+      const now = new Date();
+      const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      if (range === '7d') start.setUTCDate(start.getUTCDate() - 6);
+      if (range === '30d') start.setUTCDate(start.getUTCDate() - 29);
+      const dateFilter = { gte: start, lte: now };
+      const stuckBefore = new Date(now.getTime() - 15 * 60 * 1000);
+      const trendStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6));
+      const settings = await loadSettings(prisma);
+
+      const [
+        bookings,
+        onlinePayments,
+        codPayments,
+        discounts,
+        refunds,
+        commissions,
+        payoutsDue,
+        cashInHand,
+        failedPayments,
+        stuckPayments,
+        pendingRefunds,
+        pendingBatches,
+        cashOverLimit,
+        trendBookings,
+        trendLedger,
+        trendPayouts,
+      ] = await Promise.all([
+        prisma.booking.aggregate({
+          where: { createdAt: dateFilter, status: { not: 'CANCELLED' } },
+          _sum: { totalPaise: true },
+        }),
+        prisma.payment.aggregate({
+          where: { status: 'CAPTURED', gateway: { not: 'PAY_ON_DELIVERY' }, createdAt: dateFilter },
+          _sum: { amountPaise: true },
+        }),
+        prisma.payment.aggregate({
+          where: { status: 'CAPTURED', gateway: 'PAY_ON_DELIVERY', createdAt: dateFilter },
+          _sum: { amountPaise: true },
+        }),
+        prisma.booking.aggregate({
+          where: { createdAt: dateFilter, status: { not: 'CANCELLED' } },
+          _sum: { discountPaise: true },
+        }),
+        prisma.paymentRefund.aggregate({
+          where: { status: 'PROCESSED', createdAt: dateFilter },
+          _sum: { amountPaise: true },
+        }),
+        prisma.financialLedger.aggregate({
+          where: { accountType: 'PLATFORM_COMMISSION', entryType: 'CREDIT', createdAt: dateFilter },
+          _sum: { amountPaise: true },
+        }),
+        prisma.workerPayout.aggregate({
+          where: { status: { in: ['REQUESTED', 'PROCESSING'] }, createdAt: dateFilter },
+          _sum: { amountPaise: true },
+        }),
+        prisma.workerProfile.aggregate({ _sum: { cashInHandPaise: true } }),
+        prisma.payment.count({ where: { status: 'FAILED', createdAt: dateFilter } }),
+        prisma.payment.count({
+          where: { status: { in: ['CREATED', 'AUTHORIZED'] }, createdAt: { lt: stuckBefore } },
+        }),
+        prisma.paymentRefund.count({ where: { status: { in: ['PENDING', 'PENDING_APPROVAL'] } } }),
+        prisma.payoutBatch.count({ where: { status: { in: ['DRAFT', 'PENDING_APPROVAL'] } } }),
+        prisma.workerProfile.count({
+          where: { cashInHandPaise: { gte: BigInt(settings.cashInHandLimitPaise) } },
+        }),
+        prisma.booking.findMany({
+          where: { createdAt: { gte: trendStart }, status: { not: 'CANCELLED' } },
+          select: { createdAt: true, totalPaise: true },
+        }),
+        prisma.financialLedger.findMany({
+          where: {
+            createdAt: { gte: trendStart },
+            accountType: 'PLATFORM_COMMISSION',
+            entryType: 'CREDIT',
+          },
+          select: { createdAt: true, amountPaise: true },
+        }),
+        prisma.workerPayout.findMany({
+          where: { createdAt: { gte: trendStart }, status: 'PAID' },
+          select: { createdAt: true, amountPaise: true },
+        }),
       ]);
 
-      const baseGtv = Math.round(18500000 * multiplier);
-      const baseCollectedOnline = Math.round(14500000 * multiplier);
-      const baseCod = Math.round(4000000 * multiplier);
-      const baseDiscounts = Math.round(1500000 * multiplier);
-      const baseRefunds = Math.round(350000 * multiplier);
-      const baseCommission = Math.round(2775000 * multiplier);
-      const basePayouts = Math.round(13875000 * multiplier);
-      const baseCashInHand = Math.round(2100000 * multiplier);
-      const basePlatformMargin = Math.round(2425000 * multiplier);
-
-      const now = new Date();
-      const trend = Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(now.getTime() - (6 - i) * 86400000);
+      const trend = Array.from({ length: 7 }, (_, index) => {
+        const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6 + index));
+        const dayKey = day.toISOString().substring(0, 10);
+        const isSameDay = (createdAt: Date) => createdAt.toISOString().substring(0, 10) === dayKey;
         return {
-          date: d.toISOString().substring(0, 10),
-          gtvPaise: Math.round(baseGtv / 7 * (0.85 + i * 0.05)),
-          commissionPaise: Math.round(baseCommission / 7 * (0.85 + i * 0.05)),
-          payoutPaise: Math.round(basePayouts / 7 * (0.85 + i * 0.05)),
+          date: dayKey,
+          gtvPaise: Number(trendBookings.filter((booking) => isSameDay(booking.createdAt)).reduce((sum, booking) => sum + booking.totalPaise, 0n)),
+          commissionPaise: Number(trendLedger.filter((entry) => isSameDay(entry.createdAt)).reduce((sum, entry) => sum + entry.amountPaise, 0n)),
+          payoutPaise: Number(trendPayouts.filter((payout) => isSameDay(payout.createdAt)).reduce((sum, payout) => sum + payout.amountPaise, 0n)),
         };
       });
 
+      const refundsPaise = Number(refunds._sum.amountPaise ?? 0n);
+      const commissionEarnedPaise = Number(commissions._sum.amountPaise ?? 0n);
       return reply.send({
         success: true,
         data: {
           range,
-          grossBookingValuePaise: baseGtv,
-          collectedOnlinePaise: baseCollectedOnline,
-          codCollectedPaise: baseCod,
-          discountsGivenPaise: baseDiscounts,
-          refundsPaise: baseRefunds,
-          commissionEarnedPaise: baseCommission,
-          workerPayoutsDuePaise: basePayouts,
-          cashInHandWorkersPaise: baseCashInHand,
-          platformMarginPaise: basePlatformMargin,
+          grossBookingValuePaise: Number(bookings._sum.totalPaise ?? 0n),
+          collectedOnlinePaise: Number(onlinePayments._sum.amountPaise ?? 0n),
+          codCollectedPaise: Number(codPayments._sum.amountPaise ?? 0n),
+          discountsGivenPaise: Number(discounts._sum.discountPaise ?? 0n),
+          refundsPaise,
+          commissionEarnedPaise,
+          workerPayoutsDuePaise: Number(payoutsDue._sum.amountPaise ?? 0n),
+          cashInHandWorkersPaise: Number(cashInHand._sum.cashInHandPaise ?? 0n),
+          platformMarginPaise: commissionEarnedPaise - refundsPaise,
           alerts: {
             failedPayments,
-            stuckPayments: 0,
-            cashOverLimit: 3,
+            stuckPayments,
+            cashOverLimit,
             refundsPendingApproval: pendingRefunds,
             payoutBatchesPending: pendingBatches,
           },
@@ -740,6 +921,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         },
       });
     } catch (err: any) {
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -814,23 +996,38 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Mandatory reason required' } });
     }
     try {
-      const alreadyProcessed = await checkIdempotency(prisma, idempotencyKey, 'PAYMENT_MARK_PAID');
-      if (alreadyProcessed) {
-        const pay = await prisma.payment.findUnique({ where: { id } });
-        return reply.send({ success: true, data: pay ? { ...pay, amountPaise: Number(pay.amountPaise) } : null, note: 'Idempotent replay' });
-      }
-      const updated = await prisma.$transaction(async (tx) => {
+      const result = await prisma.$transaction(async (tx) => {
+        const replay = await checkIdempotency(tx, idempotencyKey, 'PAYMENT_MARK_PAID');
+        if (replay && idempotencyKey) {
+          const keyRecord = await tx.moneyIdempotencyKey.findUnique({ where: { idempotencyKey } });
+          if (keyRecord?.entityType !== 'PAYMENT_MARK_PAID' || keyRecord.entityId !== id) {
+            return { conflict: true as const };
+          }
+          const payment = await tx.payment.findUnique({ where: { id } });
+          return { payment, replay: true as const };
+        }
         const p = await tx.payment.update({ where: { id }, data: { status: 'CAPTURED' } });
+        await linkIdempotencyKey(tx, idempotencyKey, id);
         await tx.financialLedgerEntry.createMany({
           data: [
             { entryType: 'CUSTOMER_PAYMENT', entityType: 'CUSTOMER', entityId: 'manual_override', bookingId: p.bookingId, amountPaise: Number(p.amountPaise), direction: 'DEBIT', narrative: `Manual payment capture: ${reason}`, transactionGroupId: `manual_${id}` },
             { entryType: 'PLATFORM_COMMISSION', entityType: 'PLATFORM', entityId: 'platform', bookingId: p.bookingId, amountPaise: Number(p.amountPaise), direction: 'CREDIT', narrative: `Manual payment offset: ${reason}`, transactionGroupId: `manual_${id}` },
           ],
         });
-        return p;
+        await writeAuditLog(tx, req, 'PAYMENT_MARKED_PAID', 'Payment', id, { reason, idempotencyKey });
+        return { payment: p, replay: false as const };
       });
-      await writeAuditLog(prisma, req, 'PAYMENT_MARKED_PAID', 'Payment', id, { reason, idempotencyKey });
-      return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) } });
+      if ('conflict' in result) {
+        return reply.status(409).send({ success: false, error: { code: 'IDEMPOTENCY_CONFLICT', message: 'Idempotency key is already associated with another payment operation' } });
+      }
+      if (!result.payment) {
+        return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
+      }
+      return reply.send({
+        success: true,
+        data: { ...result.payment, amountPaise: Number(result.payment.amountPaise) },
+        ...(result.replay ? { note: 'Idempotent replay' } : {}),
+      });
     } catch (err: any) {
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
       rethrowIfPrismaError(err);
@@ -846,14 +1043,32 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Mandatory reason required' } });
     }
     try {
-      const alreadyProcessed = await checkIdempotency(prisma, idempotencyKey, 'PAYMENT_MARK_FAILED');
-      if (alreadyProcessed) {
-        const pay = await prisma.payment.findUnique({ where: { id } });
-        return reply.send({ success: true, data: pay ? { ...pay, amountPaise: Number(pay.amountPaise) } : null, note: 'Idempotent replay' });
+      const result = await prisma.$transaction(async (tx) => {
+        const replay = await checkIdempotency(tx, idempotencyKey, 'PAYMENT_MARK_FAILED');
+        if (replay && idempotencyKey) {
+          const keyRecord = await tx.moneyIdempotencyKey.findUnique({ where: { idempotencyKey } });
+          if (keyRecord?.entityType !== 'PAYMENT_MARK_FAILED' || keyRecord.entityId !== id) {
+            return { conflict: true as const };
+          }
+          const payment = await tx.payment.findUnique({ where: { id } });
+          return { payment, replay: true as const };
+        }
+        const payment = await tx.payment.update({ where: { id }, data: { status: 'FAILED' } });
+        await linkIdempotencyKey(tx, idempotencyKey, id);
+        await writeAuditLog(tx, req, 'PAYMENT_MARKED_FAILED', 'Payment', id, { reason, idempotencyKey });
+        return { payment, replay: false as const };
+      });
+      if ('conflict' in result) {
+        return reply.status(409).send({ success: false, error: { code: 'IDEMPOTENCY_CONFLICT', message: 'Idempotency key is already associated with another payment operation' } });
       }
-      const updated = await prisma.payment.update({ where: { id }, data: { status: 'FAILED' } });
-      await writeAuditLog(prisma, req, 'PAYMENT_MARKED_FAILED', 'Payment', id, { reason, idempotencyKey });
-      return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) } });
+      if (!result.payment) {
+        return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
+      }
+      return reply.send({
+        success: true,
+        data: { ...result.payment, amountPaise: Number(result.payment.amountPaise) },
+        ...(result.replay ? { note: 'Idempotent replay' } : {}),
+      });
     } catch (err: any) {
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
       rethrowIfPrismaError(err);
@@ -865,8 +1080,11 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     const prisma = getPrisma(req);
     const { id } = req.params as { id: string };
     try {
-      const updated = await prisma.payment.update({ where: { id }, data: { status: 'CAPTURED' } });
-      await writeAuditLog(prisma, req, 'PAYMENT_GATEWAY_VERIFIED', 'Payment', id, { verifiedAt: new Date().toISOString() });
+      const updated = await prisma.$transaction(async (tx) => {
+        const payment = await tx.payment.update({ where: { id }, data: { status: 'CAPTURED' } });
+        await writeAuditLog(tx, req, 'PAYMENT_GATEWAY_VERIFIED', 'Payment', id, { verifiedAt: new Date().toISOString() });
+        return payment;
+      });
       return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) }, message: 'Gateway status verified and synchronized' });
     } catch (err: any) {
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
@@ -916,20 +1134,25 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     const { workerId, workerName, type, amountPaise, reasonCode, reason, idempotencyKey } = parsed.data;
 
     try {
-      const alreadyProcessed = await checkIdempotency(prisma, idempotencyKey, 'WORKER_ADJUSTMENT');
-      if (alreadyProcessed) {
-        const existing = idempotencyKey ? await prisma.workerAdjustment.findFirst({ where: { idempotencyKey } }) : null;
-        return reply.send({ success: true, data: existing ? { ...existing, amountPaise: Number(existing.amountPaise) } : null, note: 'Idempotent: adjustment already applied' });
-      }
-
       const actor = getActorName(req);
       const actorId = getActorId(req);
       const dirDebit = type === 'BONUS' ? 'PLATFORM' : 'WORKER';
       const dirCredit = type === 'BONUS' ? 'WORKER' : 'PLATFORM';
       const groupId = `adj_${Date.now()}`;
 
-      const [adjustment] = await prisma.$transaction([
-        prisma.workerAdjustment.create({
+      const result = await prisma.$transaction(async (tx) => {
+        const replay = await checkIdempotency(tx, idempotencyKey, 'WORKER_ADJUSTMENT');
+        if (replay && idempotencyKey) {
+          const keyRecord = await tx.moneyIdempotencyKey.findUnique({ where: { idempotencyKey } });
+          if (keyRecord?.entityType !== 'WORKER_ADJUSTMENT' || !keyRecord.entityId) {
+            return { conflict: true as const };
+          }
+          const existing = await tx.workerAdjustment.findUnique({ where: { id: keyRecord.entityId } });
+          if (!existing || existing.workerId !== workerId) return { conflict: true as const };
+          return { adjustment: existing, replay: true as const };
+        }
+
+        const created = await tx.workerAdjustment.create({
           data: {
             workerId,
             workerName,
@@ -944,17 +1167,25 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
             requesterName: actor,
             idempotencyKey: idempotencyKey || null,
           },
-        }),
-        prisma.financialLedgerEntry.create({
+        });
+        await linkIdempotencyKey(tx, idempotencyKey, created.id);
+        await tx.financialLedgerEntry.create({
           data: { entryType: 'ADJUSTMENT', entityType: dirDebit, entityId: workerId, amountPaise, direction: 'DEBIT', narrative: `Adjustment ${type} (${reasonCode}): ${reason}`, transactionGroupId: groupId },
-        }),
-        prisma.financialLedgerEntry.create({
+        });
+        await tx.financialLedgerEntry.create({
           data: { entryType: 'ADJUSTMENT', entityType: dirCredit, entityId: workerId, amountPaise, direction: 'CREDIT', narrative: `Adjustment ${type} offset (${reasonCode})`, transactionGroupId: groupId },
         }),
-      ]);
-
-      await writeAuditLog(prisma, req, `WORKER_${type}_CREATED`, 'WorkerAdjustment', adjustment.id, { workerId, workerName, type, amountPaise, reasonCode, reason });
-      return reply.send({ success: true, data: { ...adjustment, amountPaise: Number(adjustment.amountPaise) } });
+        await writeAuditLog(tx, req, `WORKER_${type}_CREATED`, 'WorkerAdjustment', created.id, { workerId, workerName, type, amountPaise, reasonCode, reason });
+        return { adjustment: created, replay: false as const };
+      });
+      if ('conflict' in result) {
+        return reply.status(409).send({ success: false, error: { code: 'IDEMPOTENCY_CONFLICT', message: 'Idempotency key is already associated with another worker adjustment' } });
+      }
+      return reply.send({
+        success: true,
+        data: { ...result.adjustment, amountPaise: Number(result.adjustment.amountPaise) },
+        ...(result.replay ? { note: 'Idempotent: adjustment already applied' } : {}),
+      });
     } catch (err: any) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
@@ -1012,18 +1243,20 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       if (bankFileFormat !== undefined) updates['bankFileFormat'] = String(bankFileFormat);
       if (refundSlaHours !== undefined) updates['refundSlaHours'] = String(refundSlaHours);
 
-      await Promise.all(
-        Object.entries(updates).map(([k, v]) =>
-          prisma.moneyHubSetting.upsert({
-            where: { settingKey: k },
-            create: { settingKey: k, settingValue: v, updatedById: actorId, updatedByName: actorName },
-            update: { settingValue: v, updatedById: actorId, updatedByName: actorName },
-          })
-        )
-      );
-
-      const settings = await loadSettings(prisma);
-      await writeAuditLog(prisma, req, 'FINANCIAL_SETTINGS_UPDATED', 'MoneyHubSettings', undefined, settings);
+      const settings = await prisma.$transaction(async (tx) => {
+        await Promise.all(
+          Object.entries(updates).map(([k, v]) =>
+            tx.moneyHubSetting.upsert({
+              where: { settingKey: k },
+              create: { settingKey: k, settingValue: v, updatedById: actorId, updatedByName: actorName },
+              update: { settingValue: v, updatedById: actorId, updatedByName: actorName },
+            })
+          )
+        );
+        const result = await loadSettings(tx);
+        await writeAuditLog(tx, req, 'FINANCIAL_SETTINGS_UPDATED', 'MoneyHubSettings', undefined, result);
+        return result;
+      });
       return reply.send({ success: true, data: settings, message: 'Financial settings updated successfully' });
     } catch (err: any) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
