@@ -2391,6 +2391,9 @@ export async function adminUpdatePayoutStatusHandler(request: FastifyRequest, re
       }
     });
   } catch (err: any) {
+    if (err?.code === 'P2023' || err?.code === 'P2025' || err?.code === 'P2002') {
+      throw err;
+    }
     request.log.error(err, 'adminUpdatePayoutStatusHandler failed');
     return reply.status(500).send({
       success: false,
