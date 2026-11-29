@@ -48,6 +48,17 @@ void main() {
         home: Scaffold(
           body: AdminDashboardView(
             initialData: sampleDashboardData,
+            initialTodayData: const {
+              'bookingsToday': 0,
+              'unassignedBookings': 0,
+              'lateBookings': 0,
+              'onlineWorkers': 0,
+              'openSos': 0,
+              'failedRefunds': 0,
+              'cashDuePaise': 0,
+              'pendingKyc': 0,
+              'ticketsBreachingSla': 0,
+            },
             onNavigate: (section) {
               navigatedSection = section;
             },
@@ -90,7 +101,7 @@ void main() {
     expect(navigatedSection, equals(AdminNavSection.customers));
 
     // 5. Pending KYC metric card -> kyc
-    final pendingKycFinder = find.text('Pending KYC');
+    final pendingKycFinder = find.text('Pending KYC').last;
     expect(pendingKycFinder, findsOneWidget);
     await tester.ensureVisible(pendingKycFinder);
     await tester.tap(pendingKycFinder);

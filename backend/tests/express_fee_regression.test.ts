@@ -489,6 +489,10 @@ describe('Booking Confirmation Financial Integrity', () => {
     const platformCredit = ledgerEntries.find(e => e.accountType === 'PLATFORM_REVENUE' && e.entryType === 'CREDIT');
 
     expect(workerCredit, 'Worker earning credit ledger entry must exist').toBeTruthy();
+    const earningAudit = await prisma.auditLog.findFirst({
+      where: { action: 'WORKER_EARNING_CREDITED', entityId: workerCredit!.id }
+    });
+    expect(earningAudit, 'Worker earning audit must persist with the ledger entry').toBeTruthy();
 
     // Verify booking is marked COMPLETED
     const completedBooking = await prisma.booking.findUnique({ where: { id: bookingId } });

@@ -66,6 +66,7 @@ class Step5MockPrismaClient {
       if (w) {
         if (data.isOnline !== undefined) w.isOnline = data.isOnline;
         if (data.verificationStatus) w.verificationStatus = data.verificationStatus;
+        if (data.totalJobs?.increment) w.totalJobs = (w.totalJobs || 0) + data.totalJobs.increment;
       }
       return w;
     }
@@ -190,11 +191,25 @@ class Step5MockPrismaClient {
   };
 
   payment = {
+    findFirst: async () => ({ status: 'CAPTURED' }),
     aggregate: async ({ _sum, where }: any = {}) => {
       const completedPaise = this.bookings
         .filter(b => b.status === 'COMPLETED')
         .reduce((sum, b) => sum + BigInt(b.totalPaise || 0), BigInt(0));
       return { _sum: { amountPaise: completedPaise > BigInt(0) ? completedPaise : BigInt(35282) } };
+    }
+  };
+
+  financialLedger = {
+    findFirst: async ({ where }: any) => this.financialLedgers.find(entry =>
+      entry.bookingId === where.bookingId &&
+      entry.accountType === where.accountType &&
+      entry.entryType === where.entryType
+    ) || null,
+    create: async ({ data }: any) => {
+      const entry = { id: generateTestUuid('ledger'), ...data, createdAt: new Date() };
+      this.financialLedgers.push(entry);
+      return entry;
     }
   };
 
@@ -448,10 +463,13 @@ describe('FixKaro Worker & Admin Systems Integration Tests', () => {
       headers: { authorization: `Bearer ${activeToken}` },
       payload: { status: BookingStatus.COMPLETED }
     });
-    expect(r3.statusCode).toBe(200);
+    expect(r3.statusCode, JSON.stringify(r3.json())).toBe(200);
 
     const bDb = mockPrisma.bookings.find(b => b.id === testBookingId);
     expect(bDb.status).toBe('COMPLETED');
+    expect(mockPrisma.financialLedgers.some(entry =>
+      entry.bookingId === testBookingId && entry.accountType === 'WORKER_EARNING'
+    )).toBe(true);
   });
 
   it('6. Admin Dashboard fetches operational metrics', async () => {

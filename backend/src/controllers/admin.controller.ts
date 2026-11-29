@@ -11,6 +11,8 @@ import { getEnv } from '../config/env.js';
 import { signJwt, generateRandomToken, hashValue, hashPassword, verifyPassword } from '../utils/crypto.js';
 import { consumeDbRateLimit } from '../services/rate-limit.service.js';
 import { NON_CRITICAL_ADMIN_MODULE_FLAGS } from '../config/admin-module-flags.js';
+import { getPaymentGateway } from '../services/razorpay.service.js';
+import { reverseCouponForBooking } from './coupon.controller.js';
 
 export const SYSTEM_PERMISSIONS = [
   { code: 'customers:view', name: 'View Customers', category: 'Customers' },
@@ -283,6 +285,118 @@ export async function getAdminDashboardHandler(request: FastifyRequest, reply: F
       },
       financials: { grossCapturedPaise, refundsPaise, netCapturedPaise, workerPayoutsPaise },
       trustAndSafety: { openDisputes, pendingKyc, failedPayments: failedPaymentsCount }
+    }
+  });
+}
+
+export async function getAdminTodayHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (!request.user || !['ADMIN', 'SUPER_ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'FORBIDDEN',
+        message: 'Access denied. Administrative privileges required.',
+        requestId: request.id
+      }
+    });
+  }
+
+  const prisma = getPrisma();
+  const now = new Date();
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const nextDayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const dispatchStatuses: BookingStatus[] = [
+    BookingStatus.CONFIRMED,
+    BookingStatus.ASSIGNING_WORKER,
+    BookingStatus.ASSIGNED,
+    BookingStatus.WORKER_EN_ROUTE,
+    BookingStatus.WORK_IN_PROGRESS
+  ];
+
+  const [
+    bookingsToday,
+    unassignedBookings,
+    lateBookings,
+    onlineWorkers,
+    workerSos,
+    customerSos,
+    failedRefunds,
+    pendingKyc,
+    ticketsBreachingSla,
+    cashCollections,
+    cashSettlements
+  ] = await Promise.all([
+    prisma.booking.count({
+      where: { scheduledStartTime: { gte: dayStart, lt: nextDayStart } }
+    }),
+    prisma.booking.count({
+      where: {
+        scheduledStartTime: { gte: dayStart, lt: nextDayStart },
+        workerId: null,
+        status: { in: [BookingStatus.CONFIRMED, BookingStatus.ASSIGNING_WORKER] }
+      }
+    }),
+    prisma.booking.count({
+      where: {
+        scheduledStartTime: { gte: dayStart, lt: now },
+        status: { in: dispatchStatuses }
+      }
+    }),
+    prisma.workerProfile.count({ where: { isOnline: true } }),
+    prisma.workerSupportTicket.count({
+      where: {
+        subject: { startsWith: 'EMERGENCY SOS:' },
+        status: { in: ['OPEN', 'IN_PROGRESS'] }
+      }
+    }),
+    prisma.customerSosIncident.count({
+      where: { status: { in: ['ACTIVE', 'DISPATCHED_RESPONDER'] } }
+    }),
+    prisma.paymentRefund.count({ where: { status: 'FAILED' } }),
+    prisma.workerKycDocument.count({ where: { status: 'PENDING' } }),
+    prisma.customerSupportTicket.count({
+      where: {
+        status: { notIn: ['RESOLVED', 'CLOSED'] },
+        slaDeadline: { lt: now }
+      }
+    }),
+    prisma.cashCollection.groupBy({
+      by: ['workerId'],
+      where: { status: 'CONFIRMED' },
+      _sum: { amountPaise: true }
+    }),
+    prisma.cashSettlement.groupBy({
+      by: ['workerId'],
+      where: { voidedAt: null },
+      _sum: { amountPaise: true }
+    })
+  ]);
+
+  const settledByWorker = new Map(
+    cashSettlements.map((settlement) => [
+      settlement.workerId,
+      BigInt(settlement._sum.amountPaise ?? 0)
+    ])
+  );
+  const cashDuePaise = cashCollections.reduce((total, collection) => {
+    const collected = BigInt(collection._sum.amountPaise ?? 0);
+    const settled = settledByWorker.get(collection.workerId) ?? 0n;
+    return total + (collected > settled ? collected - settled : 0n);
+  }, 0n);
+
+  return reply.status(200).send({
+    success: true,
+    data: {
+      date: dayStart.toISOString().slice(0, 10),
+      bookingsToday,
+      unassignedBookings,
+      lateBookings,
+      onlineWorkers,
+      openSos: workerSos + customerSos,
+      failedRefunds,
+      cashDuePaise: Number(cashDuePaise),
+      pendingKyc,
+      ticketsBreachingSla
     }
   });
 }
@@ -1309,26 +1423,21 @@ export async function updateServicePriceHandler(
         createdAt: new Date().toISOString()
       };
 
-      if ((prisma as any).platformRuleDefinition?.create) {
-        try {
-          await (prisma as any).platformRuleDefinition.create({
-            data: {
-              ruleId: approvalId,
-              ruleName: `Price Change (${percentChange.toFixed(1)}%): ${service.title}`,
-              category: 'APPROVAL_REQUEST',
-              conditionJson: JSON.stringify(approvalPayload),
-              valueJson: reason.trim(),
-              priority: 1,
-              isActive: true,
-              approvalStatus: 'PENDING_APPROVAL',
-              approvedBy: actor.userId
-            }
-          });
-        } catch (_) {}
-      }
-
-      if ((prisma as any).auditLog?.create) {
-        await (prisma as any).auditLog.create({
+      await prisma.$transaction(async (tx) => {
+        await tx.platformRuleDefinition.create({
+          data: {
+            ruleId: approvalId,
+            ruleName: `Price Change (${percentChange.toFixed(1)}%): ${service.title}`,
+            category: 'APPROVAL_REQUEST',
+            conditionJson: JSON.stringify(approvalPayload),
+            valueJson: reason.trim(),
+            priority: 1,
+            isActive: true,
+            approvalStatus: 'PENDING_APPROVAL',
+            approvedBy: actor.userId
+          }
+        });
+        await tx.auditLog.create({
           data: {
             actorId: actor.userId,
             action: 'PRICE_CHANGE_ROUTED_FOR_APPROVAL',
@@ -1336,8 +1445,8 @@ export async function updateServicePriceHandler(
             entityId: serviceId,
             newState: approvalPayload
           }
-        }).catch(() => {});
-      }
+        });
+      });
 
       return reply.status(202).send({
         success: true,
@@ -1355,19 +1464,29 @@ export async function updateServicePriceHandler(
     }
   }
 
-  await prisma.service.update({ where: { id: serviceId }, data: { basePricePaise: BigInt(priceToSet) } });
-  await prisma.servicePriceHistory.create({
-    data: {
-      serviceId,
-      oldPricePaise: BigInt(oldPricePaise),
-      newPricePaise: BigInt(priceToSet),
-      reason: reason.trim(),
-      changedBy: actor.userId,
-      effectiveFrom: effectiveFrom ? new Date(effectiveFrom) : new Date(),
-    }
+  await prisma.$transaction(async (tx) => {
+    await tx.service.update({ where: { id: serviceId }, data: { basePricePaise: BigInt(priceToSet) } });
+    await tx.servicePriceHistory.create({
+      data: {
+        serviceId,
+        oldPricePaise: BigInt(oldPricePaise),
+        newPricePaise: BigInt(priceToSet),
+        reason: reason.trim(),
+        changedBy: actor.userId,
+        effectiveFrom: effectiveFrom ? new Date(effectiveFrom) : new Date(),
+      }
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.userId,
+        action: 'ADMIN_SERVICE_PRICE_UPDATED',
+        entityType: 'Service',
+        entityId: serviceId,
+        oldState: { basePricePaise: oldPricePaise },
+        newState: { basePricePaise: priceToSet, reason: reason.trim(), actorName: actor.fullName || 'Admin' }
+      }
+    });
   });
-  const actorName = actor.fullName || "Admin";
-  await prisma.auditLog.create({ data: { actorId: actor.userId, action: "ADMIN_SERVICE_PRICE_UPDATED", entityType: "Service", entityId: serviceId, oldState: { basePricePaise: oldPricePaise }, newState: { basePricePaise: priceToSet, reason: reason.trim(), actorName } } }).catch(() => {});
   return reply.status(200).send({ success: true, message: "Price updated. Applies to new bookings only.", data: { serviceId, oldPricePaise, newPricePaise: priceToSet } });
 }
 
@@ -1410,13 +1529,23 @@ export async function upsertServiceAreaPriceHandler(
   const { customPricePaise, isAvailable } = request.body;
   const prisma = getPrisma();
   try {
-    const record = await prisma.areaServicePrice.upsert({
-      where: { serviceId_pincode: { serviceId, pincode } },
-      update: { ...(customPricePaise !== undefined ? { customPricePaise: customPricePaise !== null ? BigInt(customPricePaise) : null } : {}), ...(isAvailable !== undefined ? { isAvailable } : {}) },
-      create: { serviceId, pincode, customPricePaise: (customPricePaise !== null && customPricePaise !== undefined) ? BigInt(customPricePaise) : null, isAvailable: isAvailable !== undefined ? isAvailable : true }
+    const record = await prisma.$transaction(async (tx) => {
+      const upserted = await tx.areaServicePrice.upsert({
+        where: { serviceId_pincode: { serviceId, pincode } },
+        update: { ...(customPricePaise !== undefined ? { customPricePaise: customPricePaise !== null ? BigInt(customPricePaise) : null } : {}), ...(isAvailable !== undefined ? { isAvailable } : {}) },
+        create: { serviceId, pincode, customPricePaise: (customPricePaise !== null && customPricePaise !== undefined) ? BigInt(customPricePaise) : null, isAvailable: isAvailable !== undefined ? isAvailable : true }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.userId,
+          action: 'ADMIN_AREA_PRICE_UPSERTED',
+          entityType: 'AreaServicePrice',
+          entityId: upserted.id,
+          newState: { serviceId, pincode, customPricePaise, isAvailable, actorName: actor.fullName || 'Admin' }
+        }
+      });
+      return upserted;
     });
-    const actorName2 = actor.fullName || "Admin";
-    await prisma.auditLog.create({ data: { actorId: actor.userId, action: "ADMIN_AREA_PRICE_UPSERTED", entityType: "AreaServicePrice", entityId: record.id, newState: { serviceId, pincode, customPricePaise, isAvailable, actorName: actorName2 } } }).catch(() => {});
     return reply.status(200).send({ success: true, data: { ...record, customPricePaise: record.customPricePaise !== null ? Number(record.customPricePaise) : null } });
   } catch (err) {
     rethrowIfPrismaError(err);
@@ -2098,7 +2227,7 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
   const { paymentId } = request.params as { paymentId: string };
   const { amountPaise, reason } = (request.body as any) || {};
 
-  if (!amountPaise || Number(amountPaise) <= 0) {
+  if (!Number.isSafeInteger(Number(amountPaise)) || Number(amountPaise) <= 0) {
     return reply.status(400).send({
       success: false,
       error: { code: 'INVALID_AMOUNT', message: 'A positive amount in paise is required for refund.', requestId: request.id }
@@ -2132,7 +2261,9 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
     });
   }
 
-  const alreadyRefunded = (payment.refunds || []).reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
+  const alreadyRefunded = payment.refunds
+    .filter((refund) => refund.status === 'PROCESSED' || refund.status === 'PENDING')
+    .reduce((sum, refund) => sum + Number(refund.amountPaise), 0);
   const maxRefundable = Number(payment.amountPaise) - alreadyRefunded;
 
   if (Number(amountPaise) > maxRefundable) {
@@ -2166,35 +2297,30 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
       createdAt: new Date().toISOString()
     };
 
-    if ((prisma as any).platformRuleDefinition?.create) {
-      try {
-        await (prisma as any).platformRuleDefinition.create({
-          data: {
-            ruleId: approvalId,
-            ruleName: `Over-Limit Refund: ₹${(refundPaiseNum / 100).toFixed(2)}`,
-            category: 'APPROVAL_REQUEST',
-            conditionJson: JSON.stringify(approvalPayload),
-            valueJson: reason,
-            priority: 1,
-            isActive: true,
-            approvalStatus: 'PENDING_APPROVAL',
-            approvedBy: request.user.userId
-          }
-        });
-      } catch (_) {}
-    }
-
-    if ((prisma as any).auditLog?.create) {
-      await (prisma as any).auditLog.create({
+    await prisma.$transaction(async (tx) => {
+      await tx.platformRuleDefinition.create({
         data: {
-          actorId: request.user.userId,
+          ruleId: approvalId,
+          ruleName: `Over-Limit Refund: ₹${(refundPaiseNum / 100).toFixed(2)}`,
+          category: 'APPROVAL_REQUEST',
+          conditionJson: JSON.stringify(approvalPayload),
+          valueJson: reason,
+          priority: 1,
+          isActive: true,
+          approvalStatus: 'PENDING_APPROVAL',
+          approvedBy: request.user!.userId
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user!.userId,
           action: 'REFUND_ROUTED_FOR_APPROVAL',
           entityType: 'PAYMENT',
           entityId: payment.id,
           newState: approvalPayload
         }
       });
-    }
+    });
 
     return reply.status(202).send({
       success: true,
@@ -2210,117 +2336,143 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
     });
   }
 
-  const gatewayRefundId = `rfnd_admin_${Date.now()}`;
-  const isFullRefund = (alreadyRefunded + refundPaiseNum) === Number(payment.amountPaise);
-  const newPaymentStatus = isFullRefund ? 'REFUNDED' : 'CAPTURED';
-
-  let refundRecord: any = null;
-  let finalPaymentStatus = newPaymentStatus;
-  if ((prisma as any).paymentRefund?.create) {
-    try {
-      const txResult = await prisma.$transaction(async (tx) => {
-        let currentRefunded = alreadyRefunded;
-        if (typeof (tx as any).paymentRefund?.findMany === 'function') {
-          const existing = await (tx as any).paymentRefund.findMany({
-            where: { paymentId: payment.id, status: { in: ['PROCESSED', 'PENDING'] } }
-          });
-          currentRefunded = existing.reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
-        }
-        const remaining = Number(payment.amountPaise) - currentRefunded;
-        if (refundPaiseNum > remaining) {
-          const err: any = new Error(`Requested refund of ₹${(refundPaiseNum / 100).toFixed(2)} exceeds refundable balance of ₹${(remaining / 100).toFixed(2)}.`);
-          err.code = 'OVER_REFUND_ERROR';
-          throw err;
-        }
-
-        const isFull = (currentRefunded + refundPaiseNum) === Number(payment.amountPaise);
-        const resolvedStatus = isFull ? 'REFUNDED' : 'CAPTURED';
-
-        const r = await tx.paymentRefund.create({
-          data: {
-            paymentId: payment.id,
-            bookingId: payment.bookingId,
-            customerId: (payment.booking as any)?.customerId || payment.bookingId,
-            amountPaise: BigInt(refundPaiseNum),
-            reason: `Admin Refund: ${reason}`,
-            gatewayRefundId,
-            status: 'PROCESSED'
-          }
-        });
-
-        await tx.payment.update({
-          where: { id: payment.id },
-          data: { status: resolvedStatus as any }
-        });
-
-        if ((tx as any).financialLedger) {
-          await (tx as any).financialLedger.create({
-            data: {
-              bookingId: payment.bookingId,
-              accountType: 'CUSTOMER_PAYMENT',
-              entryType: 'DEBIT',
-              amountPaise: BigInt(refundPaiseNum),
-              description: `Admin Refund: ${reason} (Refund ID: ${gatewayRefundId})`
-            }
-          });
-        }
-
-        return { r, resolvedStatus };
-      });
-      refundRecord = txResult.r;
-      finalPaymentStatus = txResult.resolvedStatus;
-    } catch (err: any) {
-      if (err.code === 'OVER_REFUND_ERROR' || err.message?.includes('exceeds refundable balance')) {
-        return reply.status(400).send({
-          success: false,
-          error: {
-            code: 'OVER_REFUND_ERROR',
-            message: err.message,
-            requestId: request.id
-          }
-        });
-      }
-      throw err;
-    }
-  } else {
-    refundRecord = {
-      id: `rfnd_${Date.now()}`,
-      paymentId: payment.id,
-      amountPaise: refundPaiseNum,
-      gatewayRefundId,
-      status: 'PROCESSED'
-    };
+  if (!payment.gatewayPaymentId) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'GATEWAY_PAYMENT_MISSING', message: 'Captured payment has no gateway payment reference.', requestId: request.id }
+    });
   }
 
-  await prisma.auditLog.create({
-    data: {
-      actorId: request.user.userId,
-      action: 'ADMIN_PAYMENT_REFUNDED',
-      entityType: 'Payment',
-      entityId: payment.id,
-      oldState: {
-        paymentStatus: payment.status,
-        totalAmountPaise: Number(payment.amountPaise),
-        alreadyRefundedPaise: alreadyRefunded
-      },
-      newState: {
-        amountPaise: refundPaiseNum,
-        reason,
-        gatewayRefundId,
-        paymentStatus: finalPaymentStatus
+  let pendingRefund: Awaited<ReturnType<typeof prisma.paymentRefund.create>>;
+  try {
+    pendingRefund = await prisma.$transaction(async (tx) => {
+      const activeRefunds = await tx.paymentRefund.findMany({
+        where: { paymentId: payment.id, status: { in: ['PROCESSED', 'PENDING'] } }
+      });
+      const reservedPaise = activeRefunds.reduce((sum, refund) => sum + refund.amountPaise, 0n);
+      if (BigInt(refundPaiseNum) <= 0n || reservedPaise + BigInt(refundPaiseNum) > payment.amountPaise) {
+        throw new Error('OVER_REFUND_ERROR');
       }
+      const refund = await tx.paymentRefund.create({
+        data: {
+          paymentId: payment.id,
+          bookingId: payment.bookingId,
+          customerId: payment.booking.customerId,
+          amountPaise: BigInt(refundPaiseNum),
+          reason: `Admin Refund: ${reason.trim()}`,
+          status: 'PENDING'
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user!.userId,
+          action: 'ADMIN_PAYMENT_REFUND_PENDING',
+          entityType: 'PaymentRefund',
+          entityId: refund.id,
+          newState: { paymentId: payment.id, bookingId: payment.bookingId, amountPaise: refundPaiseNum, reason: reason.trim(), status: refund.status }
+        }
+      });
+      return refund;
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'OVER_REFUND_ERROR') {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'OVER_REFUND_ERROR', message: 'Requested refund exceeds the remaining refundable balance.', requestId: request.id }
+      });
     }
-  }).catch(() => {});
+    if ((error as { code?: string }).code === 'P2002') {
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'REFUND_IN_PROGRESS', message: 'A refund operation for this payment is already in progress.', requestId: request.id }
+      });
+    }
+    throw error;
+  }
+
+  let gatewayRefundId: string;
+  try {
+    const gatewayResult = await getPaymentGateway().createRefund(
+      payment.gatewayPaymentId,
+      pendingRefund.amountPaise,
+      reason.trim()
+    );
+    gatewayRefundId = gatewayResult.gatewayRefundId;
+  } catch (error) {
+    const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
+    await prisma.$transaction(async (tx) => {
+      const failedRefund = await tx.paymentRefund.update({
+        where: { id: pendingRefund.id },
+        data: { status: 'FAILED', failureReason }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user!.userId,
+          action: 'ADMIN_PAYMENT_REFUND_FAILED',
+          entityType: 'PaymentRefund',
+          entityId: failedRefund.id,
+          newState: { paymentId: payment.id, bookingId: payment.bookingId, status: failedRefund.status, reason: failureReason }
+        }
+      });
+    });
+    return reply.status(502).send({
+      success: false,
+      error: { code: 'GATEWAY_ERROR', message: failureReason, requestId: request.id }
+    });
+  }
+
+  const refundRecord = await prisma.$transaction(async (tx) => {
+    const processedRefunds = await tx.paymentRefund.findMany({
+      where: { paymentId: payment.id, status: 'PROCESSED' }
+    });
+    const processedPaise = processedRefunds.reduce((sum, refund) => sum + refund.amountPaise, 0n);
+    const paymentStatus = processedPaise + pendingRefund.amountPaise >= payment.amountPaise ? 'REFUNDED' : 'CAPTURED';
+    const finalizedRefund = await tx.paymentRefund.update({
+      where: { id: pendingRefund.id },
+      data: { status: 'PROCESSED', gatewayRefundId }
+    });
+    await tx.payment.update({ where: { id: payment.id }, data: { status: paymentStatus } });
+    await tx.financialLedger.create({
+      data: {
+        bookingId: payment.bookingId,
+        accountType: 'CUSTOMER_PAYMENT',
+        entryType: 'DEBIT',
+        amountPaise: pendingRefund.amountPaise,
+        description: `Admin Refund: ${reason.trim()} (Refund ID: ${gatewayRefundId})`
+      }
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: request.user!.userId,
+        action: 'ADMIN_PAYMENT_REFUNDED',
+        entityType: 'Payment',
+        entityId: payment.id,
+        oldState: {
+          paymentStatus: payment.status,
+          totalAmountPaise: Number(payment.amountPaise),
+          alreadyRefundedPaise: alreadyRefunded
+        },
+        newState: {
+          refundId: finalizedRefund.id,
+          amountPaise: refundPaiseNum,
+          reason: reason.trim(),
+          gatewayRefundId,
+          paymentStatus
+        }
+      }
+    });
+    return { refund: finalizedRefund, paymentStatus };
+  });
 
   return reply.status(200).send({
     success: true,
     message: 'Admin refund processed successfully.',
     data: {
-      refundId: refundRecord.id,
+      refundId: refundRecord.refund.id,
       paymentId: payment.id,
       amountPaise: refundPaiseNum,
       gatewayRefundId,
-      status: 'PROCESSED'
+      status: refundRecord.refund.status
     }
   });
 }
@@ -4518,22 +4670,6 @@ export async function adminDisputeActionHandler(request: FastifyRequest, reply: 
 }
 
 // ── 4. REFUND / ADJUSTMENT CONTROL ─────────────────────────────────────────
-interface FinancialAdjustmentRecord {
-  id: string;
-  bookingId: string;
-  paymentId?: string;
-  workerId?: string;
-  type: 'FULL_REFUND' | 'PARTIAL_REFUND' | 'CUSTOMER_CREDIT' | 'WORKER_EARNING_ADJUSTMENT';
-  amountPaise: number;
-  amountRupees: number;
-  reason: string;
-  authorizedAdminId: string;
-  ledgerEntryId?: string;
-  createdAt: string;
-}
-
-const seedAdjustments: FinancialAdjustmentRecord[] = [];
-
 export async function getAdminFinancialAdjustmentsHandler(request: FastifyRequest, reply: FastifyReply) {
   if (!request.user || !['SUPER_ADMIN', 'ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
     return reply.status(403).send({
@@ -4542,9 +4678,31 @@ export async function getAdminFinancialAdjustmentsHandler(request: FastifyReques
     });
   }
 
+  const entries = await getPrisma().auditLog.findMany({
+    where: {
+      action: {
+        in: [
+          'ADMIN_FINANCIAL_ADJUSTMENT',
+          'ADMIN_FINANCIAL_ADJUSTMENT_PENDING',
+          'ADMIN_FINANCIAL_ADJUSTMENT_FAILED',
+          'ADJUSTMENT_ROUTED_FOR_APPROVAL'
+        ]
+      }
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 100
+  });
+
   return reply.status(200).send({
     success: true,
-    data: seedAdjustments
+    data: entries.map((entry) => ({
+      id: entry.entityId,
+      ...(entry.newState && typeof entry.newState === 'object' && !Array.isArray(entry.newState)
+        ? entry.newState
+        : {}),
+      authorizedAdminId: entry.actorId,
+      createdAt: entry.createdAt.toISOString()
+    }))
   });
 }
 
@@ -4556,38 +4714,40 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     });
   }
 
-  const { bookingId, paymentId, workerId, type, amountPaise, reason } = (request.body as any) || {};
+  const parsedInput = z.object({
+    bookingId: z.string().uuid(),
+    paymentId: z.string().uuid().optional(),
+    workerId: z.string().uuid().optional(),
+    type: z.enum(['FULL_REFUND', 'PARTIAL_REFUND', 'CUSTOMER_CREDIT', 'WORKER_EARNING_ADJUSTMENT']),
+    amountPaise: z.number().int().positive().safe(),
+    reason: z.string().trim().min(1).max(1000)
+  }).safeParse(request.body);
 
-  if (!bookingId || !type || amountPaise === undefined || !reason) {
+  if (!parsedInput.success) {
     return reply.status(400).send({
       success: false,
       error: { code: 'INVALID_INPUT', message: 'bookingId, type, amountPaise, and reason are required.', requestId: request.id }
     });
   }
+  const { bookingId, paymentId, workerId, type, amountPaise: amountPaiseNum, reason } = parsedInput.data;
 
-  const amountPaiseNum = Number(amountPaise);
-  if (isNaN(amountPaiseNum) || amountPaiseNum <= 0) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_AMOUNT', message: 'Amount in paise must be a positive integer.', requestId: request.id }
-    });
-  }
-
-  if (reason.trim().length === 0) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'REASON_REQUIRED', message: 'Adjustment reason cannot be blank.', requestId: request.id }
-    });
-  }
-
-  // Duplicate adjustment guard (within last 3 minutes)
+  const prisma = getPrisma();
   const threeMinsAgo = Date.now() - 3 * 60 * 1000;
-  const duplicate = seedAdjustments.find(a =>
-    a.bookingId === bookingId &&
-    a.type === type &&
-    a.amountPaise === amountPaiseNum &&
-    new Date(a.createdAt).getTime() > threeMinsAgo
-  );
+  const recentAdjustments = await prisma.auditLog.findMany({
+    where: {
+      action: { in: ['ADMIN_FINANCIAL_ADJUSTMENT', 'ADMIN_FINANCIAL_ADJUSTMENT_PENDING', 'ADJUSTMENT_ROUTED_FOR_APPROVAL'] },
+      createdAt: { gte: new Date(threeMinsAgo) }
+    },
+    select: { newState: true },
+    orderBy: { createdAt: 'desc' },
+    take: 1000
+  });
+  const duplicate = recentAdjustments.some((entry) => {
+    if (!entry.newState || typeof entry.newState !== 'object' || Array.isArray(entry.newState)) return false;
+    return entry.newState.bookingId === bookingId &&
+      entry.newState.type === type &&
+      entry.newState.amountPaise === amountPaiseNum;
+  });
 
   if (duplicate) {
     return reply.status(409).send({
@@ -4596,7 +4756,13 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     });
   }
 
-  const prisma = getPrisma();
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+  if (!booking) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'BOOKING_NOT_FOUND', message: 'Booking not found.', requestId: request.id }
+    });
+  }
 
   // Founder Control Layer: Approval limits & routing (Phase 2.5)
   const { getPlatformControls, isSuperAdmin } = await import('../services/platform-control.service.js');
@@ -4623,35 +4789,39 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       createdAt: new Date().toISOString()
     };
 
-    if ((prisma as any).platformRuleDefinition?.create) {
-      try {
-        await (prisma as any).platformRuleDefinition.create({
-          data: {
-            ruleId: approvalId,
-            ruleName: `Over-Limit Adjustment (${type}): ₹${(amountPaiseNum / 100).toFixed(2)}`,
-            category: 'APPROVAL_REQUEST',
-            conditionJson: JSON.stringify(approvalPayload),
-            valueJson: reason,
-            priority: 1,
-            isActive: true,
-            approvalStatus: 'PENDING_APPROVAL',
-            approvedBy: request.user.userId
-          }
-        });
-      } catch (_) {}
-    }
-
-    if ((prisma as any).auditLog?.create) {
-      await (prisma as any).auditLog.create({
+    await prisma.$transaction(async (tx) => {
+      await tx.platformRuleDefinition.create({
         data: {
-          actorId: request.user.userId,
+          ruleId: approvalId,
+          ruleName: `Over-Limit Adjustment (${type}): ₹${(amountPaiseNum / 100).toFixed(2)}`,
+          category: 'APPROVAL_REQUEST',
+          conditionJson: JSON.stringify(approvalPayload),
+          valueJson: reason,
+          priority: 1,
+          isActive: true,
+          approvalStatus: 'PENDING_APPROVAL',
+          approvedBy: request.user!.userId
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user!.userId,
           action: 'ADJUSTMENT_ROUTED_FOR_APPROVAL',
           entityType: 'FINANCIAL_ADJUSTMENT',
           entityId: bookingId,
           newState: approvalPayload
         }
       });
-    }
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user!.userId,
+          action: 'ADMIN_FINANCIAL_ADJUSTMENT',
+          entityType: 'FinancialAdjustment',
+          entityId: bookingId,
+          newState: { ...approvalPayload, amountRupees: amountPaiseNum / 100 }
+        }
+      });
+    });
 
     return reply.status(202).send({
       success: true,
@@ -4660,88 +4830,258 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       message: `Adjustment of ₹${(amountPaiseNum / 100).toFixed(2)} exceeds threshold of ₹${(Number(limitToCheck) / 100).toFixed(2)} and has been routed to Tasks & Approvals for authorization.`
     });
   }
-  let ledgerEntryId = `ledger_${Date.now()}`;
-
-  if (type === 'FULL_REFUND' || type === 'PARTIAL_REFUND') {
-    // Look up payment
-    const payment = paymentId
-      ? await prisma.payment.findUnique({ where: { id: paymentId }, include: { refunds: true } }).catch(() => null)
-      : await prisma.payment.findFirst({ where: { bookingId }, include: { refunds: true } }).catch(() => null);
-
-    if (payment) {
-      const alreadyRefunded = (payment.refunds || []).reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
-      const remainingRefundable = Number(payment.amountPaise) - alreadyRefunded;
-
-      if (amountPaiseNum > remainingRefundable) {
-        return reply.status(400).send({
-          success: false,
-          error: {
-            code: 'OVER_REFUND_LIMIT',
-            message: `Requested ₹${(amountPaiseNum / 100).toFixed(2)} exceeds remaining refundable limit of ₹${(remainingRefundable / 100).toFixed(2)}.`,
-            requestId: request.id
-          }
-        });
-      }
-
-      if ((prisma as any).paymentRefund?.create) {
-        await (prisma as any).paymentRefund.create({
-          data: {
-            paymentId: payment.id,
-            bookingId,
-            customerId: (payment as any).booking?.customerId || bookingId,
-            amountPaise: BigInt(amountPaiseNum),
-            reason: `Admin adjustment: ${reason}`,
-            gatewayRefundId: `adj_rfnd_${Date.now()}`,
-            status: 'PROCESSED'
-          }
-        }).catch(() => {});
-      }
-    }
-  }
-
-  // Record in FinancialLedger
-  if ((prisma as any).financialLedger?.create) {
-    try {
-      const ledger = await (prisma as any).financialLedger.create({
-        data: {
-          bookingId,
-          accountType: type.includes('REFUND') ? 'REFUND' : (type === 'WORKER_EARNING_ADJUSTMENT' ? 'WORKER_EARNING' : 'CUSTOMER_PAYMENT'),
-          entryType: type.includes('REFUND') ? 'DEBIT' : 'CREDIT',
-          amountPaise: BigInt(amountPaiseNum),
-          description: `Admin Adjustment (${type}): ${reason}`
-        }
-      });
-      ledgerEntryId = ledger.id;
-    } catch {}
-  }
-
-  const adjustment: FinancialAdjustmentRecord = {
-    id: `adj_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+  const actorId = request.user.userId;
+  const adjustmentDetails = {
     bookingId,
-    paymentId,
-    workerId,
+    paymentId: paymentId || null,
+    workerId: workerId || null,
     type,
     amountPaise: amountPaiseNum,
-    amountRupees: (amountPaiseNum / 100),
+    amountRupees: amountPaiseNum / 100,
     reason: reason.trim(),
-    authorizedAdminId: request.user!.userId,
-    ledgerEntryId,
-    createdAt: new Date().toISOString()
+    authorizedAdminId: actorId
   };
 
-  seedAdjustments.unshift(adjustment);
-
-  if (typeof (prisma as any).auditLog?.create === 'function') {
-    await (prisma as any).auditLog.create({
-      data: {
-        actorId: request.user!.userId,
-        action: 'ADMIN_FINANCIAL_ADJUSTMENT',
-        entityType: 'FinancialAdjustment',
-        entityId: adjustment.id,
-        newState: { type, amountPaise: amountPaiseNum, reason: adjustment.reason }
-      }
-    }).catch(() => {});
+  const customer = type === 'CUSTOMER_CREDIT'
+    ? await prisma.customerProfile.findUnique({ where: { id: booking.customerId } })
+    : null;
+  if (type === 'CUSTOMER_CREDIT' && !customer) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'CUSTOMER_PROFILE_NOT_FOUND', message: 'Booking customer profile was not found.', requestId: request.id }
+    });
   }
+  const worker = type === 'WORKER_EARNING_ADJUSTMENT' && workerId
+    ? await prisma.workerProfile.findUnique({ where: { id: workerId } })
+    : null;
+  if (type === 'WORKER_EARNING_ADJUSTMENT' && !worker) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'WORKER_NOT_FOUND', message: 'A valid worker profile is required.', requestId: request.id }
+    });
+  }
+
+  if (type === 'FULL_REFUND' || type === 'PARTIAL_REFUND') {
+    const payment = paymentId
+      ? await prisma.payment.findFirst({ where: { id: paymentId, bookingId }, include: { booking: true } })
+      : await prisma.payment.findFirst({ where: { bookingId }, include: { booking: true }, orderBy: { createdAt: 'desc' } });
+    if (!payment || payment.status !== 'CAPTURED' || !payment.gatewayPaymentId) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'REFUND_UNAVAILABLE', message: 'A captured gateway payment for this booking is required.', requestId: request.id }
+      });
+    }
+
+    const pendingRefund = await prisma.$transaction(async (tx) => {
+      const activeRefunds = await tx.paymentRefund.findMany({
+        where: { paymentId: payment.id, status: { in: ['PROCESSED', 'PENDING'] } }
+      });
+      const reservedPaise = activeRefunds.reduce((sum, refund) => sum + refund.amountPaise, 0n);
+      const requestedPaise = BigInt(amountPaiseNum);
+      const remainingPaise = payment.amountPaise - reservedPaise;
+      if (requestedPaise > remainingPaise || (type === 'FULL_REFUND' && requestedPaise !== remainingPaise)) {
+        throw new Error('OVER_REFUND_LIMIT');
+      }
+      const refund = await tx.paymentRefund.create({
+        data: {
+          paymentId: payment.id,
+          bookingId: payment.bookingId,
+          customerId: payment.booking.customerId,
+          amountPaise: requestedPaise,
+          reason: `Admin adjustment: ${reason.trim()}`,
+          status: 'PENDING',
+          requesterId: actorId
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'ADMIN_FINANCIAL_ADJUSTMENT_PENDING',
+          entityType: 'PaymentRefund',
+          entityId: refund.id,
+          newState: { ...adjustmentDetails, status: refund.status }
+        }
+      });
+      return refund;
+    }).catch((error: unknown) => {
+      if (error instanceof Error && error.message === 'OVER_REFUND_LIMIT') return null;
+      throw error;
+    });
+
+    if (!pendingRefund) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'OVER_REFUND_LIMIT', message: 'Requested refund exceeds the remaining refundable amount.', requestId: request.id }
+      });
+    }
+
+    let gatewayRefundId: string;
+    try {
+      ({ gatewayRefundId } = await getPaymentGateway().createRefund(
+        payment.gatewayPaymentId,
+        pendingRefund.amountPaise,
+        reason.trim()
+      ));
+    } catch (error) {
+      const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
+      await prisma.$transaction(async (tx) => {
+        const failedRefund = await tx.paymentRefund.update({
+          where: { id: pendingRefund.id },
+          data: { status: 'FAILED', failureReason }
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: 'ADMIN_FINANCIAL_ADJUSTMENT_FAILED',
+            entityType: 'PaymentRefund',
+            entityId: failedRefund.id,
+            newState: { ...adjustmentDetails, status: failedRefund.status, failureReason }
+          }
+        });
+      });
+      return reply.status(502).send({
+        success: false,
+        error: { code: 'GATEWAY_ERROR', message: failureReason, requestId: request.id }
+      });
+    }
+
+    const adjustment = await prisma.$transaction(async (tx) => {
+      const processedRefunds = await tx.paymentRefund.findMany({
+        where: { paymentId: payment.id, status: 'PROCESSED' }
+      });
+      const processedPaise = processedRefunds.reduce((sum, refund) => sum + refund.amountPaise, 0n);
+      const paymentStatus = processedPaise + pendingRefund.amountPaise >= payment.amountPaise ? 'REFUNDED' : 'CAPTURED';
+      const refund = await tx.paymentRefund.update({
+        where: { id: pendingRefund.id },
+        data: { status: 'PROCESSED', gatewayRefundId }
+      });
+      await tx.payment.update({ where: { id: payment.id }, data: { status: paymentStatus } });
+      const ledger = await tx.financialLedger.create({
+        data: {
+          bookingId: payment.bookingId,
+          accountType: 'CUSTOMER_PAYMENT',
+          entryType: 'DEBIT',
+          amountPaise: pendingRefund.amountPaise,
+          description: `Admin adjustment refund: ${reason.trim()} (${gatewayRefundId})`
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'ADMIN_FINANCIAL_ADJUSTMENT',
+          entityType: 'PaymentRefund',
+          entityId: refund.id,
+          newState: { ...adjustmentDetails, ledgerEntryId: ledger.id, gatewayRefundId, status: refund.status, paymentStatus }
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'ADMIN_PAYMENT_REFUNDED',
+          entityType: 'Payment',
+          entityId: payment.id,
+          newState: { amountPaise: amountPaiseNum, reason: reason.trim(), gatewayRefundId, paymentStatus }
+        }
+      });
+      return { ...adjustmentDetails, id: refund.id, ledgerEntryId: ledger.id, gatewayRefundId, status: refund.status, createdAt: refund.createdAt };
+    });
+
+    return reply.status(201).send({
+      success: true,
+      message: 'Financial adjustment successfully executed.',
+      data: adjustment
+    });
+  }
+
+  const adjustment = await prisma.$transaction(async (tx) => {
+    let ledgerAccount: 'CUSTOMER_PAYMENT' | 'WORKER_EARNING';
+    let ledgerEntry: 'CREDIT' | 'DEBIT' = 'CREDIT';
+    let adjustmentId: string;
+    if (type === 'CUSTOMER_CREDIT') {
+      const customerProfile = customer!;
+      const walletAdjustment = await tx.customerWalletAdjustment.create({
+        data: {
+          customerId: customerProfile.id,
+          type: 'CREDIT',
+          amountPaise: BigInt(amountPaiseNum),
+          reason: reason.trim(),
+          status: 'APPROVED',
+          requestedBy: actorId,
+          requestedByName: actorId,
+          approvedBy: actorId,
+          approvedByName: actorId
+        }
+      });
+      const ledger = await tx.financialLedger.create({
+        data: {
+          bookingId,
+          accountType: 'CUSTOMER_PAYMENT',
+          entryType: 'CREDIT',
+          amountPaise: BigInt(amountPaiseNum),
+          description: `Admin customer credit: ${reason.trim()}`
+        }
+      });
+      await tx.customerProfile.update({
+        where: { id: customerProfile.id },
+        data: { walletBalancePaise: { increment: BigInt(amountPaiseNum) } }
+      });
+      ledgerAccount = 'CUSTOMER_PAYMENT';
+      adjustmentId = walletAdjustment.id;
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'ADMIN_FINANCIAL_ADJUSTMENT',
+          entityType: 'CustomerWalletAdjustment',
+          entityId: walletAdjustment.id,
+          newState: { ...adjustmentDetails, ledgerEntryId: ledger.id, customerId: customerProfile.id, walletBalancePaise: (customerProfile.walletBalancePaise + BigInt(amountPaiseNum)).toString() }
+        }
+      });
+    } else {
+      const workerProfile = worker!;
+      const workerAdjustment = await tx.workerAdjustment.create({
+        data: {
+          workerId: workerProfile.id,
+          workerName: workerProfile.fullName,
+          type: 'CREDIT',
+          amountPaise: BigInt(amountPaiseNum),
+          reasonCode: 'ADMIN_ADJUSTMENT',
+          reason: reason.trim(),
+          status: 'APPROVED',
+          approvedById: actorId,
+          approvedByName: actorId,
+          requesterId: actorId,
+          requesterName: actorId
+        }
+      });
+      const ledger = await tx.financialLedger.create({
+        data: {
+          bookingId,
+          accountType: 'WORKER_EARNING',
+          entryType: 'CREDIT',
+          amountPaise: BigInt(amountPaiseNum),
+          description: `Admin worker earning adjustment: ${reason.trim()}`
+        }
+      });
+      ledgerAccount = 'WORKER_EARNING';
+      ledgerEntry = 'CREDIT';
+      adjustmentId = workerAdjustment.id;
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'ADMIN_FINANCIAL_ADJUSTMENT',
+          entityType: 'WorkerAdjustment',
+          entityId: workerAdjustment.id,
+          newState: { ...adjustmentDetails, ledgerEntryId: ledger.id, workerId: workerProfile.id, ledgerAccount, ledgerEntry }
+        }
+      });
+    }
+
+    return {
+      ...adjustmentDetails,
+      id: adjustmentId,
+      createdAt: new Date().toISOString()
+    };
+  });
 
   return reply.status(201).send({
     success: true,
@@ -4890,76 +5230,161 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
     });
   }
 
-  let refundResult: any = null;
-
-  // Process refund if requested and captured payment exists
-  if (refund && booking.payments && booking.payments.length > 0) {
-    const capturedPayment = booking.payments.find((p: any) => p.status === 'CAPTURED');
-    if (capturedPayment) {
-      const alreadyRefunded = (capturedPayment.refunds || []).reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
-      const remaining = Number(capturedPayment.amountPaise) - alreadyRefunded;
-      if (remaining > 0) {
-        const gwRefundId = `rfnd_adm_cnc_${Date.now()}`;
-        try {
-          refundResult = await prisma.$transaction(async (tx: any) => {
-            const r = await tx.paymentRefund.create({
-              data: {
-                paymentId: capturedPayment.id,
-                bookingId: booking.id,
-                customerId: booking.customerId,
-                amountPaise: BigInt(remaining),
-                reason: `Admin Cancellation: ${reason.trim()}`,
-                gatewayRefundId: gwRefundId,
-                status: 'PROCESSED'
-              }
-            });
-            await tx.payment.update({
-              where: { id: capturedPayment.id },
-              data: { status: 'REFUNDED' }
-            });
-            if (tx.financialLedger) {
-              await tx.financialLedger.create({
-                data: {
-                  bookingId: booking.id,
-                  accountType: 'CUSTOMER_PAYMENT',
-                  entryType: 'DEBIT',
-                  amountPaise: BigInt(remaining),
-                  description: `Admin Cancellation Refund: ${reason.trim()} (Refund ID: ${gwRefundId})`
-                }
-              });
-            }
-            return r;
-          });
-        } catch (e: any) {
-          request.log?.warn?.({ err: e }, 'Refund creation encountered an issue during admin cancellation');
-        }
-      }
-    }
+  const capturedPayment = refund
+    ? booking.payments.find((payment) => payment.status === 'CAPTURED')
+    : undefined;
+  if (capturedPayment && !capturedPayment.gatewayPaymentId) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'GATEWAY_PAYMENT_MISSING', message: 'Captured payment has no gateway payment reference.', requestId: request.id }
+    });
   }
 
-  const updatedBooking = await prisma.booking.update({
-    where: { id: bookingId },
-    data: {
-      status: 'CANCELLED',
-      cancellationReason: `Admin Cancellation (${request.user.role}): ${reason.trim()}`
-    }
-  });
-
-  if (typeof (prisma as any).auditLog?.create === 'function') {
-    await (prisma as any).auditLog.create({
-      data: {
-        actorId: request.user.userId,
-        action: 'ADMIN_BOOKING_CANCELLED',
-        entityType: 'Booking',
-        entityId: bookingId,
-        newState: {
-          status: 'CANCELLED',
-          reason: reason.trim(),
-          refundProcessed: refundResult != null,
-          refundId: refundResult?.id
+  const pendingRefundRecords: Awaited<ReturnType<typeof prisma.paymentRefund.create>>[] = [];
+  let updatedBooking: Awaited<ReturnType<typeof transitionBookingStatus>>;
+  try {
+    updatedBooking = await transitionBookingStatus(
+      prisma,
+      bookingId,
+      BookingStatus.CANCELLED,
+      request.user.userId,
+      `Admin Cancellation (${request.user.role}): ${reason.trim()}`,
+      async (tx: Prisma.TransactionClient) => {
+        if (capturedPayment) {
+          const activeRefunds = await tx.paymentRefund.findMany({
+            where: { paymentId: capturedPayment.id, status: { in: ['PROCESSED', 'PENDING'] } }
+          });
+          if (activeRefunds.some((entry) => entry.status === 'PENDING')) {
+            throw new Error('REFUND_IN_PROGRESS');
+          }
+          const reservedPaise = activeRefunds.reduce((sum, entry) => sum + entry.amountPaise, 0n);
+          const remainingPaise = capturedPayment.amountPaise - reservedPaise;
+          if (remainingPaise > 0n) {
+            const createdRefund = await tx.paymentRefund.create({
+              data: {
+                paymentId: capturedPayment.id,
+                bookingId,
+                customerId: booking.customerId,
+                amountPaise: remainingPaise,
+                reason: `Admin Cancellation: ${reason.trim()}`,
+                status: 'PENDING',
+                requesterId: request.user!.userId
+              }
+            });
+            pendingRefundRecords.push(createdRefund);
+            await tx.auditLog.create({
+              data: {
+                actorId: request.user!.userId,
+                action: 'ADMIN_CANCELLATION_REFUND_PENDING',
+                entityType: 'PaymentRefund',
+                entityId: createdRefund.id,
+                newState: { paymentId: capturedPayment.id, bookingId, amountPaise: Number(remainingPaise), reason: reason.trim() }
+              }
+            });
+          }
         }
+        await reverseCouponForBooking(tx, bookingId);
+        await tx.auditLog.create({
+          data: {
+            actorId: request.user!.userId,
+            action: 'ADMIN_BOOKING_CANCELLED',
+            entityType: 'Booking',
+            entityId: bookingId,
+            newState: {
+              status: 'CANCELLED',
+              reason: reason.trim(),
+              refundPending: pendingRefundRecords.length > 0,
+              refundId: pendingRefundRecords[0]?.id ?? null
+            }
+          }
+        });
       }
-    }).catch(() => {});
+    );
+  } catch (error) {
+    const pendingConflict = error instanceof Error && error.message === 'REFUND_IN_PROGRESS';
+    const uniqueConflict = error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002' &&
+      JSON.stringify(error.meta?.target ?? '').includes('payment_id');
+    if (pendingConflict || uniqueConflict) {
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'REFUND_IN_PROGRESS', message: 'A refund operation for this payment is already in progress.', requestId: request.id }
+      });
+    }
+    throw error;
+  }
+
+  const pendingRefund = pendingRefundRecords[0] ?? null;
+  let refundResult: Awaited<ReturnType<typeof prisma.paymentRefund.update>> | null = null;
+  if (capturedPayment && pendingRefund) {
+    let gatewayRefundId: string;
+    try {
+      ({ gatewayRefundId } = await getPaymentGateway().createRefund(
+        capturedPayment.gatewayPaymentId!,
+        pendingRefund.amountPaise,
+        `Admin Cancellation: ${reason.trim()}`
+      ));
+    } catch (error) {
+      const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
+      await prisma.$transaction(async (tx) => {
+        const failedRefund = await tx.paymentRefund.update({
+          where: { id: pendingRefund!.id },
+          data: { status: 'FAILED', failureReason }
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId: request.user!.userId,
+            action: 'ADMIN_CANCELLATION_REFUND_FAILED',
+            entityType: 'PaymentRefund',
+            entityId: failedRefund.id,
+            newState: { bookingId, paymentId: capturedPayment.id, status: failedRefund.status, reason: failureReason }
+          }
+        });
+      });
+      return reply.status(502).send({
+        success: false,
+        error: {
+          code: 'REFUND_FAILED_BOOKING_CANCELLED',
+          message: 'Booking cancellation was recorded, but the refund failed. Contact support to retry the refund.',
+          requestId: request.id
+        },
+        data: { bookingId: updatedBooking.id, status: updatedBooking.status, refundStatus: 'FAILED' }
+      });
+    }
+
+    refundResult = await prisma.$transaction(async (tx) => {
+      const processedRefunds = await tx.paymentRefund.findMany({
+        where: { paymentId: capturedPayment.id, status: 'PROCESSED' }
+      });
+      const processedPaise = processedRefunds.reduce((sum, entry) => sum + entry.amountPaise, 0n);
+      const paymentStatus = processedPaise + pendingRefund!.amountPaise >= capturedPayment.amountPaise
+        ? 'REFUNDED'
+        : 'CAPTURED';
+      const finalizedRefund = await tx.paymentRefund.update({
+        where: { id: pendingRefund!.id },
+        data: { status: 'PROCESSED', gatewayRefundId }
+      });
+      await tx.payment.update({ where: { id: capturedPayment.id }, data: { status: paymentStatus } });
+      await tx.financialLedger.create({
+        data: {
+          bookingId,
+          accountType: 'CUSTOMER_PAYMENT',
+          entryType: 'DEBIT',
+          amountPaise: pendingRefund!.amountPaise,
+          description: `Admin Cancellation Refund: ${reason.trim()} (${gatewayRefundId})`
+        }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user!.userId,
+          action: 'ADMIN_CANCELLATION_REFUND_PROCESSED',
+          entityType: 'PaymentRefund',
+          entityId: finalizedRefund.id,
+          newState: { bookingId, paymentId: capturedPayment.id, gatewayRefundId, paymentStatus }
+        }
+      });
+      return finalizedRefund;
+    });
   }
 
   return reply.status(200).send({

@@ -18,7 +18,9 @@ The statuses below assess the full daily workflow, not whether a screen or endpo
 | W10 Global search | Single search field with tablet access | `/api/v1/admin/search` searches booking references, people and tickets | Search reads persisted booking, user/profile and support-ticket data | `backend/tests/admin-global-search.test.ts` checks real-DB search results and role enforcement | Partial | Search coverage is tested, but result pagination/ranking and a direct DB-after-action assertion are not part of the proof |
 | W11 Quality | Loading/empty/error states and responsive layout exist in selected views | List endpoints vary in pagination, filters and sorting | Database indexes/pagination vary by list | Full Flutter tests cover UI behavior; role matrix covers selected route responses | Partial | Universal server pagination/sorting/filtering, keyboard table support, 1366x768/tablet device checks and session-expiry recovery are not verified project-wide |
 
-The real-DB day-in-the-life test is guarded to `fixkaro_test_b` and the mocked `dev` payment gateway. P2's complete role-by-route matrix and P3's 20,000-booking/2,000-worker/5,000-ticket benchmark are not complete. Docker is unavailable in this environment, so an image build has not been verified.
+The real-DB day-in-the-life test is guarded to `fixkaro_test_b` and the mocked `dev` payment gateway. Money Hub overview KPIs and seven-day trends now use persisted booking, payment, refund, ledger, payout, and worker-cash rows; the guarded test asserts the overview reflects its seeded bookings and failed payment.
+
+Verification on 2026-11-28: backend typecheck and build passed; the full backend suite passed twice with 1,664 tests passed, zero failed, and 199 skipped per run; Flutter tests passed twice with 737 tests per run. Flutter analyze reported 121 info-level lints, no warnings/errors, and exited nonzero. P2's complete role-by-route matrix and P3's 20,000-booking/2,000-worker/5,000-ticket benchmark remain unverified. Docker is unavailable, so an image build has not been verified.
 
 **Audit Mode:** Audit Only (Static Code Evidence)  
 **Date:** 2026-11-08  

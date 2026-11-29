@@ -450,10 +450,18 @@ describe('Item 3 – Remaining Pilot-Critical Admin Mutations Smoke Tests (Real 
     const bkg = await prisma.booking.findUnique({ where: { id: BKG_ID } });
     expect(bkg?.status).toBe('CANCELLED');
     const refund = await prisma.paymentRefund.findFirst({ where: { bookingId: BKG_ID } });
-    expect(refund).toBeTruthy();
+    expect(refund?.status).toBe('PROCESSED');
+    expect(refund?.gatewayRefundId).toMatch(/^rfnd_dev_/);
+    expect((await prisma.payment.findUnique({ where: { id: PAY_ID } }))?.status).toBe('REFUNDED');
+    expect(await prisma.financialLedger.findFirst({
+      where: { bookingId: BKG_ID, description: { contains: refund!.gatewayRefundId! } },
+    })).not.toBeNull();
 
     const log = await prisma.auditLog.findFirst({ where: { entityId: BKG_ID, action: 'ADMIN_BOOKING_CANCELLED' } });
     expect(log).toBeTruthy();
+    expect(await prisma.auditLog.findFirst({
+      where: { entityId: refund!.id, action: 'ADMIN_CANCELLATION_REFUND_PROCESSED' },
+    })).not.toBeNull();
   });
 
   it('7. Cash settlement confirm: ADMIN & FINANCE succeed, OPS/CUSTOMER 403, DB & AuditLog updated', async () => {

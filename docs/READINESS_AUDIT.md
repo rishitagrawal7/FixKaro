@@ -6,7 +6,9 @@
 - `backend/tests/admin-day-in-life.test.ts` exercises persisted assignment, KYC approval, partial refund, dispute resolution, payout status, cash settlement and void ledger entries, price history, CSV export, dashboard deltas and audit records. The test requires the `dev` payment gateway and does not call live providers.
 - Cash settlement and void now write schema-valid `FinancialLedger` records and audit rows transactionally. The prior implementation supplied unsupported ledger/audit fields and silently swallowed failures.
 - Global-search coverage from the preceding batch remains DB-backed and role-guarded. The existing role x route matrix is still sampled; it does not cover every enabled admin route.
+- Money Hub overview amounts, alert counts, and trends now come from persisted records rather than fixed sample values. A guarded real-DB assertion verifies seeded booking totals, failed-payment count, and trend totals.
 - The full W1-W11 re-audit and daily operating limitations are recorded in `ADMIN_AUDIT.md`. P2's complete role matrix and P3's specified 20,000/2,000/5,000 load test remain unverified.
+- Latest verification (2026-11-28): backend typecheck/build passed; backend suite passed twice (each run: 1,664 passed, 0 failed, 199 skipped); Flutter suite passed twice (737 tests per run). Flutter analyze found 121 info-level lints and no warnings/errors, but returned exit code 1 due to those findings.
 - Docker is not installed in the current environment. No Docker image build, live provider test, browser/device smoke test, deployment or live-database write was performed for this addendum.
 
 **Audit Date:** November 28, 2026 (Evidence-based readiness audit)

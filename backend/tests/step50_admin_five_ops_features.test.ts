@@ -66,9 +66,25 @@ class Step50AdminMockPrisma {
   $transaction = async (execute: (tx: any) => Promise<any>) => execute(this);
 
   payment = {
-    findUnique: async ({ where }: any) => this.payments.find((p) => p.id === where.id) || null,
-    findFirst: async ({ where }: any) => this.payments.find((p) => p.bookingId === where.bookingId) || null,
+    findUnique: async ({ where }: any) => {
+      const payment = this.payments.find((p) => p.id === where.id);
+      return payment
+        ? { ...payment, booking: this.bookings.find((booking) => booking.id === payment.bookingId) || null }
+        : null;
+    },
+    findFirst: async ({ where }: any) => {
+      const payment = this.payments.find((p) => p.bookingId === where.bookingId);
+      return payment
+        ? { ...payment, booking: this.bookings.find((booking) => booking.id === payment.bookingId) || null }
+        : null;
+    },
     findMany: async () => this.payments,
+    update: async ({ where, data }: any) => {
+      const payment = this.payments.find((p) => p.id === where.id);
+      if (!payment) return null;
+      Object.assign(payment, data);
+      return payment;
+    },
   };
 
   service = {
@@ -80,6 +96,13 @@ class Step50AdminMockPrisma {
       this.auditLogs.push(data);
       return data;
     },
+    findMany: async ({ where }: any = {}) => this.auditLogs.filter(entry =>
+      (!where?.entityId || entry.entityId === where.entityId) &&
+      (!where?.action ||
+        (typeof where.action === 'string'
+          ? entry.action === where.action
+          : !where.action.in || where.action.in.includes(entry.action)))
+    ),
   };
 
   financialLedger = {
@@ -97,7 +120,16 @@ class Step50AdminMockPrisma {
       this.paymentRefunds.push(record);
       return record;
     },
-    findMany: async () => this.paymentRefunds,
+    findMany: async ({ where }: any = {}) => this.paymentRefunds.filter(record =>
+      (!where?.paymentId || record.paymentId === where.paymentId) &&
+      (!where?.status || record.status === where.status)
+    ),
+    update: async ({ where, data }: any) => {
+      const refund = this.paymentRefunds.find((record) => record.id === where.id);
+      if (!refund) return null;
+      Object.assign(refund, data);
+      return refund;
+    },
   };
 }
 
@@ -156,6 +188,7 @@ describe('Step 50: 5 New Admin/Ops Features Integration Tests', () => {
       id: payment1Id,
       bookingId: booking1Id,
       status: 'CAPTURED',
+      gatewayPaymentId: 'pay_dev_step50',
       amountPaise: BigInt(149900),
       refunds: [],
       createdAt: new Date(),
@@ -271,7 +304,7 @@ describe('Step 50: 5 New Admin/Ops Features Integration Tests', () => {
       payload: adjPayload,
     });
 
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode, JSON.stringify(res.json())).toBe(201);
     const body = res.json();
     expect(body.success).toBe(true);
     expect(body.data.amountRupees).toBe(300);

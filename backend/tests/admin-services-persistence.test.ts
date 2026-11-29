@@ -186,8 +186,12 @@ describe('Admin Services Persistence & Catalog Lifecycle End-to-End', () => {
       areaServicePrice: {
         findMany: async () => [],
         upsert: async ({ create }: any) => create,
-      }
+      },
+      platformRuleDefinition: {
+        create: async ({ data }: any) => data,
+      },
     };
+    mockPrisma.$transaction = async (operation: any) => operation(mockPrisma);
 
     setAdminPrismaClient(mockPrisma);
     setCatalogPrismaClient(mockPrisma);

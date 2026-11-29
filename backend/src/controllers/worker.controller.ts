@@ -7,6 +7,8 @@ import { getSmsProvider } from '../services/sms.service.js';
 import { normalizeIndianPhone } from './auth.controller.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { getBusinessConfig } from '../config/businessRules.config.js';
+import { getPlatformControls } from '../services/platform-control.service.js';
+import { recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { verifyWorkerStartJobOtp, verifyWorkerCompletionPin } from '../services/service-otp.service.js';
 import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
@@ -1470,6 +1472,12 @@ export async function updateWorkerJobStatusHandler(request: FastifyRequest, repl
     const workerUserId = request.user!.userId;
     let netWorkerEarningPaise = 0;
     const isJobCompletion = targetStatus === BookingStatus.COMPLETED && !isAlreadyCompleted;
+    const earningConfig = isJobCompletion
+      ? {
+          ...await getPlatformControls(prisma),
+          ...await getBusinessConfig()
+        }
+      : null;
 
     const updatedBooking = await transitionBookingStatus(
       prisma,
@@ -1477,80 +1485,20 @@ export async function updateWorkerJobStatusHandler(request: FastifyRequest, repl
       targetStatus,
       workerUserId,
       undefined,
-      isJobCompletion ? async (tx: any) => {
-        // Atomic single DB transaction for worker earnings and status transition
-        const workerProfile = await tx.workerProfile.findUnique({
-          where: { userId: workerUserId }
-        });
-        if (workerProfile) {
-          await tx.workerProfile.update({
-            where: { id: workerProfile.id },
-            data: { totalJobs: (workerProfile.totalJobs || 0) + 1 }
-          }).catch(() => {});
-        }
-
-        let alreadyCredited = false;
-        if (tx.financialLedger?.findFirst) {
-          const existingEntry = await tx.financialLedger.findFirst({
-            where: {
-              actorId: workerUserId,
-              bookingId: bookingId,
-              accountType: 'WORKER_EARNING'
-            }
-          }).catch(() => null);
-          if (existingEntry) alreadyCredited = true;
-        }
-
-        if (!alreadyCredited) {
-          const inMemLedger = workerLedgerStore.get(workerUserId) || [];
-          if (inMemLedger.some(l => l.bookingId === bookingId && l.type === 'JOB_COMPLETION')) {
-            alreadyCredited = true;
-          }
-        }
-
-        if (!alreadyCredited) {
-          const config = await getBusinessConfig();
-          const { getPlatformControls } = await import('../services/platform-control.service.js');
-          const controls = await getPlatformControls(tx);
-
-          const subtotalPaise = Number(booking.subtotalPaise);
-          if (!subtotalPaise || isNaN(subtotalPaise) || subtotalPaise <= 0) {
-            request.log.error({ bookingId, subtotalPaise: booking.subtotalPaise }, 'Missing or invalid booking subtotalPaise for worker earnings calculation');
-            throw new Error(`Cannot compute worker earnings: booking ${bookingId} has missing or invalid subtotalPaise (${booking.subtotalPaise}).`);
-          }
-
-          // Worker payout calculation: pre-discount pre-tax subtotal minus platform commission (coupon discount, express fee, tax remain with platform)
-          const commissionRate = Number(controls.commissionPercent) / 100;
-          const platformFeePaise = Math.round(subtotalPaise * commissionRate);
-          const travelPaise = config.travelAllowancePerKmPaise ? Math.round(6.2 * config.travelAllowancePerKmPaise) : 0;
-          netWorkerEarningPaise = Math.max(0, subtotalPaise - platformFeePaise + travelPaise);
-
-          // 1. Atomic write to FinancialLedger inside transaction
-          if (tx.financialLedger?.create) {
-            await tx.financialLedger.create({
-              data: {
-                bookingId: bookingId,
-                entryType: 'CREDIT',
-                accountType: 'WORKER_EARNING',
-                amountPaise: BigInt(netWorkerEarningPaise),
-                description: `Earnings for completed job ${booking.bookingReference || bookingId}`
-              }
-            });
-          }
-
-          // 2. Atomic worker profile earnings update inside transaction
-          if (workerProfile) {
-            const earningRupees = netWorkerEarningPaise / 100;
-            await tx.workerProfile.update({
-              where: { id: workerProfile.id },
-              data: {
-                todayEarnings: ((workerProfile as any).todayEarnings || 0) + earningRupees,
-                weeklyEarnings: ((workerProfile as any).weeklyEarnings || 0) + earningRupees,
-                totalEarnings: ((workerProfile as any).totalEarnings || 0) + earningRupees
-              } as any
-            }).catch(() => {});
-          }
-        }
+      isJobCompletion ? async (tx) => {
+        const result = await recordWorkerEarning(
+          tx,
+          {
+            id: bookingId,
+            bookingReference: booking.bookingReference,
+            subtotalPaise: booking.subtotalPaise
+          },
+          workerUserId,
+          workerUserId,
+          earningConfig!,
+          true
+        );
+        netWorkerEarningPaise = result.workerEarningsPaise;
       } : undefined
     );
 

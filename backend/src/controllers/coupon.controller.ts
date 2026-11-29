@@ -1,4 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { z } from 'zod';
@@ -83,11 +84,7 @@ export function computeCouponDiscount(coupon: CouponData, subtotalRupees: number
 // ─── DB-backed coupon helpers ─────────────────────────────────────────────────
 
 async function getCouponFromDb(prisma: any, code: string): Promise<any | null> {
-  try {
-    return await prisma.coupon.findUnique({ where: { code: code.toUpperCase() } });
-  } catch (_) {
-    return null;
-  }
+  return prisma.coupon.findUnique({ where: { code: code.toUpperCase() } });
 }
 
 async function validateCouponRules(
@@ -110,22 +107,18 @@ async function validateCouponRules(
 
   // Per-user limit check
   if (userId) {
-    try {
-      const userCount = await prisma.couponRedemption.count({
-        where: { couponId: coupon.id, userId, reversedAt: null }
-      });
-      if (userCount >= coupon.perUserLimit) {
-        return { ok: false, code: 'COUPON_LIMIT_REACHED', message: 'You have already used this coupon the maximum number of times.' };
-      }
-    } catch (_) {}
+    const userCount = await prisma.couponRedemption.count({
+      where: { couponId: coupon.id, userId, reversedAt: null }
+    });
+    if (userCount >= coupon.perUserLimit) {
+      return { ok: false, code: 'COUPON_LIMIT_REACHED', message: 'You have already used this coupon the maximum number of times.' };
+    }
   }
 
   // First-order-only check
   if (coupon.firstOrderOnly && userId) {
-    try {
-      const hasRedemption = await prisma.couponRedemption.findFirst({ where: { userId, reversedAt: null } });
-      if (hasRedemption) return { ok: false, code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is valid only on your first booking.' };
-    } catch (_) {}
+    const hasRedemption = await prisma.couponRedemption.findFirst({ where: { userId, reversedAt: null } });
+    if (hasRedemption) return { ok: false, code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is valid only on your first booking.' };
   }
 
   return { ok: true };
@@ -143,8 +136,16 @@ export async function getCouponsHandler(request: FastifyRequest, reply: FastifyR
                 maxDiscountPaise: true, minOrderPaise: true, validUntil: true, firstOrderOnly: true }
     });
     return reply.status(200).send({ success: true, data: coupons });
-  } catch (_) {
-    return reply.status(200).send({ success: true, data: [] });
+  } catch (error) {
+    rethrowIfPrismaError(error);
+    return reply.status(500).send({
+      success: false,
+      error: {
+        code: 'COUPONS_FETCH_FAILED',
+        message: error instanceof Error ? error.message : 'Unable to load coupons.',
+        requestId: request.id
+      }
+    });
   }
 }
 
@@ -269,16 +270,17 @@ export async function adminCreateCouponHandler(request: FastifyRequest, reply: F
 
   const { reason, ...data } = parse.data;
   try {
-    const coupon = await prisma.coupon.create({ data: { ...data, createdById: (request as any).user?.userId } });
-
-    // Audit log
-    try {
-      await prisma.auditLog.create({ data: {
+    const coupon = await prisma.$transaction(async (tx: any) => {
+      const created = await tx.coupon.create({
+        data: { ...data, createdById: (request as any).user?.userId }
+      });
+      await tx.auditLog.create({ data: {
         actorId: (request as any).user?.userId,
-        action: 'CREATE_COUPON', entityType: 'Coupon', entityId: coupon.id,
-        newState: { ...coupon, reason },
+        action: 'CREATE_COUPON', entityType: 'Coupon', entityId: created.id,
+        newState: { ...created, reason },
       }});
-    } catch (_) {}
+      return created;
+    });
 
     return reply.status(201).send({ success: true, data: coupon });
   } catch (err: any) {
@@ -312,26 +314,30 @@ export async function adminUpdateCouponHandler(request: FastifyRequest, reply: F
 
   const { reason, ...updates } = parse.data;
   try {
-    const existing = await prisma.coupon.findUnique({ where: { id } });
-    if (!existing) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Coupon not found.' } });
+    const result = await prisma.$transaction(async (tx: any) => {
+      const existing = await tx.coupon.findUnique({ where: { id } });
+      if (!existing) return { error: 'NOT_FOUND' as const };
 
-    // Block type/value change after redemptions
-    const hasRedemptions = existing.redemptionCount > 0;
-    if (hasRedemptions && ((updates as any).type || (updates as any).valuePaise)) {
-      return reply.status(422).send({ success: false, error: { code: 'IMMUTABLE_AFTER_REDEMPTION', message: 'Cannot change type or value after coupon has been redeemed. Deactivate and create a new coupon.' } });
-    }
+      if (existing.redemptionCount > 0 && ((updates as any).type || (updates as any).valuePaise)) {
+        return { error: 'IMMUTABLE_AFTER_REDEMPTION' as const };
+      }
 
-    const coupon = await prisma.coupon.update({ where: { id }, data: updates });
-
-    try {
-      await prisma.auditLog.create({ data: {
+      const coupon = await tx.coupon.update({ where: { id }, data: updates });
+      await tx.auditLog.create({ data: {
         actorId: (request as any).user?.userId,
         action: 'UPDATE_COUPON', entityType: 'Coupon', entityId: coupon.id,
         oldState: { ...existing, reason }, newState: { ...coupon, reason },
       }});
-    } catch (_) {}
+      return { coupon };
+    });
+    if (result.error === 'NOT_FOUND') {
+      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Coupon not found.' } });
+    }
+    if (result.error === 'IMMUTABLE_AFTER_REDEMPTION') {
+      return reply.status(422).send({ success: false, error: { code: 'IMMUTABLE_AFTER_REDEMPTION', message: 'Cannot change type or value after coupon has been redeemed. Deactivate and create a new coupon.' } });
+    }
 
-    return reply.status(200).send({ success: true, data: coupon });
+    return reply.status(200).send({ success: true, data: result.coupon });
   } catch (err: any) {
     return reply.status(500).send({ success: false, error: { code: 'DB_ERROR', message: err.message } });
   }
@@ -386,18 +392,29 @@ export async function applyCouponToBooking(
     });
 
     return { discountPaise, couponId: coupon.id };
-  }).catch(() => null);
+  });
 }
 
 // ─── BOOKING CANCELLATION: reverse coupon redemption ─────────────────────────
-export async function reverseCouponForBooking(prisma: any, bookingId: string): Promise<void> {
-  if (!prisma) return;
-  try {
-    const redemption = await prisma.couponRedemption.findFirst({ where: { bookingId, reversedAt: null } });
+export async function reverseCouponForBooking(prisma: PrismaClient | Prisma.TransactionClient, bookingId: string): Promise<void> {
+  const reverse = async (tx: Prisma.TransactionClient) => {
+    const redemption = await tx.couponRedemption.findFirst({
+      where: { bookingId, reversedAt: null }
+    });
     if (!redemption) return;
-    await prisma.$transaction([
-      prisma.couponRedemption.update({ where: { id: redemption.id }, data: { reversedAt: new Date() } }),
-      prisma.coupon.update({ where: { id: redemption.couponId }, data: { redemptionCount: { decrement: 1 } } })
-    ]);
-  } catch (_) {}
+    const updated = await tx.couponRedemption.updateMany({
+      where: { id: redemption.id, reversedAt: null },
+      data: { reversedAt: new Date() }
+    });
+    if (updated.count === 0) return;
+    await tx.coupon.update({
+      where: { id: redemption.couponId },
+      data: { redemptionCount: { decrement: 1 } }
+    });
+  };
+  if ('$transaction' in prisma) {
+    await prisma.$transaction(reverse);
+  } else {
+    await reverse(prisma);
+  }
 }

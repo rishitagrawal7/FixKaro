@@ -72,7 +72,12 @@ describe('Phase 2.5: Founder Control Layer & Security Guards', () => {
       }
     },
     payment: {
-      findUnique: async ({ where }: any) => mockPayments.find(p => p.id === where.id) || null,
+      findUnique: async ({ where }: any) => {
+        const payment = mockPayments.find(p => p.id === where.id);
+        return payment
+          ? { ...payment, booking: mockBookings.find(booking => booking.id === payment.bookingId) || null }
+          : null;
+      },
       findMany: async () => mockPayments,
       update: async ({ where, data }: any) => {
         const p = mockPayments.find(item => item.id === where.id);
@@ -93,7 +98,13 @@ describe('Phase 2.5: Founder Control Layer & Security Guards', () => {
       },
       findMany: async ({ where }: any) => {
         return mockPaymentRefunds.filter(r => r.paymentId === where?.paymentId);
-      }
+      },
+      update: async ({ where, data }: any) => {
+        const refund = mockPaymentRefunds.find(r => r.id === where.id);
+        if (!refund) return null;
+        Object.assign(refund, data);
+        return refund;
+      },
     },
     workerProfile: {
       findUnique: async ({ where }: any) => {
@@ -334,6 +345,7 @@ describe('Phase 2.5: Founder Control Layer & Security Guards', () => {
         bookingId: 'b-active-1',
         amountPaise: BigInt(300000), // ₹3,000
         status: 'CAPTURED',
+        gatewayPaymentId: 'pay_dev_founder_control',
         refunds: []
       }
     ];

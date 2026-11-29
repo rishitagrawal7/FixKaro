@@ -426,37 +426,28 @@ export async function customerRequestCashCollectionHandler(request: FastifyReque
 
   // Security Check 2: Prevent duplicate customer requests
   if (prisma.cashCollection) {
-    const existingConfirmed = await prisma.cashCollection.findUnique({
+    const existingCollection = await prisma.cashCollection.findUnique({
       where: { bookingId }
     });
-    if (existingConfirmed) {
+    if (existingCollection?.status === 'CONFIRMED') {
       return reply.status(200).send({
         success: true,
         message: 'Cash payment has already been confirmed and settled by the specialist.',
         data: {
           bookingId,
-          amountPaise: existingConfirmed.amountPaise,
+          amountPaise: existingCollection.amountPaise,
           status: 'CASH_SETTLED',
           alreadyConfirmed: true
         }
       });
     }
-  }
-
-  if (prisma.auditLog) {
-    const existingRequest = await prisma.auditLog.findFirst({
-      where: {
-        entityId: bookingId,
-        action: 'CUSTOMER_CASH_HANDOVER_REQUESTED'
-      }
-    });
-    if (existingRequest) {
+    if (existingCollection) {
       return reply.status(200).send({
         success: true,
         message: 'Cash collection request is already pending specialist verification.',
         data: {
           bookingId,
-          amountPaise,
+          amountPaise: existingCollection.amountPaise,
           status: 'CASH_COLLECTION_REQUESTED',
           alreadyRequested: true
         }
@@ -464,35 +455,49 @@ export async function customerRequestCashCollectionHandler(request: FastifyReque
     }
   }
 
-  // Atomic creation of customer cash handover request in Audit Log
-  await prisma.auditLog.create({
-    data: {
-      actorId: request.user!.userId,
-      action: 'CUSTOMER_CASH_HANDOVER_REQUESTED',
-      entityType: 'Booking',
-      entityId: bookingId,
-      newState: {
-        status: 'CASH_COLLECTION_REQUESTED',
-        amountPaise,
-        requestedAt: new Date()
+  if (!booking.workerId) {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'WORKER_NOT_ASSIGNED',
+        message: 'A worker must be assigned before requesting cash collection.',
+        requestId: request.id
       }
-    }
-  });
+    });
+  }
 
-  // Persist cash collection state as PENDING_CONFIRMATION
-  if (prisma.cashCollection) {
-    try {
-      await prisma.cashCollection.upsert({
+  try {
+    await prisma.$transaction(async (tx: any) => {
+      await tx.cashCollection.upsert({
         where: { bookingId },
         update: { amountPaise, status: 'PENDING_CONFIRMATION' },
         create: {
           bookingId,
-          workerId: booking.workerId || '00000000-0000-0000-0000-000000000000',
+          workerId: booking.workerId,
           amountPaise,
           status: 'PENDING_CONFIRMATION'
         }
       });
-    } catch (_) {}
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user!.userId,
+          action: 'CUSTOMER_CASH_HANDOVER_REQUESTED',
+          entityType: 'Booking',
+          entityId: bookingId,
+          newState: {
+            status: 'CASH_COLLECTION_REQUESTED',
+            amountPaise,
+            requestedAt: new Date()
+          }
+        }
+      });
+    });
+  } catch (error) {
+    request.log.error({ err: error, bookingId }, 'Failed to persist customer cash collection request');
+    return reply.status(500).send({
+      success: false,
+      error: { code: 'DB_ERROR', message: 'Unable to record cash collection request.', requestId: request.id }
+    });
   }
 
   return reply.status(200).send({

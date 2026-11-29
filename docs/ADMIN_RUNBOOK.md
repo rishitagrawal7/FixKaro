@@ -4,7 +4,7 @@ Use the admin panel on the `admin-polish` branch and verify each high-impact cha
 
 ## 1. Morning check
 
-1. Open the Operations Dashboard and review the current booking, revenue, worker, KYC, payment and alert totals.
+1. Open the Operations Dashboard and review booking, worker, KYC and alert totals. In Money Hub, select the appropriate `today`, `7d`, or `30d` range and review database-backed booking value, captured payments, refunds, commissions, cash-in-hand, payout due, and payment/refund alerts.
 2. Open Bookings and filter for today's work; identify unassigned and late jobs. Check worker availability before assigning.
 3. Review failed-refund/payment alerts, cash-collection balances, open support/dispute queues and SOS incidents. The dashboard does not yet consolidate every W1 signal or SLA age, so check the separate queues.
 4. Open Workers/KYC and review documents awaiting a decision.

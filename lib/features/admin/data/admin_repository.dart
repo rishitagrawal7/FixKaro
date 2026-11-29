@@ -380,6 +380,7 @@ class AdminRepository {
   }
 
   String? lastDashboardError;
+  String? lastAdminTodayError;
 
   // Dashboard & Analytics
   Future<Map<String, dynamic>?> fetchDashboard({String? filter}) async {
@@ -430,6 +431,28 @@ class AdminRepository {
           debugPrint('AdminRepository: fetchDashboard fallback failed: $e2');
         }
       }
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> fetchAdminToday() async {
+    lastAdminTodayError = null;
+    try {
+      final response = await ApiClient().get(
+        '${ApiConfig.baseUrl}/api/v1/admin/today',
+      );
+      if (response is Map<String, dynamic>) {
+        final data = response['data'];
+        if (data is Map) return Map<String, dynamic>.from(data);
+        lastAdminTodayError = 'The server returned an invalid Today summary.';
+      } else {
+        lastAdminTodayError = 'The server returned an invalid Today summary.';
+      }
+    } catch (error) {
+      debugPrint('AdminRepository: fetchAdminToday failed: $error');
+      lastAdminTodayError = error is ApiException
+          ? error.message
+          : 'Unable to reach the operations service.';
     }
     return null;
   }

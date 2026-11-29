@@ -161,13 +161,30 @@ void main() {
       MaterialApp(
         theme: FixKaroTheme.lightTheme,
         home: Scaffold(
-          body: AdminDashboardView(initialData: sampleData),
+          body: AdminDashboardView(
+            initialData: sampleData,
+            initialTodayData: const {
+              'date': '2026-10-01',
+              'bookingsToday': 3,
+              'unassignedBookings': 1,
+              'lateBookings': 1,
+              'onlineWorkers': 2,
+              'openSos': 0,
+              'failedRefunds': 0,
+              'cashDuePaise': 12500,
+              'pendingKyc': 4,
+              'ticketsBreachingSla': 2,
+            },
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Operations Overview'), findsOneWidget);
+    expect(find.text('Today at a glance'), findsOneWidget);
+    expect(find.text('Bookings Today'), findsOneWidget);
+    expect(find.text('Unassigned'), findsOneWidget);
     expect(find.text('Gross Revenue'), findsOneWidget);
     expect(find.text('Active Bookings'), findsOneWidget);
     expect(find.text('Active Workers'), findsOneWidget);

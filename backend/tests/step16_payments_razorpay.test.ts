@@ -224,6 +224,9 @@ describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
       where: { payment: { bookingId: validBookingId } },
     });
     expect(refunds.length).toBe(1);
+    expect(await prisma.auditLog.findFirst({
+      where: { action: 'PAYMENT_REFUND_PROCESSED', entityId: refunds[0].id },
+    })).not.toBeNull();
 
     const debitLedger = await prisma.financialLedger.findFirst({
       where: { bookingId: validBookingId, entryType: 'DEBIT' },

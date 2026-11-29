@@ -138,8 +138,24 @@ class GwaliorPilotMockPrisma {
       return rec;
     },
     findMany: async ({ where }: any) => {
-      return this.paymentRefunds.filter((r) => r.paymentId === where.paymentId);
-    }
+      return this.paymentRefunds.filter((r) => {
+        if (where.paymentId && r.paymentId !== where.paymentId) return false;
+        if (where.status && typeof where.status === 'string' && r.status !== where.status) return false;
+        if (where.status?.in && !where.status.in.includes(r.status)) return false;
+        return true;
+      });
+    },
+    update: async ({ where, data }: any) => {
+      const refund = this.paymentRefunds.find((r) => r.id === where.id);
+      if (!refund) return null;
+      Object.assign(refund, data);
+      return refund;
+    },
+  };
+
+  couponRedemption = {
+    findFirst: async () => null,
+    updateMany: async () => ({ count: 0 }),
   };
 
   financialLedger = {

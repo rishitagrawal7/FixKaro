@@ -288,9 +288,7 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
 
   try {
     await prisma.$transaction(async (tx) => {
-      try {
-        await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${paymentRecord.bookingId}::uuid FOR UPDATE`;
-      } catch (_) {}
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${paymentRecord.bookingId}::uuid FOR UPDATE`;
 
       const liveBooking = await tx.booking.findUnique({ where: { id: paymentRecord.bookingId } });
       if (liveBooking?.status === BookingStatus.CANCELLED) {
@@ -316,6 +314,13 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
           description: `Verified Payment Captured via Razorpay (Order: ${razorpayOrderId}, Payment: ${razorpayPaymentId})`
         }
       });
+      await transitionBookingStatus(
+        tx,
+        paymentRecord.bookingId,
+        BookingStatus.CONFIRMED,
+        request.user!.userId,
+        'Razorpay Verified Payment'
+      );
     });
   } catch (txErr: any) {
     if (txErr.message === 'BOOKING_ALREADY_CANCELLED') {
@@ -335,8 +340,6 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
     entityRef: paymentRecord.id,
     correlationId: request.id
   });
-
-  await transitionBookingStatus(prisma, paymentRecord.bookingId, BookingStatus.CONFIRMED, request.user!.userId, 'Razorpay Verified Payment');
 
   sendFcmNotificationToCustomer(paymentRecord.booking.customer.userId, {
     title: 'Booking Confirmed',
@@ -522,7 +525,7 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
         throw new Error('INSUFFICIENT_REFUND_BALANCE');
       }
 
-      return tx.paymentRefund.create({
+      const refund = await tx.paymentRefund.create({
         data: {
           paymentId: capturedPayment.id,
           bookingId: booking.id,
@@ -532,6 +535,16 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
           status: 'PENDING'
         }
       });
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user?.userId,
+          action: 'PAYMENT_REFUND_PENDING',
+          entityType: 'PaymentRefund',
+          entityId: refund.id,
+          newState: { paymentId: capturedPayment.id, bookingId: booking.id, amountPaise: Number(refund.amountPaise), reason: reason || null }
+        }
+      });
+      return refund;
     });
   } catch (err: any) {
     if (err.message === 'INSUFFICIENT_REFUND_BALANCE') {
@@ -566,19 +579,36 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
     const gateway = getPaymentGateway();
     const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason);
     gatewayRefundId = gwRes.gatewayRefundId;
-  } catch (gwErr: any) {
+  } catch (gwErr: unknown) {
+    const failureReason = gwErr instanceof Error ? gwErr.message : 'Payment gateway refund failed';
     logRefundFailure({
       entityRef: capturedPayment.id,
       correlationId: request.id,
       errorCode: 'GATEWAY_ERROR'
     });
-    await prisma.paymentRefund.update({
-      where: { id: pendingRefundRecord.id },
-      data: { status: 'FAILED', failureReason: gwErr?.message || 'Payment gateway refund failed' }
-    }).catch(() => {});
+    await prisma.$transaction(async (tx) => {
+      const failedRefund = await tx.paymentRefund.update({
+        where: { id: pendingRefundRecord.id },
+        data: { status: 'FAILED', failureReason }
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user?.userId,
+          action: 'PAYMENT_REFUND_FAILED',
+          entityType: 'PaymentRefund',
+          entityId: failedRefund.id,
+          newState: {
+            paymentId: capturedPayment.id,
+            bookingId: booking.id,
+            status: failedRefund.status,
+            reason: failureReason
+          }
+        }
+      });
+    });
     return reply.status(502).send({
       success: false,
-      error: { code: 'GATEWAY_ERROR', message: gwErr?.message || 'Payment gateway refund failed.', requestId: request.id }
+      error: { code: 'GATEWAY_ERROR', message: failureReason, requestId: request.id }
     });
   }
 
@@ -612,6 +642,21 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
         entryType: LedgerEntryType.DEBIT,
         amountPaise: refundPaise,
         description: `Refund Processed via Razorpay (Refund ID: ${gatewayRefundId})`
+      }
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: request.user?.userId,
+        action: 'PAYMENT_REFUND_PROCESSED',
+        entityType: 'PaymentRefund',
+        entityId: finalized.id,
+        newState: {
+          paymentId: capturedPayment.id,
+          bookingId: booking.id,
+          amountPaise: Number(refundPaise),
+          gatewayRefundId,
+          paymentStatus: newPaymentStatus
+        }
       }
     });
 

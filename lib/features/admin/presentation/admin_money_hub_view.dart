@@ -1419,12 +1419,12 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   // =========================================================================
   Widget _buildReportsTab() {
     final d = _pnlData ?? {};
-    final grossRs = ((d['grossRevenuePaise'] as int? ?? 15450000) / 100).toStringAsFixed(2);
-    final netRs = ((d['netRevenuePaise'] as int? ?? 14200000) / 100).toStringAsFixed(2);
-    final marginRs = ((d['netPlatformMarginPaise'] as int? ?? 2390000) / 100).toStringAsFixed(2);
-    final commissionRs = ((d['platformCommissionPaise'] as int? ?? 2840000) / 100).toStringAsFixed(2);
-    final payoutsRs = ((d['workerPayoutsPaise'] as int? ?? 10650000) / 100).toStringAsFixed(2);
-    final refundsRs = ((d['refundsPaise'] as int? ?? 450000) / 100).toStringAsFixed(2);
+    final grossRs = ((d['grossRevenuePaise'] as int? ?? 0) / 100).toStringAsFixed(2);
+    final netRs = ((d['netRevenuePaise'] as int? ?? 0) / 100).toStringAsFixed(2);
+    final marginRs = ((d['netPlatformMarginPaise'] as int? ?? 0) / 100).toStringAsFixed(2);
+    final commissionRs = ((d['platformCommissionPaise'] as int? ?? 0) / 100).toStringAsFixed(2);
+    final payoutsRs = ((d['workerPayoutsPaise'] as int? ?? 0) / 100).toStringAsFixed(2);
+    final refundsRs = ((d['refundsPaise'] as int? ?? 0) / 100).toStringAsFixed(2);
 
     return ListView(
       padding: const EdgeInsets.all(16),

@@ -44,6 +44,7 @@ import {
   adminLoginHandler,
   adminChangePasswordHandler,
   getAdminDashboardHandler,
+  getAdminTodayHandler,
   getAdminMeHandler,
   getAdminBookingsHandler,
   adminAssignWorkerHandler,
@@ -144,7 +145,7 @@ function resolveModuleAndAction(path: string, method: string): { module: RbacMod
   }
 
   let mod: RbacModule | null = null;
-  if (path.startsWith('/api/v1/admin/dashboard') || path.startsWith('/api/v1/admin/alerts')) mod = 'dashboard';
+  if (path.startsWith('/api/v1/admin/dashboard') || path.startsWith('/api/v1/admin/today') || path.startsWith('/api/v1/admin/alerts')) mod = 'dashboard';
   else if (path.startsWith('/api/v1/admin/bookings') || path.startsWith('/api/v1/admin/bookings-center')) mod = 'bookings';
   else if (path.startsWith('/api/v1/admin/dispatch') || path.startsWith('/api/v1/admin/operations')) mod = 'dispatch';
   else if (path.startsWith('/api/v1/admin/kyc')) mod = 'kyc';
@@ -450,6 +451,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
   // Identity endpoint â€” lets authenticated clients check their admin role & permissions.
   fastify.get('/api/v1/admin/me', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminMeHandler as any));
   fastify.get('/api/v1/admin/dashboard', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminDashboardHandler as any));
+  fastify.get('/api/v1/admin/today', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminTodayHandler as any));
 
   fastify.get('/api/v1/admin/bookings', { preHandler: [requireAuth, requirePermission('bookings:view')] }, (getAdminBookingsHandler as any));
   fastify.get('/api/v1/admin/bookings/:id', { preHandler: [requireAuth, requirePermission('bookings:view')] }, (getAdminBookingDetailHandler as any));

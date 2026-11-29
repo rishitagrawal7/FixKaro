@@ -6,9 +6,15 @@ import '../data/admin_repository.dart';
 import 'admin_shell.dart';
 
 class AdminDashboardView extends StatefulWidget {
-  const AdminDashboardView({super.key, this.initialData, this.onNavigate});
+  const AdminDashboardView({
+    super.key,
+    this.initialData,
+    this.initialTodayData,
+    this.onNavigate,
+  });
 
   final Map<String, dynamic>? initialData;
+  final Map<String, dynamic>? initialTodayData;
   final void Function(AdminNavSection)? onNavigate;
 
   @override
@@ -20,6 +26,9 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   bool _isLoading = true;
   String? _errorMessage;
   Map<String, dynamic>? _dashboardData;
+  Map<String, dynamic>? _todayData;
+  String? _todayError;
+  bool _todayLoading = true;
   List<Map<String, dynamic>> _alerts = [];
   String _selectedFilter = 'ALL_TIME';
 
@@ -35,6 +44,28 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     } else {
       _loadDashboard();
     }
+    if (widget.initialTodayData != null) {
+      _todayData = widget.initialTodayData;
+      _todayLoading = false;
+    } else {
+      _loadToday();
+    }
+  }
+
+  Future<void> _loadToday() async {
+    setState(() {
+      _todayLoading = true;
+      _todayError = null;
+    });
+    final data = await _repository.fetchAdminToday();
+    if (!mounted) return;
+    setState(() {
+      _todayLoading = false;
+      _todayData = data;
+      _todayError = data == null
+          ? (_repository.lastAdminTodayError ?? 'Failed to load Today summary.')
+          : null;
+    });
   }
 
   Future<void> _loadDashboard() async {
@@ -251,6 +282,163 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     );
   }
 
+  Widget _buildTodaySummary() {
+    final today = _todayData ?? const <String, dynamic>{};
+    final metrics = <({
+      String label,
+      String key,
+      IconData icon,
+      AdminNavSection section,
+      bool rupees,
+    })>[
+      (label: 'Bookings Today', key: 'bookingsToday', icon: Icons.today_rounded, section: AdminNavSection.bookings, rupees: false),
+      (label: 'Unassigned', key: 'unassignedBookings', icon: Icons.person_search_rounded, section: AdminNavSection.dispatchBoard, rupees: false),
+      (label: 'Late Jobs', key: 'lateBookings', icon: Icons.schedule_rounded, section: AdminNavSection.dispatchBoard, rupees: false),
+      (label: 'Workers Online', key: 'onlineWorkers', icon: Icons.engineering_rounded, section: AdminNavSection.workers, rupees: false),
+      (label: 'Open SOS', key: 'openSos', icon: Icons.sos_rounded, section: AdminNavSection.issuesEscalations, rupees: false),
+      (label: 'Failed Refunds', key: 'failedRefunds', icon: Icons.money_off_rounded, section: AdminNavSection.payments, rupees: false),
+      (label: 'Cash Due', key: 'cashDuePaise', icon: Icons.account_balance_wallet_rounded, section: AdminNavSection.cashCollection, rupees: true),
+      (label: 'Pending KYC', key: 'pendingKyc', icon: Icons.verified_user_rounded, section: AdminNavSection.kyc, rupees: false),
+      (label: 'SLA Breaches', key: 'ticketsBreachingSla', icon: Icons.support_agent_rounded, section: AdminNavSection.supportInbox, rupees: false),
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AdminEditorialTheme.surface,
+        borderRadius: BorderRadius.circular(AdminEditorialTheme.radiusMd),
+        border: Border.all(color: AdminEditorialTheme.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Today at a glance',
+                  style: TextStyle(
+                    color: AdminEditorialTheme.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              if (_todayData?['date'] != null)
+                Text(
+                  _todayData!['date'].toString(),
+                  style: const TextStyle(
+                    color: AdminEditorialTheme.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_todayLoading)
+            const LinearProgressIndicator()
+          else if (_todayError != null)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _todayError!,
+                    style: const TextStyle(
+                      color: AdminEditorialTheme.textSecondary,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _loadToday,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry'),
+                ),
+              ],
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 900
+                    ? 5
+                    : constraints.maxWidth >= 560
+                        ? 3
+                        : 2;
+                const spacing = 8.0;
+                final width =
+                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: metrics.map((metric) {
+                    final value = (today[metric.key] as num?) ?? 0;
+                    final displayValue = metric.rupees
+                        ? '₹${(value / 100).toStringAsFixed(2)}'
+                        : value.toStringAsFixed(0);
+                    return SizedBox(
+                      width: width,
+                      child: Material(
+                        color: AdminEditorialTheme.surfaceElevated,
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => widget.onNavigate?.call(metric.section),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 9,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  metric.icon,
+                                  color: FixKaroDesignSystem.brandGold,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        displayValue,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color:
+                                              AdminEditorialTheme.textPrimary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      Text(
+                                        metric.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color:
+                                              AdminEditorialTheme.textSecondary,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
     @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -303,7 +491,9 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     final failedPayments = (trust['failedPayments'] as num?) ?? 0;
 
     return RefreshIndicator(
-      onRefresh: _loadDashboard,
+      onRefresh: () async {
+        await Future.wait([_loadDashboard(), _loadToday()]);
+      },
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
         children: [
@@ -365,6 +555,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
 
           // ─── OPERATIONS ALERTS PANEL (Phase 2.5) ────────────────────────
           _buildAlertsPanel(),
+          _buildTodaySummary(),
 
           // ─── PRIMARY EDITORIAL KPI METRIC CARDS ───────────────────
           LayoutBuilder(
