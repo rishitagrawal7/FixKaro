@@ -68,20 +68,23 @@ const bookingIdParamSchema = z.object({
 });
 
 export async function findBookingByIdOrReference(prisma: any, idOrRef: string, include?: any) {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idOrRef);
   if (typeof prisma?.booking?.findFirst === 'function') {
     return await prisma.booking.findFirst({
-      where: { OR: [{ id: idOrRef }, { bookingReference: idOrRef }] },
+      where: isUuid ? { OR: [{ id: idOrRef }, { bookingReference: idOrRef }] } : { bookingReference: idOrRef },
       include: include || { customer: true }
     });
   }
   if (typeof prisma?.booking?.findUnique === 'function') {
-    try {
-      const byId = await prisma.booking.findUnique({
-        where: { id: idOrRef },
-        include: include || { customer: true }
-      });
-      if (byId) return byId;
-    } catch (_) {}
+    if (isUuid) {
+      try {
+        const byId = await prisma.booking.findUnique({
+          where: { id: idOrRef },
+          include: include || { customer: true }
+        });
+        if (byId) return byId;
+      } catch (_) {}
+    }
 
     try {
       return await prisma.booking.findUnique({
