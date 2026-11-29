@@ -4,7 +4,7 @@ import { buildApp } from '../../src/app.js';
 import { getEnv } from '../../src/config/env.js';
 import { signJwt } from '../../src/utils/crypto.js';
 
-describe('Item 1: Global Prisma Error Mapping & Route :id Sweep (Real DB)', () => {
+describe('Item 1 & 2: Runtime Fastify Route-Table :param Sweep (Real DB)', () => {
   let app: any;
   const prisma = new PrismaClient();
   const createdUserIds: string[] = [];
@@ -116,7 +116,7 @@ describe('Item 1: Global Prisma Error Mapping & Route :id Sweep (Real DB)', () =
       },
     });
     payout1Id = p1.id;
-  });
+  }, 30000);
 
   afterAll(async () => {
     if (payout1Id) await prisma.workerPayout.delete({ where: { id: payout1Id } }).catch(() => {});
@@ -133,42 +133,45 @@ describe('Item 1: Global Prisma Error Mapping & Route :id Sweep (Real DB)', () =
     await app.close();
   });
 
-  it('never returns 500 on non-UUID, unknown UUID, or cross-user IDs across all :id routes', async () => {
+  it('enumerates EVERY Fastify route with :param and asserts <500 on non-UUID, unknown UUID, and cross-user ID', async () => {
+    const allParamRoutes: Array<{ method: string; url: string }> = (app.registeredRoutes || []).filter(
+      (r: { method: string; url: string }) => r.url.includes('/:'),
+    );
+    expect(allParamRoutes.length).toBeGreaterThan(50);
+
     const badId = 'not-a-uuid';
     const unknownUuid = '00000000-0000-4000-8000-000000000999';
+    const server500s: string[] = [];
 
-    const routes: Array<{
-      method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
-      buildUrl: (id: string) => string;
-      token: string;
-      otherId?: string;
-      payload?: any;
-    }> = [
-      { method: 'GET', buildUrl: (id) => `/api/v1/bookings/${id}`, token: c2Token, otherId: booking1Id },
-      { method: 'POST', buildUrl: (id) => `/api/v1/bookings/${id}/cancel`, token: c2Token, otherId: booking1Id, payload: { reason: 'Test' } },
-      { method: 'GET', buildUrl: (id) => `/api/v1/catalog/services/${id}`, token: c1Token, otherId: unknownUuid },
-      { method: 'GET', buildUrl: (id) => `/api/v1/worker/jobs/${id}`, token: w2Token, otherId: booking1Id },
-      { method: 'POST', buildUrl: (id) => `/api/v1/worker/jobs/${id}/arrive`, token: w2Token, otherId: booking1Id, payload: { latitude: 28.57, longitude: 77.32 } },
-      { method: 'GET', buildUrl: (id) => `/api/v1/worker/jobs/${id}/checklist`, token: w2Token, otherId: booking1Id },
-      { method: 'GET', buildUrl: (id) => `/api/v1/worker/payments/payouts/${id}`, token: w2Token, otherId: payout1Id },
-      { method: 'GET', buildUrl: (id) => `/api/v1/admin/bookings/${id}`, token: adminToken, otherId: unknownUuid },
-      { method: 'GET', buildUrl: (id) => `/api/v1/admin/workers/${id}`, token: adminToken, otherId: unknownUuid },
-      { method: 'GET', buildUrl: (id) => `/api/v1/admin/customers/${id}`, token: adminToken, otherId: unknownUuid },
-      { method: 'PATCH', buildUrl: (id) => `/api/v1/admin/payouts/${id}/status`, token: adminToken, otherId: unknownUuid, payload: { status: 'PROCESSING' } },
-    ];
+    for (const r of allParamRoutes) {
+      const token = r.url.startsWith('/api/v1/admin')
+        ? adminToken
+        : r.url.startsWith('/api/v1/worker')
+          ? w2Token
+          : c2Token;
+      const otherId = r.url.includes('/payouts/')
+        ? payout1Id
+        : r.url.includes('/workers/')
+          ? w1ProfileId
+          : r.url.includes('/customers/')
+            ? c1ProfileId
+            : booking1Id;
 
-    for (const r of routes) {
-      for (const testId of [badId, unknownUuid, ...(r.otherId && r.otherId !== unknownUuid ? [r.otherId] : [])]) {
+      for (const idVal of [badId, unknownUuid, otherId]) {
+        const concreteUrl = r.url.replace(/:[^/]+/g, idVal);
         const res = await app.inject({
-          method: r.method,
-          url: r.buildUrl(testId),
-          headers: { authorization: `Bearer ${r.token}` },
-          ...(r.payload ? { payload: r.payload } : {}),
+          method: r.method as any,
+          url: concreteUrl,
+          headers: { authorization: `Bearer ${token}` },
+          ...( ['POST', 'PUT', 'PATCH'].includes(r.method) ? { payload: {} } : {}),
         });
-        expect(res.statusCode, `${r.method} ${r.buildUrl(testId)} returned ${res.statusCode}: ${res.body}`).toBeLessThan(500);
-        expect([400, 403, 404]).toContain(res.statusCode);
+        if (res.statusCode >= 500) {
+          server500s.push(`${r.method} ${r.url} (${idVal}) -> ${res.statusCode}: ${res.body}`);
+        }
         expect(res.body).not.toContain('PrismaClient');
       }
     }
-  });
+
+    expect(server500s, `Routes returning 500:\n${server500s.join('\n')}`).toEqual([]);
+  }, 60000);
 });

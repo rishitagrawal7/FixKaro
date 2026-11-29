@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole, requirePermission } from '../middleware/auth.middleware.js';
+import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 import crypto from 'crypto';
 
 // Shared permission helper
@@ -53,7 +54,7 @@ export async function registerAdvancedAdminRoutes(fastify: FastifyInstance) {
         await prisma.auditLog.create({ data: { action: 'TIER_EVALUATED', actorId: request.user?.userId, actorName: request.user?.name || 'Admin', entityType: 'WorkerProfile', entityId: workerId, oldValues: { tier: oldTier }, newValues: { tier: newTier }, reason: `Tier auto-evaluated. Rating: ${rating}, Jobs: ${jobs}` } });
       }
       return reply.send({ success: true, data: { workerId, oldTier, newTier, changed: newTier !== oldTier } });
-    } catch (e: any) { return reply.status(500).send({ success: false, error: e.message }); }
+    } catch (e: any) { rethrowIfPrismaError(e); return reply.status(500).send({ success: false, error: e.message }); }
   });
 
   // ============================================================
@@ -359,10 +360,11 @@ export async function registerAdvancedAdminRoutes(fastify: FastifyInstance) {
       const [items, total, customer] = await Promise.all([
         prisma.customerWalletAdjustment.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take: parseInt(limit) }),
         prisma.customerWalletAdjustment.count({ where }),
-        prisma.customerProfile.findUnique({ where: { id: customerId }, select: { walletBalancePaise: true, fullName: true, phone: true } })
+        prisma.customerProfile.findUnique({ where: { id: customerId }, select: { walletBalancePaise: true, fullName: true, user: { select: { phone: true } } } })
       ]);
-      return reply.send({ success: true, data: { customer, items, total, page: parseInt(page), limit: parseInt(limit) } });
-    } catch (e: any) { return reply.status(500).send({ success: false, error: e.message }); }
+      const customerData = customer ? { walletBalancePaise: Number(customer.walletBalancePaise), fullName: customer.fullName, phone: customer.user?.phone ?? null } : null;
+      return reply.send({ success: true, data: { customer: customerData, items, total, page: parseInt(page), limit: parseInt(limit) } });
+    } catch (e: any) { rethrowIfPrismaError(e); return reply.status(500).send({ success: false, error: e.message }); }
   });
 
   fastify.get('/api/v1/admin/wallet/ledger', { preHandler: [requireAuth, requireRole('ADMIN', 'SUPER_ADMIN', 'FINANCE')] }, async (request: any, reply: any) => {

@@ -4,6 +4,7 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient, BookingStatus, VerificationStatus, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
+import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 import { getCounters, getCriticalLogs } from '../services/observability.service.js';
 import { getBusinessConfig, updateBusinessConfig, BusinessConfig } from '../config/businessRules.config.js';
 import { getEnv } from '../config/env.js';
@@ -465,21 +466,33 @@ export async function adminUnassignWorkerHandler(request: FastifyRequest, reply:
     });
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const b = await transitionBookingStatus(tx as any, bookingId, BookingStatus.CONFIRMED, request.user!.userId, reason || 'Admin Unassigned Worker');
+  let updated: any;
+  try {
+    updated = await prisma.$transaction(async (tx) => {
+      const b = await transitionBookingStatus(tx as any, bookingId, BookingStatus.CONFIRMED, request.user!.userId, reason || 'Admin Unassigned Worker');
 
-    await tx.auditLog.create({
-      data: {
-        actorId: request.user!.userId,
-        action: 'ADMIN_WORKER_UNASSIGNED',
-        entityType: 'Booking',
-        entityId: bookingId,
-        newState: { status: BookingStatus.CONFIRMED, reason: reason || null }
-      }
+      await tx.auditLog.create({
+        data: {
+          actorId: request.user!.userId,
+          action: 'ADMIN_WORKER_UNASSIGNED',
+          entityType: 'Booking',
+          entityId: bookingId,
+          newState: { status: BookingStatus.CONFIRMED, reason: reason || null }
+        }
+      });
+
+      return b;
     });
-
-    return b;
-  });
+  } catch (err: any) {
+    rethrowIfPrismaError(err);
+    if (err?.message?.includes('Illegal booking status transition')) {
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'INVALID_STATE_TRANSITION', message: err.message, requestId: request.id }
+      });
+    }
+    throw err;
+  }
 
   return reply.status(200).send({
     success: true,
@@ -1204,6 +1217,7 @@ export async function getServicePriceHistoryHandler(request, reply) {
     const rows = await prisma.servicePriceHistory.findMany({ where: { serviceId }, orderBy: { createdAt: "desc" }, take: 50 });
     return reply.status(200).send({ success: true, data: rows.map((r) => ({ id: r.id, oldPricePaise: Number(r.oldPricePaise), newPricePaise: Number(r.newPricePaise), reason: r.reason, changedBy: r.changedBy, effectiveFrom: r.effectiveFrom, createdAt: r.createdAt })) });
   } catch (err) {
+    rethrowIfPrismaError(err);
     return reply.status(500).send({ success: false, error: { code: "PRICE_HISTORY_FETCH_FAILED", message: err && err.message, requestId: request.id } });
   }
 }
@@ -1346,6 +1360,7 @@ export async function getServiceAreaPricesHandler(request, reply) {
     const rows = await prisma.areaServicePrice.findMany({ where: { serviceId }, orderBy: { pincode: "asc" } });
     return reply.status(200).send({ success: true, data: rows.map((r) => ({ id: r.id, pincode: r.pincode, customPricePaise: r.customPricePaise !== null ? Number(r.customPricePaise) : null, isAvailable: r.isAvailable })) });
   } catch (err) {
+    rethrowIfPrismaError(err);
     return reply.status(500).send({ success: false, error: { code: "AREA_PRICES_FETCH_FAILED", message: err && err.message, requestId: request.id } });
   }
 }
@@ -1370,6 +1385,7 @@ export async function upsertServiceAreaPriceHandler(request, reply) {
     await prisma.auditLog.create({ data: { actorId: request.user.userId, action: "ADMIN_AREA_PRICE_UPSERTED", entityType: "AreaServicePrice", entityId: record.id, newState: { serviceId, pincode, customPricePaise, isAvailable, actorName: actorName2 } } }).catch(() => {});
     return reply.status(200).send({ success: true, data: { ...record, customPricePaise: record.customPricePaise !== null ? Number(record.customPricePaise) : null } });
   } catch (err) {
+    rethrowIfPrismaError(err);
     return reply.status(500).send({ success: false, error: { code: "AREA_PRICE_UPSERT_FAILED", message: err && err.message, requestId: request.id } });
   }
 }
@@ -1443,12 +1459,12 @@ export async function getServiceFutureBookingsHandler(request: FastifyRequest, r
       where: {
         serviceId,
         booking: {
-          status: { in: ['PENDING', 'CONFIRMED', 'ASSIGNED', 'IN_PROGRESS'] }
+          status: { in: ['CREATED', 'PENDING_PAYMENT', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] }
         }
       },
       include: {
         booking: {
-          select: { id: true, bookingReference: true, status: true, scheduledAt: true }
+          select: { id: true, bookingReference: true, status: true, scheduledStartTime: true }
         }
       }
     });
@@ -1461,6 +1477,7 @@ export async function getServiceFutureBookingsHandler(request: FastifyRequest, r
       }
     });
   } catch (err: any) {
+    rethrowIfPrismaError(err);
     return reply.status(500).send({
       success: false,
       error: { code: 'FUTURE_BOOKINGS_ERROR', message: err.message, requestId: request.id }
@@ -1664,6 +1681,7 @@ export async function getServiceActivityHandler(request: FastifyRequest, reply: 
       }))
     });
   } catch (err: any) {
+    rethrowIfPrismaError(err);
     return reply.status(500).send({ success: false, error: { code: "ACTIVITY_FETCH_FAILED", message: err.message, requestId: request.id } });
   }
 }

@@ -1,6 +1,7 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { getPlatformControls } from '../services/platform-control.service.js';
+import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 
 // ─── ADMIN: GET /api/v1/admin/cash-collection/summary ───────────────────────
 export async function adminGetCashCollectionSummaryHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -179,6 +180,7 @@ export async function adminGetCashCollectionWorkerDetailHandler(request: Fastify
       }
     });
   } catch (err: any) {
+    rethrowIfPrismaError(err);
     return reply.status(500).send({ success: false, error: { code: 'DB_ERROR', message: err.message } });
   }
 }

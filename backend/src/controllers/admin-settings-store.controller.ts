@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { requireAuth, requireRole, requirePermission } from '../middleware/auth.middleware.js';
+import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 
 const draftSettingSchema = z.object({
   namespace: z.string().min(1).max(50),
@@ -275,6 +276,7 @@ export function registerSettingsStoreRoutes(fastify: FastifyInstance) {
       });
       return reply.status(200).send({ success: true, data: history });
     } catch (err: any) {
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'DB_ERROR', message: err.message } });
     }
   });

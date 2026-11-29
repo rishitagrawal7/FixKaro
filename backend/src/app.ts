@@ -306,6 +306,17 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     app.register(devOtpRoutes);
   }
 
+  const registeredRoutes: Array<{ method: string; url: string }> = [];
+  app.addHook('onRoute', (routeOptions) => {
+    const methods = Array.isArray(routeOptions.method) ? routeOptions.method : [routeOptions.method];
+    for (const m of methods) {
+      if (m !== 'HEAD') {
+        registeredRoutes.push({ method: String(m).toUpperCase(), url: routeOptions.url });
+      }
+    }
+  });
+  app.decorate('registeredRoutes', registeredRoutes);
+
   // Global Structured Error Handler
   app.setErrorHandler((error: any, request, reply) => {
     let statusCode = error?.statusCode || 500;
@@ -335,6 +346,14 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       statusCode = 409;
       safeCode = 'CONFLICT';
       rawMessage = 'Resource already exists.';
+    } else if (error?.code === 'P2000') {
+      statusCode = 400;
+      safeCode = 'VALIDATION_ERROR';
+      rawMessage = 'Input value exceeds maximum allowed length.';
+    } else if (error?.code === 'P2003') {
+      statusCode = 400;
+      safeCode = 'INVALID_REFERENCE';
+      rawMessage = 'Referenced resource does not exist.';
     } else if (error?.validation || error?.name === 'ZodError') {
       statusCode = 400;
       safeCode = 'VALIDATION_ERROR';

@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z, ZodSchema } from 'zod';
 import { requireAuth, requirePermission, requireRole } from '../middleware/auth.middleware.js';
+import { rethrowIfPrismaError } from './prisma-error.util.js';
 
 export interface AdminResourceOptions<TCreate = any, TUpdate = any> {
   resourceName: string; // e.g. 'coupons', 'categories'
@@ -97,6 +98,7 @@ export function registerAdminResource(fastify: FastifyInstance, options: AdminRe
         },
       });
     } catch (err: any) {
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'DB_ERROR', message: err.message } });
     }
   });
@@ -160,6 +162,7 @@ export function registerAdminResource(fastify: FastifyInstance, options: AdminRe
       }
       return reply.status(200).send({ success: true, data: record });
     } catch (err: any) {
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'DB_ERROR', message: err.message } });
     }
   });
@@ -246,6 +249,7 @@ export function registerAdminResource(fastify: FastifyInstance, options: AdminRe
 
       return reply.status(200).send({ success: true, data: updated });
     } catch (err: any) {
+      rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'UPDATE_FAILED', message: err.message } });
     }
   });
@@ -296,6 +300,7 @@ export function registerAdminResource(fastify: FastifyInstance, options: AdminRe
 
         return reply.status(200).send({ success: true, data: updated });
       } catch (err: any) {
+        rethrowIfPrismaError(err);
         return reply.status(500).send({ success: false, error: { code: 'TOGGLE_FAILED', message: err.message } });
       }
     });
@@ -337,6 +342,7 @@ export function registerAdminResource(fastify: FastifyInstance, options: AdminRe
 
         return reply.status(200).send({ success: true, message: `${entityType} soft deleted successfully.` });
       } catch (err: any) {
+        rethrowIfPrismaError(err);
         return reply.status(500).send({ success: false, error: { code: 'DELETE_FAILED', message: err.message } });
       }
     });
