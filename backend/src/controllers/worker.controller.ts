@@ -6309,8 +6309,8 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
   const businessConfig = await getBusinessConfig().catch(() => null);
   const ARRIVAL_RADIUS_METERS = businessConfig?.arrivalRadiusMeters ?? 300;
   const POOR_ACCURACY_METERS = businessConfig?.poorGpsAccuracyThresholdMeters ?? 150;
-  const jobLat = booking.address?.latitude ? Number(booking.address.latitude) : null;
-  const jobLng = booking.address?.longitude ? Number(booking.address.longitude) : null;
+  const jobLat = booking.address?.latitude !== null && booking.address?.latitude !== undefined ? Number(booking.address.latitude) : null;
+  const jobLng = booking.address?.longitude !== null && booking.address?.longitude !== undefined ? Number(booking.address.longitude) : null;
 
   let distanceMeters: number | null = null;
   if (jobLat !== null && jobLng !== null && latitude !== undefined && longitude !== undefined) {

@@ -457,11 +457,25 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
     });
   }
 
-  // Revoke current refresh token (Token rotation)
-  await prisma.refreshToken.update({
-    where: { id: tokenRecord.id },
+  // Revoke current refresh token atomically (Token rotation + concurrency guard)
+  const rotated = await prisma.refreshToken.updateMany({
+    where: { id: tokenRecord.id, isRevoked: false },
     data: { isRevoked: true }
   });
+  if (rotated.count === 0) {
+    await prisma.refreshToken.updateMany({
+      where: { userId: tokenRecord.userId },
+      data: { isRevoked: true }
+    });
+    return reply.status(401).send({
+      success: false,
+      error: {
+        code: 'INVALID_REFRESH_TOKEN',
+        message: 'Security alert: Concurrent refresh token reuse detected. Please log in again.',
+        requestId: request.id
+      }
+    });
+  }
 
   // Resolve effective role for ADMIN/STAFF (OPS, FINANCE, SUPPORT, CONTENT are stored as STAFF in User.role)
   let effectiveRole: string = tokenRecord.user.role;
@@ -477,8 +491,11 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
       const assignedRoles = (adminUser.adminUserRoles || [])
         .map((aur: any) => (aur.role?.name || '').toUpperCase().replace(/^STAFFROLE_/, '').trim())
         .filter(Boolean);
-      if (assignedRoles.length > 0) {
-        effectiveRole = assignedRoles[0];
+      const presetRole = assignedRoles.find((r: string) =>
+        ['SUPER_ADMIN', 'ADMIN', 'OPS', 'FINANCE', 'SUPPORT', 'CONTENT', 'STAFF'].includes(r)
+      );
+      if (presetRole) {
+        effectiveRole = presetRole;
       }
     }
   }

@@ -142,9 +142,12 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
           }
         });
       }
+      if (dbUser && dbUser.role !== 'ADMIN' && dbUser.role !== 'STAFF') {
+        effectiveRole = dbUser.role;
+      }
       // For staff/admin tokens, resolve live role from AdminUser -> AdminUserRole so role changes/revocations take effect immediately
       if (
-        ['ADMIN', 'SUPER_ADMIN', 'STAFF', 'OPS', 'FINANCE', 'SUPPORT', 'CONTENT'].includes(role) &&
+        ['ADMIN', 'SUPER_ADMIN', 'STAFF', 'OPS', 'FINANCE', 'SUPPORT', 'CONTENT'].includes(effectiveRole) &&
         (prisma as any).adminUser?.findFirst
       ) {
         const adminUser = await (prisma as any).adminUser.findFirst({
@@ -169,8 +172,11 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
       }
     }
 
-    const isSuper = (payload as any).isSuperAdmin === true ||
-      ((payload as any).isSuperAdmin !== false && (effectiveRole === 'SUPER_ADMIN' || await checkIsSuperAdmin({ userId, role: effectiveRole }, prisma)));
+    const canBeSuper = ['ADMIN', 'SUPER_ADMIN'].includes(effectiveRole);
+    const isSuper = canBeSuper && (
+      (payload as any).isSuperAdmin === true ||
+      ((payload as any).isSuperAdmin !== false && (effectiveRole === 'SUPER_ADMIN' || await checkIsSuperAdmin({ userId, role: effectiveRole }, prisma)))
+    );
 
     request.user = {
       userId,
