@@ -42,13 +42,18 @@ class WorkerRepository {
   final Set<String> _inFlightActions = <String>{};
   String? lastAcceptError;
 
-  void handleSessionExpired() {
-    _storage.remove(_keyPendingPhone);
-    _storage.remove(_keyProfile);
-    _storage.remove(_keyRegistered);
+  Future<void> purgeOfflineData() async {
+    await WorkerOfflineSyncService.instance.purgeAll();
+    await _storage.remove(_keyPendingPhone);
+    await _storage.remove(_keyProfile);
+    await _storage.remove(_keyRegistered);
     profileNotifier.value = const WorkerProfile();
     tasksNotifier.value = [];
     notificationsNotifier.value = [];
+  }
+
+  void handleSessionExpired() {
+    purgeOfflineData();
     isLoggedInNotifier.value = false;
   }
 
@@ -360,12 +365,7 @@ class WorkerRepository {
 
   Future<void> logout() async {
     await _api.logout();
-    await _storage.remove(_keyPendingPhone);
-    await _storage.remove(_keyProfile);
-    await _storage.remove(_keyRegistered);
-    profileNotifier.value = const WorkerProfile();
-    tasksNotifier.value = [];
-    notificationsNotifier.value = [];
+    await purgeOfflineData();
     isLoggedInNotifier.value = false;
   }
 
@@ -1685,6 +1685,7 @@ class WorkerRepository {
     if (!isLoggedInNotifier.value) return null;
     try {
       final res = await _api.requestAccountDeletion(reason: reason);
+      await purgeOfflineData();
       return res['data'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('WorkerRepository: requestAccountDeletion failed: $e');

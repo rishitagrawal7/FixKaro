@@ -324,4 +324,15 @@ class WorkerTask {
       paymentStatus: paymentStatus ?? this.paymentStatus,
     );
   }
+
+  WorkerTask minimizedForCache() {
+    final isActive = status == WorkerTaskStatus.accepted ||
+        status == WorkerTaskStatus.onTheWay ||
+        status == WorkerTaskStatus.inProgress;
+    if (isActive) return this;
+    final maskedPhone = clientPhone.length >= 4
+        ? '••••${clientPhone.substring(clientPhone.length - 4)}'
+        : '••••';
+    return copyWith(clientPhone: maskedPhone, address: city);
+  }
 }

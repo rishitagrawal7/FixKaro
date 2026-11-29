@@ -182,6 +182,39 @@ class FixKaroStorageService {
   String? getAccessToken() => _memoryCache[keyAccessToken] ?? (kIsWeb ? getString(keyAccessToken) : null);
   String? getRefreshToken() => _memoryCache[keyRefreshToken] ?? (kIsWeb ? getString(keyRefreshToken) : null);
 
+  Future<void> setSecureValue(String key, String value) async {
+    _memoryCache[key] = value;
+    if (!kIsWeb && _secureStorage != null) {
+      try {
+        await _secureStorage!.write(key: key, value: value);
+      } catch (_) {}
+    } else {
+      await setString(key, value);
+    }
+  }
+
+  Future<String?> getSecureValue(String key) async {
+    if (_memoryCache.containsKey(key)) return _memoryCache[key];
+    if (!kIsWeb && _secureStorage != null) {
+      try {
+        final v = await _secureStorage!.read(key: key);
+        if (v != null) _memoryCache[key] = v;
+        return v;
+      } catch (_) {}
+    }
+    return getString(key);
+  }
+
+  Future<void> removeSecureValue(String key) async {
+    _memoryCache.remove(key);
+    if (!kIsWeb && _secureStorage != null) {
+      try {
+        await _secureStorage!.delete(key: key);
+      } catch (_) {}
+    }
+    await remove(key);
+  }
+
   Future<void> clearAuthSession() async {
     _memoryCache.remove(keyAccessToken);
     _memoryCache.remove(keyRefreshToken);

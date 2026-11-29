@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/storage_service.dart';
@@ -80,7 +82,51 @@ class WorkerOfflineSyncService {
   static final WorkerOfflineSyncService instance = WorkerOfflineSyncService._();
 
   static const String _storageKey = 'worker_offline_sync_queue_v1';
+  static const String _cipherKeyName = 'worker_offline_cipher_key_v1';
   final FixKaroStorageService _storage = FixKaroStorageService.instance;
+
+  Future<List<int>> _getOrCreateKey() async {
+    final existing = await _storage.getSecureValue(_cipherKeyName);
+    if (existing != null && existing.isNotEmpty) {
+      return base64Decode(existing);
+    }
+    final rnd = Random.secure();
+    final key = List<int>.generate(32, (_) => rnd.nextInt(256));
+    await _storage.setSecureValue(_cipherKeyName, base64Encode(key));
+    return key;
+  }
+
+  String _xorWithKey(List<int> data, List<int> key) {
+    final out = Uint8List(data.length);
+    for (var i = 0; i < data.length; i++) {
+      out[i] = data[i] ^ key[i % key.length];
+    }
+    return base64Encode(out);
+  }
+
+  List<int> _unxorWithKey(String encoded, List<int> key) {
+    final raw = base64Decode(encoded);
+    final out = Uint8List(raw.length);
+    for (var i = 0; i < raw.length; i++) {
+      out[i] = raw[i] ^ key[i % key.length];
+    }
+    return out;
+  }
+
+  Map<String, dynamic> _minimizePayload(Map<String, dynamic> payload) {
+    final sanitized = Map<String, dynamic>.from(payload);
+    sanitized.remove('customerPhone');
+    sanitized.remove('clientPhone');
+    sanitized.remove('fullAddress');
+    sanitized.remove('houseFlat');
+    return sanitized;
+  }
+
+  Future<void> purgeAll() async {
+    queueNotifier.value = [];
+    await _storage.remove(_storageKey);
+    await _storage.removeSecureValue(_cipherKeyName);
+  }
 
   final ValueNotifier<List<WorkerQueuedAction>> queueNotifier =
       ValueNotifier<List<WorkerQueuedAction>>([]);
@@ -119,11 +165,21 @@ class WorkerOfflineSyncService {
     return failed.errorMessage;
   }
 
-  void _loadQueue() {
+  Future<void> _loadQueue() async {
     try {
-      final list = _storage.getJsonList(_storageKey);
-      if (list != null) {
+      final rawStr = _storage.getString(_storageKey);
+      if (rawStr != null && rawStr.isNotEmpty) {
+        final key = await _getOrCreateKey();
+        final decodedJson = utf8.decode(_unxorWithKey(rawStr, key));
+        final list = jsonDecode(decodedJson) as List<dynamic>;
         queueNotifier.value = list
+            .map((item) => WorkerQueuedAction.fromJson(Map<String, dynamic>.from(item as Map)))
+            .toList();
+        return;
+      }
+      final legacyList = _storage.getJsonList(_storageKey);
+      if (legacyList != null) {
+        queueNotifier.value = legacyList
             .map((item) => WorkerQueuedAction.fromJson(Map<String, dynamic>.from(item as Map)))
             .toList();
       }
@@ -135,7 +191,10 @@ class WorkerOfflineSyncService {
   Future<void> _persistQueue() async {
     try {
       final jsonList = queueNotifier.value.map((a) => a.toJson()).toList();
-      await _storage.setJsonList(_storageKey, jsonList);
+      final encoded = jsonEncode(jsonList);
+      final key = await _getOrCreateKey();
+      final cipher = _xorWithKey(utf8.encode(encoded), key);
+      await _storage.setString(_storageKey, cipher);
     } catch (e) {
       debugPrint('[WorkerOfflineSync] Error saving queue: $e');
     }
@@ -146,6 +205,7 @@ class WorkerOfflineSyncService {
     required String targetId,
     required Map<String, dynamic> payload,
   }) async {
+    final safePayload = _minimizePayload(payload);
     final current = List<WorkerQueuedAction>.from(queueNotifier.value);
 
     // Guard: Deduplicate pending action if identical actionType and targetId is already queued
@@ -159,7 +219,7 @@ class WorkerOfflineSyncService {
         id: existing.id,
         actionType: actionType,
         targetId: targetId,
-        payload: payload,
+        payload: safePayload,
         createdAt: DateTime.now(),
         syncStatus: WorkerSyncState.pendingSync,
         retryCount: existing.retryCount,
@@ -178,7 +238,7 @@ class WorkerOfflineSyncService {
       id: 'sync_${DateTime.now().millisecondsSinceEpoch}_${targetId.hashCode.abs()}',
       actionType: actionType,
       targetId: targetId,
-      payload: payload,
+      payload: safePayload,
       createdAt: DateTime.now(),
       syncStatus: WorkerSyncState.pendingSync,
     );
