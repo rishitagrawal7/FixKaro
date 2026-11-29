@@ -2437,11 +2437,19 @@ export async function getAdminBookingDetailHandler(request: FastifyRequest, repl
   }
 
   let assignmentLogs: any[] = [];
+  let arrivalAuditLog: any = null;
   if ((prisma as any).auditLog) {
     assignmentLogs = await prisma.auditLog.findMany({
       where: {
         entityId: bookingId,
         action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    arrivalAuditLog = await prisma.auditLog.findFirst({
+      where: {
+        entityId: bookingId,
+        action: 'WORKER_ARRIVED'
       },
       orderBy: { createdAt: 'desc' }
     });
@@ -2469,6 +2477,12 @@ export async function getAdminBookingDetailHandler(request: FastifyRequest, repl
         refunds: p.refunds
       })),
       disputes,
+      arrivalVerification: arrivalAuditLog
+        ? {
+            arrivedAt: arrivalAuditLog.createdAt,
+            ...(arrivalAuditLog.newState as Record<string, any>)
+          }
+        : null,
       assignmentHistory: assignmentLogs.map(l => ({
         action: l.action,
         actorId: l.actorId,

@@ -1936,7 +1936,14 @@ class WorkerRepository {
     }
   }
 
-  Future<bool> arriveAtLocation(String taskId) async {
+  Future<bool> arriveAtLocation(
+    String taskId, {
+    double? latitude,
+    double? longitude,
+    bool? manualOverride,
+    bool? isMockLocation,
+    double? accuracyMeters,
+  }) async {
     final lockKey = 'arrive_$taskId';
     if (!_inFlightActions.add(lockKey)) {
       debugPrint('WorkerRepository: duplicate arriveAtLocation in flight for $taskId');
@@ -1947,13 +1954,27 @@ class WorkerRepository {
 
       if (isLoggedInNotifier.value) {
         try {
-          await _api.arriveAtJob(taskId);
+          await _api.arriveAtJob(
+            taskId,
+            latitude: latitude,
+            longitude: longitude,
+            manualOverride: manualOverride,
+            isMockLocation: isMockLocation,
+            accuracyMeters: accuracyMeters,
+          );
         } catch (e) {
           debugPrint('WorkerRepository: arriveAtLocation API failed: $e');
           WorkerOfflineSyncService.instance.enqueueAction(
             actionType: 'WORKER_ARRIVED',
             targetId: taskId,
-            payload: {'arrivedAt': now.toIso8601String()},
+            payload: {
+              'arrivedAt': now.toIso8601String(),
+              if (latitude != null) 'latitude': latitude,
+              if (longitude != null) 'longitude': longitude,
+              if (manualOverride != null) 'manualOverride': manualOverride,
+              if (isMockLocation != null) 'isMockLocation': isMockLocation,
+              if (accuracyMeters != null) 'accuracyMeters': accuracyMeters,
+            },
           );
         }
       }

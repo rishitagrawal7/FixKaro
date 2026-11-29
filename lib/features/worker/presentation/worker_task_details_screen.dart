@@ -1509,7 +1509,22 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 : () async {
                     setState(() => _isActionInProgress = true);
                     try {
-                      await _repository.arriveAtLocation(task.id);
+                      Position? pos;
+                      try {
+                        pos = await Geolocator.getCurrentPosition(
+                          locationSettings: const LocationSettings(
+                            accuracy: LocationAccuracy.high,
+                            timeLimit: Duration(seconds: 5),
+                          ),
+                        );
+                      } catch (_) {}
+                      await _repository.arriveAtLocation(
+                        task.id,
+                        latitude: pos?.latitude,
+                        longitude: pos?.longitude,
+                        isMockLocation: pos?.isMocked,
+                        accuracyMeters: pos?.accuracy,
+                      );
                       if (!mounted) return;
                       NotificationRepository.instance.emitEvent(
                         WorkerArrivedEvent(task.id, task.title),

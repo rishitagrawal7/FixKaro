@@ -30,6 +30,8 @@ export interface BusinessConfig {
   advanceProcessingFeePaise: number; // e.g. 2000 (₹20 platform processing fee)
   // Customer Tips
   maxCustomerTipPaise: number; // e.g. 100000 (₹1000 max tip per booking)
+  arrivalRadiusMeters: number; // e.g. 300
+  poorGpsAccuracyThresholdMeters: number; // e.g. 150
 }
 
 export const DEFAULT_BUSINESS_CONFIG: BusinessConfig = {
@@ -46,6 +48,8 @@ export const DEFAULT_BUSINESS_CONFIG: BusinessConfig = {
   advanceMaxPercent: 50,
   advanceProcessingFeePaise: 2000, // ₹20
   maxCustomerTipPaise: 100000, // ₹1,000
+  arrivalRadiusMeters: 300,
+  poorGpsAccuracyThresholdMeters: 150,
 };
 
 let inMemoryConfig: BusinessConfig = { ...DEFAULT_BUSINESS_CONFIG };

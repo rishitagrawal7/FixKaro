@@ -241,8 +241,24 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> arriveAtJob(String jobId) async {
-    final response = await _post(ApiConfig.workerJobArrive(jobId));
+  Future<Map<String, dynamic>> arriveAtJob(
+    String jobId, {
+    double? latitude,
+    double? longitude,
+    bool? manualOverride,
+    bool? isMockLocation,
+    double? accuracyMeters,
+  }) async {
+    final body = <String, dynamic>{};
+    if (latitude != null) body['latitude'] = latitude;
+    if (longitude != null) body['longitude'] = longitude;
+    if (manualOverride != null) body['manualOverride'] = manualOverride;
+    if (isMockLocation != null) body['isMockLocation'] = isMockLocation;
+    if (accuracyMeters != null) body['accuracyMeters'] = accuracyMeters;
+    final response = await _post(
+      ApiConfig.workerJobArrive(jobId),
+      body: body.isNotEmpty ? body : null,
+    );
     return response as Map<String, dynamic>;
   }
 

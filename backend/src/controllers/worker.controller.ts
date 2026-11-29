@@ -6291,7 +6291,7 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
   }
 
   const { id: bookingId } = request.params as { id: string };
-  const { latitude, longitude, manualOverride } = (request.body as any) || {};
+  const { latitude, longitude, manualOverride, isMockLocation, accuracyMeters } = (request.body as any) || {};
   const prisma = (request as any).server?.prisma || getPrisma();
 
   const booking = await prisma.booking.findUnique({
@@ -6305,25 +6305,28 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
     });
   }
 
-  const ARRIVAL_RADIUS_METERS = 300;
+  const businessConfig = await getBusinessConfig().catch(() => null);
+  const ARRIVAL_RADIUS_METERS = businessConfig?.arrivalRadiusMeters ?? 300;
+  const POOR_ACCURACY_METERS = businessConfig?.poorGpsAccuracyThresholdMeters ?? 150;
   const jobLat = booking.address?.latitude ? Number(booking.address.latitude) : null;
   const jobLng = booking.address?.longitude ? Number(booking.address.longitude) : null;
 
+  let distanceMeters: number | null = null;
   if (jobLat !== null && jobLng !== null && latitude !== undefined && longitude !== undefined) {
     const toRad = (d: number) => (d * Math.PI) / 180;
     const R = 6371000;
     const dLat = toRad(Number(latitude) - jobLat);
     const dLng = toRad(Number(longitude) - jobLng);
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(jobLat)) * Math.cos(toRad(Number(latitude))) * Math.sin(dLng / 2) ** 2;
-    const distanceMeters = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    distanceMeters = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 
     if (distanceMeters > ARRIVAL_RADIUS_METERS && !manualOverride) {
       return reply.status(422).send({
         success: false,
         error: {
           code: 'NOT_AT_LOCATION',
-          message: `You are ${Math.round(distanceMeters)}m from the job location (limit: ${ARRIVAL_RADIUS_METERS}m). Move closer or use manual override.`,
-          distanceMeters: Math.round(distanceMeters),
+          message: `You are ${distanceMeters}m from the job location (limit: ${ARRIVAL_RADIUS_METERS}m). Move closer or use manual override.`,
+          distanceMeters,
           radiusMeters: ARRIVAL_RADIUS_METERS,
           manualOverrideAvailable: true,
           requestId: request.id
@@ -6331,6 +6334,14 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
       });
     }
   }
+
+  const flagReasons: string[] = [];
+  if (manualOverride === true) flagReasons.push('MANUAL_OVERRIDE');
+  if (isMockLocation === true) flagReasons.push('MOCK_LOCATION');
+  if (accuracyMeters !== undefined && accuracyMeters !== null && Number(accuracyMeters) > POOR_ACCURACY_METERS) {
+    flagReasons.push('POOR_GPS_ACCURACY');
+  }
+  const flaggedForReview = flagReasons.length > 0;
 
   // Verify worker assignment
   if ((prisma as any).auditLog) {
@@ -6400,8 +6411,12 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
         newState: {
           arrivedAt: now.toISOString(),
           waitingPeriodMinutes: 15,
+          distanceMeters,
           manualOverride: manualOverride === true,
-          flaggedForReview: manualOverride === true
+          isMockLocation: isMockLocation === true,
+          accuracyMeters: accuracyMeters !== undefined && accuracyMeters !== null ? Number(accuracyMeters) : null,
+          flaggedForReview,
+          flagReasons
         }
       }
     });
@@ -6413,7 +6428,9 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
     data: {
       bookingId,
       arrivedAt: now.toISOString(),
-      waitingPeriodMinutes: 15
+      waitingPeriodMinutes: 15,
+      flaggedForReview,
+      flagReasons
     }
   });
 }

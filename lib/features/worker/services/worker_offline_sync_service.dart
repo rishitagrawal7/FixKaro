@@ -306,7 +306,14 @@ class WorkerOfflineSyncService {
         return true;
 
       case 'WORKER_ARRIVED':
-        await repo.api.arriveAtJob(action.targetId);
+        await repo.api.arriveAtJob(
+          action.targetId,
+          latitude: (action.payload['latitude'] as num?)?.toDouble(),
+          longitude: (action.payload['longitude'] as num?)?.toDouble(),
+          manualOverride: action.payload['manualOverride'] as bool?,
+          isMockLocation: action.payload['isMockLocation'] as bool?,
+          accuracyMeters: (action.payload['accuracyMeters'] as num?)?.toDouble(),
+        );
         return true;
 
       case 'UPDATE_AVAILABILITY':
