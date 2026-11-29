@@ -600,7 +600,7 @@ export async function registerB17AppControlExtendedRoutes(fastify: FastifyInstan
 
   // ── 11. CONFIG LIFECYCLE ─────────────────────────────────────────────────
   const ensureConfigLifecycleTable = async () => {
-    await prisma.$executeRawUnsafe(`
+    await prisma.$executeRaw`
       CREATE TABLE IF NOT EXISTS config_lifecycle (
         id TEXT PRIMARY KEY,
         config_key TEXT UNIQUE NOT NULL,
@@ -614,7 +614,7 @@ export async function registerB17AppControlExtendedRoutes(fastify: FastifyInstan
         created_by TEXT,
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
-    `);
+    `;
   };
 
   fastify.get('/api/v1/admin/config-lifecycle', {

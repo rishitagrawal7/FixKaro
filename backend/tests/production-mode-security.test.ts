@@ -416,7 +416,8 @@ describe('Production Mode Security & Defense-In-Depth Verification', () => {
       }
     });
 
-    expect(res.statusCode).toBe(500);
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.payload).error.code).toBe('CONFLICT');
     expect(JSON.parse(res.payload).error.code).not.toBe('CONCURRENT_REFUND_IN_PROGRESS');
 
     await refundApp.close();
