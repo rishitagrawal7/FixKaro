@@ -4499,6 +4499,31 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
     const prisma = (fastify as any).prisma || (request as any).server?.prisma || (request as any).prisma;
     const alerts: any[] = [];
 
+    // Worker Emergency SOS alerts
+    try {
+      const sosTickets = await prisma.workerSupportTicket.findMany({
+        where: {
+          status: 'OPEN',
+          subject: { startsWith: 'EMERGENCY SOS:' },
+        },
+        take: 10,
+        orderBy: { createdAt: 'desc' },
+      });
+      for (const s of sosTickets) {
+        alerts.push({
+          id: `ALT-SOS-${s.id}`,
+          type: 'WORKER_SOS',
+          severity: 'CRITICAL',
+          title: s.subject,
+          message: s.description,
+          entityId: s.id,
+          workerId: s.workerId,
+          bookingId: s.bookingId,
+          createdAt: s.createdAt,
+        });
+      }
+    } catch (_) {}
+
     // Low rating alert (< 3)
     try {
       const lowRatings = await prisma.workerRating.findMany({

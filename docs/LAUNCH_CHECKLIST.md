@@ -49,6 +49,9 @@ This document covers environment provisioning, third-party integrations, Android
 | `SMS_GATEWAY_URL` | Provider REST endpoint | Provider console | Backend env |
 | `SMS_API_KEY` | Provider auth key | Provider console | Backend Secret Manager |
 | `SMS_SENDER_ID` | DLT-registered 6-char sender ID | `FIXKRO` (after TRAI DLT approval) | Backend env |
+| `OPS_EMERGENCY_PHONE` | Ops hotline notified on Worker SOS | `+9118003495276` | Backend env |
+| `SOS_WHATSAPP_ENABLED` | Enable WhatsApp channel for Worker SOS | `true` / `false` | Backend env |
+| `SOS_MAX_RETRIES` | Max delivery retry attempts on SOS | `3` | Backend env |
 
 ### 1.6 Business Rules & Pilot Controls
 | Variable | Purpose | How to Generate / Value | Where It Goes |

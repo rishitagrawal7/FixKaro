@@ -10,6 +10,7 @@ import { getBusinessConfig } from '../config/businessRules.config.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { verifyWorkerStartJobOtp, verifyWorkerCompletionPin } from '../services/service-otp.service.js';
 import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
+import { dispatchSosWithRetry } from '../services/sos-alert.service.js';
 
 let prismaClient: PrismaClient | null = null;
 export const claimedJobIds = new Set<string>();
@@ -6535,12 +6536,13 @@ export async function triggerWorkerSosHandler(request: FastifyRequest, reply: Fa
     });
   }
 
-  const { latitude, longitude, accuracy, bookingId, reason } = (request.body as {
+  const { latitude, longitude, accuracy, bookingId, reason, emergencyContactPhone } = (request.body as {
     latitude?: number;
     longitude?: number;
     accuracy?: number;
     bookingId?: string;
     reason?: string;
+    emergencyContactPhone?: string;
   }) || {};
 
   const workerUserId = request.user.userId;
@@ -6593,6 +6595,22 @@ export async function triggerWorkerSosHandler(request: FastifyRequest, reply: Fa
     }
   });
 
+  const opsPhone = process.env.OPS_EMERGENCY_PHONE || '+9118003495276';
+  const maxRetries = Math.max(1, parseInt(process.env.SOS_MAX_RETRIES || '3', 10) || 3);
+  const whatsappEnabled = process.env.SOS_WHATSAPP_ENABLED !== 'false';
+  const locText = latitude != null && longitude != null ? `${latitude},${longitude}` : 'unavailable';
+  const sosAlertMsg = `FIXKARO SOS: Worker ${workerUserId} needs help (${reason || 'Emergency'}). Location: ${locText}. Ticket: ${ticket.id}`;
+
+  const notifications = [];
+  notifications.push(await dispatchSosWithRetry(opsPhone, sosAlertMsg, 'SMS', maxRetries));
+  if (whatsappEnabled) {
+    notifications.push(await dispatchSosWithRetry(opsPhone, sosAlertMsg, 'WHATSAPP', maxRetries));
+  }
+  const workerEmergencyPhone = emergencyContactPhone?.trim() || process.env.WORKER_DEFAULT_EMERGENCY_PHONE;
+  if (workerEmergencyPhone) {
+    notifications.push(await dispatchSosWithRetry(workerEmergencyPhone, sosAlertMsg, 'SMS', maxRetries));
+  }
+
   // Audit log for Ops dispatch
   if ((prisma as any).auditLog) {
     await prisma.auditLog.create({
@@ -6604,9 +6622,11 @@ export async function triggerWorkerSosHandler(request: FastifyRequest, reply: Fa
         newState: {
           ticketId: ticket.id,
           priority: 'URGENT',
+          severity: 'CRITICAL',
           latitude,
           longitude,
-          bookingId
+          bookingId,
+          notifications
         }
       }
     });
@@ -6618,6 +6638,8 @@ export async function triggerWorkerSosHandler(request: FastifyRequest, reply: Fa
     data: {
       incidentId: ticket.id,
       status: 'ACTIVE',
+      severity: 'CRITICAL',
+      notifications,
       createdAt: ticket.createdAt.toISOString()
     }
   });
