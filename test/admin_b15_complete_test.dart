@@ -14,7 +14,7 @@ void main() {
   testWidgets('AdminNotificationBellButton renders bell and opens dialog on tap', (tester) async {
     await tester.pumpWidget(wrap(AdminNotificationBellButton(
       repository: AdminRepository(),
-      onNavigate: (_, __) {},
+      onNavigate: (_, _) {},
     )));
     await tester.pump();
     expect(find.byKey(const Key('admin_notification_bell_btn')), findsOneWidget);

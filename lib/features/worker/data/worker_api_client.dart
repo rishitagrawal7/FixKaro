@@ -562,7 +562,7 @@ class WorkerApiClient {
   Future<dynamic> _post(String url, {Object? body, Map<String, String>? extraHeaders}) => _sendWithRetry(
         () => _httpClient.post(
           Uri.parse(url),
-          headers: {..._buildHeaders(), if (extraHeaders != null) ...extraHeaders},
+          headers: {..._buildHeaders(), ...?extraHeaders},
           body: body != null ? jsonEncode(body) : null,
         ),
       );

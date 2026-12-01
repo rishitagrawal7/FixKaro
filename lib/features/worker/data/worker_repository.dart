@@ -1971,11 +1971,11 @@ class WorkerRepository {
             targetId: taskId,
             payload: {
               'arrivedAt': now.toIso8601String(),
-              if (latitude != null) 'latitude': latitude,
-              if (longitude != null) 'longitude': longitude,
-              if (manualOverride != null) 'manualOverride': manualOverride,
-              if (isMockLocation != null) 'isMockLocation': isMockLocation,
-              if (accuracyMeters != null) 'accuracyMeters': accuracyMeters,
+              'latitude': ?latitude,
+              'longitude': ?longitude,
+              'manualOverride': ?manualOverride,
+              'isMockLocation': ?isMockLocation,
+              'accuracyMeters': ?accuracyMeters,
             },
           );
         }
@@ -2026,11 +2026,11 @@ class WorkerRepository {
         actionType: 'TRIGGER_SOS',
         targetId: bookingId ?? 'general_sos',
         payload: {
-          if (latitude != null) 'latitude': latitude,
-          if (longitude != null) 'longitude': longitude,
-          if (accuracy != null) 'accuracy': accuracy,
-          if (bookingId != null) 'bookingId': bookingId,
-          if (reason != null) 'reason': reason,
+          'latitude': ?latitude,
+          'longitude': ?longitude,
+          'accuracy': ?accuracy,
+          'bookingId': ?bookingId,
+          'reason': ?reason,
         },
       );
       return {'queuedOffline': true, 'offline': true};
@@ -2052,11 +2052,11 @@ class WorkerRepository {
         actionType: 'TRIGGER_SOS',
         targetId: bookingId ?? 'general_sos',
         payload: {
-          if (latitude != null) 'latitude': latitude,
-          if (longitude != null) 'longitude': longitude,
-          if (accuracy != null) 'accuracy': accuracy,
-          if (bookingId != null) 'bookingId': bookingId,
-          if (reason != null) 'reason': reason,
+          'latitude': ?latitude,
+          'longitude': ?longitude,
+          'accuracy': ?accuracy,
+          'bookingId': ?bookingId,
+          'reason': ?reason,
         },
       );
       return {'queuedOffline': true, 'offline': true};

@@ -383,7 +383,17 @@ All skipped files are Phase-4 enterprise / postponed features marked `describe.s
 ---
 
 ## Worker Polish (`worker-polish` Branch)
-- **Hindi/English Completeness**: Expanded `WorkerLanguageVoiceService` to 33+ keys in English, everyday Hindi, and Hinglish; added `test/worker_i18n_completeness_test.dart`.
-- **Low-end Phone & 320px/360px Layout**: Fixed `Row` overflows in `worker_dashboard_view.dart` and `worker_earnings_view.dart`, enforced `minimumSize: Size.fromHeight(48)` on primary job actions (`Accept`, `Decline`, `Arrive`, `Add Material Bill`, `Complete`), verified in `test/worker_polish_batch1_test.dart`.
-- **Trust & Safety**: Offline-queued idempotent SOS (`TRIGGER_SOS`), masked customer street address on pending offers until accepted, and cash-in-hand limit warning banner (`>= 70%` / `100%`) verified in `test/worker_polish_batch2_test.dart`.
-- **Backend Concurrency & Admin Counterparts**: Fixed `acceptJobHandler` to persist `Booking.workerId`; added `backend/tests/worker_polish_real_db.test.ts` (concurrent double-accept race, SOS persistence, offline-sync idempotency, admin worker suspension).
+
+| Feature | Status | Evidence |
+| :--- | :--- | :--- |
+| Phone OTP login & Partner Registration screen | Verified | `pw_screenshots/02_worker_login_screen.png`, `03_worker_otp_screen.png`, `04_worker_after_otp.png`, `test/auth_contract_parsing_test.dart`, `backend/tests/security_group1_otp_auth.test.ts` |
+| Worker Home & Profile (`360x640` / `320x640`) | Verified | `pw_screenshots/01_worker_home_initial.png`, `02_worker_profile.png`, `test/worker_polish_batch1_test.dart` |
+| Hindi / English worker dictionary & persistence | Verified | `test/worker_i18n_completeness_test.dart` (`33/33` keys in `en` & `hi`) |
+| Pre-permission Hindi/English rationale dialog | Verified | `test/worker_polish_batch1_test.dart` (`WorkerPermissionDialog`) |
+| Offline-queued idempotent SOS (`TRIGGER_SOS`) | Verified | `test/worker_polish_batch2_test.dart`, `backend/tests/worker_polish_real_db.test.ts` |
+| Masked pre-accept customer address | Verified | `test/worker_polish_batch2_test.dart` |
+| Cash-in-hand limit warning banner (`>= 70%`) | Verified | `test/worker_polish_batch2_test.dart` |
+| Concurrent double-accept prevention (`workerId` DB write) | Verified | `backend/tests/worker_polish_real_db.test.ts`, `backend/tests/step12_worker_concurrency_reliability.test.ts` |
+| Admin worker suspension blocking `accept` | Verified | `backend/tests/worker_polish_real_db.test.ts` |
+| Worker earnings / tax / TDS real-DB paths | Verified | `backend/tests/admin_polish_real_db.test.ts`, `backend/tests/step25_worker_payouts_statements_receipts.test.ts` |
+| Post-registration browser click-through (KYC upload, live offer, arrive, before/after photos, payout UI, Digital ID UI) | Code only, not verified in browser | Covered by unit/widget tests (`test/worker_app_test.dart`, `test/worker_new_features_2_test.dart`) and backend real-DB tests (`cross_app_lifecycle_e2e.test.ts`); not clicked end-to-end in Playwright |
