@@ -90,7 +90,7 @@ class WorkerLanguageVoiceService {
       WorkerLanguage.hinglish: 'Job Decline Karo',
     },
     'arrived_at_location': {
-      WorkerLanguage.english: 'Arrived at Location',
+      WorkerLanguage.english: 'Arrived at Location (Start Task)',
       WorkerLanguage.hindi: 'पते पर पहुँच गए',
       WorkerLanguage.hinglish: 'Location Par Pahunch Gaye',
     },
@@ -100,7 +100,7 @@ class WorkerLanguageVoiceService {
       WorkerLanguage.hinglish: 'Service Start Karo',
     },
     'complete_service': {
-      WorkerLanguage.english: 'Complete Service',
+      WorkerLanguage.english: 'Complete Task',
       WorkerLanguage.hindi: 'काम पूरा करें',
       WorkerLanguage.hinglish: 'Job Complete Karo',
     },
