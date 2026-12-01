@@ -78,3 +78,14 @@
 - **Total Passed:** ______ / 31
 - **Critical Blockers Found:** ________________________________________________
 - **Approved for Production Promotion:** [ ] Yes / [ ] No
+
+---
+
+## 6. Worker Polish Field Checks (`worker-polish`)
+| # | Step & Action | Expected Result | Pass / Fail |
+|---|---|---|---|
+| WP1 | **Hindi Switch Persistence:** Switch language to Hindi (`हिंदी`), kill app, reopen. | Worker Dashboard, Tasks, SOS, and primary action buttons remain in Hindi. | [ ] Pass / [ ] Fail |
+| WP2 | **320px / Small Screen:** Open Dashboard, Tasks, Earnings on a 320dp-wide phone. | Zero horizontal overflow (`RenderFlex`), all primary buttons >= 48dp tall. | [ ] Pass / [ ] Fail |
+| WP3 | **Masked Pre-Accept Offer:** View a `PENDING` job offer before accepting. | Full street address is hidden (shows city/pincode only) until `Accept Job` succeeds. | [ ] Pass / [ ] Fail |
+| WP4 | **Offline SOS Queue:** Turn off mobile data/Wi-Fi, tap SOS, then restore network. | SOS queues locally without duplicate entries and syncs automatically once online. | [ ] Pass / [ ] Fail |
+| WP5 | **Cash-in-Hand Warning:** With cash-in-hand >= ₹3,500 (70% of ₹5,000 limit). | Dashboard shows prominent Hindi/English warning banner before blocking new offers at ₹5,000. | [ ] Pass / [ ] Fail |

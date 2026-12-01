@@ -379,3 +379,11 @@ All skipped files are Phase-4 enterprise / postponed features marked `describe.s
 ## Admin-Polish Update (2026-11-30)
 - Branch `admin-polish` verified against `fixkaro_test_b`: fake-data sweep complete, money-path `catch` audit complete, runtime P2 role x route matrix passing, P3 20k/2k/5k benchmark all < 200 ms p95.
 - Flutter fake-data sweep verified (`test/flutter_fake_data_sweep_test.dart`); P2 runtime matrix verified (`377` ON routes, `3,393` role combos, `0` mismatches); `22` skipped backend files (`199` tests) all confirmed postponed/OFF modules.
+
+---
+
+## Worker Polish (`worker-polish` Branch)
+- **Hindi/English Completeness**: Expanded `WorkerLanguageVoiceService` to 33+ keys in English, everyday Hindi, and Hinglish; added `test/worker_i18n_completeness_test.dart`.
+- **Low-end Phone & 320px/360px Layout**: Fixed `Row` overflows in `worker_dashboard_view.dart` and `worker_earnings_view.dart`, enforced `minimumSize: Size.fromHeight(48)` on primary job actions (`Accept`, `Decline`, `Arrive`, `Add Material Bill`, `Complete`), verified in `test/worker_polish_batch1_test.dart`.
+- **Trust & Safety**: Offline-queued idempotent SOS (`TRIGGER_SOS`), masked customer street address on pending offers until accepted, and cash-in-hand limit warning banner (`>= 70%` / `100%`) verified in `test/worker_polish_batch2_test.dart`.
+- **Backend Concurrency & Admin Counterparts**: Fixed `acceptJobHandler` to persist `Booking.workerId`; added `backend/tests/worker_polish_real_db.test.ts` (concurrent double-accept race, SOS persistence, offline-sync idempotency, admin worker suspension).
