@@ -95,9 +95,20 @@ class WorkerApiClient {
     return WorkerAuthUser.fromJson(json);
   }
 
+  Map<String, dynamic> _unwrapData(dynamic response) {
+    if (response is Map<String, dynamic>) {
+      final nested = response['data'];
+      if (nested is Map<String, dynamic>) {
+        return nested;
+      }
+      return response;
+    }
+    return <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> requestOtp(String phone) async {
     final response = await _post(ApiConfig.workerRequestOtp, body: {'phone': phone});
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> verifyOtp({
@@ -108,7 +119,7 @@ class WorkerApiClient {
       ApiConfig.workerVerifyOtp,
       body: {'phone': phone, 'otp': otp},
     );
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<void> logout() async {
@@ -148,7 +159,7 @@ class WorkerApiClient {
     };
 
     final response = await _post(ApiConfig.workerOnboarding, body: body);
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> updateProfile({
@@ -175,12 +186,12 @@ class WorkerApiClient {
     };
 
     final response = await _patch(ApiConfig.workerProfile, body: body);
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> fetchProfile() async {
     final response = await _get(ApiConfig.workerProfile);
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> updateAvailability(bool isOnline) async {
@@ -188,7 +199,7 @@ class WorkerApiClient {
       ApiConfig.workerAvailability,
       body: {'isOnline': isOnline},
     );
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> fetchNotifications() async {
