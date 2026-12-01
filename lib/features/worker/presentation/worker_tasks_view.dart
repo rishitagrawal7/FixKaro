@@ -522,7 +522,9 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      '${task.address}, ${task.city}',
+                      task.status == WorkerTaskStatus.pending
+                          ? '${task.city}${task.pincode.isNotEmpty ? ' - ${task.pincode}' : ''} (Full address after accept)'
+                          : '${task.address}, ${task.city}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),

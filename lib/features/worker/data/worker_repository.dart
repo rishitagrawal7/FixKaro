@@ -12,6 +12,7 @@ import '../domain/worker_task_model.dart';
 import '../domain/worker_validators.dart';
 import '../services/worker_location_service.dart';
 import '../services/worker_offline_sync_service.dart';
+import '../services/worker_connectivity_service.dart';
 import 'worker_api_client.dart';
 
 class WorkerRepository {
@@ -2020,6 +2021,20 @@ class WorkerRepository {
     String? reason,
   }) async {
     if (!isLoggedInNotifier.value) return null;
+    if (!WorkerConnectivityService.instance.isOnlineNotifier.value) {
+      await WorkerOfflineSyncService.instance.enqueueAction(
+        actionType: 'TRIGGER_SOS',
+        targetId: bookingId ?? 'general_sos',
+        payload: {
+          if (latitude != null) 'latitude': latitude,
+          if (longitude != null) 'longitude': longitude,
+          if (accuracy != null) 'accuracy': accuracy,
+          if (bookingId != null) 'bookingId': bookingId,
+          if (reason != null) 'reason': reason,
+        },
+      );
+      return {'queuedOffline': true, 'offline': true};
+    }
     try {
       final res = await _api.triggerSos(
         latitude: latitude,
@@ -2032,8 +2047,19 @@ class WorkerRepository {
       activeSosNotifier.value = data;
       return data;
     } catch (e) {
-      debugPrint('WorkerRepository: triggerSos failed: $e');
-      return null;
+      debugPrint('WorkerRepository: triggerSos failed, queueing offline: $e');
+      await WorkerOfflineSyncService.instance.enqueueAction(
+        actionType: 'TRIGGER_SOS',
+        targetId: bookingId ?? 'general_sos',
+        payload: {
+          if (latitude != null) 'latitude': latitude,
+          if (longitude != null) 'longitude': longitude,
+          if (accuracy != null) 'accuracy': accuracy,
+          if (bookingId != null) 'bookingId': bookingId,
+          if (reason != null) 'reason': reason,
+        },
+      );
+      return {'queuedOffline': true, 'offline': true};
     }
   }
 

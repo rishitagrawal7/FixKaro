@@ -9,6 +9,7 @@ import '../data/worker_repository.dart';
 import '../domain/worker_profile_model.dart';
 import '../domain/worker_task_model.dart';
 import '../services/worker_offline_sync_service.dart';
+import '../services/worker_language_voice_service.dart';
 import 'worker_inventory_screen.dart';
 import 'worker_kyc_screen.dart';
 import 'worker_reliability_score_screen.dart';
@@ -131,6 +132,43 @@ class WorkerDashboardView extends StatelessWidget {
                         },
                       ),
                       const SizedBox(height: 6),
+
+                      if (profile.cashLimit > 0 && profile.cashInHand >= profile.cashLimit * 0.7) ...[
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: (profile.cashInHand >= profile.cashLimit
+                                    ? FixKaroDesignSystem.errorRose
+                                    : FixKaroDesignSystem.warningAmber)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: profile.cashInHand >= profile.cashLimit
+                                  ? FixKaroDesignSystem.errorRose
+                                  : FixKaroDesignSystem.warningAmber,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.account_balance_wallet_outlined,
+                                color: profile.cashInHand >= profile.cashLimit
+                                    ? FixKaroDesignSystem.errorRose
+                                    : FixKaroDesignSystem.warningAmber,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Cash ₹${profile.cashInHand.toStringAsFixed(0)} / ₹${profile.cashLimit.toStringAsFixed(0)} — '
+                                  '${WorkerLanguageVoiceService.instance.t(profile.cashInHand >= profile.cashLimit ? 'cash_limit_blocked' : 'cash_limit_warning')}',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
 
                       if (nextOrActiveJob != null) ...[
                         _buildNextJobHeroCard(context, nextOrActiveJob),

@@ -365,6 +365,16 @@ class WorkerOfflineSyncService {
         );
         return true;
 
+      case 'TRIGGER_SOS':
+        await repo.api.triggerSos(
+          latitude: (action.payload['latitude'] as num?)?.toDouble(),
+          longitude: (action.payload['longitude'] as num?)?.toDouble(),
+          accuracy: (action.payload['accuracy'] as num?)?.toDouble(),
+          bookingId: action.payload['bookingId'] as String?,
+          reason: action.payload['reason'] as String?,
+        );
+        return true;
+
       case 'WORKER_ARRIVED':
         await repo.api.arriveAtJob(
           action.targetId,
