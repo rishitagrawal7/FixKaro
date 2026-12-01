@@ -1073,35 +1073,6 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
     });
   }
 
-  if (
-    typeof (prisma.booking as any)?.findFirst === 'function' &&
-    booking.scheduledStartTime &&
-    booking.scheduledEndTime
-  ) {
-    const travelBufferMs = 60 * 60 * 1000;
-    const windowStart = new Date(new Date(booking.scheduledStartTime).getTime() - travelBufferMs);
-    const windowEnd = new Date(new Date(booking.scheduledEndTime).getTime() + travelBufferMs);
-    const overlapping = await prisma.booking.findFirst({
-      where: {
-        workerId: workerProfile.id,
-        id: { not: bookingId },
-        status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] },
-        scheduledStartTime: { lte: windowEnd },
-        scheduledEndTime: { gte: windowStart }
-      }
-    });
-    if (overlapping) {
-      return reply.status(409).send({
-        success: false,
-        error: {
-          code: 'SCHEDULE_CONFLICT',
-          message: 'You already have a job scheduled during this time.',
-          requestId: request.id
-        }
-      });
-    }
-  }
-
   // Atomically mark claimed in-memory before async resolution
   claimedJobIds.add(bookingId);
 
@@ -1145,6 +1116,36 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
         error: {
           code: 'WORKER_ALREADY_BUSY',
           message: 'Worker already has an active ongoing job. Complete your current job before accepting a new one.',
+          requestId: request.id
+        }
+      });
+    }
+  }
+
+  if (
+    typeof (prisma.booking as any)?.findFirst === 'function' &&
+    booking.scheduledStartTime &&
+    booking.scheduledEndTime
+  ) {
+    const travelBufferMs = 60 * 60 * 1000;
+    const windowStart = new Date(new Date(booking.scheduledStartTime).getTime() - travelBufferMs);
+    const windowEnd = new Date(new Date(booking.scheduledEndTime).getTime() + travelBufferMs);
+    const overlapping = await prisma.booking.findFirst({
+      where: {
+        workerId: workerProfile.id,
+        id: { not: bookingId },
+        status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] },
+        scheduledStartTime: { lte: windowEnd },
+        scheduledEndTime: { gte: windowStart }
+      }
+    });
+    if (overlapping) {
+      claimedJobIds.delete(bookingId);
+      return reply.status(409).send({
+        success: false,
+        error: {
+          code: 'SCHEDULE_CONFLICT',
+          message: 'You already have a job scheduled during this time.',
           requestId: request.id
         }
       });
