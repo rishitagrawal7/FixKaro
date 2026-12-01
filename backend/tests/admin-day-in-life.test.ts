@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
+import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 import { applyCouponToBooking, reverseCouponForBooking } from '../src/controllers/coupon.controller.js';
 
 const prisma = new PrismaClient();
@@ -56,10 +57,7 @@ let todayCouponId: string | null = null;
 
 describe('Real-DB admin day-in-the-life', () => {
   beforeAll(async () => {
-    const databaseName = new URL(getEnv().DATABASE_URL).pathname.replace(/^\//, '').split('/')[0];
-    if (!['fixkaro_test_b', 'fixkaro_ci'].includes(databaseName)) {
-      throw new Error(`Refusing admin day-in-the-life test against database "${databaseName}"`);
-    }
+    assertAllowedTestDatabase(getEnv().DATABASE_URL);
     databaseGuardPassed = true;
     if (getEnv().PAYMENT_GATEWAY_PROVIDER !== 'dev') {
       throw new Error('Admin day-in-the-life test requires the mocked payment gateway');

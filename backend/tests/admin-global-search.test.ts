@@ -4,6 +4,7 @@ import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
+import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 
 const prisma = new PrismaClient();
 const app = buildApp(prisma);
@@ -24,10 +25,7 @@ let adminToken = '';
 
 describe('Admin global search', () => {
   beforeAll(async () => {
-    const databaseName = new URL(getEnv().DATABASE_URL).pathname.replace(/^\//, '').split('/')[0];
-    if (!['fixkaro_test_b', 'fixkaro_ci'].includes(databaseName)) {
-      throw new Error(`Refusing global-search integration test against database "${databaseName}"`);
-    }
+    assertAllowedTestDatabase(getEnv().DATABASE_URL);
 
     await app.ready();
     await prisma.user.create({ data: { id: adminId, phone: adminPhone, role: 'ADMIN' } });
