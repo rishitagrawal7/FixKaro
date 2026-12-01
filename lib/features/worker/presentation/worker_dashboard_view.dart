@@ -516,12 +516,16 @@ class WorkerDashboardView extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Profile Completion',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+              Flexible(
+                child: Text(
+                  'Profile Completion',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '$percent%',
                 style: const TextStyle(
@@ -624,9 +628,12 @@ class WorkerDashboardView extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                '$completed of $total completed (${(progress * 100).toInt()}%)',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText),
+              Flexible(
+                child: Text(
+                  '$completed of $total completed (${(progress * 100).toInt()}%)',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),

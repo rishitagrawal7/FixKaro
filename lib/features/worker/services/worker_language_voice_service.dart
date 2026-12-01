@@ -63,6 +63,13 @@ class WorkerLanguageVoiceService {
     await _storage.setString(_keyVoiceFeedback, enabled ? 'true' : 'false');
   }
 
+  static Iterable<String> get allKeys => _translations.keys;
+
+  static bool hasTranslation(String key, WorkerLanguage lang) {
+    final val = _translations[key]?[lang];
+    return val != null && val.trim().isNotEmpty;
+  }
+
   // Authoritative operational localized terms
   String t(String key) {
     final lang = currentLanguageNotifier.value;
@@ -79,12 +86,12 @@ class WorkerLanguageVoiceService {
     },
     'decline_job': {
       WorkerLanguage.english: 'Decline Job',
-      WorkerLanguage.hindi: 'काम अस्वीकार करें',
+      WorkerLanguage.hindi: 'काम छोड़ें',
       WorkerLanguage.hinglish: 'Job Decline Karo',
     },
     'arrived_at_location': {
       WorkerLanguage.english: 'Arrived at Location',
-      WorkerLanguage.hindi: 'लोकेशन पर पहुंच गए',
+      WorkerLanguage.hindi: 'पते पर पहुँच गए',
       WorkerLanguage.hinglish: 'Location Par Pahunch Gaye',
     },
     'start_service': {
@@ -109,23 +116,138 @@ class WorkerLanguageVoiceService {
     },
     'active_jobs': {
       WorkerLanguage.english: 'Active Jobs',
-      WorkerLanguage.hindi: 'चालू काम',
+      WorkerLanguage.hindi: 'चल रहे काम',
       WorkerLanguage.hinglish: 'Active Jobs',
     },
     'schedule': {
       WorkerLanguage.english: 'Schedule',
-      WorkerLanguage.hindi: 'कार्य सूची',
+      WorkerLanguage.hindi: 'समय सारणी',
       WorkerLanguage.hinglish: 'Mera Schedule',
     },
     'support': {
       WorkerLanguage.english: 'Helpline & Support',
-      WorkerLanguage.hindi: 'हेल्पलाइन और सहायता',
+      WorkerLanguage.hindi: 'मदद और हेल्पलाइन',
       WorkerLanguage.hinglish: 'Helpline Aur Support',
     },
     'confirm_action': {
       WorkerLanguage.english: 'Please confirm this action',
-      WorkerLanguage.hindi: 'कृपया इस कार्रवाई की पुष्टि करें',
+      WorkerLanguage.hindi: 'कृपया पक्का करें',
       WorkerLanguage.hinglish: 'Kripya is action ko confirm karein',
+    },
+    'go_online': {
+      WorkerLanguage.english: 'Go Online',
+      WorkerLanguage.hindi: 'ऑनलाइन हों',
+      WorkerLanguage.hinglish: 'Online Ho Jao',
+    },
+    'go_offline': {
+      WorkerLanguage.english: 'You are Offline',
+      WorkerLanguage.hindi: 'आप ऑफ़लाइन हैं',
+      WorkerLanguage.hinglish: 'Aap Offline Hain',
+    },
+    'you_are_online': {
+      WorkerLanguage.english: 'You are Online',
+      WorkerLanguage.hindi: 'आप ऑनलाइन हैं',
+      WorkerLanguage.hinglish: 'Aap Online Hain',
+    },
+    'new_offers': {
+      WorkerLanguage.english: 'New Job Offers',
+      WorkerLanguage.hindi: 'नए काम के ऑफर',
+      WorkerLanguage.hinglish: 'Naye Job Offers',
+    },
+    'offer_expires_in': {
+      WorkerLanguage.english: 'Accept within',
+      WorkerLanguage.hindi: 'जल्दी चुनें',
+      WorkerLanguage.hinglish: 'Jaldi accept karein',
+    },
+    'no_jobs_yet': {
+      WorkerLanguage.english: 'No jobs right now',
+      WorkerLanguage.hindi: 'अभी कोई काम नहीं है',
+      WorkerLanguage.hinglish: 'Abhi koi job nahi hai',
+    },
+    'search_jobs_hint': {
+      WorkerLanguage.english: 'Search jobs by service, area, client...',
+      WorkerLanguage.hindi: 'काम, इलाका या नाम खोजें...',
+      WorkerLanguage.hinglish: 'Service, area ya naam search karein...',
+    },
+    'sos_emergency': {
+      WorkerLanguage.english: 'Emergency SOS',
+      WorkerLanguage.hindi: 'आपातकालीन मदद (SOS)',
+      WorkerLanguage.hinglish: 'Emergency SOS',
+    },
+    'sos_queued_offline': {
+      WorkerLanguage.english: 'No internet. SOS saved and will send as soon as network returns. Call 112 in emergency.',
+      WorkerLanguage.hindi: 'इंटरनेट नहीं है। SOS सेव हो गया है, नेटवर्क आते ही भेजा जाएगा। तुरंत मदद के लिए 112 पर कॉल करें।',
+      WorkerLanguage.hinglish: 'Internet nahi hai. SOS save ho gaya hai, network aate hi bheja jayega. 112 par call karein.',
+    },
+    'offline_queued': {
+      WorkerLanguage.english: 'Saved offline. Will sync automatically when online.',
+      WorkerLanguage.hindi: 'ऑफ़लाइन सेव हुआ। नेटवर्क आने पर अपने-आप अपडेट होगा।',
+      WorkerLanguage.hinglish: 'Offline save ho gaya. Online aate hi sync hoga.',
+    },
+    'retry': {
+      WorkerLanguage.english: 'Retry',
+      WorkerLanguage.hindi: 'फिर कोशिश करें',
+      WorkerLanguage.hinglish: 'Dobara Try Karein',
+    },
+    'cash_limit_warning': {
+      WorkerLanguage.english: 'Cash-in-hand is near limit. Please deposit soon to keep getting jobs.',
+      WorkerLanguage.hindi: 'हाथ में नकद सीमा के करीब है। काम जारी रखने के लिए जल्द जमा करें।',
+      WorkerLanguage.hinglish: 'Cash-in-hand limit ke paas hai. Jaldi deposit karein.',
+    },
+    'cash_limit_blocked': {
+      WorkerLanguage.english: 'Cash limit reached. Deposit cash to accept new jobs.',
+      WorkerLanguage.hindi: 'नकद सीमा पूरी हो गई। नए काम के लिए पहले नकद जमा करें।',
+      WorkerLanguage.hinglish: 'Cash limit poori ho gayi. Naye job ke liye cash jama karein.',
+    },
+    'kyc_pending': {
+      WorkerLanguage.english: 'KYC Under Review',
+      WorkerLanguage.hindi: 'दस्तावेज़ जांच में हैं',
+      WorkerLanguage.hinglish: 'KYC Check Ho Raha Hai',
+    },
+    'kyc_verified': {
+      WorkerLanguage.english: 'KYC Verified',
+      WorkerLanguage.hindi: 'KYC पूरा और सत्यापित',
+      WorkerLanguage.hinglish: 'KYC Verified Hai',
+    },
+    'kyc_rejected': {
+      WorkerLanguage.english: 'KYC Needs Re-upload',
+      WorkerLanguage.hindi: 'KYC दोबारा अपलोड करें',
+      WorkerLanguage.hinglish: 'KYC Dobara Upload Karein',
+    },
+    'account_suspended': {
+      WorkerLanguage.english: 'Account Suspended — Contact Support',
+      WorkerLanguage.hindi: 'खाता अस्थायी रूप से बंद है — सहायता से बात करें',
+      WorkerLanguage.hinglish: 'Account Band Hai — Support Se Baat Karein',
+    },
+    'payout_request': {
+      WorkerLanguage.english: 'Request Payout',
+      WorkerLanguage.hindi: 'पैसे निकालें',
+      WorkerLanguage.hinglish: 'Payout Request Karein',
+    },
+    'masked_contact_notice': {
+      WorkerLanguage.english: 'Full address & phone unlock after you accept the job.',
+      WorkerLanguage.hindi: 'काम स्वीकार करने के बाद पूरा पता और फ़ोन नंबर दिखेगा।',
+      WorkerLanguage.hinglish: 'Job accept karne ke baad poora address aur number dikhega.',
+    },
+    'earnings_breakdown': {
+      WorkerLanguage.english: 'Earnings Breakdown',
+      WorkerLanguage.hindi: 'कमाई का हिसाब',
+      WorkerLanguage.hinglish: 'Kamai Ka Hisab',
+    },
+    'network_error_plain': {
+      WorkerLanguage.english: 'Could not connect. Check internet and tap Retry.',
+      WorkerLanguage.hindi: 'कनेक्शन नहीं हो पाया। इंटरनेट जांचें और फिर कोशिश करें।',
+      WorkerLanguage.hinglish: 'Connect nahi ho paya. Internet check karke Retry karein.',
+    },
+    'digital_id': {
+      WorkerLanguage.english: 'Worker Digital ID',
+      WorkerLanguage.hindi: 'पहचान पत्र (Digital ID)',
+      WorkerLanguage.hinglish: 'Worker Digital ID',
+    },
+    'logout': {
+      WorkerLanguage.english: 'Log Out',
+      WorkerLanguage.hindi: 'लॉग आउट करें',
+      WorkerLanguage.hinglish: 'Log Out Karein',
     },
   };
 

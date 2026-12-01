@@ -24,6 +24,7 @@ import 'worker_material_requests_screen.dart';
 import 'worker_customer_no_show_screen.dart';
 import '../services/worker_offline_sync_service.dart';
 import '../services/worker_location_service.dart';
+import '../services/worker_language_voice_service.dart';
 import 'package:geolocator/geolocator.dart';
 
 
@@ -1362,10 +1363,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: FixKaroDesignSystem.errorRose,
                   side: const BorderSide(color: FixKaroDesignSystem.errorRose),
+                  minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 onPressed: _isActionInProgress ? null : () => _showRejectSheet(context, task),
-                child: const Text('Decline Job'),
+                child: Text(WorkerLanguageVoiceService.instance.t('decline_job')),
               ),
             ),
             const SizedBox(width: 12),
@@ -1374,12 +1376,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: FixKaroDesignSystem.successGreen,
                   foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: _isActionInProgress
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Icon(Icons.check_circle_outline_rounded, size: 18),
-                label: const Text('Accept Job'),
+                label: Text(WorkerLanguageVoiceService.instance.t('accept_job')),
                 onPressed: _isActionInProgress
                     ? null
                     : () async {
@@ -1498,12 +1501,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFEC4899),
               foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(48),
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
             icon: _isActionInProgress
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Icon(Icons.location_on_rounded, size: 18),
-            label: const Text('Arrived at Location (Start Task)'),
+            label: Text(WorkerLanguageVoiceService.instance.t('arrived_at_location')),
             onPressed: _isActionInProgress
                 ? null
                 : () async {
@@ -1542,6 +1546,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
           children: [
             Expanded(
               child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                 icon: const Icon(Icons.receipt_long_rounded, size: 16),
                 label: const Text('Add Material Bill'),
                 onPressed: () => _showMaterialExpenseSheet(context, task),
@@ -1553,10 +1558,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: FixKaroDesignSystem.successGreen,
                   foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: const Icon(Icons.check_circle_rounded, size: 18),
-                label: const Text('Complete Task'),
+                label: Text(WorkerLanguageVoiceService.instance.t('complete_service')),
                 onPressed: () => _showCompletionSheet(context, task),
               ),
             ),

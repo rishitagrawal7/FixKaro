@@ -6,6 +6,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
+import '../services/worker_language_voice_service.dart';
 import 'worker_demand_heatmap_screen.dart';
 import 'worker_peak_pay_screen.dart';
 import 'worker_task_details_screen.dart';
@@ -78,7 +79,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                 controller: _searchController,
                 onChanged: (val) => setState(() => _searchQuery = val),
                 decoration: InputDecoration(
-                  hintText: 'Search jobs by service, area, client...',
+                  hintText: WorkerLanguageVoiceService.instance.t('search_jobs_hint'),
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: _searchController.text.isNotEmpty
                       ? IconButton(
