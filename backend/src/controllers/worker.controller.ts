@@ -1177,7 +1177,8 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
       const updated = await tx.booking.update({
         where: { id: bookingId },
         data: {
-          status: BookingStatus.ASSIGNED
+          status: BookingStatus.ASSIGNED,
+          ...(workerProfile?.id ? { workerId: workerProfile.id } : {})
         },
         include: { customer: true }
       });
