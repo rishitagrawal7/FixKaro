@@ -41,8 +41,20 @@ class ProfileRepository {
     try {
       SavedServicesRepository.instance.syncOnLogin().catchError((_) {});
     } catch (_) {}
-    // Silently check admin context — fire-and-forget, never blocks the customer flow.
-    AdminRepository.instance.fetchMyAdminContext().catchError((_) => null);
+    // Only check admin context when the authenticated role is ADMIN or STAFF
+    // to avoid spurious 403 Forbidden requests on customer logins.
+    final role = AuthRepository.instance.currentUserNotifier.value?.role;
+    if (shouldCheckAdminContext(role)) {
+      AdminRepository.instance.fetchMyAdminContext().catchError((_) => null);
+    }
+  }
+
+  /// Returns true only when [role] is ADMIN or STAFF so customer/worker
+  /// sessions do not fire spurious 403 requests to `/api/v1/admin/me`.
+  @visibleForTesting
+  static bool shouldCheckAdminContext(String? role) {
+    final normalized = role?.trim().toUpperCase();
+    return normalized == 'ADMIN' || normalized == 'STAFF';
   }
 
   Future<void> _fetchAndApplyProfile({String phone = ''}) async {
