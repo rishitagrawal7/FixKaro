@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { PrismaClient, UserRole } from '@prisma/client';
-import { getEnv } from '../src/config/env.js';
+import { getEnv, setEnvForTesting, resetEnvForTesting } from '../src/config/env.js';
 import { signJwt, verifyJwt, constantTimeCompare, hashValue } from '../src/utils/crypto.js';
 import { DevTestSmsProvider } from '../src/services/sms.service.js';
 
@@ -11,6 +11,7 @@ let prisma: PrismaClient;
 const env = getEnv();
 
 beforeAll(async () => {
+  setEnvForTesting({ SMS_PROVIDER: 'dev_test' });
   prisma = new PrismaClient();
   app = await buildApp(prisma);
 });
@@ -18,6 +19,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await prisma.$disconnect();
+  resetEnvForTesting();
 });
 
 describe('Security Hardening Pass — Group 1: OTP and Auth', () => {

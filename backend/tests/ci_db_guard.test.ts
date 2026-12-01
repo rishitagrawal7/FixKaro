@@ -3,13 +3,13 @@ import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 
 describe('Test DB Guard', () => {
   it('allows exact fixkaro_test_b regardless of CI flag', () => {
-    expect(assertAllowedTestDatabase('postgresql://u:p@localhost:5432/fixkaro_test_b?schema=public', undefined)).toBe('fixkaro_test_b');
+    expect(assertAllowedTestDatabase('postgresql://u:p@localhost:5432/fixkaro_test_b?schema=public', null)).toBe('fixkaro_test_b');
     expect(assertAllowedTestDatabase('postgresql://u:p@localhost:5432/fixkaro_test_b', 'true')).toBe('fixkaro_test_b');
   });
 
   it('allows exact fixkaro_ci ONLY when CI=true', () => {
     expect(assertAllowedTestDatabase('postgresql://u:p@localhost:5432/fixkaro_ci?schema=public', 'true')).toBe('fixkaro_ci');
-    expect(() => assertAllowedTestDatabase('postgresql://u:p@localhost:5432/fixkaro_ci?schema=public', undefined)).toThrow(/TEST REFUSED/);
+    expect(() => assertAllowedTestDatabase('postgresql://u:p@localhost:5432/fixkaro_ci?schema=public', null)).toThrow(/TEST REFUSED/);
     expect(() => assertAllowedTestDatabase('postgresql://u:p@localhost:5432/fixkaro_ci?schema=public', 'false')).toThrow(/TEST REFUSED/);
   });
 

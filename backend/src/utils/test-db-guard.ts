@@ -1,4 +1,4 @@
-export function assertAllowedTestDatabase(dbUrl: string, ciFlag: string | undefined = process.env.CI): string {
+export function assertAllowedTestDatabase(dbUrl: string, ciFlag: string | null = process.env.CI ?? null): string {
   const databaseName = new URL(dbUrl).pathname.replace(/^\//, '').split('/')[0];
   const isLocalTestDb = databaseName === 'fixkaro_test_b';
   const isCiTestDb = ciFlag === 'true' && databaseName === 'fixkaro_ci';
