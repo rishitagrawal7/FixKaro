@@ -6,8 +6,8 @@ import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 
 const dbUrl = process.env.DATABASE_URL || 'postgresql://postgres:freefire@321@localhost:5432/fixkaro_test_b?schema=public';
-if (!dbUrl.includes('fixkaro_test_b')) {
-  throw new Error(`TEST REFUSED: DATABASE_URL must point to fixkaro_test_b, got: ${dbUrl}`);
+if (!dbUrl.includes('fixkaro_test_b') && !dbUrl.includes('fixkaro_ci')) {
+  throw new Error(`TEST REFUSED: DATABASE_URL must point to fixkaro_test_b or fixkaro_ci, got: ${dbUrl}`);
 }
 
 describe('Admin Polish Real-DB Verification (Today + Fake-Data Fixes + Money Path)', () => {

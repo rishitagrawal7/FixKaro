@@ -1,6 +1,6 @@
-﻿import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+﻿import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { setEnvForTesting } from '../src/config/env.js';
+import { setEnvForTesting, resetEnvForTesting } from '../src/config/env.js';
 import { DevTestSmsProvider } from '../src/services/sms.service.js';
 import { FastifyInstance } from 'fastify';
 
@@ -33,6 +33,10 @@ describe('OTP Test Provider — Security and Correctness', () => {
     if (app) await app.close();
   });
 
+  afterAll(() => {
+    resetEnvForTesting();
+  });
+
   it('dev_test: /dev/otp returns 403 when SMS_PROVIDER is not dev_test', async () => {
     setEnvForTesting({ NODE_ENV: 'test', SMS_PROVIDER: 'dev' });
     app = buildApp();
@@ -60,7 +64,12 @@ describe('OTP Test Provider — Security and Correctness', () => {
     // so we test the in-route guard directly by using 'dev' provider with production NODE_ENV.
     // The actual production guard in env.ts prevents the app from ever starting with dev_test+production.
     setEnvForTesting({ NODE_ENV: 'production', SMS_PROVIDER: 'dev' });
-    app = buildApp();
+    app = buildApp({
+      rateLimitRecord: {
+        findUnique: async () => null,
+        upsert: async () => ({ count: 1, resetAt: new Date() })
+      }
+    } as any);
     await app.ready();
 
     const res = await app.inject({ method: 'GET', url: '/dev/otp?phone=%2B919999999999' });

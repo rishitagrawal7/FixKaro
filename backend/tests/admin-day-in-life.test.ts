@@ -57,7 +57,7 @@ let todayCouponId: string | null = null;
 describe('Real-DB admin day-in-the-life', () => {
   beforeAll(async () => {
     const databaseName = new URL(getEnv().DATABASE_URL).pathname.replace(/^\//, '').split('/')[0];
-    if (databaseName !== 'fixkaro_test_b') {
+    if (!['fixkaro_test_b', 'fixkaro_ci'].includes(databaseName)) {
       throw new Error(`Refusing admin day-in-the-life test against database "${databaseName}"`);
     }
     databaseGuardPassed = true;

@@ -25,7 +25,7 @@ let adminToken = '';
 describe('Admin global search', () => {
   beforeAll(async () => {
     const databaseName = new URL(getEnv().DATABASE_URL).pathname.replace(/^\//, '').split('/')[0];
-    if (databaseName !== 'fixkaro_test_b') {
+    if (!['fixkaro_test_b', 'fixkaro_ci'].includes(databaseName)) {
       throw new Error(`Refusing global-search integration test against database "${databaseName}"`);
     }
 
