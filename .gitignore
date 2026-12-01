@@ -80,12 +80,16 @@ npm-debug.log*
 yarn-debug.log*
 
 # IDE
-.vscode/
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
 .idea/
 
 # Local tooling
 .kilo/
 /scratch/
+scripts/dev/.state/
 
 # OS
 .DS_Store
