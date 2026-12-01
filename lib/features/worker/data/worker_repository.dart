@@ -2939,18 +2939,18 @@ class WorkerRepository {
 
   // 4. Digital Worker ID & Verification Card
   Future<Map<String, dynamic>> fetchWorkerIdCard() async {
-    final workerCode = 'FK-W-78210';
     final profile = profileNotifier.value;
+    final workerCode = profile.id.isNotEmpty ? profile.id : '--';
     final fallbackCard = {
       'workerId': workerCode,
       'workerName': profile.name.isNotEmpty ? profile.name : 'Verified FixKaro Partner',
       'avatarUrl': profile.avatarUrl,
       'isIdentityVerified': true,
       'isFixKaroPartner': true,
-      'experienceYears': 0 > 0 ? 0 : 6,
-      'primaryServices': profile.selectedServices.isNotEmpty ? profile.selectedServices : ['Plumbing', 'Pipe Repair'],
-      'rating': profile.rating > 0 ? profile.rating : 4.8,
-      'jobsCompleted': profile.totalJobsCompleted > 0 ? profile.totalJobsCompleted : 124,
+      'experienceYears': 0,
+      'primaryServices': profile.selectedServices,
+      'rating': profile.rating,
+      'jobsCompleted': profile.totalJobsCompleted,
       'verificationUrl': 'https://fixkaro.in/verify/worker/$workerCode',
       'issuedAt': '2024-01-10T00:00:00.000Z',
     };
@@ -2970,12 +2970,11 @@ class WorkerRepository {
     final fallbackPublic = {
       'workerId': workerId,
       'workerName': 'FixKaro Verified Partner',
-      'isIdentityVerified': true,
-      'isFixKaroPartner': true,
-      'status': 'ACTIVE',
-      'rating': 4.8,
-      'totalJobsCompleted': 124,
-      'verifiedSince': '2024-01-10T00:00:00.000Z',
+      'isIdentityVerified': false,
+      'isFixKaroPartner': false,
+      'status': 'UNKNOWN',
+      'rating': 0.0,
+      'totalJobsCompleted': 0,
     };
 
     if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
@@ -4183,80 +4182,29 @@ class WorkerRepository {
       }
     }
     return {
-      'currentRank': 'SILVER',
+      'currentRank': 'UNRANKED',
       'rankColorHex': '#94A3B8',
-      'nextRank': 'GOLD',
-      'progressPercent': 75,
+      'nextRank': 'SILVER',
+      'progressPercent': 0,
       'currentMetrics': {
-        'completedJobs': 48,
-        'avgRating': 4.85,
-        'reliabilityScore': 92,
-        'academyCertifications': 1
+        'completedJobs': 0,
+        'avgRating': 0.0,
+        'reliabilityScore': 0,
+        'academyCertifications': 0
       },
-      'nextRequirements': [
-        {'label': 'Completed Jobs', 'current': 48, 'target': 150, 'isMet': false},
-        {'label': 'Customer Rating', 'current': 4.85, 'target': 4.8, 'isMet': true},
-        {'label': 'Reliability Score', 'current': 92, 'target': 90, 'isMet': true},
-        {'label': 'Academy Certifications', 'current': 1, 'target': 1, 'isMet': true}
-      ],
-      'rankPerks': [
-        {'perk': 'Platform Commission Discount', 'value': '5% Discount'},
-        {'perk': 'Priority Job Dispatch', 'value': 'Tier 2 Priority'},
-        {'perk': 'Dedicated Ops Support Helpline', 'value': 'Standard Support'},
-        {'perk': 'Exclusive Partner Badge on Customer App', 'value': 'Silver Badge'}
-      ]
+      'nextRequirements': <Map<String, dynamic>>[],
+      'rankPerks': <Map<String, dynamic>>[],
     };
   }
 
   // 53. Worker Community
   Future<List<Map<String, dynamic>>> fetchCommunityFeed() async {
     if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchCommunityFeed();
-        final list = res['posts'] as List<dynamic>? ?? [];
-        return list.cast<Map<String, dynamic>>();
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchCommunityFeed failed, using fallback: $e');
-      }
+      final res = await _api.fetchCommunityFeed();
+      final list = res['posts'] as List<dynamic>? ?? [];
+      return list.cast<Map<String, dynamic>>();
     }
-    return [
-      {
-        'id': 'COMM-001',
-        'category': 'OFFICIAL_ANNOUNCEMENT',
-        'title': 'Monsoon Preparation & High-Demand Surge Live',
-        'content': 'Special monsoon surge bonuses are now active across all North & Central clusters. Technicians with water-resistant tool kits and safety shoes will receive preferential commercial allocation.',
-        'authorTitle': 'FixKaro Operations HQ',
-        'createdAt': DateTime.now().subtract(const Duration(hours: 4)).toIso8601String(),
-        'likesCount': 142,
-        'applaudsCount': 68,
-        'userReaction': null,
-        'isRead': false
-      },
-      {
-        'id': 'COMM-002',
-        'category': 'SAFETY_TIP',
-        'title': 'Safe Capacitor Discharge in Inverter Air Conditioners',
-        'content': 'Always double-check PCB DC-bus capacitors with a calibrated multimeter before touching coils or terminals. Never bridge high-voltage terminals using uninsulated screwdrivers.',
-        'authorTitle': 'Master Technical Trainer - Electrical Dept.',
-        'createdAt': DateTime.now().subtract(const Duration(hours: 24)).toIso8601String(),
-        'likesCount': 95,
-        'applaudsCount': 44,
-        'userReaction': 'HELPFUL',
-        'isRead': true
-      },
-      {
-        'id': 'COMM-003',
-        'category': 'SUCCESS_STORY',
-        'title': 'Partner Spotlight: Ramesh K. Completes 500th 5-Star Service!',
-        'content': 'Heartiest congratulations to Ramesh Kumar (AC Specialist, Noida) on completing 500 bookings with a 4.94 rating! Ramesh received the FixKaro Gold Achievement Shield and zero commission week.',
-        'authorTitle': 'FixKaro Partner Community Lead',
-        'createdAt': DateTime.now().subtract(const Duration(hours: 48)).toIso8601String(),
-        'likesCount': 310,
-        'applaudsCount': 184,
-        'userReaction': 'APPLAUD',
-        'isRead': true
-      }
-    ];
+    return [];
   }
 
   Future<bool> reactCommunityPost(String postId, String reaction) async {

@@ -63,11 +63,11 @@ class _WorkerDigitalIdScreenState extends State<WorkerDigitalIdScreen> {
               style: TextStyle(fontSize: 13, color: FixKaroTheme.mutedText),
             ),
             const Divider(height: 24),
-            _previewRow('Official Worker ID', _idCard['workerId'] ?? 'FK-W-78210'),
+            _previewRow('Official Worker ID', _idCard['workerId'] ?? '--'),
             _previewRow('Full Name', _idCard['workerName'] ?? 'Verified Partner'),
-            _previewRow('Verification Status', 'ACTIVE & GOVT ID VERIFIED'),
-            _previewRow('Overall Rating', '${_idCard['rating'] ?? 4.8} ★'),
-            _previewRow('Jobs Completed', '${_idCard['jobsCompleted'] ?? 124} Services'),
+            _previewRow('Verification Status', _idCard['verificationStatus']?.toString() ?? 'PENDING'),
+            _previewRow('Overall Rating', '${_idCard['rating'] ?? 0.0} ★'),
+            _previewRow('Jobs Completed', '${_idCard['jobsCompleted'] ?? 0} Services'),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(10),
@@ -109,12 +109,12 @@ class _WorkerDigitalIdScreenState extends State<WorkerDigitalIdScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final services = List<String>.from((_idCard['primaryServices'] as List?) ?? ['Plumbing', 'Pipe Repair']);
-    final workerCode = _idCard['workerId'] as String? ?? 'FK-W-78210';
+    final services = List<String>.from((_idCard['primaryServices'] as List?) ?? const <String>[]);
+    final workerCode = _idCard['workerId'] as String? ?? '--';
     final workerName = _idCard['workerName'] as String? ?? 'Verified FixKaro Partner';
-    final rating = _idCard['rating'] ?? 4.8;
-    final jobs = _idCard['jobsCompleted'] ?? 124;
-    final experience = _idCard['experienceYears'] ?? 6;
+    final rating = _idCard['rating'] ?? 0.0;
+    final jobs = _idCard['jobsCompleted'] ?? 0;
+    final experience = _idCard['experienceYears'] ?? 0;
 
     return Scaffold(
       appBar: AppBar(

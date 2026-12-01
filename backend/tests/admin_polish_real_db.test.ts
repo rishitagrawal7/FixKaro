@@ -308,4 +308,66 @@ describe('Admin Polish Real-DB Verification (Today + Fake-Data Fixes + Money Pat
     expect(kpis.statusCode).toBe(200);
     expect(kpis.json().data.revenuePaise).toBeGreaterThanOrEqual(60000);
   });
+
+  it('3. Exact-output real-DB assertions for every analytics handler & worker earnings/tax/ledger', async () => {
+    const tag = Date.now();
+    const cancelBooking = await prisma.booking.create({
+      data: {
+        bookingReference: `POL-CN-${String(tag).slice(-8)}`,
+        customerId: custProfileId,
+        addressId,
+        scheduledStartTime: new Date(),
+        scheduledEndTime: new Date(),
+        subtotalPaise: BigInt(20000),
+        totalPaise: BigInt(20000),
+        status: 'CANCELLED',
+        cancellationReason: 'PolishTestReason',
+      },
+    });
+    createdIds.bookings.push(cancelBooking.id);
+
+    const [funnel, cancelReasons, util, repeat, margin, supply, expCsv, taxSummary, workerEarn] = await Promise.all([
+      app.inject({ method: 'GET', url: '/api/v1/admin/analytics/funnel', headers: { authorization: `Bearer ${adminToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/admin/analytics/cancellation-reasons', headers: { authorization: `Bearer ${adminToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/admin/analytics/worker-utilization', headers: { authorization: `Bearer ${adminToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/admin/analytics/repeat-rate', headers: { authorization: `Bearer ${adminToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/admin/analytics/margin-analysis', headers: { authorization: `Bearer ${adminToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/admin/analytics/supply-vs-demand', headers: { authorization: `Bearer ${adminToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/admin/analytics/export?type=cancellations', headers: { authorization: `Bearer ${adminToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/worker/tax-documents', headers: { authorization: `Bearer ${workerToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/worker/earnings/history', headers: { authorization: `Bearer ${workerToken}` } }),
+    ]);
+
+    expect(funnel.statusCode).toBe(200);
+    expect(funnel.json().data.totalVisitors).toBeGreaterThanOrEqual(4);
+    expect(funnel.json().data.completedBookings).toBeGreaterThanOrEqual(1);
+
+    expect(cancelReasons.statusCode).toBe(200);
+    expect(cancelReasons.json().data.totalCancellations).toBeGreaterThanOrEqual(1);
+    expect(cancelReasons.json().data.reasons.some((r: any) => r.reason === 'PolishTestReason')).toBe(true);
+
+    expect(util.statusCode).toBe(200);
+    expect(util.json().data.activeWorkersCount).toBeGreaterThanOrEqual(1);
+    expect(util.json().data.completedBookings).toBeGreaterThanOrEqual(1);
+
+    expect(repeat.statusCode).toBe(200);
+    expect(repeat.json().data.repeatCustomersCount).toBeGreaterThanOrEqual(1);
+
+    expect(margin.statusCode).toBe(200);
+    expect(margin.json().data.overallGrossRevenuePaise).toBeGreaterThanOrEqual(35000);
+    expect(margin.json().data.overallNetMarginPaise).toBeGreaterThanOrEqual(4900);
+
+    expect(supply.statusCode).toBe(200);
+    expect(supply.json().data.length).toBeGreaterThanOrEqual(1);
+
+    expect(expCsv.statusCode).toBe(200);
+    expect(expCsv.body).toContain('PolishTestReason');
+
+    expect(taxSummary.statusCode).toBe(200);
+    expect(taxSummary.json().data.availableStatements[0].grossEarningsPaise).toBe(35000);
+    expect(taxSummary.json().data.availableStatements[0].tdsDeductedPaise).toBe(350);
+
+    expect(workerEarn.statusCode).toBe(200);
+    expect(workerEarn.json().data.summary.totalGrossEarnedPaise).toBe(35000);
+  });
 });

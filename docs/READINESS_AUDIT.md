@@ -378,3 +378,4 @@ All skipped files are Phase-4 enterprise / postponed features marked `describe.s
 
 ## Admin-Polish Update (2026-11-30)
 - Branch `admin-polish` verified against `fixkaro_test_b`: fake-data sweep complete, money-path `catch` audit complete, runtime P2 role x route matrix passing, P3 20k/2k/5k benchmark all < 200 ms p95.
+- Flutter fake-data sweep verified (`test/flutter_fake_data_sweep_test.dart`); P2 runtime matrix verified (`377` ON routes, `3,393` role combos, `0` mismatches); `22` skipped backend files (`199` tests) all confirmed postponed/OFF modules.

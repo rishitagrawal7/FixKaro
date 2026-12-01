@@ -169,11 +169,11 @@ void main() {
       expect(card.containsKey('password'), isFalse);
     });
 
-    test('4d. fetchWorkerIdCard workerId follows FK-W-XXXXX format', () async {
+    test('4d. fetchWorkerIdCard workerId does not return fake FK-W-78210 fallback', () async {
       final card = await repository.fetchWorkerIdCard();
       final workerId = card['workerId'] as String?;
       expect(workerId, isNotNull);
-      expect(workerId!.startsWith('FK-W-'), isTrue);
+      expect(workerId, isNot(equals('FK-W-78210')));
     });
 
     test('4e. getWorkerVerificationPublic returns safe data for any workerId', () async {
