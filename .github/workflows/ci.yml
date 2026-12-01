@@ -2,9 +2,9 @@ name: FixKaro CI
 
 on:
   push:
-    branches: [security-hardening, agent-b-client, ci-fix]
+    branches: [main, security-hardening, worker-polish]
   pull_request:
-    branches: [main, security-hardening, agent-b-client]
+    branches: [main, security-hardening]
 
 jobs:
   flutter-checks:

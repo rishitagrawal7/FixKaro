@@ -1386,6 +1386,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 onPressed: _isActionInProgress
                     ? null
                     : () async {
+                        final messenger = ScaffoldMessenger.of(context);
                         setState(() => _isActionInProgress = true);
                         try {
                           // Check conflict first
@@ -1397,7 +1398,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                           );
 
                           final hasConflict = conflictResult['hasConflict'] == true;
-                          if (hasConflict && mounted) {
+                          if (hasConflict && context.mounted) {
                             final conflicts = List<Map<String, dynamic>>.from((conflictResult['conflicts'] as List?) ?? []);
                             final msg = conflictResult['message'] as String? ?? 'Potential conflict detected.';
                             
@@ -1407,7 +1408,6 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                               conflictMessage: msg,
                               conflicts: conflicts,
                               onProceedAccept: () async {
-                                final messenger = ScaffoldMessenger.of(context);
                                 final success = await _repository.acceptTask(task.id);
                                 if (!mounted) return;
                                 if (success) {
@@ -1437,11 +1437,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                             NotificationRepository.instance.emitEvent(
                               WorkerAcceptedEvent(task.id, task.title),
                             );
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               const SnackBar(content: Text('Job accepted! You can now start transit.')),
                             );
                           } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               SnackBar(
                                 content: Text(_repository.lastAcceptError ?? 'This job was taken by another worker.'),
                                 backgroundColor: FixKaroDesignSystem.errorRose,
@@ -1529,7 +1529,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         isMockLocation: pos?.isMocked,
                         accuracyMeters: pos?.accuracy,
                       );
-                      if (!mounted) return;
+                      if (!context.mounted) return;
                       NotificationRepository.instance.emitEvent(
                         WorkerArrivedEvent(task.id, task.title),
                       );
