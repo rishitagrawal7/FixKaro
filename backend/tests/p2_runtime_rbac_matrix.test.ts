@@ -160,6 +160,7 @@ describe('P2: Runtime Role x Route Matrix (Every ON Admin Route)', () => {
       }
     }
 
+    console.log(`P2_COUNTS: onRoutes=${onRoutes.length} roleCombos=${onRoutes.length * 9} mismatches=${mismatches.length}`);
     if (mismatches.length > 0) {
       console.log('P2_MISMATCHES:\n' + mismatches.join('\n'));
     }

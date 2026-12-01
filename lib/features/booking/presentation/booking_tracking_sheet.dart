@@ -735,7 +735,7 @@ class _WorkerInfoTile extends StatelessWidget {
       subtitle: Row(children: [
         const Icon(Icons.star_rounded, size: 16, color: Colors.amber),
         const SizedBox(width: 4),
-        Text('${worker['ratingAvg'] ?? '4.8'} (${worker['totalJobs'] ?? 0} jobs)'),
+        Text('${worker['ratingAvg'] ?? '0.0'} (${worker['totalJobs'] ?? 0} jobs)'),
       ]),
     );
   }

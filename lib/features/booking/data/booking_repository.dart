@@ -1849,26 +1849,11 @@ class BookingRepository {
   // 5. TRUST & SERVICE VERIFICATION CENTER
   // ============================================================================
   Future<Map<String, dynamic>> verifyAssignedWorker(String workerId) async {
-    final fallback = {
-      'workerCode': 'FK-PRO-98',
-      'displayName': 'Ramesh Kumar (FixKaro Verified Pro)',
-      'isIdentityVerified': true,
-      'verificationTier': 'POLICE_CLEARED_AND_SKILL_TESTED',
-      'reliabilityScore': 94,
-      'rating': 4.8,
-      'totalJobsFulfilled': 342,
-      'serviceSkills': ['Electrical', 'Air Conditioning', 'Appliances'],
-      'verifiedBadges': ['Background Verified', 'FixKaro Certified', 'High Reliability'],
-      'verifiedSince': 'January 2025',
-    };
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerVerifyWorker(workerId));
-      if (res['data'] != null) return (res['data'] as Map<String, dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: verifyAssignedWorker failed, using fallback: $e');
+    final res = await ApiClient().get(ApiConfig.customerVerifyWorker(workerId));
+    if (res['data'] is Map<String, dynamic>) {
+      return res['data'] as Map<String, dynamic>;
     }
-    return fallback;
+    return {};
   }
 
   Future<void> reportSuspiciousWorker(String workerId, {required String reason, required String description}) async {

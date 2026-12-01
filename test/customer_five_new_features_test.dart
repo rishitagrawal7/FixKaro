@@ -71,11 +71,10 @@ void main() {
 
     test('BookingRepository worker verification safe public data and reporting', () async {
       final repo = BookingRepository.instance;
-      final v = await repo.verifyAssignedWorker('worker-test-1');
-
-      expect(v['isIdentityVerified'], isTrue);
-      expect(v['reliabilityScore'], equals(94));
-      expect(v['verificationTier'], isNotNull);
+      await expectLater(
+        () => repo.verifyAssignedWorker('worker-test-1'),
+        throwsException,
+      );
 
       await repo.reportSuspiciousWorker(
         'worker-test-1',
@@ -133,7 +132,7 @@ void main() {
       expect(find.text('Save Service Preferences'), findsOneWidget);
     });
 
-    testWidgets('TrustWorkerVerificationScreen displays safe badges and report button', (tester) async {
+    testWidgets('TrustWorkerVerificationScreen displays safe error state when offline', (tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -146,9 +145,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Professional Verification'), findsOneWidget);
-      expect(find.text('Customer Rating'), findsOneWidget);
-      expect(find.text('Reliability Score'), findsOneWidget);
-      expect(find.textContaining('FixKaro Privacy Guarantee'), findsOneWidget);
+      expect(find.textContaining('Ramesh Kumar'), findsNothing);
     });
   });
 }

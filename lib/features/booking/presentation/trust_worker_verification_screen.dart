@@ -147,8 +147,8 @@ class _TrustWorkerVerificationScreenState
     final name = data['displayName'] ?? 'Verified Partner';
     final code = data['workerCode'] ?? 'FK-PRO';
     final tier = data['verificationTier'] ?? 'VERIFIED';
-    final reliability = data['reliabilityScore'] ?? 90;
-    final rating = data['rating'] ?? 4.8;
+    final reliability = data['reliabilityScore'] ?? 0;
+    final rating = data['rating'] ?? 0.0;
     final totalJobs = data['totalJobsFulfilled'] ?? 0;
     final badges = (data['verifiedBadges'] as List?) ?? [];
     final skills = (data['serviceSkills'] as List?) ?? [];

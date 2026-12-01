@@ -2539,8 +2539,8 @@ export async function getWorkerPaymentAccountHandler(request: FastifyRequest, re
     try {
       const ledgerCredits = await prisma.financialLedger.findMany({
         where: {
-          actorId: workerUserId,
-          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD', 'WORKER_PAYOUT'] as any },
+          booking: { assignedWorker: { userId: workerUserId } },
+          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD'] as any },
           entryType: 'CREDIT'
         }
       });
@@ -3361,8 +3361,8 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
     try {
       const ledgerCredits = await prisma.financialLedger.findMany({
         where: {
-          actorId: workerUserId,
-          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD', 'WORKER_PAYOUT'] as any },
+          booking: { assignedWorker: { userId: workerUserId } },
+          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD'] as any },
           entryType: 'CREDIT'
         }
       });
@@ -3583,10 +3583,10 @@ export async function getWorkerEarningsHistoryHandler(request: FastifyRequest, r
       ledgerEntries = await prisma.financialLedger.findMany({
         where: {
           OR: [
-            { actorId: workerUserId },
+            { booking: { assignedWorker: { userId: workerUserId } } },
             ...(bookingIds.length > 0 ? [{ bookingId: { in: bookingIds } }] : [])
           ],
-          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD', 'WORKER_PAYOUT'] as any },
+          accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD'] as any },
           ...(startDate && endDate ? { createdAt: { gte: startDate, lte: endDate } } : {})
         },
         include: { booking: true },

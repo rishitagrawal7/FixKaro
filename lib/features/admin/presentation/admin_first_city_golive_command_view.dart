@@ -133,11 +133,11 @@ class _AdminFirstCityGoliveCommandViewState extends State<AdminFirstCityGoliveCo
 
   Widget _buildFirstDayKpisCard() {
     final kpis = _data?['firstDayLiveKpis'] ?? {};
-    final city = kpis['activeCity'] ?? 'Bengaluru';
+    final city = kpis['activeCity'] ?? 'N/A';
     final bookings = kpis['liveBookingsToday'] ?? 0;
     final jobs = kpis['completedJobsToday'] ?? 0;
     final workers = kpis['activeWorkersOnline'] ?? 0;
-    final rating = kpis['customerSatisfactionScore'] ?? 4.85;
+    final rating = kpis['customerSatisfactionScore'] ?? 0.0;
 
     return Card(
       elevation: 2,
