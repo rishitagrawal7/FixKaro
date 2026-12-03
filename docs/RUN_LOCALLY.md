@@ -1,11 +1,11 @@
-# Run FixKaro Locally (One Command)
+# Run FixKaro Locally
 
 ## 10-Line Quickstart
 
-1. Open PowerShell in `C:\FixKaro\fixkaro_agent_b`.
+1. Open `C:\FixKaro\fixkaro_app` in VS Code.
 2. Ensure PostgreSQL is running (local dev DB `fixkaro_test_b` only; never `fixkaro`).
 3. Run `.\scripts\dev\preflight.ps1` to verify Node, npm, Flutter, Chrome, `.env`, DB, and ports.
-4. Run `.\scripts\dev\start_all.ps1` (starts Backend + 4 Flutter web apps in titled windows and opens Chrome).
+4. Press **Ctrl+Shift+B** to start the backend and all four static web apps in parallel and open their URLs in Chrome.
 5. **Customer Web**: `http://127.0.0.1:8080`
 6. **Admin Web**: `http://127.0.0.1:8081`
 7. **Worker App**: `http://127.0.0.1:8082`
@@ -69,9 +69,11 @@ flutter test
 
 1. Open folder `C:\FixKaro\fixkaro_app` (or your local checkout) in VS Code.
 2. Install recommended extensions when prompted (see `.vscode/extensions.json`: Dart, Flutter, Prisma, ESLint, GitLens, Vitest Explorer).
-3. Start the entire stack: **Terminal > Run Task > `FixKaro: Start All`** (or `Ctrl+Shift+P` -> `Tasks: Run Task` -> `FixKaro: Start All`).
+3. Start the entire stack with **Ctrl+Shift+B** (or **Terminal > Run Task > `FixKaro: Start All`**).
 4. What the terminal panels show when healthy:
-   - **`FixKaro: Start All`**: `Preflight PASSED`, `Demo seed complete`, `[READY]` for ports `3000`, `8080`–`8083`, and the URL/credentials table.
+   - **`FixKaro: Prepare`**: dependency/build hash skips or builds, then the local demo seed.
+   - **`FixKaro: Backend (3000)`** and each web task run in their own terminal panel.
+   - **`FixKaro: Open Apps`**: HTTP 200 for backend health and each app URL, then opens the four URLs in Chrome.
    - **Individual app tasks** (if you restart one app alone):
      - `FixKaro: Backend (3000)`: Fastify listening on `0.0.0.0:3000`.
      - `FixKaro: Customer Web (8080)`: `[spa_server] Serving .../build/web_customer at http://127.0.0.1:8080`.
@@ -80,5 +82,5 @@ flutter test
      - `FixKaro: Customer Mobile (8083)`: `[spa_server] Serving .../build/web_customer_mobile at http://127.0.0.1:8083`.
 5. Stop everything: **Terminal > Run Task > `FixKaro: Stop All`** (or `.\scripts\dev\stop_all.ps1`).
 6. Debugging in Chrome: open **Run and Debug (`Ctrl+Shift+D`)** and select **`FixKaro: All`** (or any individual Chrome / Flutter Debug config in `.vscode/launch.json`).
-7. *(Optional)* Auto-start on folder open: in `.vscode/tasks.json`, under `FixKaro: Start All on folder open`, change `"runOn": "default"` to `"runOn": "folderOpen"`. VS Code will prompt once to allow automatic tasks in the workspace (`Tasks: Manage Automatic Tasks`).
+7. Folder-open autostart is disabled by default; start the stack manually with **Ctrl+Shift+B**.
 
