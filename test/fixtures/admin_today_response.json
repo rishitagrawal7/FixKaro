@@ -1,0 +1,15 @@
+{
+  "success": true,
+  "data": {
+    "date": "2026-12-03",
+    "bookingsToday": 22,
+    "unassignedBookings": 5,
+    "lateBookings": 15,
+    "onlineWorkers": 381,
+    "openSos": 2,
+    "failedRefunds": 0,
+    "cashDuePaise": 0,
+    "pendingKyc": 0,
+    "ticketsBreachingSla": 0
+  }
+}
