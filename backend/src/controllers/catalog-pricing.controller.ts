@@ -156,7 +156,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     modelName: 'serviceCategory',
     idField: 'id',
     searchFields: ['name', 'slug'],
-    supportsSoftDelete: true,
+    supportsSoftDelete: false,
     createSchema: categorySchema,
     updateSchema: categorySchema.partial(),
   });
