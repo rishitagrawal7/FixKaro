@@ -5,6 +5,14 @@ import '../../../core/services/storage_service.dart';
 
 enum AdminRole { admin, staff, superAdmin }
 
+@visibleForTesting
+Map<String, dynamic>? decodeAdminTodaySummary(dynamic response) {
+  if (response is! Map<String, dynamic>) return null;
+  final data = response['data'];
+  if (data is Map) return Map<String, dynamic>.from(data);
+  return response;
+}
+
 /// Represents the server-authoritative admin context returned by GET /api/v1/admin/me.
 /// Populated after a successful login when the user's role is ADMIN or STAFF.
 class AdminContext {
@@ -441,13 +449,9 @@ class AdminRepository {
       final response = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/today',
       );
-      if (response is Map<String, dynamic>) {
-        final data = response['data'];
-        if (data is Map) return Map<String, dynamic>.from(data);
-        lastAdminTodayError = 'The server returned an invalid Today summary.';
-      } else {
-        lastAdminTodayError = 'The server returned an invalid Today summary.';
-      }
+      final summary = decodeAdminTodaySummary(response);
+      if (summary != null) return summary;
+      lastAdminTodayError = 'The server returned an invalid Today summary.';
     } catch (error) {
       debugPrint('AdminRepository: fetchAdminToday failed: $error');
       lastAdminTodayError = error is ApiException
