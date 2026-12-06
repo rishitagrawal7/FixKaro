@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { assertSafeLocalDevEnvironment } from '../utils/dev-db-guard.js';
 
 // Load environment files (.env.test in test mode, .env otherwise)
 if (process.env.NODE_ENV === 'test') {
@@ -49,7 +50,10 @@ const envSchema = z.object({
   TRUST_PROXY: z.string().default(process.env.NODE_ENV === 'test' ? 'true' : 'false'),
 
   // Feature Flag for postponed/advanced admin modules (defaults to false for launch)
-  ADVANCED_MODULES: z.enum(['true', 'false']).default('false').transform((v) => v === 'true')
+  ADVANCED_MODULES: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+
+  // Dev-only OTP skip for local demo phones (defaults to false; forbidden in production or non-fixkaro_test_b DBs)
+  DEV_SKIP_OTP: z.enum(['true', 'false']).default('false').transform((v) => v === 'true')
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -64,6 +68,16 @@ export function getEnv(): Env {
       throw new Error(`Environment validation error: ${errorMsg}`);
     }
     const candidateEnv = result.data;
+
+    if (candidateEnv.DEV_SKIP_OTP) {
+      if (candidateEnv.NODE_ENV === 'production') {
+        throw new Error('[PRODUCTION] DEV_SKIP_OTP=true is strictly forbidden in production.');
+      }
+      assertSafeLocalDevEnvironment({
+        nodeEnv: candidateEnv.NODE_ENV,
+        databaseUrl: candidateEnv.DATABASE_URL,
+      });
+    }
 
     // ── TEST DATABASE GUARD ──────────────────────────────────────────────
     // Refuse to run test suites against the live database "fixkaro"

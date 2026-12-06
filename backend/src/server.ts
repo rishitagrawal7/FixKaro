@@ -47,6 +47,12 @@ async function start() {
 
   const app = buildApp(prisma);
 
+  if (env.DEV_SKIP_OTP) {
+    const warnMsg = 'DEV_SKIP_OTP ACTIVE — demo phones (+919999000001..000003) bypass OTP code check on fixkaro_test_b';
+    console.warn(`\n*** WARNING: ${warnMsg} ***\n`);
+    app.log.warn(warnMsg);
+  }
+
   // Connect Database
   try {
     await prisma.$connect();

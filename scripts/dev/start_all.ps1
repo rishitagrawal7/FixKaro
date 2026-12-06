@@ -3,6 +3,7 @@
   [string]$Mode = 'static',
   [switch]$ForceBuild,
   [switch]$Fast,
+  [switch]$SkipOtp,
   [switch]$NoBrowser
 )
 
@@ -236,7 +237,13 @@ $Command 2>&1 | Tee-Object -FilePath '$LogFile'
 
   # 7. Start Backend
   $backendLog = Join-Path $StateDir 'backend.log'
-  $startedPids += Start-TitledWindow -Name 'backend' -Title "FixKaro Backend (:$BackendPort)" -WorkingDir $BackendDir -Command 'npx tsx src/server.ts' -LogFile $backendLog
+  $backendCmd = if ($SkipOtp) {
+    Write-Host "[WARNING] DEV_SKIP_OTP=true enabled for this run (demo phones only on fixkaro_test_b)" -ForegroundColor Yellow
+    '$env:DEV_SKIP_OTP=''true''; npx tsx src/server.ts'
+  } else {
+    'npx tsx src/server.ts'
+  }
+  $startedPids += Start-TitledWindow -Name 'backend' -Title "FixKaro Backend (:$BackendPort)" -WorkingDir $BackendDir -Command $backendCmd -LogFile $backendLog
   Wait-ForHttp -Url "http://127.0.0.1:$BackendPort/health" -Label 'Backend API' -TimeoutSeconds 60
 
   # 8. Build & Start 4 Flutter Web Apps
