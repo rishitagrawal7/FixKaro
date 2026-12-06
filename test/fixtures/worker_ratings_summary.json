@@ -1,0 +1,13 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/ratings/summary",
+  "resolvedUrl": "/api/v1/worker/ratings/summary",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "averageRating": 0,
+      "totalReviews": 0
+    }
+  }
+}

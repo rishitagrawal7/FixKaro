@@ -6016,12 +6016,25 @@ export async function getWorkerUpcomingScheduleHandler(request: FastifyRequest, 
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
+  const workerProfile = await prisma.workerProfile.findUnique({ where: { userId: workerUserId } });
+  if (!workerProfile) {
+    return reply.status(200).send({ success: true, data: [] });
+  }
+
   const upcomingBookings = await prisma.booking.findMany({
     where: {
-      assignedWorkerId: workerUserId,
-      status: { in: ['ASSIGNED', 'IN_TRANSIT', 'IN_PROGRESS', 'PENDING'] }
+      workerId: workerProfile.id,
+      status: {
+        in: [
+          BookingStatus.CONFIRMED,
+          BookingStatus.ASSIGNING_WORKER,
+          BookingStatus.ASSIGNED,
+          BookingStatus.WORKER_EN_ROUTE,
+          BookingStatus.WORK_IN_PROGRESS,
+        ]
+      }
     },
-    orderBy: { scheduledDate: 'asc' }
+    orderBy: { scheduledStartTime: 'asc' }
   });
 
   return reply.status(200).send({
@@ -6030,8 +6043,8 @@ export async function getWorkerUpcomingScheduleHandler(request: FastifyRequest, 
       id: b.id,
       serviceName: b.serviceName || 'Service',
       status: b.status,
-      scheduledDate: b.scheduledDate,
-      scheduledTimeSlot: b.scheduledTimeSlot
+      scheduledDate: b.scheduledStartTime,
+      scheduledTimeSlot: b.scheduledStartTime ? new Date(b.scheduledStartTime).toISOString() : null
     }))
   });
 }

@@ -1,0 +1,41 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/account/sessions",
+  "resolvedUrl": "/api/v1/worker/account/sessions",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": [
+      {
+        "id": "1383d88a-d2fc-4e1e-b722-e4b5e24abee3",
+        "createdAt": "2026-12-06T16:31:35.744Z",
+        "expiresAt": "2026-12-13T16:31:35.743Z",
+        "deviceInfo": "Active Mobile Session"
+      },
+      {
+        "id": "e8f50683-79a4-4519-bfae-47614239c564",
+        "createdAt": "2026-12-06T16:28:50.458Z",
+        "expiresAt": "2026-12-13T16:28:50.457Z",
+        "deviceInfo": "Active Mobile Session"
+      },
+      {
+        "id": "eb8bd4c3-8ec3-4c20-8d92-d68b8f10a121",
+        "createdAt": "2026-12-06T16:28:16.071Z",
+        "expiresAt": "2026-12-13T16:28:16.070Z",
+        "deviceInfo": "Active Mobile Session"
+      },
+      {
+        "id": "5d3a1c4f-ed35-4ac1-a475-7b3d038794f4",
+        "createdAt": "2026-12-06T16:03:49.165Z",
+        "expiresAt": "2026-12-13T16:03:49.163Z",
+        "deviceInfo": "Active Mobile Session"
+      },
+      {
+        "id": "b5118869-e4e4-4e0e-b056-260f2ac0fd4c",
+        "createdAt": "2026-12-06T15:52:25.973Z",
+        "expiresAt": "2026-12-13T15:52:25.972Z",
+        "deviceInfo": "Active Mobile Session"
+      }
+    ]
+  }
+}

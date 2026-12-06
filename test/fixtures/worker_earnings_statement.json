@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/earnings/statement",
+  "resolvedUrl": "/api/v1/worker/earnings/statement",
+  "statusCode": 200,
+  "body": "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n4 0 obj << /Length 166 >> stream\nBT /F1 12 Tf 40 750 Td (FixKaro Partner Earnings Statement - Ramesh Sharma) Tj 0 -24 Td (Completed Jobs: 1 | Gross Volume: INR 1548.00 | Cash in Hand: INR 0.00) Tj ET\nendstream endobj\n5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\nxref\n0 6\n0000000000 65535 f \ntrailer << /Size 6 /Root 1 0 R >>\nstartxref\n0\n%%EOF"
+}

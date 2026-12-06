@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/jobs/:id/no-show-status",
+  "resolvedUrl": "/api/v1/worker/jobs/0326fab8-0265-46be-9e66-00fd5b6cc483/no-show-status",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "arrivalTime": "2026-12-06T16:31:36.764Z",
+    "elapsedWaitSeconds": 0,
+    "minWaitSeconds": 600,
+    "contactAttemptsCount": 0,
+    "minAttemptsRequired": 2,
+    "isEligibleForCompensation": false,
+    "compensationPaise": 15000,
+    "isResolved": false
+  }
+}

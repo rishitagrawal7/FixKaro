@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/payments/account",
+  "resolvedUrl": "/api/v1/worker/payments/account",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+      "availableBalancePaise": 150000,
+      "pendingPayoutPaise": 0,
+      "totalWithdrawnPaise": 0,
+      "totalEarnedPaise": 150000,
+      "updatedAt": "2026-12-06T16:31:35.794Z"
+    }
+  }
+}

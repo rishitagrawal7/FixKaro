@@ -1,0 +1,43 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/amc/subscriptions",
+  "resolvedUrl": "/api/v1/worker/amc/subscriptions",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": [
+      {
+        "id": "amc-101",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "customerName": "Rahul Sharma",
+        "customerPhone": "+91 98765 43210",
+        "serviceName": "AC Maintenance & Filter Cleaning",
+        "planName": "Quarterly CoolCare AMC",
+        "frequency": "QUARTERLY",
+        "nextServiceDate": "2027-01-15",
+        "lastCompletedDate": "2026-10-15",
+        "status": "ACTIVE",
+        "address": "B-304, Green Park Residency, Indirapuram",
+        "cyclesCompleted": 3,
+        "totalCycles": 4,
+        "notes": "Split AC 1.5 Ton in master bedroom."
+      },
+      {
+        "id": "amc-102",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "customerName": "Ananya Verma",
+        "customerPhone": "+91 98112 23344",
+        "serviceName": "RO Water Purifier Service",
+        "planName": "Bi-Annual PureFlow AMC",
+        "frequency": "BI_ANNUAL",
+        "nextServiceDate": "2027-03-10",
+        "lastCompletedDate": "2026-09-10",
+        "status": "ACTIVE",
+        "address": "Flat 12A, Tower 3, Prestige Palms",
+        "cyclesCompleted": 1,
+        "totalCycles": 2,
+        "notes": "Sediment filter replacement required on next visit."
+      }
+    ]
+  }
+}
