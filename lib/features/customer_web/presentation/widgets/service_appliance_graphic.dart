@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
+import '../../../../core/widgets/fixkaro_service_image.dart';
 import '../../../home/data/home_repository.dart';
 
 enum ServiceGraphicType {
@@ -52,7 +53,14 @@ class ServiceApplianceGraphic extends StatelessWidget {
     return ServiceApplianceGraphic(
       type: resolveType(service),
       service: service,
-      imageAssetPath: imageAssetPath ?? service.assetImagePath,
+      imageAssetPath: imageAssetPath ??
+          FixKaroServiceImage.resolveServiceAssetPath(
+            service.id,
+            serviceName: service.name,
+            categoryId: service.categoryId,
+            serviceSlug: service.slug,
+            categorySlug: service.categorySlug,
+          ),
       width: width,
       height: height,
       withBackground: withBackground,
