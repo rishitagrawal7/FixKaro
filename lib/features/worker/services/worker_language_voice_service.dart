@@ -249,6 +249,101 @@ class WorkerLanguageVoiceService {
       WorkerLanguage.hindi: 'लॉग आउट करें',
       WorkerLanguage.hinglish: 'Log Out Karein',
     },
+    'login_title': {
+      WorkerLanguage.english: 'FixKaro Partner Login',
+      WorkerLanguage.hindi: 'फिक्सकरो पार्टनर लॉगिन',
+      WorkerLanguage.hinglish: 'FixKaro Partner Login',
+    },
+    'mobile_number': {
+      WorkerLanguage.english: '10-digit mobile number',
+      WorkerLanguage.hindi: '10 अंकों का मोबाइल नंबर',
+      WorkerLanguage.hinglish: '10-digit mobile number',
+    },
+    'get_otp': {
+      WorkerLanguage.english: 'Get OTP',
+      WorkerLanguage.hindi: 'ओटीपी पाएं',
+      WorkerLanguage.hinglish: 'OTP Paayein',
+    },
+    'verify_otp': {
+      WorkerLanguage.english: 'Verify & Continue',
+      WorkerLanguage.hindi: 'सत्यापित करें और आगे बढ़ें',
+      WorkerLanguage.hinglish: 'Verify Aur Aage Badhein',
+    },
+    'enter_otp': {
+      WorkerLanguage.english: 'Enter 6-digit OTP',
+      WorkerLanguage.hindi: '6 अंकों का ओटीपी दर्ज करें',
+      WorkerLanguage.hinglish: '6-digit OTP daalein',
+    },
+    'request_payout': {
+      WorkerLanguage.english: 'Request Payout',
+      WorkerLanguage.hindi: 'भुगतान मांगें',
+      WorkerLanguage.hinglish: 'Payout Request Karein',
+    },
+    'shift_attendance': {
+      WorkerLanguage.english: 'Shift & Attendance',
+      WorkerLanguage.hindi: 'शिफ्ट और हाज़िरी',
+      WorkerLanguage.hinglish: 'Shift & Attendance',
+    },
+    'start_shift': {
+      WorkerLanguage.english: 'Start Shift',
+      WorkerLanguage.hindi: 'शिफ्ट शुरू करें',
+      WorkerLanguage.hinglish: 'Shift Start Karein',
+    },
+    'end_shift': {
+      WorkerLanguage.english: 'End Shift',
+      WorkerLanguage.hindi: 'शिफ्ट समाप्त करें',
+      WorkerLanguage.hinglish: 'Shift End Karein',
+    },
+    'inventory_stock': {
+      WorkerLanguage.english: 'Inventory Stock',
+      WorkerLanguage.hindi: 'सामान स्टॉक',
+      WorkerLanguage.hinglish: 'Inventory Stock',
+    },
+    'extra_work_quote': {
+      WorkerLanguage.english: 'Extra Work Quotation',
+      WorkerLanguage.hindi: 'अतिरिक्त काम का खर्च',
+      WorkerLanguage.hinglish: 'Extra Work Quote',
+    },
+    'before_after_proof': {
+      WorkerLanguage.english: 'Before & After Proof',
+      WorkerLanguage.hindi: 'काम से पहले और बाद की फ़ोटो',
+      WorkerLanguage.hinglish: 'Before & After Photo',
+    },
+    'before_photo': {
+      WorkerLanguage.english: 'Before Photo',
+      WorkerLanguage.hindi: 'काम से पहले की फ़ोटो',
+      WorkerLanguage.hinglish: 'Before Photo',
+    },
+    'after_photo': {
+      WorkerLanguage.english: 'After Photo',
+      WorkerLanguage.hindi: 'काम के बाद की फ़ोटो',
+      WorkerLanguage.hinglish: 'After Photo',
+    },
+    'notifications': {
+      WorkerLanguage.english: 'Notifications',
+      WorkerLanguage.hindi: 'सूचनाएं',
+      WorkerLanguage.hinglish: 'Notifications',
+    },
+    'language_voice': {
+      WorkerLanguage.english: 'Language & Voice',
+      WorkerLanguage.hindi: 'भाषा और आवाज़',
+      WorkerLanguage.hinglish: 'Language & Voice',
+    },
+    'support_tickets': {
+      WorkerLanguage.english: 'Support Tickets',
+      WorkerLanguage.hindi: 'सहायता टिकट',
+      WorkerLanguage.hinglish: 'Support Tickets',
+    },
+    'raise_ticket': {
+      WorkerLanguage.english: 'Raise Support Ticket',
+      WorkerLanguage.hindi: 'मदद के लिए टिकट बनाएं',
+      WorkerLanguage.hinglish: 'Support Ticket Banayein',
+    },
+    'all_jobs': {
+      WorkerLanguage.english: 'All Jobs',
+      WorkerLanguage.hindi: 'सभी काम',
+      WorkerLanguage.hinglish: 'Sabhi Jobs',
+    },
   };
 
   /// Interpret voice command string into an operational intent.
