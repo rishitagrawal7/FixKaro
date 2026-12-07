@@ -4,12 +4,28 @@ import { PrismaClient } from '@prisma/client';
 describe('DEV_SKIP_OTP guard & behavior', () => {
   const prisma = new PrismaClient();
   const originalEnv = { ...process.env };
+  const activeDbUrl =
+    originalEnv.DATABASE_URL ||
+    'postgresql://postgres:postgres@localhost:5432/fixkaro_test_b?schema=public';
 
   beforeAll(async () => {
     await prisma.$connect();
   });
 
   afterAll(async () => {
+    await prisma.rateLimitRecord.deleteMany({
+      where: {
+        key: {
+          in: [
+            'otp:verify:phone:+919999000001',
+            'otp:verify:phone:+919999000002',
+            'otp:verify:phone:+919999000003',
+            'otp:verify:phone:+919800000999',
+            'otp:verify:ip:127.0.0.1',
+          ],
+        },
+      },
+    }).catch(() => {});
     process.env = { ...originalEnv };
     await prisma.$disconnect();
   });
@@ -19,7 +35,7 @@ describe('DEV_SKIP_OTP guard & behavior', () => {
     process.env = {
       ...originalEnv,
       NODE_ENV: 'test',
-      DATABASE_URL: 'postgresql://postgres:freefire%40321@localhost:5432/fixkaro_test_b?schema=public',
+      DATABASE_URL: activeDbUrl,
     };
     delete process.env.DEV_SKIP_OTP;
   });
@@ -40,7 +56,7 @@ describe('DEV_SKIP_OTP guard & behavior', () => {
     await app.close();
   });
 
-  it('allows demo phones (+919999000001, +919999000002, +919999000003) to login with real tokens when DEV_SKIP_OTP=true on fixkaro_test_b', async () => {
+  it('allows demo phones (+919999000001, +919999000002, +919999000003) to login with real tokens when DEV_SKIP_OTP=true', async () => {
     process.env.DEV_SKIP_OTP = 'true';
     const { buildApp } = await import('../src/app.js');
     const app = buildApp(prisma);
@@ -90,31 +106,51 @@ describe('DEV_SKIP_OTP guard & behavior', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/verify-otp',
-      payload: { phone: '+919876543210', otp: '000000' },
+      payload: { phone: '+919800000999', otp: '000000' },
     });
     expect(res.statusCode).toBe(400);
 
     const workerRes = await app.inject({
       method: 'POST',
       url: '/api/v1/worker/auth/verify-otp',
-      payload: { phone: '+919876543210', otp: '000000' },
+      payload: { phone: '+919800000999', otp: '000000' },
     });
     expect(workerRes.statusCode).toBe(400);
 
     await app.close();
   });
 
-  it('refuses to start (throws) if DEV_SKIP_OTP=true in production or against non-fixkaro_test_b DB', async () => {
+  it('refuses to start (throws) in production, refuses non-allowed DBs, and allows fixkaro_ci only when CI=true', async () => {
     process.env.DEV_SKIP_OTP = 'true';
     process.env.NODE_ENV = 'production';
     const { getEnv } = await import('../src/config/env.js');
     expect(() => getEnv()).toThrow(/DEV_SKIP_OTP/i);
 
+    // Non-CI: fixkaro_ci must be refused
     vi.resetModules();
     process.env.NODE_ENV = 'development';
+    process.env.CI = 'false';
     process.env.DEV_SKIP_OTP = 'true';
-    process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/fixkaro?schema=public';
-    const { getEnv: getEnvWrongDb } = await import('../src/config/env.js');
-    expect(() => getEnvWrongDb()).toThrow(/SAFETY GUARD/i);
+    process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/fixkaro_ci?schema=public';
+    const { getEnv: getEnvNonCi } = await import('../src/config/env.js');
+    expect(() => getEnvNonCi()).toThrow(/SAFETY GUARD/i);
+
+    // CI=true: fixkaro_ci is allowed
+    vi.resetModules();
+    process.env.NODE_ENV = 'test';
+    process.env.CI = 'true';
+    process.env.DEV_SKIP_OTP = 'true';
+    process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/fixkaro_ci?schema=public';
+    const { getEnv: getEnvCi } = await import('../src/config/env.js');
+    expect(getEnvCi().DEV_SKIP_OTP).toBe(true);
+
+    // CI=true: any other DB (e.g. fixkaro or fixkaro_prod) is STILL refused
+    vi.resetModules();
+    process.env.NODE_ENV = 'test';
+    process.env.CI = 'true';
+    process.env.DEV_SKIP_OTP = 'true';
+    process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/fixkaro_prod?schema=public';
+    const { getEnv: getEnvOtherDb } = await import('../src/config/env.js');
+    expect(() => getEnvOtherDb()).toThrow(/SAFETY GUARD/i);
   });
 });

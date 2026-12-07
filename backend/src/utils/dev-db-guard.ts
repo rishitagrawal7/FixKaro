@@ -34,7 +34,11 @@ export function assertSafeLocalDevEnvironment(options?: SafeDevEnvOptions): {
     throw new Error('SAFETY GUARD: DATABASE_URL is not a valid PostgreSQL URL.');
   }
 
-  const allowed = (options?.allowedDbNames ?? [EXPECTED_LOCAL_DEV_DB]).map((d) =>
+  const isCi = (process.env.CI ?? '').trim().toLowerCase() === 'true';
+  const defaultAllowed = isCi
+    ? [EXPECTED_LOCAL_DEV_DB, 'fixkaro_ci']
+    : [EXPECTED_LOCAL_DEV_DB];
+  const allowed = (options?.allowedDbNames ?? defaultAllowed).map((d) =>
     d.toLowerCase()
   );
   if (!allowed.includes(dbName)) {
