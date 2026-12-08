@@ -1184,14 +1184,16 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       }).catch(() => null);
       const serviceIds = (booking?.bookingItems || []).map((bi: any) => bi.serviceId).filter(Boolean);
 
+      const includeTestWorkers =
+        process.env.NODE_ENV !== 'production' || Boolean((booking as any)?.isTestBooking);
       const workers = await prisma.workerProfile.findMany({
         where: {
-          verificationStatus: { in: ['VERIFIED', 'APPROVED'] as any },
+          verificationStatus: 'VERIFIED',
           accountStatus: 'ACTIVE',
-          isTestAccount: false,
+          ...(includeTestWorkers ? {} : { isTestAccount: false }),
         } as any,
         take: 100,
-      }).catch(() => []);
+      });
 
       const eligible = workers.filter((w: any) => {
         if (serviceIds.length > 0 && Array.isArray(w.selectedServices) && w.selectedServices.length > 0) {

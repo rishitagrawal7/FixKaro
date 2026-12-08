@@ -5934,20 +5934,8 @@ export async function getJobChatMessagesHandler(request: FastifyRequest, reply: 
 
   // Authorization check: Must be assigned worker, customer attached to booking, or admin
   const isCustomer = booking.customer?.userId === userId || booking.customerId === userId;
-  let isAssignedWorker = (booking as any).assignedWorkerId === userId;
-  if (!isAssignedWorker && typeof (prisma as any).auditLog?.findFirst === 'function') {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-    if (assignedWorkerId === userId) {
-      isAssignedWorker = true;
-    }
-  }
+  const isAssignedWorker = request.user?.role === 'WORKER' &&
+    (await verifyWorkerJobAccess(prisma, bookingId, { userId: userId!, role: 'WORKER' })).allowed;
 
   if (!isCustomer && !isAssignedWorker && request.user?.role !== 'ADMIN') {
     return reply.status(403).send({
@@ -5991,20 +5979,8 @@ export async function sendJobChatMessageHandler(request: FastifyRequest, reply: 
 
   // Authorization check: Must be assigned worker, customer attached to booking, or admin
   const isCustomer = booking.customer?.userId === userId || booking.customerId === userId;
-  let isAssignedWorker = (booking as any).assignedWorkerId === userId;
-  if (!isAssignedWorker && typeof (prisma as any).auditLog?.findFirst === 'function') {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-    if (assignedWorkerId === userId) {
-      isAssignedWorker = true;
-    }
-  }
+  const isAssignedWorker = request.user?.role === 'WORKER' &&
+    (await verifyWorkerJobAccess(prisma, bookingId, { userId: userId!, role: 'WORKER' })).allowed;
 
   if (!isCustomer && !isAssignedWorker && request.user?.role !== 'ADMIN') {
     return reply.status(403).send({
@@ -6051,20 +6027,8 @@ export async function markJobChatMessagesReadHandler(request: FastifyRequest, re
   }
 
   const isCustomer = booking.customer?.userId === userId || booking.customerId === userId;
-  let isAssignedWorker = (booking as any).assignedWorkerId === userId;
-  if (!isAssignedWorker && typeof (prisma as any).auditLog?.findFirst === 'function') {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-    if (assignedWorkerId === userId) {
-      isAssignedWorker = true;
-    }
-  }
+  const isAssignedWorker = request.user?.role === 'WORKER' &&
+    (await verifyWorkerJobAccess(prisma, bookingId, { userId: userId!, role: 'WORKER' })).allowed;
 
   if (!isCustomer && !isAssignedWorker && request.user?.role !== 'ADMIN') {
     return reply.status(403).send({
