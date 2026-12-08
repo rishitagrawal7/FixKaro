@@ -54,7 +54,7 @@ class BookingReceiptDialog extends StatelessWidget {
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         Text(
-                          'GST Tax Invoice & Booking Summary',
+                          'Receipt & Booking Summary',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -149,6 +149,10 @@ class BookingReceiptDialog extends StatelessWidget {
                 label: 'Taxes & GST',
                 value: '₹${booking.tax.toStringAsFixed(2)}',
               ),
+              if (booking.extraWork > 0) ...[
+                const SizedBox(height: 4),
+                _ReceiptRow(label: 'Extra work', value: '₹${booking.extraWork.toStringAsFixed(2)}'),
+              ],
               const Divider(height: 20),
               Row(
                 children: [

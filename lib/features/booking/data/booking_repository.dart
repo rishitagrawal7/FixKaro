@@ -602,7 +602,7 @@ class BookingRepository {
         body: {
           'rating': review.rating,
           'tags': review.feedbackTags,
-          'comment': review.comment,
+          'comment': ?review.comment,
           'photoUrls': review.photoUrls,
         },
       );
@@ -742,6 +742,7 @@ class BookingRepository {
     String? paymentMethod,
     bool isExpress = false,
     String? idempotencyKey,
+    String? notes,
     ApiClient? apiClient,
   }) async {
     final client = apiClient ?? ApiClient();
@@ -754,6 +755,7 @@ class BookingRepository {
     if (couponCode != null && couponCode.isNotEmpty) {
       body['couponCode'] = couponCode;
     }
+    if (notes != null && notes.isNotEmpty) body['notes'] = notes;
     if (paymentMethod != null && paymentMethod.isNotEmpty) {
       body['paymentMethod'] = paymentMethod;
     }

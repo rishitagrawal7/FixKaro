@@ -106,7 +106,10 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
     if (mounted) setState(() => _isBusy = false);
   }
 
-  static String _rupees(Object? paise) => '₹${(((paise as num?) ?? 0) / 100).toStringAsFixed(0)}';
+  static String _rupees(Object? paise) {
+    final value = ((paise as num?) ?? 0) / 100;
+    return '₹${value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2)}';
+  }
 
   @override
   Widget build(BuildContext context) {

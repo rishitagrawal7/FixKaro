@@ -876,11 +876,6 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                     color: FixKaroDesignSystem.brandNavy,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Category: ${_booking.service.categoryId.toUpperCase()}',
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                ),
                               ],
                             ),
                           ),
@@ -1016,7 +1011,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'Itemized Tax Invoice',
+                      'Bill details',
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                     ),
                     Text(
@@ -1043,10 +1038,12 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                     children: [
                       _invoiceRow('Base Service Charge', '₹${base.toStringAsFixed(2)}'),
                       if (discount > 0)
-                        _invoiceRow('AMC / Promo Discount', '-₹${discount.toStringAsFixed(2)}', isPromo: true),
+                        _invoiceRow('Discount', '-₹${discount.toStringAsFixed(2)}', isPromo: true),
                       if (fee > 0)
-                        _invoiceRow('Platform & Safety Assurance Fee', '₹${fee.toStringAsFixed(2)}'),
-                      _invoiceRow('Taxes & GST (18%)', '₹${tax.toStringAsFixed(2)}'),
+                        _invoiceRow('Express fee', '₹${fee.toStringAsFixed(2)}'),
+                      _invoiceRow('Taxes & GST', '₹${tax.toStringAsFixed(2)}'),
+                      if (_booking.extraWork > 0)
+                        _invoiceRow('Extra work', '₹${_booking.extraWork.toStringAsFixed(2)}'),
                       const Divider(color: FixKaroDesignSystem.cardBorder, height: 24),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1077,7 +1074,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                             );
                           },
                           icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                          label: const Text('View Formal GST Tax Invoice'),
+                          label: const Text('View receipt'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: FixKaroDesignSystem.brandNavy,
                             side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.35)),

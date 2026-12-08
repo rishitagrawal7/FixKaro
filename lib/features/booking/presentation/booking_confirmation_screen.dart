@@ -130,7 +130,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                         );
                       },
                       icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                      label: const Text('View Official Tax Receipt'),
+                      label: const Text('View receipt'),
                     ),
                   ),
                   const SizedBox(height: FixKaroDesignSystem.spacingMd),

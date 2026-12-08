@@ -48,6 +48,8 @@ class JobPhotosCard extends StatelessWidget {
                         width: 96,
                         height: 96,
                         fit: BoxFit.cover,
+                        // The web may show, but not read, another site's image
+                        webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                         semanticLabel: '$title photo',
                         errorBuilder: (_, _, _) => const SizedBox(
                           width: 96,

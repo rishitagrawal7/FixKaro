@@ -292,7 +292,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
           const SizedBox(width: 6),
           Flexible(
             child: Text(
-              '100% Background-Checked Professionals',
+              'See the full price before you book',
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.9),
@@ -806,7 +806,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
 
   Widget _buildCategoryGrid({required bool isMobile, required bool isDesktop}) {
     final columns = isMobile ? 2 : (isDesktop ? 6 : 3);
-    final categories = _homeRepository.getCategories();
+    final categories = _homeRepository.getCategories().take(12).toList();
 
     return GridView.builder(
       shrinkWrap: true,

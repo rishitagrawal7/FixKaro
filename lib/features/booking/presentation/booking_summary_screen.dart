@@ -275,6 +275,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         couponCode: _appliedCoupon?.code,
         paymentMethod: _selectedPaymentMethod.displayName,
         isExpress: _isExpress,
+        notes: bookingNotes(widget.recipient, widget.instructions),
         idempotencyKey: idempotencyKey,
       ).timeout(
         const Duration(seconds: 20),

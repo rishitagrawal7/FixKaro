@@ -222,7 +222,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildRow('Booking ID', widget.booking.id, isCopyable: true),
+                        _buildRow('Booking ID', widget.booking.displayReference, isCopyable: true),
                         const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
                         _buildRow('Service', widget.booking.service.name, icon: Icons.build_circle_outlined),
                         const SizedBox(height: 6),
@@ -276,6 +276,8 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                             if (fee > 0)
                               _buildPriceRow('Express fee', '₹${fee.toStringAsFixed(2)}'),
                             _buildPriceRow('Taxes & GST', '₹${tax.toStringAsFixed(2)}'),
+                            if (widget.booking.extraWork > 0)
+                              _buildPriceRow('Extra work', '₹${widget.booking.extraWork.toStringAsFixed(2)}'),
                             const Divider(color: FixKaroDesignSystem.cardBorder, height: 22),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -352,7 +354,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                           _buildPaymentMethodCard(
                             index: 1,
                             icon: Icons.qr_code_2_rounded,
-                            title: 'UPI QR Scan',
+                            title: 'UPI QR',
                             subtitle: 'Desktop / Any App',
                           ),
                         ],
@@ -373,7 +375,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                             child: _buildPaymentMethodCard(
                               index: 1,
                               icon: Icons.qr_code_2_rounded,
-                              title: 'UPI QR Scan',
+                              title: 'UPI QR',
                               subtitle: 'Desktop / Any App',
                             ),
                           ),
@@ -497,7 +499,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                         },
                         icon: const Icon(Icons.receipt_long_rounded, size: 16),
                         label: const Text(
-                          'Download / View Tax Invoice',
+                          'View receipt',
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,
                         ),

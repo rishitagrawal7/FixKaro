@@ -366,6 +366,15 @@ class SpecialInstructions {
   }
 }
 
+/// What the professional should know, as one note.
+String bookingNotes(BookingRecipient recipient, SpecialInstructions instructions) => [
+      if (!recipient.isForSelf) 'For: ${recipient.displaySummary}',
+      if (instructions.callBeforeArriving) 'Please call before arriving',
+      if (instructions.isFlexibleTiming) 'Timing is flexible',
+      if (instructions.gateInstructions?.isNotEmpty ?? false) 'Gate: ${instructions.gateInstructions}',
+      if (instructions.houseNotes?.isNotEmpty ?? false) instructions.houseNotes!,
+    ].join('\n');
+
 class AssignedProfessional {
   const AssignedProfessional({
     required this.id,
@@ -582,6 +591,12 @@ class BookingModel {
 
   final List<String> beforePhotos;
   final List<String> afterPhotos;
+
+  /// Approved after booking, so not part of the original price.
+  double get extraWork {
+    final extra = totalPrice - (basePrice + serviceFee + expressFee + tax - discountAmount);
+    return extra >= 0.5 ? double.parse(extra.toStringAsFixed(2)) : 0;
+  }
 
   /// What cancelling now would cost, in words.
   String get cancellationNotice {

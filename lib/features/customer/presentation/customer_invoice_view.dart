@@ -11,7 +11,7 @@ class CustomerInvoiceView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Invoice / Receipt'),
+        title: const Text('Receipt'),
         actions: [
           IconButton(
             icon: const Icon(Icons.share_rounded),
@@ -24,13 +24,17 @@ class CustomerInvoiceView extends StatelessWidget {
         Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('FixKaro', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroTheme.softFawn)),
           const SizedBox(height: 4),
-          const Text('Invoice / Receipt', style: TextStyle(fontSize: 14, color: FixKaroTheme.mutedText)),
+          const Text('Receipt', style: TextStyle(fontSize: 14, color: FixKaroTheme.mutedText)),
           const Divider(height: 24),
-          _item('Booking ID', booking.id),
+          _item('Booking', booking.displayReference),
           _item('Service', booking.service.name),
           _item('Date', booking.date.toIso8601String().split('T').first),
-          _item('Amount', '₹${booking.totalPrice.toStringAsFixed(2)}'),
+          _item('Price', '₹${booking.basePrice.toStringAsFixed(2)}'),
+          if (booking.expressFee > 0) _item('Express fee', '₹${booking.expressFee.toStringAsFixed(2)}'),
           if (booking.discountAmount > 0) _item('Discount', '-₹${booking.discountAmount.toStringAsFixed(2)}'),
+          _item('Taxes & GST', '₹${booking.tax.toStringAsFixed(2)}'),
+          if (booking.extraWork > 0) _item('Extra work', '₹${booking.extraWork.toStringAsFixed(2)}'),
+          _item('Total', '₹${booking.totalPrice.toStringAsFixed(2)}'),
           _item('Payment', booking.paymentMethod),
           _item('Status', booking.paymentStatus),
           const SizedBox(height: 12),

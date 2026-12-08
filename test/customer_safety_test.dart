@@ -37,6 +37,23 @@ void main() {
     });
   });
 
+  test('a bill with extra work adds up', () {
+    final bill = BookingModel.fromJson({'id': 'b', 'subtotalPaise': 59900, 'taxPaise': 10782, 'discountPaise': 0, 'totalPaise': 100682});
+    expect(bill.extraWork, 300);
+    expect(bill.basePrice + bill.tax + bill.extraWork, closeTo(bill.totalPrice, 0.001));
+  });
+
+  test('notes for the professional', () {
+    expect(bookingNotes(const BookingRecipient(), const SpecialInstructions()), '');
+    expect(
+      bookingNotes(
+        const BookingRecipient(isForSelf: false, recipientName: 'Asha', relationship: 'Parent'),
+        const SpecialInstructions(callBeforeArriving: true, gateInstructions: 'Side gate'),
+      ),
+      'For: Asha [Parent]\nPlease call before arriving\nGate: Side gate',
+    );
+  });
+
   testWidgets('SOS alerts the safety team', (tester) => withServer({
         '/customer/sos': {'incidentId': 'SOS-ABC', 'status': 'ACTIVE'},
       }, () async {

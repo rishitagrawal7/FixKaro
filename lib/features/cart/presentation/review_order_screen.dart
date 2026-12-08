@@ -172,6 +172,11 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           scheduledStartTime: scheduledStart,
           couponCode: widget.couponCode,
           paymentMethod: _selectedPaymentMethod.displayName,
+          notes: [
+            bookingNotes(widget.recipient, widget.instructions),
+            for (final item in widget.cartItems)
+              if (item.customNote?.isNotEmpty ?? false) '${item.service.name}: ${item.customNote}',
+          ].where((note) => note.isNotEmpty).join('\n'),
           idempotencyKey: _idempotencyKey,
         ).timeout(
           const Duration(seconds: 20),

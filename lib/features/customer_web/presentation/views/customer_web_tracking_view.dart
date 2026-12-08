@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/network/api_config.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 
 import '../../../../features/booking/data/booking_repository.dart';
@@ -302,8 +304,6 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
   Widget _buildCoordinateMapCard(TrackingLocation location, String workerName, TrackingStatusState status) {
     final lat = location.latitude.toStringAsFixed(5);
     final lng = location.longitude.toStringAsFixed(5);
-    final speed = (location.speed * 3.6).toStringAsFixed(0); // m/s → km/h
-    final accuracy = location.accuracy.toStringAsFixed(0);
     final freshnessSecs = DateTime.now().difference(location.timestamp).inSeconds;
 
     return Container(
@@ -355,44 +355,13 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
             ],
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              _mapInfoChip(Icons.gps_fixed_rounded, '$lat, $lng', 'GPS Position'),
-              _mapInfoChip(Icons.speed_rounded, '$speed km/h', 'Speed'),
-              _mapInfoChip(Icons.my_location_rounded, '±${accuracy}m', 'Accuracy'),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Maps view requires Maps JS API key in web/index.html',
-            style: const TextStyle(fontSize: 9, color: Color(0xFF64748B)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _mapInfoChip(IconData icon, String value, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: FixKaroDesignSystem.cardBorder),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 11, color: FixKaroDesignSystem.brandNavy),
-          const SizedBox(width: 4),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(value, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
-              Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF64748B))),
-            ],
+          TextButton.icon(
+            onPressed: () => launchUrl(
+              ApiConfig.mapsAt(lat, lng),
+              mode: LaunchMode.externalApplication,
+            ),
+            icon: const Icon(Icons.map_outlined, size: 16),
+            label: const Text('Open in Google Maps'),
           ),
         ],
       ),
@@ -436,8 +405,9 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
         return 'Matching Your Specialist...';
       case BookingStatus.professionalAssigned:
       case BookingStatus.professionalAccepted:
+        return 'Your Specialist is Assigned';
       case BookingStatus.confirmed:
-        return 'Booking Confirmed - Specialist Assigned';
+        return 'Booking Confirmed';
       case BookingStatus.onTheWay:
         return 'Specialist is On The Way';
       case BookingStatus.arrived:
@@ -520,7 +490,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
 
     final booking = _activeBooking!;
     final statusEnum = BookingStatusX.fromString(booking.status);
-    final workerName = booking.assignedProfessional?.name ?? 'Verified FixKaro Specialist';
+    final workerName = booking.assignedProfessional?.name ?? 'We are finding your professional';
 
     return CustomerWebResponsiveContainer(
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
@@ -689,10 +659,10 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             const SizedBox(height: 4),
                             Row(
                               children: [
-                                const Icon(Icons.verified, color: FixKaroDesignSystem.successGreen, size: 14),
+                                const Icon(Icons.person_outline, color: FixKaroDesignSystem.successGreen, size: 14),
                                 const SizedBox(width: 4),
-                                const Text(
-                                  'FixKaro Certified Specialist',
+                                Text(
+                                  booking.assignedProfessional?.isVerified ?? false ? 'ID verified' : 'Professional',
                                   style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                                 ),
                                 const SizedBox(width: 10),
@@ -979,7 +949,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                           builder: (ctx) => BookingReceiptDialog(booking: booking),
                         ),
                         icon: const Icon(Icons.download_rounded, size: 16),
-                        label: const Text('Official GST Tax Invoice'),
+                        label: const Text('View receipt'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: FixKaroDesignSystem.brandNavy,
                           foregroundColor: Colors.white,

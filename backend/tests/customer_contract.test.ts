@@ -116,7 +116,7 @@ describe('What the customer app receives', () => {
     matchFixture('quote', quote.json());
 
     const created = await call('POST', '/api/v1/bookings', {
-      ...order, paymentMethod: 'Pay on Completion', scheduledStartTime: new Date(Date.now() + 86400000).toISOString()
+      ...order, paymentMethod: 'Pay on Completion', notes: 'Ring the side gate', scheduledStartTime: new Date(Date.now() + 86400000).toISOString()
     });
     expect(created.statusCode).toBe(201);
     matchFixture('booking_created', created.json());
@@ -124,6 +124,8 @@ describe('What the customer app receives', () => {
 
     const saved = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
     expect(Number(saved.totalPaise)).toBe(quote.json().data.totalPaise);
+    expect(await prisma.bookingInternalNote.findMany({ where: { bookingId } }))
+      .toEqual([expect.objectContaining({ authorName: 'Customer', note: 'Ring the side gate' })]);
     expect(Number(saved.subtotalPaise)).toBe(119800);
     expect(Number(saved.taxPaise)).toBe(21564);
   });
@@ -140,6 +142,11 @@ describe('What the customer app receives', () => {
       assignedProfessional: { name: 'Ramesh Contract', rating: 4.6, completedJobs: 12, isVerified: true }
     });
     expect(JSON.stringify(list.json())).not.toContain(phone(2));
+    const job = await app.inject({
+      method: 'GET', url: `/api/v1/worker/jobs/${bookingId}`,
+      headers: { authorization: `Bearer ${signJwt({ userId: workerUserId, role: 'WORKER' }, env.JWT_SECRET, 3600)}` }
+    });
+    expect(job.json().data.customerNotes).toBe('Ring the side gate');
     matchFixture('bookings', list.json());
 
     const details = await call('GET', `/api/v1/bookings/${bookingId}`);
@@ -183,10 +190,23 @@ describe('What the customer app receives', () => {
 
   it('saves a review against the professional who did the job', async () => {
     await prisma.booking.update({ where: { id: bookingId }, data: { status: 'COMPLETED' } });
-    const res = await call('POST', `/api/v1/bookings/${bookingId}/review`, { rating: 4, comment: 'Good work' });
+    const res = await call('POST', `/api/v1/bookings/${bookingId}/review`, { rating: 4, comment: 'Good work', tags: [] });
     expect(res.statusCode).toBe(201);
     expect(await prisma.workerRating.findUnique({ where: { bookingId } })).toMatchObject({ workerId: workerUserId, score: 4 });
     expect((await call('GET', '/api/v1/bookings')).json().data[0].review).toMatchObject({ rating: 4, comment: 'Good work' });
+  });
+
+  it('takes a review without a comment', async () => {
+    await prisma.workerRating.deleteMany({ where: { bookingId } });
+    const other = await prisma.booking.create({
+      data: {
+        bookingReference: `RV${run}`.slice(0, 20), customerId, addressId, workerId, status: 'COMPLETED',
+        scheduledStartTime: new Date(), scheduledEndTime: new Date(), subtotalPaise: 100n, totalPaise: 100n
+      }
+    });
+    const res = await call('POST', `/api/v1/bookings/${other.id}/review`, { rating: 5, comment: null });
+    expect(res.statusCode).toBe(201);
+    expect(await prisma.workerRating.count({ where: { bookingId: other.id } })).toBe(1);
   });
 
   it('answers warranty questions and takes a claim', async () => {

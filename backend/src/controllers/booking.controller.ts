@@ -60,7 +60,9 @@ const bookingQuoteSchema = z.object({
 });
 
 const createBookingSchema = bookingQuoteSchema.extend({
-  scheduledStartTime: z.string().datetime({ message: 'scheduledStartTime must be a valid ISO-8601 timestamp string' })
+  scheduledStartTime: z.string().datetime({ message: 'scheduledStartTime must be a valid ISO-8601 timestamp string' }),
+  /** Anything the professional should know: gate, parking, who to ask for. */
+  notes: z.string().trim().max(1000).optional()
 });
 
 const bookingIdParamSchema = z.object({
@@ -544,6 +546,12 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
           }
         });
 
+        if (parseResult.data.notes && typeof (tx as any).bookingInternalNote?.create === 'function') {
+          await tx.bookingInternalNote.create({
+            data: { bookingId: created.id, authorId: request.user!.userId, authorName: 'Customer', note: parseResult.data.notes }
+          });
+        }
+
         // Same transaction: a booking never keeps a discount its coupon could not cover
         if (redeemCouponCode) {
           await redeemCoupon(tx, redeemCouponCode, {
@@ -773,7 +781,7 @@ const inMemoryReviews: Map<string, { rating: number; tags: string[]; comment?: s
 const reviewSchema = z.object({
   rating: z.number().min(1).max(5),
   tags: z.array(z.string().trim().min(1).max(50)).max(10, 'Maximum 10 tags allowed').optional().default([]),
-  comment: z.string().trim().max(1000).optional(),
+  comment: z.string().trim().max(1000).nullish().transform((c) => c || undefined),
   photoUrls: z.array(z.string().trim().url('Invalid photo URL').max(1000)).max(5, 'Maximum 5 photos allowed').optional().default([])
 });
 

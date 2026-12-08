@@ -8,6 +8,8 @@ import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 const prisma = new PrismaClient();
 const app = buildApp(prisma);
 let adminToken = '';
+let adminId = '';
+let categoryId = '';
 
 describe('Admin catalog category response contract', () => {
   beforeAll(async () => {
@@ -15,19 +17,18 @@ describe('Admin catalog category response contract', () => {
     await prisma.$connect();
     await app.ready();
 
-    const admin = await prisma.user.findUnique({
-      where: { phone: '+919999000001' },
-      select: { id: true, role: true },
-    });
-    if (!admin) throw new Error('Demo admin is missing from fixkaro_test_b.');
-
-    adminToken = signJwt(
-      { userId: admin.id, role: admin.role },
-      getEnv().JWT_SECRET,
-    );
+    // Its own records: CI starts from an empty database
+    const run = Date.now();
+    const admin = await prisma.user.create({ data: { phone: `+915${String(run).slice(-9)}`, role: 'ADMIN' } });
+    adminId = admin.id;
+    categoryId = (await prisma.serviceCategory.create({ data: { name: `Contract ${run}`, slug: `contract-${run}` } })).id;
+    adminToken = signJwt({ userId: admin.id, role: 'SUPER_ADMIN', isSuperAdmin: true }, getEnv().JWT_SECRET);
   });
 
   afterAll(async () => {
+    await prisma.serviceCategory.deleteMany({ where: { id: categoryId } });
+    await prisma.auditLog.deleteMany({ where: { actorId: adminId } });
+    await prisma.user.deleteMany({ where: { id: adminId } });
     await app.close();
     await prisma.$disconnect();
   });

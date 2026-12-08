@@ -1726,6 +1726,10 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
     paymentStatus = isCollected ? 'CASH_COLLECTED' : cashDuePaise > 0 ? 'CASH_DUE' : 'PAID_ONLINE';
   }
 
+  const customerNotes = isAssignedToThisWorker && typeof (prisma as any).bookingInternalNote?.findMany === 'function'
+    ? await prisma.bookingInternalNote.findMany({ where: { bookingId: booking.id, authorName: 'Customer' } })
+    : [];
+
   return reply.status(200).send({
     success: true,
     data: {
@@ -1734,6 +1738,7 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
       status: booking.status,
       scheduledStartTime: booking.scheduledStartTime,
       scheduledEndTime: booking.scheduledEndTime,
+      customerNotes: customerNotes.map((n: any) => n.note).join('\n') || null,
       totalAmountPaise: Number(booking.totalPaise),
       paymentStatus,
       cashDuePaise,

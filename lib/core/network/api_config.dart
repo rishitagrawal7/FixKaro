@@ -60,6 +60,9 @@ class ApiConfig {
   // Booking endpoints
   static String get bookingQuote => '$baseUrl/api/v1/bookings/quote';
   static String get bookings => '$baseUrl/api/v1/bookings';
+  static Uri mapsAt(Object latitude, Object longitude) =>
+      Uri.parse('https://www.google.com/maps/search/?api=1&query=$latitude,$longitude');
+
   static String bookingById(String id) => '$baseUrl/api/v1/bookings/$id';
   static String bookingTracking(String id) => '$baseUrl/api/v1/bookings/$id/tracking';
   static String bookingAvailableSlots(String id) => '$baseUrl/api/v1/bookings/$id/available-slots';

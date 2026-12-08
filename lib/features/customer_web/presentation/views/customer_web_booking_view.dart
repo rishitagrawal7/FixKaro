@@ -77,14 +77,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   final _houseNotesController = TextEditingController();
   // Feature 12: Emergency / Alternate Contact
   final _emergencyContactController = TextEditingController();
-  // Feature 10: Corporate / GST Billing
-  bool _isCorporate = false;
-  String? _gstinError;
-  final _gstinController = TextEditingController();
-  final _companyNameController = TextEditingController();
-  final _gstBillingAddressController = TextEditingController();
-  static final RegExp _gstinRegex =
-      RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$');
   final _couponController = TextEditingController();
   String? _appliedCoupon;
   double _discountAmount = 0.0;
@@ -202,9 +194,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     _gateController.dispose();
     _houseNotesController.dispose();
     _emergencyContactController.dispose();
-    _gstinController.dispose();
-    _companyNameController.dispose();
-    _gstBillingAddressController.dispose();
     _couponController.dispose();
     super.dispose();
   }
@@ -553,13 +542,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           if (_houseNotesController.text.trim().isNotEmpty) _houseNotesController.text.trim(),
           if (_emergencyContactController.text.trim().isNotEmpty)
             'Emergency Contact: ${_emergencyContactController.text.trim()}',
-          if (_isCorporate) ...[
-            'Corporate Booking | GSTIN: ${_gstinController.text.trim()}',
-            if (_companyNameController.text.trim().isNotEmpty)
-              'Company: ${_companyNameController.text.trim()}',
-            if (_gstBillingAddressController.text.trim().isNotEmpty)
-              'GST Billing Address: ${_gstBillingAddressController.text.trim()}',
-          ],
         ].join(' | '),
         isFlexibleTiming: _isFlexibleTiming,
       );
@@ -602,6 +584,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           couponCode: _appliedCoupon,
           paymentMethod: _selectedPaymentMethod.displayName,
           isExpress: _isExpress,
+          notes: bookingNotes(recipient, instructions),
           idempotencyKey: _idempotencyKey ??= 'web-${DateTime.now().microsecondsSinceEpoch}-${addressToUse.id}',
         );
         final data = (responseMap.containsKey('data') && responseMap['data'] is Map<String, dynamic>)
@@ -1742,94 +1725,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
             decoration: _inputDecoration('e.g. +91 98765 43210'),
           ),
-          // Feature 10: Corporate / GST Billing
-          const SizedBox(height: 10),
-          Material(
-            color: FixKaroDesignSystem.heroSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CheckboxListTile(
-                  value: _isCorporate,
-                  onChanged: (val) => setState(() {
-                    _isCorporate = val ?? false;
-                    _gstinError = null;
-                  }),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text(
-                    'This is a corporate booking (GST invoice needed)',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroTheme.carbonBlack),
-                  ),
-                  subtitle: const Text(
-                    'Request a GST-compliant invoice for your company',
-                    style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
-                  ),
-                  dense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                ),
-                if (_isCorporate) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
-                        const Text('GSTIN', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText)),
-                        const SizedBox(height: 4),
-                        TextField(
-                          controller: _gstinController,
-                          textCapitalization: TextCapitalization.characters,
-                          maxLength: 15,
-                          style: const TextStyle(fontSize: 13, letterSpacing: 1.2, color: FixKaroTheme.carbonBlack),
-                          decoration: _inputDecoration('e.g. 29ABCDE1234F1Z5').copyWith(
-                            counterText: '',
-                            errorText: _gstinError,
-                          ),
-                          onChanged: (val) {
-                            if (_gstinError != null) {
-                              setState(() => _gstinError = null);
-                            }
-                          },
-                          onEditingComplete: () {
-                            final gstin = _gstinController.text.trim();
-                            if (gstin.isNotEmpty && !_gstinRegex.hasMatch(gstin)) {
-                              setState(() => _gstinError = 'Invalid GSTIN format. Must be 15 characters (e.g. 29ABCDE1234F1Z5)');
-                            }
-                          },
-                        ),
-                        if (_gstinError != null) ...[
-                          const SizedBox(height: 2),
-                          Text(_gstinError!, style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 10)),
-                        ],
-                        const SizedBox(height: 10),
-                        const Text('Company Name', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText)),
-                        const SizedBox(height: 4),
-                        TextField(
-                          controller: _companyNameController,
-                          style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
-                          decoration: _inputDecoration('e.g. Acme Pvt Ltd'),
-                        ),
-                        const SizedBox(height: 10),
-                        const Text('GST Billing Address (if different from service address)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText)),
-                        const SizedBox(height: 4),
-                        TextField(
-                          controller: _gstBillingAddressController,
-                          style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
-                          maxLines: 2,
-                          decoration: _inputDecoration('Registered company billing address...'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
           const SizedBox(height: 12),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -1855,18 +1750,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         if (_flatController.text.trim().isEmpty && _streetController.text.trim().isEmpty && _selectedAddress == null) {
                           setState(() => _errorMessage = 'Please provide complete service address details.');
                           return;
-                        }
-                        // Validate GSTIN if corporate
-                        if (_isCorporate) {
-                          final gstin = _gstinController.text.trim();
-                          if (gstin.isEmpty) {
-                            setState(() => _gstinError = 'GSTIN is required for corporate bookings');
-                            return;
-                          }
-                          if (!_gstinRegex.hasMatch(gstin)) {
-                            setState(() => _gstinError = 'Invalid GSTIN format. Must be 15 characters (e.g. 29ABCDE1234F1Z5)');
-                            return;
-                          }
                         }
                         setState(() {
                           _errorMessage = null;
@@ -2785,7 +2668,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       );
                     },
                     icon: const Icon(Icons.description_outlined, size: 15, color: FixKaroDesignSystem.brandOrange),
-                    label: const Text('View Official Tax Receipt', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandOrange, fontWeight: FontWeight.w600)),
+                    label: const Text('View receipt', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandOrange, fontWeight: FontWeight.w600)),
                   ),
                 ],
               ),

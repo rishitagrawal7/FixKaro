@@ -12,7 +12,6 @@ import '../../../../features/home/data/saved_services_repository.dart';
 import '../../../../features/home/data/home_repository.dart';
 import '../../../../core/services/localization_service.dart';
 import '../widgets/customer_web_responsive_container.dart';
-import '../../../../core/services/storage_service.dart';
 import 'customer_web_address_modal.dart';
 import 'customer_web_referral_modal.dart';
 
@@ -35,108 +34,6 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
     return '+91 ••••• •$last4';
   }
 
-  void _showGstDetailsDialog() {
-    final currentGst = FixKaroStorageService.instance.getString('user_gstin') ?? '';
-    final controller = TextEditingController(text: currentGst);
-    final formKey = GlobalKey<FormState>();
-
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Corporate / GSTIN Details',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close, color: Color(0xFF64748B)),
-                        onPressed: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Save your 15-character GST identification number for automated business invoicing.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: controller,
-                    textCapitalization: TextCapitalization.characters,
-                    maxLength: 15,
-                    style: const TextStyle(fontSize: 13, letterSpacing: 1.2, color: FixKaroDesignSystem.brandNavy),
-                    decoration: InputDecoration(
-                      labelText: 'GSTIN',
-                      labelStyle: const TextStyle(color: FixKaroDesignSystem.brandNavy),
-                      hintText: 'e.g. 29ABCDE1234F1Z5',
-                      hintStyle: const TextStyle(color: Color(0xFF64748B)),
-                      filled: true,
-                      fillColor: const Color(0xFFF8FAFC),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder)),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: FixKaroDesignSystem.brandNavy, width: 1.5)),
-                    ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) return null;
-                      final regex = RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$');
-                      if (!regex.hasMatch(val.trim())) return 'Invalid GSTIN format (15 characters)';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton(
-                        onPressed: () {
-                          if (formKey.currentState?.validate() == true) {
-                            FixKaroStorageService.instance.setString('user_gstin', controller.text.trim().toUpperCase());
-                            setState(() {});
-                            Navigator.of(ctx).pop();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('GSTIN details updated successfully!')),
-                            );
-                          }
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: FixKaroDesignSystem.brandOrange,
-                          foregroundColor: Colors.white,
-                          elevation: 2,
-                          shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
-                        ),
-                        child: const Text('Save Details', style: TextStyle(fontWeight: FontWeight.bold)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
   final ProfileRepository _profileRepository = ProfileRepository.instance;
   final BookingRepository _bookingRepository = BookingRepository.instance;
 
@@ -729,33 +626,6 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 ),
                 title: const Text('Refer & Earn Rewards', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
                 subtitle: const Text('Invite friends and earn rewards', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
-                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
-                tileColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Corporate / GSTIN Tile
-              ListTile(
-                onTap: _showGstDetailsDialog,
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.business_center_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
-                ),
-                title: const Text('Corporate / GST Billing Info', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: Text(
-                  FixKaroStorageService.instance.getString('user_gstin')?.isNotEmpty == true
-                      ? 'GSTIN: ${FixKaroStorageService.instance.getString("user_gstin")}'
-                      : 'Add GSTIN for business tax invoices',
-                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
-                ),
                 trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
                 tileColor: Colors.white,
                 shape: RoundedRectangleBorder(

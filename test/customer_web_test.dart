@@ -753,7 +753,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Modal closes and tracking view opens
-    expect(find.text('Booking Confirmed - Specialist Assigned'), findsOneWidget);
+    expect(find.text('Your Specialist is Assigned'), findsOneWidget);
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
@@ -836,7 +836,7 @@ void main() {
 
     // Verify coordinates card rendered
     expect(find.text('Vikram Singh'), findsWidgets);
-    expect(find.textContaining('28.55620, 77.15780'), findsOneWidget);
+    expect(find.text('Open in Google Maps'), findsOneWidget);
     expect(find.text('31 km/h'), findsOneWidget); // 8.5 * 3.6 = 30.6 -> 31 km/h
     expect(find.text('±12m'), findsOneWidget);
 
