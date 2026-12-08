@@ -1550,6 +1550,8 @@ class ProfileScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.of(context).pop();
                 repository.logout();
+                // Ends the session on the server too
+                AuthRepository.instance.logout();
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Logged out successfully.')),
                 );

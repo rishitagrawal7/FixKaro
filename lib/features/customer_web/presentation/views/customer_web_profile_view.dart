@@ -248,6 +248,31 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
     );
   }
 
+  Future<void> _confirmDeleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: const Text(
+          'This deletes your account and personal details, and cannot be undone. '
+          'You cannot delete an account that has active bookings.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep account')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete account', style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final result = await _profileRepository.deleteAccount();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message'] as String)));
+    if (result['success'] == true) widget.onLoggedOut?.call();
+  }
+
   void _showPreferencesDialog(dynamic profile) {
     bool notifs = profile.notificationsEnabled;
     String language = profile.preferredLanguage.isNotEmpty ? profile.preferredLanguage : 'English';
@@ -810,6 +835,14 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
 
               // Referral & Loyalty Card
               const SizedBox(height: 36),
+
+              Center(
+                child: TextButton(
+                  onPressed: _confirmDeleteAccount,
+                  child: const Text('Delete my account', style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+                ),
+              ),
+              const SizedBox(height: 8),
 
               // Logout Button
               SizedBox(

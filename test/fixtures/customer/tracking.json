@@ -1,8 +1,8 @@
 {
   "success": true,
   "data": {
-    "bookingId": "6dade822-78de-41aa-aba1-5ecf9c738eb9",
-    "bookingReference": "FXK-2026-892128",
+    "bookingId": "d20aa1b8-fdd5-45e3-88d3-86c184294013",
+    "bookingReference": "FXK-2026-396157",
     "bookingStatus": "ASSIGNED",
     "isAssigned": true,
     "worker": {
@@ -15,13 +15,13 @@
     "eta": {
       "estimatedMinutes": null,
       "distanceKm": null,
-      "calculatedAt": "2026-12-08T16:06:01.477Z",
+      "calculatedAt": "2026-12-08T16:21:02.549Z",
       "source": "LOCATION_UNAVAILABLE",
       "confidence": "LOW"
     },
     "lastKnownLocation": null,
     "workerLocation": null,
-    "lastUpdatedAt": "2026-12-08T16:06:01.038Z",
+    "lastUpdatedAt": "2026-12-08T16:21:01.029Z",
     "workerArrival": {
       "hasArrived": false,
       "arrivedAt": null,
@@ -31,7 +31,7 @@
     },
     "executionProgress": "NOT_STARTED",
     "customerConfirmedAt": null,
-    "startJobOtp": "3391",
-    "completionPin": "5690"
+    "startJobOtp": "9681",
+    "completionPin": "1056"
   }
 }

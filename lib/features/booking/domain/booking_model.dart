@@ -541,6 +541,8 @@ class BookingModel {
     this.expressFee = 0,
     this.amountDue,
     this.cancellationFee = 0,
+    this.beforePhotos = const [],
+    this.afterPhotos = const [],
   });
 
   final String id;
@@ -577,6 +579,22 @@ class BookingModel {
 
   /// Charged for cancelling once the professional is on the way.
   final double cancellationFee;
+
+  final List<String> beforePhotos;
+  final List<String> afterPhotos;
+
+  /// What cancelling now would cost, in words.
+  String get cancellationNotice {
+    final isPaid = paymentStatus == 'Paid Online';
+    if (statusEnum != BookingStatus.onTheWay || cancellationFee <= 0 || !isPaid) {
+      return isPaid
+          ? 'Cancelling now is free. ₹${totalPrice.toStringAsFixed(2)} will be refunded to your original payment method.'
+          : 'Cancelling now is free.';
+    }
+    final fee = cancellationFee > totalPrice ? totalPrice : cancellationFee;
+    return 'Your professional is already on the way, so a cancellation fee of ₹${fee.toStringAsFixed(2)} applies. '
+        '₹${(totalPrice - fee).toStringAsFixed(2)} will be refunded to your original payment method.';
+  }
 
   /// The booking number to show people.
   String get displayReference => bookingReference ?? id;
@@ -679,6 +697,8 @@ class BookingModel {
       expressFee: expressFee ?? this.expressFee,
       amountDue: amountDue ?? this.amountDue,
       cancellationFee: cancellationFee ?? this.cancellationFee,
+      beforePhotos: beforePhotos,
+      afterPhotos: afterPhotos,
     );
   }
 
@@ -716,6 +736,9 @@ class BookingModel {
       'cancellationFee': cancellationFee,
     };
   }
+
+  static List<String> _urls(Object? photos, String key) =>
+      photos is Map && photos[key] is List ? [for (final url in photos[key] as List) url.toString()] : const [];
 
   /// '10:00 AM - 12:00 PM', in the phone's own time zone.
   static String formatTimeSlot(DateTime? start, DateTime? end) {
@@ -802,6 +825,8 @@ class BookingModel {
       bookingReference: json['bookingReference'] as String?,
       expressFee: rupees('expressFeePaise') ?? (json['expressFee'] as num?)?.toDouble() ?? 0,
       amountDue: rupees('amountDuePaise') ?? (json['amountDue'] as num?)?.toDouble(),
+      beforePhotos: _urls(json['photos'], 'before'),
+      afterPhotos: _urls(json['photos'], 'after'),
       cancellationFee: rupees('cancellationFeePaise') ?? (json['cancellationFee'] as num?)?.toDouble() ?? 0,
       review: json['review'] != null
           ? BookingReview.fromJson(json['review'] as Map<String, dynamic>)

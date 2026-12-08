@@ -105,8 +105,8 @@ class CustomerSupportScreen extends StatelessWidget {
                     context,
                     title: 'Cancellation Policy & Support',
                     items: [
-                      'Free cancellation window (Up to 2 hours before slot)',
-                      'Cancellation fee policy for last-minute cancellations',
+                      'Cancelling is free until your professional is on the way',
+                      'After that, the fee is shown before you confirm',
                       'Disputing an unexpected booking cancellation by worker'
                     ],
                   ),

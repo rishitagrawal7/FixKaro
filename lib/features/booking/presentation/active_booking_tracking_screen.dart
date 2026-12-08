@@ -13,6 +13,8 @@ import 'booking_tracking_sheet.dart';
 import 'chat_screen.dart';
 import 'booking_receipt_dialog.dart';
 import 'extra_work_quotes_card.dart';
+import 'job_photos_card.dart';
+import 'safety_sheet.dart';
 import 'pay_online.dart';
 
 typedef BookingTrackingScreen = ActiveBookingTrackingScreen;
@@ -237,6 +239,13 @@ class _ActiveBookingTrackingScreenState
         return Scaffold(
           appBar: AppBar(
             title: Text('Booking ${booking.displayReference}'),
+            actions: [
+              IconButton(
+                tooltip: 'Safety',
+                icon: const Icon(Icons.shield_outlined),
+                onPressed: () => showSafetySheet(context, bookingId: booking.id),
+              ),
+            ],
           ),
           body: SafeArea(
             child: SingleChildScrollView(
@@ -352,7 +361,7 @@ class _ActiveBookingTrackingScreenState
                                           context: context,
                                           builder: (ctx) => AlertDialog(
                                             title: const Text('Cancel Booking?'),
-                                            content: const Text('Are you sure you want to cancel this booking?'),
+                                            content: Text('Are you sure you want to cancel this booking? ${booking.cancellationNotice}'),
                                             actions: [
                                               TextButton(
                                                 onPressed: () => Navigator.of(ctx).pop(false),
@@ -395,6 +404,7 @@ class _ActiveBookingTrackingScreenState
                       ],
 
                       ExtraWorkQuotesCard(booking: booking, refresh: _pollTick),
+                      JobPhotosCard(booking: booking),
 
                       // Customer Security Verification Card (Start OTP & Completion PIN)
                       if (hasStartOtp || hasEndOtp) ...[

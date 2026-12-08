@@ -9,6 +9,8 @@ import '../../../../features/booking/presentation/booking_receipt_dialog.dart';
 import 'customer_web_booking_details_modal.dart';
 import 'customer_web_support_modal.dart';
 import '../../../booking/presentation/extra_work_quotes_card.dart';
+import '../../../booking/presentation/job_photos_card.dart';
+import '../../../booking/presentation/safety_sheet.dart';
 import '../../../booking/presentation/pay_online.dart';
 import '../widgets/customer_web_responsive_container.dart';
 
@@ -550,6 +552,11 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                 ),
               ),
               IconButton(
+                tooltip: 'Safety',
+                icon: const Icon(Icons.shield_outlined),
+                onPressed: () => showSafetySheet(context, bookingId: booking.id),
+              ),
+              IconButton(
                 tooltip: 'Refresh Status',
                 onPressed: _isRefreshing ? null : _handleRefresh,
                 icon: _isRefreshing
@@ -737,6 +744,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                 // Doorstep Verification Codes (Start OTP & Completion PIN)
                 const SizedBox(height: 18),
                 ExtraWorkQuotesCard(booking: booking, refresh: _pollTick),
+                JobPhotosCard(booking: booking),
                 if (!statusEnum.isTerminal && statusEnum != BookingStatus.serviceCompleted) ...[
                   const SizedBox(height: 18),
                   Container(

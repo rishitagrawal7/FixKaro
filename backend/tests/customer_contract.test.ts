@@ -97,6 +97,8 @@ describe('What the customer app receives', () => {
     const bookings = (await prisma.booking.findMany({ where: { customerId }, select: { id: true } })).map((b) => b.id);
     await prisma.workerRating.deleteMany({ where: { bookingId: { in: bookings } } });
     await prisma.warrantyClaim.deleteMany({ where: { bookingId: { in: bookings } } });
+    await prisma.workerJobProof.deleteMany({ where: { bookingId: { in: bookings } } });
+    await prisma.customerSosIncident.deleteMany({ where: { customerId } });
     await prisma.booking.deleteMany({ where: { customerId } });
     await prisma.auditLog.deleteMany({ where: { OR: [{ actorId: { in: [userId, workerUserId] } }, { entityId: { in: bookings } }] } });
     await prisma.serviceArea.deleteMany({ where: { pincode } });
@@ -147,6 +149,25 @@ describe('What the customer app receives', () => {
     const tracking = await call('GET', `/api/v1/bookings/${bookingId}/tracking`);
     expect(tracking.json().data.worker.fullName).toBe('Ramesh Contract');
     matchFixture('tracking', tracking.json());
+  });
+
+  it('raises one SOS per emergency, for the customer\'s own booking only', async () => {
+    const first = await call('POST', '/api/v1/customer/sos', { bookingId });
+    expect(first.statusCode).toBe(201);
+    const again = await call('POST', '/api/v1/customer/sos', { bookingId });
+    expect(again.json().data.incidentId).toBe(first.json().data.incidentId);
+    expect(await prisma.customerSosIncident.findMany({ where: { customerId } }))
+      .toEqual([expect.objectContaining({ bookingId, workerId, status: 'ACTIVE', escalationLevel: 'CRITICAL_SOS' })]);
+    const other = await prisma.booking.findFirst({ where: { customerId: { not: customerId } } });
+    if (other) expect((await call('POST', '/api/v1/customer/sos', { bookingId: other.id })).statusCode).toBe(403);
+  });
+
+  it('shows the professional\'s photos to the customer', async () => {
+    await prisma.workerJobProof.create({
+      data: { bookingId, workerId: workerUserId, proofType: 'BEFORE_PHOTO', fileUrl: 'https://example.test/before.jpg' }
+    });
+    const details = await call('GET', `/api/v1/bookings/${bookingId}`);
+    expect(details.json().data.photos).toEqual({ before: ['https://example.test/before.jpg'], after: [] });
   });
 
   it('reschedules to the Indian local time the customer picked', async () => {

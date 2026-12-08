@@ -1,12 +1,12 @@
 {
   "success": true,
   "data": {
-    "id": "6dade822-78de-41aa-aba1-5ecf9c738eb9",
-    "bookingReference": "FXK-2026-892128",
+    "id": "d20aa1b8-fdd5-45e3-88d3-86c184294013",
+    "bookingReference": "FXK-2026-396157",
     "status": "CONFIRMED",
-    "scheduledStartTime": "2026-12-09T16:06:01.210Z",
-    "scheduledEndTime": "2026-12-09T17:06:01.210Z",
-    "createdAt": "2026-12-08T16:06:01.329Z",
+    "scheduledStartTime": "2026-12-09T16:21:01.586Z",
+    "scheduledEndTime": "2026-12-09T17:21:01.586Z",
+    "createdAt": "2026-12-08T16:21:02.009Z",
     "subtotalPaise": 119800,
     "discountPaise": 0,
     "expressFeePaise": 10000,
@@ -22,22 +22,22 @@
     "paymentMethod": "Pay on Completion",
     "refund": null,
     "address": {
-      "id": "fe0d4395-b59e-4d72-8307-4365264713d4",
+      "id": "b36813d2-764d-45f9-87eb-85cef9cf3a99",
       "label": "HOME",
       "houseFlat": "14-B",
       "streetArea": "Phool Bagh",
       "landmark": "Moti Mahal",
       "city": "Gwalior",
       "state": "Madhya Pradesh",
-      "pincode": "928048",
+      "pincode": "925667",
       "latitude": 26.21,
       "longitude": 78.17
     },
     "items": [
       {
-        "serviceId": "5c191f58-c3f1-48ee-904e-c1d44a1a7add",
-        "title": "Contract Tap Repair 1796745960409",
-        "categoryId": "77df8253-6c25-4059-95de-266448e6c57e",
+        "serviceId": "d1c5f379-0f4f-4054-89b5-3e1f263443f9",
+        "title": "Contract Tap Repair 1796746858019",
+        "categoryId": "17db2c0b-b46c-4972-9509-8d2b7e388a97",
         "durationMinutes": 60,
         "quantity": 2,
         "unitPricePaise": 59900
@@ -45,6 +45,10 @@
     ],
     "itemsCount": 1,
     "assignedProfessional": null,
+    "photos": {
+      "before": [],
+      "after": []
+    },
     "review": null
   }
 }

@@ -227,29 +227,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         ),
                       ),
                     ],
-                    if (isPaid) ...[
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.25)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.account_balance_wallet_outlined, color: FixKaroDesignSystem.successGreen, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Your payment, less any cancellation fee, will be refunded to your original payment method.',
-                                style: const TextStyle(color: FixKaroDesignSystem.successGreen, fontSize: 12, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                    const SizedBox(height: 16),
+                    Text(_booking.cancellationNotice, style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 24),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,

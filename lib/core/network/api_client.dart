@@ -164,42 +164,54 @@ class ApiClient {
     }
   }
 
-  Future<bool> _attemptRefreshToken() async {
+  /// Counts sessions the server has ended, so that screens can ask for a fresh login.
+  static final ValueNotifier<int> sessionExpired = ValueNotifier<int>(0);
+
+  static Future<bool>? _refreshing;
+
+  /// Every request that finds the token expired shares one refresh: the server treats a second
+  /// use of the same refresh token as theft and ends the session.
+  Future<bool> _attemptRefreshToken() => _refreshing ??= _refreshToken().whenComplete(() => _refreshing = null);
+
+  Future<bool> _refreshToken() async {
     final refreshToken = _storage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) {
       await _storage.clearAuthSession();
       return false;
     }
 
+    final http.Response response;
     try {
-      final response = await _httpClient
+      response = await _httpClient
           .post(
             Uri.parse(ApiConfig.refreshToken),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({'refreshToken': refreshToken}),
           )
           .timeout(ApiConfig.requestTimeout);
-
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-        if (decoded['success'] == true && decoded['data'] != null) {
-          final data = decoded['data'] as Map<String, dynamic>;
-          final newAccess = data['accessToken'] as String?;
-          final newRefresh = data['refreshToken'] as String?;
-          if (newAccess != null && newRefresh != null) {
-            await _storage.saveAuthTokens(
-              accessToken: newAccess,
-              refreshToken: newRefresh,
-            );
-            return true;
-          }
-        }
-      }
     } catch (e) {
+      // Offline is not logged out: the next request tries again
       debugPrint('ApiClient: Refresh token failed: $e');
+      return false;
     }
 
-    await _storage.clearAuthSession();
+    if (response.statusCode == 200) {
+      try {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = decoded['data'] as Map<String, dynamic>;
+        await _storage.saveAuthTokens(
+          accessToken: data['accessToken'] as String,
+          refreshToken: data['refreshToken'] as String,
+        );
+        return true;
+      } catch (e) {
+        debugPrint('ApiClient: Refresh token response was not understood: $e');
+      }
+    }
+    if (response.statusCode < 500 && response.statusCode != 429) {
+      await _storage.clearAuthSession();
+      sessionExpired.value++;
+    }
     return false;
   }
 

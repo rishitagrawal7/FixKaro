@@ -11,13 +11,16 @@ export const customerBookingInclude = {
 
 const sumPaise = (rows: Array<{ amountPaise: bigint | number }>) => rows.reduce((sum, r) => sum + Number(r.amountPaise), 0);
 
+const photoUrls = (proofs: any[] | undefined, type: string): string[] =>
+  (proofs ?? []).filter((p) => p.proofType === type).map((p) => p.fileUrl);
+
 /**
  * The one shape in which customers see a booking, in the list, the details and after booking.
  * `extras` come from tables with no relation to Booking.
  */
 export function toCustomerBooking(
   booking: any,
-  extras: { cash?: { status: string | null } | null; rating?: any } = {}
+  extras: { cash?: { status: string | null } | null; rating?: any; proofs?: any[] } = {}
 ) {
   const payments: any[] = booking.payments ?? [];
   const totalPaise = Number(booking.totalPaise);
@@ -99,6 +102,10 @@ export function toCustomerBooking(
           isVerified: worker.verificationStatus === 'VERIFIED'
         }
       : null,
+    photos: {
+      before: photoUrls(extras.proofs, 'BEFORE_PHOTO'),
+      after: photoUrls(extras.proofs, 'AFTER_PHOTO')
+    },
     review: extras.rating
       ? { rating: extras.rating.score, comment: extras.rating.reviewText ?? null, createdAt: extras.rating.createdAt }
       : null
@@ -110,9 +117,10 @@ export async function loadBookingExtras(prisma: any, bookingIds: string[]) {
   const where = { bookingId: { in: bookingIds } };
   const load = (model: string): Promise<any[]> =>
     typeof prisma[model]?.findMany === 'function' ? prisma[model].findMany({ where }) : Promise.resolve([]);
-  const [cash, ratings] = await Promise.all([load('cashCollection'), load('workerRating')]);
+  const [cash, ratings, proofs] = await Promise.all([load('cashCollection'), load('workerRating'), load('workerJobProof')]);
   return (bookingId: string) => ({
     cash: cash.find((c) => c.bookingId === bookingId) ?? null,
-    rating: ratings.find((r) => r.bookingId === bookingId) ?? null
+    rating: ratings.find((r) => r.bookingId === bookingId) ?? null,
+    proofs: proofs.filter((p) => p.bookingId === bookingId)
   });
 }

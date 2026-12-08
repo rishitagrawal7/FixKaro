@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/config/support_config.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../data/support_repository.dart';
@@ -95,8 +96,12 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Support ticket submitted successfully! Check My Tickets tab.')),
       );
-    } catch (_) {
-      if (mounted) setState(() => _isSubmitting = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e is ApiException ? e.message : 'Your ticket was not sent. Please try again.')),
+      );
     }
   }
 

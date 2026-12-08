@@ -228,27 +228,8 @@ class _BookingsListViewState extends State<BookingsListView> {
                         ],
                       ),
                     ),
-                    if (booking.paymentStatus == 'Paid Online' ||
-                        booking.paymentStatus == 'paid') ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Icon(Icons.info_outline,
-                              size: 14, color: FixKaroDesignSystem.warningAmber),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'A refund will be initiated if eligible.',
-                              style: Theme.of(dialogContext)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                      color: FixKaroDesignSystem.warningAmber),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                    const SizedBox(height: 8),
+                    Text(booking.cancellationNotice, style: Theme.of(dialogContext).textTheme.bodySmall),
                     const SizedBox(height: 12),
                     FixKaroInputField(
                       label: 'Cancellation Reason (Optional)',
