@@ -288,7 +288,6 @@ class _BookingsListViewState extends State<BookingsListView> {
                             BookingRepository.instance
                                 .cancelBooking(booking.id, reason: reason);
                             BookingRepository.instance.syncBookingsFromBackend();
-                            BookingRepository.instance.fetchPaymentHistory();
                             AnalyticsService.instance.logBookingCancelled(booking.id);
 
                             if (context.mounted) {
