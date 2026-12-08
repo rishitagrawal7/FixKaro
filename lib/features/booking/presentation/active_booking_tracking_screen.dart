@@ -673,12 +673,12 @@ class _ActiveBookingTrackingScreenState
                                       children: [
                                         Row(
                                           children: [
-                                            Text(
+                                            Flexible(child: Text(
                                               pro.name,
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .titleLarge,
-                                            ),
+                                            )),
                                             if (pro.isVerified) ...[
                                               const SizedBox(width: 6),
                                               const Icon(
@@ -702,7 +702,7 @@ class _ActiveBookingTrackingScreenState
                                               color: Colors.amber,
                                               size: 16,
                                             ),
-                                            Text(
+                                            Flexible(child: Text(
                                               ' ${pro.rating.toStringAsFixed(1)} (${pro.completedJobs} jobs done)',
                                               style: Theme.of(context)
                                                   .textTheme
@@ -710,7 +710,7 @@ class _ActiveBookingTrackingScreenState
                                                   ?.copyWith(
                                                     fontWeight: FontWeight.bold,
                                                   ),
-                                            ),
+                                            )),
                                           ],
                                         ),
                                       ],

@@ -130,6 +130,15 @@ describe('What the customer app receives', () => {
     expect(Number(saved.taxPaise)).toBe(21564);
   });
 
+  it('refuses a slot that has passed', async () => {
+    const res = await call('POST', '/api/v1/bookings', {
+      items: [{ serviceId, quantity: 1 }], addressId, paymentMethod: 'Pay on Completion',
+      scheduledStartTime: new Date(Date.now() - 3600000).toISOString()
+    });
+    expect(res.json().error.code).toBe('PAST_DATE_NOT_ALLOWED');
+    expect(await prisma.booking.count({ where: { customerId } })).toBe(1);
+  });
+
   it('lists and shows the same booking, with its professional', async () => {
     await prisma.booking.update({ where: { id: bookingId }, data: { workerId, status: 'ASSIGNED' } });
     const list = await call('GET', '/api/v1/bookings');

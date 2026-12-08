@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -225,6 +226,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   )
                 : LayoutBuilder(
                     builder: (context, constraints) {
+                      // Taller cards when the customer uses a larger system font
+                      final textScale = math.max(1.0, MediaQuery.textScalerOf(context).scale(16) / 16);
                       final crossAxisCount = constraints.maxWidth >= 900
                           ? 3
                           : (constraints.maxWidth >= 600 ? 2 : 1);
@@ -904,7 +907,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           crossAxisCount: crossAxisCount,
                                           crossAxisSpacing: 12,
                                           mainAxisSpacing: 12,
-                                          childAspectRatio: childAspectRatio,
+                                          childAspectRatio: childAspectRatio / textScale,
                                         ),
                                     itemCount: filteredServices.length,
                                     itemBuilder: (context, index) {
@@ -931,7 +934,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         crossAxisCount: whyCrossAxisCount,
                                         crossAxisSpacing: 10,
                                         mainAxisSpacing: 10,
-                                        childAspectRatio: whyChildAspectRatio,
+                                        childAspectRatio: whyChildAspectRatio / textScale,
                                         shrinkWrap: true,
                                         physics: const NeverScrollableScrollPhysics(),
                                         children: [

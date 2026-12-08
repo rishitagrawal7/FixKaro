@@ -23,7 +23,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final CartRepository _cartRepository = CartRepository.instance;
   final CouponRepository _couponRepository = CouponRepository.instance;
   UserAddress? _selectedAddress;
-  DateTime _selectedDate = DateTime.now();
+  DateTime _selectedDate = BookingRepository.instance.getAvailableDates().first;
   String _selectedTimeSlot = '09:00 AM - 11:00 AM';
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
   // Recipient state
@@ -1014,8 +1014,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
                                     children: [
                                       Text(
                                         'Apply Coupon',

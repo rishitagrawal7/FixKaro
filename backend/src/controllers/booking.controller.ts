@@ -496,6 +496,12 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     }
 
     const scheduledStart = new Date(scheduledStartTime);
+    if (new Date(scheduledStartTime).getTime() < Date.now() - 5 * 60 * 1000) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'PAST_DATE_NOT_ALLOWED', message: 'That time has already passed. Please pick a later slot.', requestId: request.id }
+      });
+    }
     // Customers book two-hour arrival slots
     const scheduledEnd = new Date(scheduledStart.getTime() + 2 * 60 * 60 * 1000);
 

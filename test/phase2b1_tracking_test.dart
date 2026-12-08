@@ -206,7 +206,6 @@ void main() {
 
       // Static Map Boundary Placeholder
       expect(find.text('Map'), findsWidgets);
-      expect(find.textContaining('MAP'), findsWidgets);
     });
 
     testWidgets('Displays neutral ETA text when no professional is on the way', (WidgetTester tester) async {

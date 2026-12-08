@@ -734,7 +734,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'GST / Taxes (5%)',
+                                      'Taxes & GST',
                                       style: Theme.of(context).textTheme.bodyMedium,
                                     ),
                                   ),
