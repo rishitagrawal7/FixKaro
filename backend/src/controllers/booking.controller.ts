@@ -25,7 +25,8 @@ import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { getBusinessConfig } from '../config/businessRules.config.js';
 import { recordWorkerEarning } from '../services/worker-earnings.service.js';
-import { isCashConfirmed, PAID_ONLINE_STATUSES, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
+import { customerBookingInclude, loadBookingExtras, toCustomerBooking } from '../services/customer-booking-view.service.js';
+import { isCashConfirmed, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { validateMagicBytes } from '../utils/file-upload.js';
@@ -126,8 +127,8 @@ export function parseSlotToDateTimes(dateStr: string, slotStr: string): { startT
     if (s) { startHour = s.h; startMin = s.m; }
     if (e) { endHour = e.h; endMin = e.m; }
   }
-  const startTime = new Date(`${dateStr}T${String(startHour).padStart(2, '0')}:${String(startMin).padStart(2, '0')}:00Z`);
-  const endTime = new Date(`${dateStr}T${String(endHour).padStart(2, '0')}:${String(endMin).padStart(2, '0')}:00Z`);
+  const startTime = new Date(`${dateStr}T${String(startHour).padStart(2, '0')}:${String(startMin).padStart(2, '0')}:00+05:30`);
+  const endTime = new Date(`${dateStr}T${String(endHour).padStart(2, '0')}:${String(endMin).padStart(2, '0')}:00+05:30`);
   return { startTime, endTime };
 }
 
@@ -602,9 +603,11 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       throw createErr;
     }
 
+    const saved = await findBookingByIdOrReference(prisma, newBooking.id, customerBookingInclude);
     const responsePayload = {
       success: true,
       data: {
+        ...(saved?.address ? toCustomerBooking(saved) : {}),
         id: newBooking.id,
         bookingReference: newBooking.bookingReference,
         status: newBooking.status,
@@ -658,16 +661,7 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
   const { id } = parseResult.data;
   const prisma = getPrisma();
 
-  const booking = await findBookingByIdOrReference(prisma, id, {
-    customer: true,
-    address: true,
-    bookingItems: {
-      include: {
-        service: true
-      }
-    },
-    payments: true
-  });
+  const booking = await findBookingByIdOrReference(prisma, id, customerBookingInclude);
 
   if (!booking) {
     return reply.status(404).send({
@@ -698,40 +692,11 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
       request.log.error({ err, bookingId: booking.id }, 'Could not issue job OTPs');
       return null;
     });
-  const totalPaiseNum = Number(booking.totalPaise);
-  const paidPaise = ((booking.payments ?? []) as Array<{ status: string; amountPaise: bigint }>)
-    .filter((p) => (PAID_ONLINE_STATUSES as string[]).includes(p.status))
-    .reduce((sum, p) => sum + Number(p.amountPaise), 0);
-  const amountDuePaise = await isCashConfirmed(prisma, booking.id) ? 0 : Math.max(0, totalPaiseNum - paidPaise);
+  const extrasOf = await loadBookingExtras(prisma, [booking.id]);
 
   return reply.status(200).send({
     success: true,
-    data: {
-      id: booking.id,
-      bookingReference: booking.bookingReference,
-      status: booking.status,
-      ...(otps ?? {}),
-      scheduledStartTime: booking.scheduledStartTime,
-      scheduledEndTime: booking.scheduledEndTime,
-      subtotalPaise: Number(booking.subtotalPaise),
-      taxPaise: Number(booking.taxPaise),
-      discountPaise: Number(booking.discountPaise),
-      totalPaise: totalPaiseNum,
-      totalRupees: Number((totalPaiseNum / 100).toFixed(2)),
-      amountDuePaise,
-      address: {
-        houseFlat: booking.address.houseFlat,
-        streetArea: booking.address.streetArea,
-        pincode: booking.address.pincode,
-        city: booking.address.city
-      },
-      items: booking.bookingItems.map((item: any) => ({
-        serviceId: item.serviceId,
-        title: item.service.title,
-        quantity: item.quantity,
-        unitPricePaise: Number(item.unitPricePaise)
-      }))
-    }
+    data: { ...toCustomerBooking(booking, extrasOf(booking.id)), ...(otps ?? {}) }
   });
 }
 
@@ -782,28 +747,12 @@ export async function getCustomerBookingsHandler(request: FastifyRequest, reply:
       orderBy: { createdAt: 'desc' },
       skip,
       take: limit,
-      include: {
-        address: true,
-        bookingItems: {
-          include: { service: true }
-        }
-      }
+      include: customerBookingInclude
     })
   ]);
 
-  const formatted = bookings.map(b => {
-    const totalNum = Number(b.totalPaise);
-    return {
-      id: b.id,
-      bookingReference: b.bookingReference,
-      status: b.status,
-      scheduledStartTime: b.scheduledStartTime,
-      totalPaise: totalNum,
-      totalRupees: Number((totalNum / 100).toFixed(2)),
-      itemsCount: b.bookingItems.length,
-      address: `${b.address.houseFlat}, ${b.address.streetArea}, ${b.address.city}`
-    };
-  });
+  const extrasOf = await loadBookingExtras(prisma, bookings.map((b) => b.id));
+  const formatted = bookings.map((b) => toCustomerBooking(b, extrasOf(b.id)));
 
   return reply.status(200).send({
     success: true,
@@ -906,6 +855,9 @@ export async function submitBookingReviewHandler(request: FastifyRequest, reply:
 
   // 5. If a worker was assigned, persist WorkerRating record and recalculate worker's ratingAvg
   let assignedWorkerId = (booking as any).assignedWorkerId || null;
+  if (!assignedWorkerId && booking.workerId && typeof (prisma as any).workerProfile?.findUnique === 'function') {
+    assignedWorkerId = (await prisma.workerProfile.findUnique({ where: { id: booking.workerId } }))?.userId ?? null;
+  }
   if (!assignedWorkerId && (prisma as any).auditLog) {
     const assignmentLog = await (prisma as any).auditLog.findFirst({
       where: {
@@ -1232,8 +1184,8 @@ export function parseSlotTimeRange(dateStr: string, slotStr: string): { start: D
   if (endAmPm.toUpperCase() === 'PM' && endH < 12) endH += 12;
   if (endAmPm.toUpperCase() === 'AM' && endH === 12) endH = 0;
 
-  const start = new Date(`${dateStr}T${String(startH).padStart(2, '0')}:${String(startM).padStart(2, '0')}:00.000Z`);
-  const end = new Date(`${dateStr}T${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}:00.000Z`);
+  const start = new Date(`${dateStr}T${String(startH).padStart(2, '0')}:${String(startM).padStart(2, '0')}:00.000+05:30`);
+  const end = new Date(`${dateStr}T${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}:00.000+05:30`);
   return { start, end };
 }
 
@@ -1535,6 +1487,13 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
     });
   }
 
+  if (parseSlotToDateTimes(newScheduledDate, newScheduledSlot).startTime.getTime() <= Date.now()) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'PAST_DATE_NOT_ALLOWED', message: 'That time slot has already started. Please pick a later one.', requestId: request.id }
+    });
+  }
+
   const oldScheduledDate = (booking as any).scheduledDate
     ? (booking as any).scheduledDate.toISOString().split('T')[0]
     : (booking.scheduledStartTime ? booking.scheduledStartTime.toISOString().split('T')[0] : null);
@@ -1566,7 +1525,7 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
       },
       orderBy: { createdAt: 'desc' }
     });
-    assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId || null;
+    assignedWorkerId = (assignmentLog?.newState as any)?.workerUserId || assignmentLog?.actorId || null;
   }
 
   // Pre-flight & race-condition conflict check immediately before reschedule

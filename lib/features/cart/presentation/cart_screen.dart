@@ -1,4 +1,3 @@
-import '../../../core/services/app_config_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -29,15 +28,8 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   void _showEditItemSheet(CartItem item) {
-    String selectedOption = item.selectedOption;
     int quantity = item.quantity;
     final noteController = TextEditingController(text: item.customNote ?? '');
-
-    final availableOptions = [
-      'Standard Service',
-      'Express Service (+₹${AppConfigService.instance.expressSurcharge.toInt()})',
-      'Inspection & Consultation',
-    ];
 
     showModalBottomSheet(
       context: context,
@@ -80,37 +72,6 @@ class _CartScreenState extends State<CartScreen> {
                   const SizedBox(height: FixKaroDesignSystem.spacingMd),
 
                   Text(
-                    'Select Customization / Option',
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: availableOptions.map((opt) {
-                      final isSelected = opt == selectedOption;
-                      return ChoiceChip(
-                        label: Text(opt),
-                        selected: isSelected,
-                        selectedColor: FixKaroTheme.softFawn,
-                        labelStyle: TextStyle(
-                          color: isSelected
-                              ? FixKaroDesignSystem.cardSurface
-                              : FixKaroTheme.carbonBlack,
-                        ),
-                        onSelected: (selected) {
-                          if (selected) {
-                            setModalState(() {
-                              selectedOption = opt;
-                            });
-                          }
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
-
-                  Text(
                     'Quantity',
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
@@ -138,7 +99,7 @@ class _CartScreenState extends State<CartScreen> {
                       ),
                       IconButton.outlined(
                         icon: const Icon(Icons.add_rounded),
-                        onPressed: quantity < 99
+                        onPressed: quantity < CartRepository.maxQuantity
                             ? () {
                                 setModalState(() {
                                   quantity++;
@@ -169,7 +130,6 @@ class _CartScreenState extends State<CartScreen> {
                       onPressed: () {
                         _cartRepository.updateCartItem(
                           item.id,
-                          selectedOption: selectedOption,
                           quantity: quantity,
                           customNote: noteController.text.trim().isEmpty
                               ? null
@@ -385,22 +345,7 @@ class _CartScreenState extends State<CartScreen> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          'Estimated Service Fee',
-                                          style: Theme.of(context).textTheme.bodyMedium,
-                                        ),
-                                      ),
-                                      Text(
-                                        '₹${pricing.serviceFee.toStringAsFixed(2)}',
-                                        style: Theme.of(context).textTheme.bodyMedium,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Taxes & Regulatory Fees (5% GST)',
+                                          'Taxes & GST (18%)',
                                           style: Theme.of(context).textTheme.bodyMedium,
                                         ),
                                       ),

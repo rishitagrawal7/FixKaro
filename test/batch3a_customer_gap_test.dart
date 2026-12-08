@@ -11,6 +11,8 @@ import 'package:fixkaro_app/features/home/data/home_repository.dart';
 import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 
+import 'support/fake_server.dart';
+
 BookingModel _createTestBooking({
   required String id,
   required BookingStatus status,
@@ -77,7 +79,7 @@ void main() {
   });
 
   group('Batch 3A — Warranty Claim UI (6.2)', () {
-    testWidgets('WarrantyClaimSheet renders warranty details and allows inputting defect description', (tester) async {
+    testWidgets('WarrantyClaimSheet renders warranty details and allows inputting defect description', (tester) => withServer({'/warranty-eligibility': {'isEligible': true, 'daysRemaining': 25}}, () async {
       final completedBooking = _createTestBooking(
         id: 'FK-20261028-COMPLETED',
         status: BookingStatus.serviceCompleted,
@@ -106,7 +108,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Water began dripping profusely from the replaced mixer tap valve.'), findsOneWidget);
-    });
+    }));
   });
 
   group('Batch 3A — Bookings Pagination & Claim Warranty Button (5.1 & 6.2)', () {

@@ -197,7 +197,8 @@ void main() {
       // Professional details card
       expect(find.text('Assigned Service Specialist'), findsOneWidget);
       expect(find.text('Ramesh Sharma'), findsWidgets);
-      expect(find.text('Call Specialist'), findsOneWidget);
+      // No call button: there is no masked-number service to call through
+      expect(find.text('Call Specialist'), findsNothing);
       expect(find.text('In-App Chat'), findsOneWidget);
 
       // ETA card

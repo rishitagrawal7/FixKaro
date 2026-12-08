@@ -122,12 +122,9 @@ void main() {
       final pricing = repo.calculatePricing();
 
       expect(pricing.basePrice, equals(598.0));
-      expect(pricing.serviceFee, equals(49.0));
-      // Subtotal = 598 + 49 = 647.0
-      // GST 5% = 32.35
-      // Total = 679.35
-      expect(pricing.tax, equals(32.35));
-      expect(pricing.totalAmount, equals(679.35));
+      expect(pricing.serviceFee, equals(0));
+      expect(pricing.tax, equals(107.64)); // 18% of 598
+      expect(pricing.totalAmount, equals(705.64));
     });
   });
 

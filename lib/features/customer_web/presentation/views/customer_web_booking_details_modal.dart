@@ -73,6 +73,16 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
     super.initState();
     _booking = widget.booking;
     _initCountdown();
+    _refresh();
+  }
+
+  /// Loads the live details: the codes, the professional and the payment.
+  Future<void> _refresh() async {
+    await BookingRepository.instance.refreshLiveBooking(widget.booking.id);
+    final fresh = BookingRepository.instance.bookingsNotifier.value
+        .where((b) => b.id == widget.booking.id)
+        .firstOrNull;
+    if (mounted && fresh != null) setState(() => _booking = fresh);
   }
 
   @override
@@ -678,13 +688,11 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
     final isCompleted = statusEnum == BookingStatus.serviceCompleted;
     final isCancelled = statusEnum == BookingStatus.cancelled;
 
-    final base = _booking.basePrice > 0
-        ? _booking.basePrice
-        : (double.tryParse(_booking.service.price.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 299.0);
+    final base = _booking.basePrice;
     final discount = _booking.discountAmount;
-    final fee = _booking.serviceFee;
-    final tax = _booking.tax > 0 ? _booking.tax : (base * 0.18);
-    final total = _booking.totalPrice > 0 ? _booking.totalPrice : (base + fee + tax - discount);
+    final fee = _booking.expressFee;
+    final tax = _booking.tax;
+    final total = _booking.totalPrice;
 
     return Column(
       children: [
@@ -987,7 +995,11 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    '${_booking.assignedProfessional?.rating.toStringAsFixed(1) ?? '4.9'} • Background Checked & Verified',
+                                    [
+                                      if ((_booking.assignedProfessional?.rating ?? 0) > 0)
+                                        _booking.assignedProfessional!.rating.toStringAsFixed(1),
+                                      if (_booking.assignedProfessional?.isVerified ?? false) 'ID verified by FixKaro',
+                                    ].join(' • '),
                                     style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -1269,10 +1281,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
     }
   }
 
-  String _getStartOtp() {
-    final seed = _booking.id.hashCode.abs() % 9000 + 1000;
-    return seed.toString();
-  }
+  String _getStartOtp() => _booking.effectiveStartOtp.isEmpty ? '----' : _booking.effectiveStartOtp;
 
   Color _getStatusColor(BookingStatus status) {
     switch (status) {
@@ -1597,10 +1606,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
   // ── Feature 14: Technician Profile / Trust Information Dialog ─────────────
   void _showTechnicianProfileDialog(BuildContext context) {
     final prof = _booking.assignedProfessional;
-    final name = prof?.name ?? 'FixKaro Verified Specialist';
-    final rating = prof?.rating.toStringAsFixed(1) ?? '4.9';
-    final completedJobs = prof?.completedJobs ?? 145;
-    final phone = prof?.phone ?? '+91 98765 43210';
+    if (prof == null) return;
+    final name = prof.name;
+    final rating = prof.rating > 0 ? '${prof.rating.toStringAsFixed(1)} rating' : 'New on FixKaro';
+    final completedJobs = prof.completedJobs;
     final specialty = _booking.service.name;
 
     showDialog<void>(
@@ -1653,7 +1662,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                             children: [
                               const Icon(Icons.star_rounded, color: FixKaroDesignSystem.warningAmber, size: 16),
                               const SizedBox(width: 4),
-                              Text('$rating rating', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                              Text(rating, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                               const SizedBox(width: 8),
                               Text('•  $completedJobs jobs completed', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                             ],
@@ -1668,11 +1677,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 const SizedBox(height: 12),
                 const Text('Trust & Verification', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                 const SizedBox(height: 10),
-                _trustBadge(Icons.verified_rounded, 'FixKaro Certified Partner', 'Passed 3-tier technical assessment & safety standards'),
-                const SizedBox(height: 8),
-                _trustBadge(Icons.shield_outlined, 'Police Background Verified', 'Government ID verification and background clearance confirmed'),
-                const SizedBox(height: 8),
-                _trustBadge(Icons.thumb_up_alt_outlined, 'Top Rated in Your Area', 'Maintains 98% customer satisfaction score across 100+ visits'),
+                if (prof.isVerified)
+                  _trustBadge(Icons.verified_rounded, 'ID verified', 'FixKaro has checked this professional\'s identity documents')
+                else
+                  _trustBadge(Icons.info_outline_rounded, 'Verification in progress', 'Contact support if you have any concern'),
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -1684,13 +1692,6 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Contact Phone', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                          Text(phone, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
-                        ],
-                      ),
                       TextButton.icon(
                         onPressed: () {
                           Navigator.of(ctx).pop();

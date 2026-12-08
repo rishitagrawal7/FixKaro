@@ -266,8 +266,8 @@ void main() {
 
       expect(financials.serviceTotal, equals(500.0));
       expect(financials.serviceFee, equals(49.0));
-      expect(financials.tax, equals(27.45)); // 5% of 549 = 27.45
-      expect(financials.paymentAmount, equals(576.45));
+      expect(financials.tax, equals(98.82)); // 18% of 549
+      expect(financials.paymentAmount, equals(647.82));
 
       // Worker gross is 500. Commission is 15% of 500 = 75. Worker net = 425.
       expect(financials.platformCommission, equals(75.0));

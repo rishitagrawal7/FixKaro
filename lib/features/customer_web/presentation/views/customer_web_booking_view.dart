@@ -1,3 +1,4 @@
+import '../../../../core/services/app_config_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,7 +6,6 @@ import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/data/coupon_repository.dart';
-import '../../../../features/booking/domain/coupon_model.dart';
 import '../../../../features/booking/data/payment_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/domain/payment_model.dart';
@@ -13,8 +13,6 @@ import '../../../../features/booking/domain/pricing_engine.dart';
 import '../../../../features/booking/presentation/booking_receipt_dialog.dart';
 import '../../../../features/home/data/home_repository.dart';
 import '../../../../features/profile/data/notification_repository.dart';
-import '../../data/loyalty_repository.dart';
-import '../../data/wallet_repository.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/auth_repository.dart';
 import 'customer_web_address_modal.dart';
@@ -42,14 +40,17 @@ class CustomerWebBookingView extends StatefulWidget {
   @override
   State<CustomerWebBookingView> createState() => _CustomerWebBookingViewState();
 }
+/// The booking exists already; only its payment is being retried.
+class _AlreadyBooked implements Exception {
+  const _AlreadyBooked();
+}
+
 class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   final BookingRepository _bookingRepository = BookingRepository.instance;
   int _currentStep = 0;
   late PopularService _currentService;
   String _selectedOption = 'Standard Service';
-  final Set<String> _selectedAddons = {};
   int _quantity = 1;
-  AssignedProfessional? _selectedSpecialist;
   UserAddress? _selectedAddress;
   bool _isCheckingServiceability = false;
   bool? _isServiceable;
@@ -89,8 +90,14 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   double _discountAmount = 0.0;
   String? _couponError;
   bool _isValidatingCoupon = false;
-  bool _useWallet = false;
-  int _loyaltyCoinsToRedeem = 0;
+  /// The server's price for this booking; null until it has been asked.
+  BookingQuote? _quote;
+  String? _quoteError;
+  bool _isQuoting = false;
+
+  /// Created but not yet paid for: a retry must pay for this one, not book again.
+  BookingModel? _unpaidBooking;
+  String? _idempotencyKey;
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
   bool _isSubmitting = false;
   String? _errorMessage;
@@ -174,7 +181,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           _currentService = _currentService.copyWith(
             name: title,
             description: description,
-            price: basePriceRupees != null ? 'Starting ₹$basePriceRupees' : _currentService.price,
+            price: basePriceRupees != null ? '₹${basePriceRupees.round()}' : _currentService.price,
             duration: durationMinutes != null ? '$durationMinutes mins' : _currentService.duration,
           );
         });
@@ -311,33 +318,57 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         });
       } else {
         setState(() {
-          _isServiceable = true;
-          _serviceabilityMessage = 'Serviceable: FixKaro specialists serve this location.';
+          _isServiceable = null;
+          _serviceabilityMessage = 'Could not check this PIN code. Please try again.';
           _isCheckingServiceability = false;
         });
       }
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _isServiceable = true;
-        _serviceabilityMessage = 'Serviceable: FixKaro specialists serve this location.';
+        _isServiceable = null;
+        _serviceabilityMessage = 'Could not check this PIN code. Please try again.';
         _isCheckingServiceability = false;
       });
     }
   }
-  double _computeUnitPrice() {
-    final base = PricingEngine.parsePriceString(_currentService.price);
-    var extra = 0.0;
-    if (_selectedOption.contains('Express')) {
-      extra += 100.0;
+  double _computeUnitPrice() => PricingEngine.parsePriceString(_currentService.price);
+  bool get _isExpress => _selectedOption.contains('Express');
+  List<Map<String, dynamic>> get _orderItems => [
+        if (widget.cartItems?.isNotEmpty ?? false)
+          for (final item in widget.cartItems!) {'serviceId': item.service.id, 'quantity': item.quantity}
+        else
+          {'serviceId': _currentService.id, 'quantity': _quantity},
+      ];
+
+  /// Asks the server what this booking will cost. Returns whether it answered.
+  Future<bool> _loadQuote() async {
+    final addressId = _selectedAddress?.id ?? '';
+    if (addressId.isEmpty || addressId.startsWith('addr-')) return false;
+    setState(() {
+      _quote = null;
+      _quoteError = null;
+      _isQuoting = true;
+    });
+    try {
+      final quote = await _bookingRepository.fetchBookingQuoteFromApi(
+        items: _orderItems,
+        addressId: addressId,
+        couponCode: _appliedCoupon,
+        isExpress: _isExpress,
+      );
+      if (mounted) setState(() => _quote = quote);
+      return true;
+    } catch (e) {
+      if (mounted) {
+        setState(() => _quoteError = e is ApiException
+            ? e.message.replaceFirst('EXPRESS_NOT_SUPPORTED: ', '')
+            : 'Could not get the price. Please check your connection.');
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _isQuoting = false);
     }
-    if (_selectedAddons.contains('Spare Parts Pre-check')) {
-      extra += 99.0;
-    }
-    if (_selectedAddons.contains('Deep Cleaning & Sanitization')) {
-      extra += 149.0;
-    }
-    return base + extra;
   }
   double _computeSubtotal() {
     if (widget.cartItems != null && widget.cartItems!.isNotEmpty) {
@@ -345,34 +376,18 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     }
     return _computeUnitPrice() * _quantity;
   }
+  /// The server's price, or an estimate by the same formula until it is known.
   PriceBreakdown _computeBreakdown() {
-    // Use PricingEngine.calculateForItems when multi-cart is active so the
-    // exact same calculation path is taken as CartRepository.calculatePricing()
-    // on the mobile side — guarantees parity of serviceFee, GST and coupon.
-    if (widget.cartItems != null && widget.cartItems!.isNotEmpty) {
-      return PricingEngine.calculateForItems(
-        widget.cartItems!.map((i) => (itemTotal: i.itemTotal)),
-        discountAmount: _discountAmount,
-        couponCode: _appliedCoupon,
-      );
-    }
-    final subtotal = _computeSubtotal();
+    final quote = _quote;
+    if (quote != null) return quote.toBreakdown(couponCode: _appliedCoupon);
     return PricingEngine.calculate(
-      basePrice: subtotal,
+      basePrice: _computeSubtotal(),
       discountAmount: _discountAmount,
       couponCode: _appliedCoupon,
     );
   }
-  double _computePayableAmount() {
-    final breakdown = _computeBreakdown();
-    final net = PricingEngine.calculateNetPayable(
-      totalAmount: breakdown.totalAmount,
-      walletBalance: WalletRepository.instance.currentBalance,
-      useWallet: _useWallet,
-      loyaltyCoinsToRedeem: _loyaltyCoinsToRedeem,
-    );
-    return net['finalPayable'] ?? 0.0;
-  }
+
+  double _computePayableAmount() => _computeBreakdown().totalAmount;
   Future<void> _applyCoupon() async {
     final code = _couponController.text.trim().toUpperCase();
     if (code.isEmpty) return;
@@ -380,85 +395,15 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       _isValidatingCoupon = true;
       _couponError = null;
     });
-    final subtotal = _computeSubtotal();
-    // First validate with backend server for authoritative eligibility, per-user limits, and expiry
-    CouponValidationResult? serverResult;
-    bool isNetworkError = false;
-    try {
-      serverResult = await CouponRepository.instance.validateCoupon(code, subtotal);
-    } catch (_) {
-      isNetworkError = true;
-    }
+    final result = await CouponRepository.instance.validateCoupon(code, _computeSubtotal());
     if (!mounted) return;
-    if (serverResult != null) {
-      if (serverResult.isValid) {
-        setState(() {
-          _appliedCoupon = code;
-          _discountAmount = serverResult!.discountAmount;
-          _couponError = null;
-          _isValidatingCoupon = false;
-        });
-        return;
-      } else {
-        // Authoritative server rejection: check if it was due to genuine network error
-        final msgLower = (serverResult.message ?? '').toLowerCase();
-        isNetworkError = msgLower.contains('network') || msgLower.contains('internet') || msgLower.contains('connection') || msgLower.contains('socketexception') || msgLower.contains('request failed') || msgLower.contains('unable to');
-        if (!isNetworkError || kReleaseMode) {
-          // Explicit coupon rejection OR release build: Immediately reject
-          setState(() {
-            _appliedCoupon = null;
-            _discountAmount = 0.0;
-            _couponError = serverResult!.message;
-            _isValidatingCoupon = false;
-          });
-          return;
-        }
-      }
-    }
-    // Offline / test fallback ONLY in debug mode and ONLY on genuine network failure
-    if (!kReleaseMode && isNetworkError) {
-      if (code == 'FIXKARO150') {
-        if (subtotal < 500) {
-          setState(() {
-            _couponError = 'FIXKARO150 requires a minimum order of ₹500';
-            _appliedCoupon = null;
-            _discountAmount = 0.0;
-            _isValidatingCoupon = false;
-          });
-          return;
-        }
-        setState(() {
-          _appliedCoupon = code;
-          _discountAmount = 150.0;
-          _couponError = null;
-          _isValidatingCoupon = false;
-        });
-        return;
-      } else if (code == 'FIXKARO50') {
-        setState(() {
-          _appliedCoupon = code;
-          _discountAmount = 50.0;
-          _couponError = null;
-          _isValidatingCoupon = false;
-        });
-        return;
-      } else if (code == 'WELCOME10') {
-        final discount = (subtotal * 0.10).clamp(0.0, 100.0);
-        setState(() {
-          _appliedCoupon = code;
-          _discountAmount = double.parse(discount.toStringAsFixed(2));
-          _couponError = null;
-          _isValidatingCoupon = false;
-        });
-        return;
-      }
-    }
     setState(() {
-      _appliedCoupon = null;
-      _discountAmount = 0.0;
-      _couponError = serverResult?.message ?? 'Coupon validation failed. Please check connection.';
+      _appliedCoupon = result.isValid ? code : null;
+      _discountAmount = result.isValid ? result.discountAmount : 0.0;
+      _couponError = result.isValid ? null : result.message;
       _isValidatingCoupon = false;
     });
+    if (result.isValid) await _loadQuote();
   }
   void _removeCoupon() {
     setState(() {
@@ -467,6 +412,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       _couponError = null;
       _couponController.clear();
     });
+    _loadQuote();
   }
   Future<void> _handleConfirmBooking() async {
     if (_isSubmitting) return;
@@ -572,6 +518,20 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         return;
       }
     }
+    if (!isFlutterTest && _quote == null) {
+      final shown = _computePayableAmount();
+      final answered = await _loadQuote();
+      if (!mounted) return;
+      if (!answered || (_computePayableAmount() - shown).abs() >= 0.5) {
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = answered
+              ? 'The final price is ₹${_computePayableAmount().toStringAsFixed(2)}. Please confirm again.'
+              : _quoteError ?? 'Could not get the price. Please try again.';
+        });
+        return;
+      }
+    }
     try {
       final breakdown = _computeBreakdown();
       final payable = _computePayableAmount();
@@ -590,9 +550,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         callBeforeArriving: _callBeforeArriving,
         gateInstructions: _gateController.text.trim().isEmpty ? null : _gateController.text.trim(),
         houseNotes: [
-          'Tier: $_selectedOption (Qty: $_quantity)',
-          if (_selectedAddons.isNotEmpty) 'Add-ons: ${_selectedAddons.join(", ")}',
-          if (_appliedCoupon != null && _appliedCoupon!.isNotEmpty) 'Coupon: $_appliedCoupon',
           if (_houseNotesController.text.trim().isNotEmpty) _houseNotesController.text.trim(),
           if (_emergencyContactController.text.trim().isNotEmpty)
             'Emergency Contact: ${_emergencyContactController.text.trim()}',
@@ -634,45 +591,23 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             );
       BookingModel confirmedBooking;
       try {
-        final items = hasMultiCart
-            ? widget.cartItems!.map((item) => {
-                'serviceId': item.service.id,
-                'name': item.service.name,
-                'quantity': item.quantity,
-                'unitPricePaise': (item.unitPrice * 100).round(),
-              }).toList()
-            : [
-                {
-                  'serviceId': configuredService.id,
-                  'name': configuredService.name,
-                  'quantity': _quantity,
-                  'unitPricePaise': (_computeUnitPrice() * 100).round(),
-                }
-              ];
+        if (_unpaidBooking != null) throw const _AlreadyBooked();
         final scheduledStart = _isCustomSlot && _customSlotDateTime != null
             ? _customSlotDateTime! // custom slot already has the exact hour:minute
             : _applyTimeSlotToDate(bookingDate, _selectedTimeSlot);
         final responseMap = await _bookingRepository.createBookingFromApi(
-          items: items,
+          items: _orderItems,
           addressId: addressToUse.id,
           scheduledStartTime: scheduledStart,
           couponCode: _appliedCoupon,
           paymentMethod: _selectedPaymentMethod.displayName,
-          isExpress: _selectedOption.contains('Express'),
+          isExpress: _isExpress,
+          idempotencyKey: _idempotencyKey ??= 'web-${DateTime.now().microsecondsSinceEpoch}-${addressToUse.id}',
         );
         final data = (responseMap.containsKey('data') && responseMap['data'] is Map<String, dynamic>)
             ? (responseMap['data'] as Map<String, dynamic>)
             : responseMap;
         confirmedBooking = BookingModel.fromJson({
-          'assignedProfessional': _selectedSpecialist != null ? {
-            'id': _selectedSpecialist!.id,
-            'name': _selectedSpecialist!.name,
-            'phone': _selectedSpecialist!.phone,
-            'rating': _selectedSpecialist!.rating,
-            'completedJobs': _selectedSpecialist!.completedJobs,
-            'isVerified': _selectedSpecialist!.isVerified,
-            'category': _selectedSpecialist!.category,
-          } : null,
           ...data,
           'service': configuredService.toJson(),
           'address': addressToUse.toJson(),
@@ -686,6 +621,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           'recipient': recipient.toJson(),
           'instructions': instructions.toJson(),
         });
+      } on _AlreadyBooked {
+        confirmedBooking = _unpaidBooking!;
       } catch (err) {
         final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
             WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
@@ -702,7 +639,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               paymentStatus: 'Pending',
               discountAmount: _discountAmount,
               couponCode: _appliedCoupon,
-              assignedProfessional: _selectedSpecialist,
             );
           } else {
             confirmedBooking = _bookingRepository.createBooking(
@@ -716,7 +652,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               paymentStatus: 'Pending',
               discountAmount: _discountAmount,
               couponCode: _appliedCoupon,
-              assignedProfessional: _selectedSpecialist,
             );
           }
         } else {
@@ -742,6 +677,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           if (!mounted) return;
           setState(() {
             _isSubmitting = false;
+            _unpaidBooking = confirmedBooking;
             _errorMessage = payResult.message ?? 'Payment failed. You can retry or switch to Pay on Completion.';
           });
           return;
@@ -759,23 +695,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             breakdown.totalAmount.toStringAsFixed(0),
             _selectedPaymentMethod.displayName,
           ),
-        );
-      }
-      if (_useWallet) {
-        final walletBal = WalletRepository.instance.currentBalance;
-        final deduction = walletBal > breakdown.totalAmount ? breakdown.totalAmount : walletBal;
-        await WalletRepository.instance.payBooking(confirmedBooking.id, deduction);
-      }
-      // Consume loyalty coins (only on successful booking path)
-      if (_loyaltyCoinsToRedeem > 0) {
-        LoyaltyRepository.instance.redeemPoints(_loyaltyCoinsToRedeem, confirmedBooking.id);
-      }
-      // Award 2% of total as loyalty coins earned for this booking
-      final earnedCoins = (breakdown.totalAmount * 0.02).round();
-      if (earnedCoins > 0) {
-        LoyaltyRepository.instance.addPoints(
-          earnedCoins,
-          'Earned from ${configuredService.name} Booking #${confirmedBooking.id}',
         );
       }
       final currentList = List<BookingModel>.from(_bookingRepository.bookingsNotifier.value);
@@ -877,7 +796,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Icon(Icons.shield_outlined, color: FixKaroDesignSystem.successGreen, size: 14),
                         SizedBox(width: 5),
                         Text(
-                          '48-Hr Warranty',
+                          '30-Day Warranty',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -1096,7 +1015,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    _buildFeatureChip(Icons.star_rounded, '${_currentService.rating.toStringAsFixed(1)} ★ (150+ reviews)'),
+                    if (_currentService.rating > 0)
+                      _buildFeatureChip(Icons.star_rounded, '${_currentService.rating.toStringAsFixed(1)} ★'),
                     _buildFeatureChip(Icons.schedule, _currentService.duration),
                     _buildFeatureChip(Icons.verified_user_outlined, 'FixKaro Verified'),
                   ],
@@ -1110,17 +1030,10 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 ),
                 const SizedBox(height: 10),
                 _buildOptionTile(
-                  title: 'Express Priority (+₹100)',
-                  subtitle: 'Priority dispatch within 60 minutes with emergency technician.',
-                  extraPrice: '+₹100',
+                  title: 'Express Priority',
+                  subtitle: 'Priority dispatch, where available. The fee is shown before you confirm.',
+                  extraPrice: '+₹${AppConfigService.instance.expressSurcharge.toStringAsFixed(0)}',
                   value: 'Express Service',
-                ),
-                const SizedBox(height: 10),
-                _buildOptionTile(
-                  title: 'Inspection & Consultation',
-                  subtitle: 'Comprehensive diagnostic check, health report & complete repair estimate.',
-                  extraPrice: '+₹0',
-                  value: 'Inspection & Consultation',
                 ),
                 const SizedBox(height: 16),
                 // Quantity stepper — Wrap for 320px safety
@@ -1160,7 +1073,10 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            onPressed: _quantity > 1 ? () => setState(() => _quantity--) : null,
+                            onPressed: _quantity > 1 ? () => setState(() {
+                              _quantity--;
+                              _quote = null;
+                            }) : null,
                             icon: const Icon(
                               Icons.remove_rounded,
                               color: FixKaroDesignSystem.brandOrange,
@@ -1181,7 +1097,10 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                             ),
                           ),
                           IconButton(
-                            onPressed: _quantity < 99 ? () => setState(() => _quantity++) : null,
+                            onPressed: _quantity < 99 ? () => setState(() {
+                              _quantity++;
+                              _quote = null;
+                            }) : null,
                             icon: const Icon(
                               Icons.add_rounded,
                               color: FixKaroDesignSystem.brandOrange,
@@ -1198,8 +1117,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 const SizedBox(height: 16),
                 // Feature 15: Service Rate Card
                 _buildRateCard(),
-                const SizedBox(height: 14),
-                _buildSpecialistSelectionSection(),
                 const SizedBox(height: 22),
                 // CTA
                 SizedBox(
@@ -1232,69 +1149,9 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       ),
     );
   }
-  Widget _buildSpecialistSelectionSection() {
-    final specialists = [
-      const AssignedProfessional(
-        id: 'pro-auto',
-        name: 'FixKaro Smart Match (Auto-assigned Verified Pro)',
-        phone: '',
-        rating: 0.0,
-        completedJobs: 0,
-        category: 'Auto Dispatch',
-        isVerified: true,
-      ),
-    ];
-    final currentId = _selectedSpecialist?.id ?? 'pro-auto';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: FixKaroDesignSystem.heroSurface,
-        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
-        border: Border.all(color: FixKaroDesignSystem.cardBorder),
-        boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.person_pin_circle_rounded, size: 20, color: FixKaroDesignSystem.brandOrange),
-          const SizedBox(width: 10),
-          Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: currentId,
-                isExpanded: true,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
-                items: specialists.map((s) {
-                  return DropdownMenuItem<String>(
-                    value: s.id,
-                    child: Text(
-                      s.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  setState(() {
-                    if (val == null || val == 'pro-auto') {
-                      _selectedSpecialist = null;
-                    } else {
-                      _selectedSpecialist = specialists.firstWhere((s) => s.id == val);
-                    }
-                  });
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
   Widget _buildRateCard() {
     final base = PricingEngine.parsePriceString(_currentService.price);
-    final expressPrice = base + 100.0;
-    final premiumAddOn = base + 149.0;
-    const convenienceFee = 29.0;
-    final gstBase = base * 0.05;
+    final estimate = PricingEngine.calculate(basePrice: base);
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: Theme(
@@ -1319,12 +1176,9 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           ),
           children: [
             const Divider(color: FixKaroDesignSystem.cardBorder, height: 12),
-            _rateRow('Standard Service (Base)', '₹${base.toStringAsFixed(0)}'),
-            _rateRow('Express Priority Service', '₹${expressPrice.toStringAsFixed(0)} (+₹100)'),
-            _rateRow('Premium Add-ons (Deep Clean / Sanitization)', '₹${premiumAddOn.toStringAsFixed(0)} (+₹149)'),
-            const Divider(color: FixKaroDesignSystem.cardBorder, height: 12),
-            _rateRow('Platform Convenience Fee', '₹${convenienceFee.toStringAsFixed(0)} (fixed)'),
-            _rateRow('GST (5% on base)', '₹${gstBase.toStringAsFixed(0)}'),
+            _rateRow('Service price', '₹${base.toStringAsFixed(0)}'),
+            _rateRow('GST (18%)', '₹${estimate.tax.toStringAsFixed(2)}'),
+            _rateRow('Express, if chosen', '+₹${AppConfigService.instance.expressSurcharge.toStringAsFixed(0)}'),
             const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1339,7 +1193,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Final price may vary with add-ons, coupons & wallet deductions.',
+                      'You see the exact price before you confirm.',
                       style: TextStyle(fontSize: 10, color: FixKaroDesignSystem.successGreen),
                     ),
                   ),
@@ -1396,7 +1250,10 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   }) {
     final isSelected = _selectedOption == value;
     return Dimensional3DCard(
-      onTap: () => setState(() => _selectedOption = value),
+      onTap: () => setState(() {
+        _selectedOption = value;
+        _quote = null;
+      }),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       elevation: isSelected ? 2 : 0.5,
       backgroundColor: isSelected
@@ -2352,10 +2209,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     child: const Text('Back'),
                   ),
                   ElevatedButton(
-                    onPressed: () => setState(() {
-                      _errorMessage = null;
-                      _currentStep = 3;
-                    }),
+                    onPressed: () {
+                      setState(() {
+                        _errorMessage = null;
+                        _currentStep = 3;
+                      });
+                      _loadQuote();
+                    },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: FixKaroDesignSystem.brandOrange,
                       foregroundColor: Colors.white,
@@ -2382,13 +2242,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   Widget _buildSummaryStep() {
     final breakdown = _computeBreakdown();
     final payable = _computePayableAmount();
-    final walletBalance = WalletRepository.instance.currentBalance;
     final flat = _flatController.text.trim();
     final street = _streetController.text.trim();
     final pincode = _pincodeController.text.trim();
     final displayAddress = flat.isNotEmpty
-        ? '$flat, $street (${pincode.isNotEmpty ? pincode : '110070'})'
-        : '$street (${pincode.isNotEmpty ? pincode : '110070'})';
+        ? '$flat, $street ($pincode)'
+        : '$street ($pincode)';
     return Container(
       decoration: BoxDecoration(
         color: FixKaroDesignSystem.cardSurface,
@@ -2446,7 +2305,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Icon(Icons.bolt_rounded, size: 14, color: FixKaroDesignSystem.brandOrange),
                         SizedBox(width: 5),
                         Text(
-                          'Express Priority Dispatch (+₹100 fee included • subject to pro availability)',
+                          'Express Priority Dispatch (subject to availability)',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -2480,7 +2339,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           decoration: InputDecoration(
                             hintText: _appliedCoupon != null
                                 ? 'Coupon applied: $_appliedCoupon'
-                                : 'Enter coupon (e.g. FIXKARO150)',
+                                : 'Enter coupon',
                             hintStyle: TextStyle(
                               color: _appliedCoupon != null
                                   ? FixKaroDesignSystem.successGreen
@@ -2576,146 +2435,36 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.creditDebitCard),
                       selectedColor: FixKaroDesignSystem.brandGoldLight,
                     ),
-                    if (walletBalance > 0)
-                      FilterChip(
-                        label: Text('Use Wallet (₹${walletBalance.toStringAsFixed(0)})', style: const TextStyle(fontSize: 11)),
-                        selected: _useWallet,
-                        onSelected: (val) => setState(() => _useWallet = val),
-                        selectedColor: FixKaroDesignSystem.brandGoldLight,
-                      ),
                   ],
-                ),
-                // Loyalty Coins Redemption
-                ValueListenableBuilder<int>(
-                  valueListenable: LoyaltyRepository.instance.pointsBalanceNotifier,
-                  builder: (context, coinBalance, _) {
-                    if (coinBalance <= 0) return const SizedBox.shrink();
-                    final maxCoins = (coinBalance > breakdown.totalAmount) ? breakdown.totalAmount.floor() : coinBalance;
-                    if (maxCoins <= 0) return const SizedBox.shrink();
-                    if (_loyaltyCoinsToRedeem > maxCoins) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) setState(() => _loyaltyCoinsToRedeem = maxCoins);
-                      });
-                    }
-                    return Container(
-                      margin: const EdgeInsets.only(top: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: FixKaroDesignSystem.heroSurface,
-                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
-                        border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.25)),
-                        boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.stars_rounded, size: 15, color: FixKaroDesignSystem.brandOrange),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  'FixKaro Coins  •  Balance: $coinBalance coins = ₹$coinBalance',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              activeTrackColor: FixKaroDesignSystem.brandOrange,
-                              thumbColor: FixKaroDesignSystem.brandOrange,
-                              inactiveTrackColor: FixKaroDesignSystem.cardBorder,
-                              trackHeight: 3,
-                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-                            ),
-                            child: Slider(
-                              min: 0,
-                              max: maxCoins.toDouble(),
-                              divisions: maxCoins > 0 ? maxCoins : 1,
-                              value: _loyaltyCoinsToRedeem.clamp(0, maxCoins).toDouble(),
-                              onChanged: (val) => setState(() => _loyaltyCoinsToRedeem = val.round()),
-                            ),
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  _loyaltyCoinsToRedeem > 0
-                                      ? 'Redeeming $_loyaltyCoinsToRedeem coins  →  -₹$_loyaltyCoinsToRedeem off'
-                                      : 'Slide to redeem coins (1 coin = ₹1)',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: _loyaltyCoinsToRedeem > 0
-                                        ? FixKaroDesignSystem.successGreen
-                                        : FixKaroDesignSystem.mutedBrown,
-                                    fontWeight: _loyaltyCoinsToRedeem > 0 ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              if (_loyaltyCoinsToRedeem > 0)
-                                GestureDetector(
-                                  onTap: () => setState(() => _loyaltyCoinsToRedeem = 0),
-                                  child: const Text(
-                                    'Clear',
-                                    style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  },
                 ),
                 const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
                 // Price Breakdown
                 _buildSummaryRow('Base Service Price', '₹${breakdown.basePrice.toStringAsFixed(0)}'),
-                _buildSummaryRow('Convenience & Safety Fee', '₹${breakdown.serviceFee.toStringAsFixed(0)}'),
+                if (breakdown.expressFee > 0)
+                  _buildSummaryRow('Express fee', '₹${breakdown.expressFee.toStringAsFixed(2)}'),
                 if (breakdown.discountAmount > 0)
                   _buildSummaryRow(
                     'Promo Discount (${breakdown.appliedCouponCode ?? "Coupon"})',
                     '-₹${breakdown.discountAmount.toStringAsFixed(0)}',
                     isDiscount: true,
                   ),
-                if (_useWallet && walletBalance > 0) ...[
-                  Builder(builder: (_) {
-                    final net = PricingEngine.calculateNetPayable(
-                      totalAmount: breakdown.totalAmount,
-                      walletBalance: walletBalance,
-                      useWallet: _useWallet,
-                      loyaltyCoinsToRedeem: _loyaltyCoinsToRedeem,
-                    );
-                    final effWallet = net['effectiveWallet'] ?? 0.0;
-                    return _buildSummaryRow(
-                      'Wallet Deduction',
-                      '-₹${effWallet.toStringAsFixed(0)}',
-                      isDiscount: true,
-                    );
-                  }),
-                ],
-                if (_loyaltyCoinsToRedeem > 0) ...[
-                  Builder(builder: (_) {
-                    final net = PricingEngine.calculateNetPayable(
-                      totalAmount: breakdown.totalAmount,
-                      walletBalance: walletBalance,
-                      useWallet: _useWallet,
-                      loyaltyCoinsToRedeem: _loyaltyCoinsToRedeem,
-                    );
-                    final effCoins = (net['effectiveCoins'] ?? 0.0).round();
-                    return _buildSummaryRow(
-                      'FixKaro Coins Discount',
-                      '-₹$effCoins',
-                      isDiscount: true,
-                    );
-                  }),
-                ],
-                _buildSummaryRow('Taxes & GST (5%)', '₹${breakdown.tax.toStringAsFixed(0)}'),
+                _buildSummaryRow('Taxes & GST', '₹${breakdown.tax.toStringAsFixed(2)}'),
                 const SizedBox(height: 8),
+                if (_quoteError != null)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(_quoteError!, style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 12)),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          if (_isExpress) setState(() => _selectedOption = 'Standard Service');
+                          _loadQuote();
+                        },
+                        child: Text(_isExpress ? 'Use standard service' : 'Try again'),
+                      ),
+                    ],
+                  ),
                 // Grand total card
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -2739,7 +2488,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                               ),
                             ),
                             Text(
-                              'Inclusive of all taxes & fees',
+                              'Including all taxes and fees',
                               style: TextStyle(
                                 color: Colors.white54,
                                 fontSize: 10,
@@ -2749,7 +2498,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         ),
                       ),
                       Text(
-                        '₹${payable.toStringAsFixed(0)}',
+                        _isQuoting ? '...' : '₹${payable.toStringAsFixed(2)}',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 20,
@@ -2782,7 +2531,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       child: const Text('Back'),
                     ),
                     ElevatedButton.icon(
-                      onPressed: _isSubmitting ? null : _handleConfirmBooking,
+                      onPressed: _isSubmitting || _isQuoting ? null : _handleConfirmBooking,
                       icon: _isSubmitting
                           ? const SizedBox(
                               width: 14,
@@ -2896,14 +2645,14 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                                 children: [
                                   Flexible(
                                     child: SelectableText(
-                                      booking.id,
+                                      booking.displayReference,
                                       style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 13),
                                     ),
                                   ),
                                   const SizedBox(width: 4),
                                   InkWell(
                                     onTap: () {
-                                      Clipboard.setData(ClipboardData(text: booking.id));
+                                      Clipboard.setData(ClipboardData(text: booking.displayReference));
                                       ScaffoldMessenger.of(context).showSnackBar(
                                         const SnackBar(content: Text('Booking ID copied to clipboard!')),
                                       );
@@ -2955,7 +2704,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                '₹${booking.totalPrice.toStringAsFixed(0)} (${booking.paymentMethod})',
+                                '₹${booking.totalPrice.toStringAsFixed(2)} (${booking.paymentMethod})',
                                 textAlign: TextAlign.right,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600, fontSize: 12),
@@ -2988,38 +2737,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   // ── Feature 16: FixKaro Service Guarantee ────────────────
                   _buildServiceGuaranteeCard(),
                   const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
-                      border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.pin_rounded, color: FixKaroDesignSystem.brandOrange, size: 18),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            'Doorstep Verification PIN:',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: FixKaroDesignSystem.cardSurface,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: FixKaroDesignSystem.cardBorder),
-                          ),
-                          child: Text(
-                            (booking.id.hashCode.abs() % 9000 + 1000).toString(),
-                            style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 13, color: FixKaroDesignSystem.brandNavy),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                   const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,

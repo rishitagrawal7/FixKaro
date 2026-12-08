@@ -132,10 +132,10 @@ class BookingReceiptDialog extends StatelessWidget {
                 value: '₹${booking.basePrice.toStringAsFixed(0)}',
               ),
               const SizedBox(height: 4),
-              _ReceiptRow(
-                label: 'Standard Inspection & Safety Fee',
-                value: '₹${booking.serviceFee.toStringAsFixed(0)}',
-              ),
+              if (booking.expressFee > 0) ...[
+                _ReceiptRow(label: 'Express fee', value: '₹${booking.expressFee.toStringAsFixed(2)}'),
+                const SizedBox(height: 4),
+              ],
               if (booking.discountAmount > 0) ...[
                 const SizedBox(height: 4),
                 _ReceiptRow(
@@ -146,7 +146,7 @@ class BookingReceiptDialog extends StatelessWidget {
               ],
               const SizedBox(height: 4),
               _ReceiptRow(
-                label: 'Taxes & GST (5%)',
+                label: 'Taxes & GST',
                 value: '₹${booking.tax.toStringAsFixed(2)}',
               ),
               const Divider(height: 20),
@@ -158,7 +158,7 @@ class BookingReceiptDialog extends StatelessWidget {
                   ),
                   const Spacer(),
                   Text(
-                    '₹${booking.totalPrice.toStringAsFixed(0)}',
+                    '₹${booking.totalPrice.toStringAsFixed(2)}',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           color: FixKaroTheme.carbonBlack,
                           fontWeight: FontWeight.bold,

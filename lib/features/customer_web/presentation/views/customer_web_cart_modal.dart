@@ -1,23 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../features/booking/domain/pricing_engine.dart';
+import '../../../booking/data/coupon_repository.dart';
 import '../../../cart/data/cart_repository.dart';
 import '../../../cart/domain/cart_item.dart';
 import '../../../home/data/home_repository.dart';
 import 'customer_web_offers_modal.dart';
-
-/// Service tier option definition.
-class _TierOption {
-  const _TierOption(this.label, this.extraCost);
-  final String label;
-  final double extraCost;
-}
-
-const List<_TierOption> _kTiers = [
-  _TierOption('Standard Service', 0),
-  _TierOption('Express Service (+₹100)', 100),
-  _TierOption('Premium Service (+₹149)', 149),
-];
 
 class CustomerWebCartModal extends StatefulWidget {
   final void Function(PopularService service, [List<CartItem>? cartItems])? onProceedToBooking;
@@ -78,45 +65,16 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
     );
   }
 
-  void _applyCoupon() {
+  Future<void> _applyCoupon() async {
     final code = _couponController.text.trim().toUpperCase();
     if (code.isEmpty) return;
-
-    final subtotal = _cartRepo.subtotal;
-    if (code == 'FIXKARO150') {
-      if (subtotal < 500) {
-        setState(() {
-          _couponError = 'FIXKARO150 requires a minimum order of ₹500';
-          _appliedCoupon = null;
-          _discountAmount = 0.0;
-        });
-        return;
-      }
-      setState(() {
-        _appliedCoupon = code;
-        _discountAmount = 150.0;
-        _couponError = null;
-      });
-    } else if (code == 'FIXKARO50') {
-      setState(() {
-        _appliedCoupon = code;
-        _discountAmount = 50.0;
-        _couponError = null;
-      });
-    } else if (code == 'WELCOME10') {
-      final discount = (subtotal * 0.10).clamp(0.0, 200.0);
-      setState(() {
-        _appliedCoupon = code;
-        _discountAmount = double.parse(discount.toStringAsFixed(2));
-        _couponError = null;
-      });
-    } else {
-      setState(() {
-        _couponError = 'Invalid coupon code. Try FIXKARO150 or FIXKARO50';
-        _appliedCoupon = null;
-        _discountAmount = 0.0;
-      });
-    }
+    final result = await CouponRepository.instance.validateCoupon(code, _cartRepo.subtotal);
+    if (!mounted) return;
+    setState(() {
+      _appliedCoupon = result.isValid ? code : null;
+      _discountAmount = result.isValid ? result.discountAmount : 0.0;
+      _couponError = result.isValid ? null : result.message;
+    });
   }
 
   void _removeCoupon() {
@@ -126,16 +84,6 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
       _couponError = null;
       _couponController.clear();
     });
-  }
-
-  void _changeOption(CartItem item, _TierOption tier) {
-    final basePrice = PricingEngine.parsePriceString(item.service.price);
-    _cartRepo.updateCartItem(
-      item.id,
-      selectedOption: tier.label.split(' (')[0], // strip pricing suffix
-      unitPrice: basePrice + tier.extraCost,
-    );
-    setState(() {});
   }
 
   void _toggleSaveForLater(CartItem item) {
@@ -333,7 +281,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           decoration: InputDecoration(
                             hintText: _appliedCoupon != null
                                 ? 'Coupon applied: $_appliedCoupon'
-                                : 'Enter coupon (e.g. FIXKARO150)',
+                                : 'Enter coupon',
                             hintStyle: TextStyle(
                               color: _appliedCoupon != null
                                   ? FixKaroDesignSystem.successGreen
@@ -414,14 +362,13 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                   child: Column(
                     children: [
                       _billRow('Items Subtotal', '₹${breakdown.basePrice.toStringAsFixed(0)}'),
-                      _billRow('Platform Convenience Fee', '₹${breakdown.serviceFee.toStringAsFixed(0)}'),
                       if (breakdown.discountAmount > 0)
                         _billRow(
                           'Promo Discount (${breakdown.appliedCouponCode ?? "Coupon"})',
                           '-₹${breakdown.discountAmount.toStringAsFixed(0)}',
                           isDiscount: true,
                         ),
-                      _billRow('Taxes & GST (5%)', '₹${breakdown.tax.toStringAsFixed(0)}'),
+                      _billRow('Taxes & GST (18%)', '₹${breakdown.tax.toStringAsFixed(0)}'),
                       const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -532,26 +479,6 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        // Option selector
-                        InkWell(
-                          onTap: isSaved ? null : () => _showOptionPicker(item),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                item.selectedOption,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                              if (!isSaved) ...[
-                                const SizedBox(width: 4),
-                                const Icon(Icons.expand_more, size: 14, color: Color(0xFF64748B)),
-                              ],
-                            ],
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -726,71 +653,6 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
               ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  void _showOptionPicker(CartItem item) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Select Service Tier',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: FixKaroDesignSystem.brandNavy,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              item.service.name,
-              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 16),
-            ..._kTiers.map((tier) {
-              final basePrice = PricingEngine.parsePriceString(item.service.price);
-              final total = basePrice + tier.extraCost;
-              final isSelected = item.selectedOption == tier.label.split(' (')[0];
-              return ListTile(
-                dense: true,
-                leading: Icon(
-                  isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                  color: isSelected ? FixKaroDesignSystem.brandOrange : const Color(0xFF64748B),
-                ),
-                title: Text(
-                  tier.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    color: isSelected ? FixKaroDesignSystem.brandNavy : const Color(0xFF334155),
-                  ),
-                ),
-                trailing: Text(
-                  '₹${total.toStringAsFixed(0)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                    color: FixKaroDesignSystem.brandNavy,
-                  ),
-                ),
-                onTap: () {
-                  _changeOption(item, tier);
-                  Navigator.of(ctx).pop();
-                },
-              );
-            }),
-          ],
         ),
       ),
     );

@@ -10,6 +10,7 @@ class CouponModel {
     this.minOrderAmount = 0.0,
     this.maxDiscountAmount,
     required this.expiryDate,
+    this.hasExpiry = true,
   });
 
   final String code;
@@ -20,6 +21,7 @@ class CouponModel {
   final double minOrderAmount;
   final double? maxDiscountAmount;
   final DateTime expiryDate;
+  final bool hasExpiry;
 
   factory CouponModel.fromJson(Map<String, dynamic> json) {
     final typeStr = (json['type'] as String?)?.toLowerCase() ?? 'flat';
@@ -41,10 +43,9 @@ class CouponModel {
           0.0,
       minOrderAmount: (json['minOrderAmount'] as num?)?.toDouble() ?? rupees('minOrderPaise') ?? 0.0,
       maxDiscountAmount: (json['maxDiscountAmount'] as num?)?.toDouble() ?? rupees('maxDiscountPaise'),
-      expiryDate: expiry is String
-          ? DateTime.tryParse(expiry) ??
-              DateTime.now().add(const Duration(days: 30))
-          : DateTime.now().add(const Duration(days: 30)),
+      // Most coupons run until admin switches them off
+      expiryDate: (expiry is String ? DateTime.tryParse(expiry) : null) ?? DateTime(2100),
+      hasExpiry: expiry is String,
     );
   }
 

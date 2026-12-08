@@ -91,8 +91,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       resolved = widget.initialBooking ?? (activeList.isNotEmpty ? activeList.first : null);
     }
 
-    // Only rebuild if the booking reference actually changed
-    if (resolved?.id != _activeBooking?.id || resolved?.status != _activeBooking?.status) {
+    if (!identical(resolved, _activeBooking)) {
       if (mounted) {
         setState(() => _activeBooking = resolved);
       } else {
@@ -142,7 +141,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       return;
     }
     try {
-      final rawRes = await _bookingRepository.fetchBookingTracking(booking.id);
+      final rawRes = await _bookingRepository.refreshLiveBooking(booking.id);
       if (rawRes == null || !mounted) return;
       final res = rawRes['data'] is Map<String, dynamic>
           ? rawRes['data'] as Map<String, dynamic>
@@ -157,10 +156,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
 
       final serverStatusStr = res['bookingStatus'] as String?;
       if (serverStatusStr != null) {
-        final serverStatus = BookingStatus.values.firstWhere(
-          (s) => s.name.toLowerCase() == serverStatusStr.toLowerCase(),
-          orElse: () => BookingStatus.confirmed,
-        );
+        final serverStatus = BookingStatusX.fromString(serverStatusStr);
         if (serverStatus == BookingStatus.serviceCompleted || serverStatus == BookingStatus.cancelled) {
           _trackingPollingTimer?.cancel();
           _trackingRepo.stopTrackingSession();
@@ -460,7 +456,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       final eta = booking.assignedProfessional?.etaMinutes;
       return (eta != null && eta > 0)
           ? 'Estimated arrival: ~$eta minutes'
-          : 'Estimated arrival: 15-20 minutes';
+          : 'Your professional is on the way.';
     }
     if (status == BookingStatus.arrived) {
       return 'Technician is waiting at your doorstep/gate.';
@@ -693,12 +689,14 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                                   style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                                 ),
                                 const SizedBox(width: 10),
-                                const Icon(Icons.star, color: FixKaroDesignSystem.warningAmber, size: 14),
-                                const SizedBox(width: 2),
-                                Text(
-                                  booking.assignedProfessional?.rating.toStringAsFixed(1) ?? '4.9',
-                                  style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 12, fontWeight: FontWeight.bold),
-                                ),
+                                if ((booking.assignedProfessional?.rating ?? 0) > 0) ...[
+                                  const Icon(Icons.star, color: FixKaroDesignSystem.warningAmber, size: 14),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    booking.assignedProfessional!.rating.toStringAsFixed(1),
+                                    style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 12, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
                               ],
                             ),
                           ],

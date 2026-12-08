@@ -94,9 +94,7 @@ class _BookingsListViewState extends State<BookingsListView> {
       final fetchedBookings = <BookingModel>[];
       for (final item in list) {
         if (item is Map<String, dynamic>) {
-          try {
-            fetchedBookings.add(BookingModel.fromJson(item));
-          } catch (_) {}
+          fetchedBookings.add(BookingModel.fromJson(item));
         }
       }
 
@@ -889,9 +887,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                               icon: const Icon(Icons.replay_rounded, size: 16),
                               label: const Text('Book Again'),
                             ),
-                          if (!isTerminal &&
-                              (booking.paymentStatus.toUpperCase() == 'FAILED' ||
-                               booking.paymentStatus.toUpperCase() == 'PAYMENT_FAILED'))
+                          if (booking.paymentStatus == 'Payment Failed')
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: FixKaroDesignSystem.errorRose,

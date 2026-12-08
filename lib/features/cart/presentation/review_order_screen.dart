@@ -115,7 +115,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           _isServiceable = !notServiceable;
           _quoteError = notServiceable
               ? 'This address (PIN: ${widget.address.pincode}) is not currently serviceable. Please choose a different address.'
-              : 'Unable to load pricing. Please try again.';
+              : (e is ApiException ? e.message : 'Unable to load pricing. Please try again.');
         });
       }
     }
@@ -224,22 +224,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
         }
       }
 
-      if (bookingId.isEmpty) {
-        final localBooking = _bookingRepository.createCartBooking(
-          cartItems: widget.cartItems,
-          address: widget.address,
-          date: widget.date,
-          timeSlot: widget.timeSlot,
-          recipient: widget.recipient,
-          instructions: widget.instructions,
-          couponCode: widget.couponCode,
-          discountAmount: widget.discountAmount,
-          paymentMethod: _selectedPaymentMethod.displayName,
-          paymentStatus: initialPaymentStatus,
-          idempotencyKey: _idempotencyKey,
-        );
-        bookingId = localBooking.id;
-      }
+      if (bookingId.isEmpty) throw Exception('The server did not return a booking.');
 
       if (bookingId.isNotEmpty) {
         AnalyticsService.instance.logBookingCreated(bookingId);
@@ -315,7 +300,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
       couponCode: widget.couponCode,
     );
     final displayedSubtotal = quote?.subtotalRupees ?? fallbackPricing.basePrice;
-    final displayedServiceFee = fallbackPricing.serviceFee;
     final displayedTax = quote?.taxRupees ?? fallbackPricing.tax;
     final displayedTotal = quote?.totalRupees ?? fallbackPricing.totalAmount;
 
@@ -481,7 +465,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                                   .titleMedium,
                                             ),
                                             Text(
-                                              'Option: ${item.selectedOption} | Qty: ${item.quantity}',
+                                              'Qty: ${item.quantity}',
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .bodyMedium,
@@ -736,21 +720,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                   ),
                                   Text(
                                     '₹${displayedSubtotal.toStringAsFixed(2)}',
-                                    style: Theme.of(context).textTheme.bodyMedium,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Platform / Service Fee',
-                                      style: Theme.of(context).textTheme.bodyMedium,
-                                    ),
-                                  ),
-                                  Text(
-                                    '₹${displayedServiceFee.toStringAsFixed(2)}',
                                     style: Theme.of(context).textTheme.bodyMedium,
                                   ),
                                 ],

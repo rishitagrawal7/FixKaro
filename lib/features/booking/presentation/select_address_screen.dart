@@ -15,9 +15,11 @@ class SelectAddressScreen extends StatefulWidget {
   const SelectAddressScreen({
     super.key,
     required this.service,
+    this.quantity = 1,
   });
 
   final PopularService service;
+  final int quantity;
 
   @override
   State<SelectAddressScreen> createState() => _SelectAddressScreenState();
@@ -651,6 +653,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   MaterialPageRoute(
                                     builder: (_) => SelectScheduleScreen(
                                       service: widget.service,
+                                      quantity: widget.quantity,
                                       address: _selectedAddress!,
                                       recipient: recipient,
                                     ),

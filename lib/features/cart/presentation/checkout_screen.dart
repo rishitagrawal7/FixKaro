@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -164,49 +163,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       });
       return;
     }
-    // Security Check: If backend returns isValid=false, reject immediately.
-    // Offline / test fallback allowed ONLY in debug mode (!kReleaseMode) and ONLY on genuine network errors.
-    final msgLower = (result.message ?? '').toLowerCase();
-    final isGenuineNetworkError = msgLower.contains('network') || msgLower.contains('internet') || msgLower.contains('connection') || msgLower.contains('socketexception') || msgLower.contains('request failed') || msgLower.contains('unable to');
-    if (!kReleaseMode && isGenuineNetworkError) {
-      if (cleanCode == 'FIXKARO150') {
-        if (subtotal < 500) {
-          setState(() {
-            _couponMessage = 'FIXKARO150 requires a minimum order of ₹500';
-            _isCouponValid = false;
-            _appliedCouponCode = null;
-            _discountAmount = 0.0;
-          });
-          return;
-        }
-        setState(() {
-          _couponMessage = 'Coupon FIXKARO150 applied! Saved ₹150.';
-          _isCouponValid = true;
-          _appliedCouponCode = cleanCode;
-          _discountAmount = 150.0;
-        });
-        return;
-      } else if (cleanCode == 'FIXKARO50') {
-        setState(() {
-          _couponMessage = 'Coupon FIXKARO50 applied! Saved ₹50.';
-          _isCouponValid = true;
-          _appliedCouponCode = cleanCode;
-          _discountAmount = 50.0;
-        });
-        return;
-      } else if (cleanCode == 'WELCOME10') {
-        final discount = (subtotal * 0.10).clamp(0.0, 100.0);
-        setState(() {
-          _couponMessage = 'Welcome coupon applied! Saved ₹${discount.toStringAsFixed(0)}.';
-          _isCouponValid = true;
-          _appliedCouponCode = cleanCode;
-          _discountAmount = double.parse(discount.toStringAsFixed(2));
-        });
-        return;
-      }
-    }
-    // Authoritative Server Rejection OR Release Mode: Never apply hardcoded coupon discounts
-    if (!mounted) return;
     setState(() {
       _couponMessage = (result.message != null && result.message!.isNotEmpty) ? result.message : 'Invalid or expired coupon code.';
       _isCouponValid = false;
@@ -1094,7 +1050,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                               TextCapitalization.characters,
                                           decoration: const InputDecoration(
                                             labelText: 'Coupon Code',
-                                            hintText: 'e.g. FIXKARO50, WELCOME10',
+                                            hintText: 'Coupon code',
                                           ),
                                         ),
                                       ),
@@ -1199,22 +1155,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           children: [
                                             Expanded(
                                               child: Text(
-                                                'Service / Platform Fee',
-                                                style: Theme.of(context).textTheme.bodyMedium,
-                                              ),
-                                            ),
-                                            Text(
-                                              '₹${pricing.serviceFee.toStringAsFixed(2)}',
-                                              style: Theme.of(context).textTheme.bodyMedium,
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                'Taxes (5% GST)',
+                                                'Taxes & GST (18%)',
                                                 style: Theme.of(context).textTheme.bodyMedium,
                                               ),
                                             ),

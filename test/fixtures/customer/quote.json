@@ -1,0 +1,39 @@
+{
+  "success": true,
+  "data": {
+    "subtotalPaise": 119800,
+    "subtotalRupees": 1198,
+    "taxPaise": 21564,
+    "taxRupees": 215.64,
+    "discountPaise": 0,
+    "discountRupees": 0,
+    "expressFeePaise": 10000,
+    "expressFeePaiseRupees": 100,
+    "isExpress": true,
+    "isExpressSupported": true,
+    "totalPaise": 151364,
+    "totalRupees": 1513.64,
+    "items": [
+      {
+        "serviceId": "5c191f58-c3f1-48ee-904e-c1d44a1a7add",
+        "title": "Contract Tap Repair 1796745960409",
+        "unitPricePaise": 59900,
+        "unitPriceRupees": 599,
+        "quantity": 2,
+        "subtotalPaise": 119800,
+        "subtotalRupees": 1198,
+        "taxBasisPoints": 1800,
+        "taxPaise": 21564,
+        "taxRupees": 215.64
+      }
+    ],
+    "address": {
+      "id": "fe0d4395-b59e-4d72-8307-4365264713d4",
+      "houseFlat": "14-B",
+      "streetArea": "Phool Bagh",
+      "pincode": "928048",
+      "city": "Gwalior",
+      "isExpressSupported": true
+    }
+  }
+}

@@ -8,10 +8,8 @@ import '../../../../features/admin/presentation/admin_shell.dart';
 import '../../../../features/profile/data/notification_repository.dart';
 import '../../../../features/profile/data/profile_repository.dart';
 import '../../../../core/services/storage_service.dart';
-import '../../data/wallet_repository.dart';
 import '../views/customer_web_notifications_modal.dart';
 import '../views/customer_web_support_modal.dart';
-import '../views/customer_web_wallet_modal.dart';
 import '../views/customer_web_saved_services_modal.dart';
 import '../views/customer_web_offers_modal.dart';
 import '../../../home/data/location_state.dart';
@@ -244,51 +242,6 @@ class CustomerWebNavbar extends StatelessWidget {
                       const SizedBox(width: 4),
                     ],
 
-                    // FixKaro Wallet Button (Desktop Only to protect tablet width)
-                    if (isDesktop) ...[
-                      ValueListenableBuilder<double>(
-                        valueListenable: WalletRepository.instance.balanceNotifier,
-                        builder: (ctx, balance, _) {
-                          return Tooltip(
-                            message: 'FixKaro Wallet Balance: ₹${balance.toStringAsFixed(2)}',
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(20),
-                              onTap: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (_) => const CustomerWebWalletModal(),
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.3)),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.account_balance_wallet_rounded, color: FixKaroTheme.softFawn, size: 16),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '₹${balance.toStringAsFixed(0)}',
-                                      style: const TextStyle(
-                                        color: FixKaroTheme.carbonBlack,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-
                     // User Profile Popup Menu
                     PopupMenuButton<String>(
                       color: FixKaroDesignSystem.cardSurface,
@@ -320,11 +273,6 @@ class CustomerWebNavbar extends StatelessWidget {
                           );
                         } else if (value == 'profile') {
                           onItemSelected(5);
-                        } else if (value == 'wallet') {
-                          showDialog(
-                            context: context,
-                            builder: (_) => const CustomerWebWalletModal(),
-                          );
                         } else if (value == 'saved') {
                           CustomerWebSavedServicesModal.show(context);
                         } else if (value == 'offers') {

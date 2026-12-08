@@ -1,5 +1,4 @@
 import '../../../core/services/analytics_service.dart';
-import '../../../core/services/app_config_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -36,27 +35,13 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   bool _isLoading = true;
   String? _errorMessage;
 
-  String _selectedOption = 'Standard Service';
   int _quantity = 1;
   bool _isAddingToCart = false;
   bool _isNavigating = false;
 
   late PopularService _currentService;
 
-  List<String> get _availableOptions => [
-    'Standard Service',
-    'Express Service (+₹${AppConfigService.instance.expressSurcharge.toInt()})',
-    'Inspection & Consultation',
-  ];
-
-  /// Returns the unit price for the currently selected option.
-  double _computeUnitPrice() {
-    final base = PricingEngine.parsePriceString(_currentService.price);
-    if (_selectedOption.startsWith('Express Service')) {
-      return base + AppConfigService.instance.expressSurcharge;
-    }
-    return base; // Standard and Inspection use base price
-  }
+  double _computeUnitPrice() => PricingEngine.parsePriceString(_currentService.price);
 
   /// Formatted total price string for display in the bottom bar.
   String _formattedTotalPrice() {
@@ -143,7 +128,6 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
     try {
       final success = _cartRepository.addToCart(
         _currentService,
-        selectedOption: _selectedOption,
         quantity: _quantity,
         customUnitPrice: _computeUnitPrice(),
       );
@@ -363,43 +347,6 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          'Select Service Option',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleLarge,
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          children: _availableOptions.map((opt) {
-                                            final isSelected =
-                                                opt == _selectedOption;
-                                            return ChoiceChip(
-                                              label: Text(opt),
-                                              selected: isSelected,
-                                              selectedColor: FixKaroTheme.softFawn,
-                                              labelStyle: TextStyle(
-                                                color: isSelected
-                                                    ? FixKaroDesignSystem
-                                                        .cardSurface
-                                                    : FixKaroTheme.carbonBlack,
-                                                fontWeight: isSelected
-                                                    ? FontWeight.bold
-                                                    : FontWeight.normal,
-                                              ),
-                                              onSelected: (selected) {
-                                                if (selected) {
-                                                  setState(() {
-                                                    _selectedOption = opt;
-                                                  });
-                                                }
-                                              },
-                                            );
-                                          }).toList(),
-                                        ),
-                                        const SizedBox(height: 16),
                                         Row(
                                           children: [
                                             Text(
@@ -444,7 +391,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                                   IconButton(
                                                     icon: const Icon(
                                                         Icons.add_rounded),
-                                                    onPressed: _quantity < 99
+                                                    onPressed: _quantity < CartRepository.maxQuantity
                                                         ? () => setState(() {
                                                               _quantity++;
                                                             })
@@ -830,23 +777,12 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                               final authed = await ensureCustomerAuthenticated(context);
                                               if (!authed || !context.mounted) return;
 
-                                              final unitPrice = _computeUnitPrice();
-                                              final configuredPrice = _quantity > 1
-                                                  ? '₹${(unitPrice * _quantity).toStringAsFixed(0)}'
-                                                  : '₹${unitPrice.toStringAsFixed(0)}';
-                                              final configuredName = _selectedOption != 'Standard Service'
-                                                  ? '${_currentService.name} ($_selectedOption)'
-                                                  : _currentService.name;
-                                              final serviceToBook = _currentService.copyWith(
-                                                price: configuredPrice,
-                                                name: configuredName,
-                                              );
-
                                               if (!context.mounted) return;
                                               await Navigator.of(context).push(
                                                 MaterialPageRoute(
                                                   builder: (_) => SelectAddressScreen(
-                                                    service: serviceToBook,
+                                                    service: _currentService,
+                                                    quantity: _quantity,
                                                   ),
                                                 ),
                                               );

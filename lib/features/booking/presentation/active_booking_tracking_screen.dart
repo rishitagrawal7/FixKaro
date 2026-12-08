@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -87,7 +86,8 @@ class _ActiveBookingTrackingScreenState
 
   Future<void> _pollTracking() async {
     try {
-      final rawRes = await _bookingRepo.fetchBookingTracking(widget.bookingId);
+      final previousStatus = _getBooking()?.statusEnum;
+      final rawRes = await _bookingRepo.refreshLiveBooking(widget.bookingId);
       if (rawRes != null && mounted) {
         final res = rawRes['data'] is Map<String, dynamic>
             ? rawRes['data'] as Map<String, dynamic>
@@ -107,18 +107,14 @@ class _ActiveBookingTrackingScreenState
         // Auto-stop tracking if job reached completed or cancelled state
         final serverStatusStr = res['bookingStatus'] as String?;
         if (serverStatusStr != null) {
-          final serverStatus = BookingStatus.values.firstWhere(
-            (s) => s.name.toLowerCase() == serverStatusStr.toLowerCase() ||
-                   s.displayName.toLowerCase() == serverStatusStr.toLowerCase(),
-            orElse: () => BookingStatus.confirmed,
-          );
+          final serverStatus = _getBooking()?.statusEnum ?? BookingStatusX.fromString(serverStatusStr);
 
           if (serverStatus == BookingStatus.serviceCompleted || serverStatus == BookingStatus.cancelled) {
             _pollingTimer?.cancel();
             _trackingRepo.stopTrackingSession();
           }
 
-          final changed = _bookingRepo.updateBookingStatus(widget.bookingId, serverStatus);
+          final changed = previousStatus != null && previousStatus != serverStatus;
           if (changed && serverStatus != _lastNotifiedStatus) {
             _lastNotifiedStatus = serverStatus;
             _emitStatusNotification(serverStatus, res);
@@ -184,21 +180,6 @@ class _ActiveBookingTrackingScreenState
   BookingModel? _getBooking() {
     final list = _bookingRepo.bookingsNotifier.value;
     return list.where((b) => b.id == widget.bookingId).firstOrNull;
-  }
-
-  void _advanceState(BookingModel booking, BookingStatus targetStatus) {
-    final success = _bookingRepo.updateBookingStatus(booking.id, targetStatus);
-    if (success) {
-      setState(() {});
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Cannot transition from ${booking.status} to ${targetStatus.displayName}',
-          ),
-        ),
-      );
-    }
   }
 
   Color _getTrackingStatusColor(TrackingStatusState status) {
@@ -616,7 +597,9 @@ class _ActiveBookingTrackingScreenState
                                           const SizedBox(height: 2),
                                           Text(
                                             (isTrackingEligible && hasAssignedPro)
-                                                ? 'Estimated Arrival: ~${pro.etaMinutes} mins'
+                                                ? (pro.etaMinutes > 0
+                                                    ? 'Estimated Arrival: ~${pro.etaMinutes} mins'
+                                                    : 'On the way')
                                                 : statusEnum ==
                                                         BookingStatus.serviceStarted
                                                     ? 'Service currently in progress'
@@ -696,12 +679,12 @@ class _ActiveBookingTrackingScreenState
                                           ],
                                         ),
                                         Text(
-                                          '${pro.category} • ${pro.vehicleNumber}',
+                                          pro.category,
                                           style: Theme.of(context)
                                               .textTheme
                                               .bodyMedium,
                                         ),
-                                        Row(
+                                        if (pro.rating > 0) Row(
                                           children: [
                                             const Icon(
                                               Icons.star_rounded,
@@ -709,7 +692,7 @@ class _ActiveBookingTrackingScreenState
                                               size: 16,
                                             ),
                                             Text(
-                                              ' ${pro.rating} (${pro.completedJobs} jobs done)',
+                                              ' ${pro.rating.toStringAsFixed(1)} (${pro.completedJobs} jobs done)',
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .bodySmall
@@ -727,37 +710,6 @@ class _ActiveBookingTrackingScreenState
                               const Divider(height: 20),
                               Row(
                                 children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: () async {
-                                        final digits = pro.phone
-                                            .replaceAll(RegExp(r'\D'), '');
-                                        final uri =
-                                            Uri(scheme: 'tel', path: digits);
-                                        if (await canLaunchUrl(uri)) {
-                                          await launchUrl(uri);
-                                        } else {
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  'Call ${pro.name} at ${pro.phone}',
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                        }
-                                      },
-                                      icon: const Icon(
-                                        Icons.phone_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text('Call Specialist'),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
                                   Expanded(
                                     child: ElevatedButton.icon(
                                       onPressed: () {
@@ -1026,89 +978,6 @@ class _ActiveBookingTrackingScreenState
                         ),
                       ),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
-
-                      // Real Location Injection Controls (for simulation & manual testing)
-                      FixKaroSectionCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Tracking Stream Controls (Firestore Ready)',
-                              style: Theme.of(context).textTheme.labelLarge,
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                OutlinedButton.icon(
-                                  onPressed: () {
-                                    _trackingRepo.updateRealLocation(
-                                      TrackingLocation(
-                                        latitude: 28.6139,
-                                        longitude: 77.2090,
-                                        accuracy: 8.5,
-                                        heading: 90.0,
-                                        speed: 12.0,
-                                        timestamp: DateTime.now(),
-                                        isOnline: true,
-                                        status: TrackingStatusState.live,
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.gps_fixed_rounded, size: 16),
-                                  label: const Text('Inject Real GPS Update'),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: () {
-                                    _trackingRepo.setWorkerOffline(
-                                      bookingId: booking.id,
-                                      workerName: pro?.name ?? 'Specialist',
-                                    );
-                                  },
-                                  icon: const Icon(Icons.signal_cellular_off_rounded, size: 16),
-                                  label: const Text('Set Worker Offline'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                ElevatedButton(
-                                  onPressed: () => _advanceState(booking, BookingStatus.searchingForProfessional),
-                                  child: const Text('Searching'),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () => _advanceState(booking, BookingStatus.professionalAssigned),
-                                  child: const Text('Assigned'),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () => _advanceState(booking, BookingStatus.professionalAccepted),
-                                  child: const Text('Accepted'),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () => _advanceState(booking, BookingStatus.onTheWay),
-                                  child: const Text('On the Way'),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () => _advanceState(booking, BookingStatus.arrived),
-                                  child: const Text('Arrived'),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () => _advanceState(booking, BookingStatus.serviceStarted),
-                                  child: const Text('Service Started'),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () => _advanceState(booking, BookingStatus.serviceCompleted),
-                                  child: const Text('Completed'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
                 ),

@@ -361,9 +361,13 @@ export async function getBookingWorkerLocationAndEta(
     throw new Error('BOOKING_NOT_FOUND');
   }
 
-  // Find assigned worker from latest assignment audit log
+  // The booking's own worker; older bookings only have the assignment audit log
   let assignedWorkerUserId: string | null = null;
-  if ((prisma as any).auditLog) {
+  if ((booking as any).workerId) {
+    const assigned = await prisma.workerProfile.findUnique({ where: { id: (booking as any).workerId } });
+    assignedWorkerUserId = assigned?.userId ?? null;
+  }
+  if (!assignedWorkerUserId && (prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
         entityId: bookingId,
@@ -373,7 +377,7 @@ export async function getBookingWorkerLocationAndEta(
     });
 
     if (assignmentLog) {
-      assignedWorkerUserId = assignmentLog.actorId || (assignmentLog.newState as any)?.workerUserId || null;
+      assignedWorkerUserId = (assignmentLog.newState as any)?.workerUserId || assignmentLog.actorId || null;
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../domain/booking_model.dart';
@@ -62,47 +63,23 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
   Future<void> _checkEligibility() async {
     setState(() => _isLoading = true);
     try {
-      final res = await ApiClient().get(
-        '/api/v1/bookings/${widget.booking.id}/warranty-eligibility',
-      );
-
+      final data = await ApiClient().get(
+        '${ApiConfig.bookingById(widget.booking.id)}/warranty-eligibility',
+      ) as Map<String, dynamic>;
       if (!mounted) return;
-
-      if (res is Map<String, dynamic> && res['success'] == true) {
-        final data = res['data'] as Map<String, dynamic>? ?? {};
-        setState(() {
-          _isEligible = data['isEligible'] as bool? ?? true;
-          _daysRemaining = data['daysRemaining'] as int? ?? 30;
-          _isLoading = false;
-        });
-      } else {
-        final data = res is Map<String, dynamic> ? res['data'] : null;
-        final reason = (data is Map ? data['reason'] : null) ??
-            (res is Map ? (res['error'] is Map ? res['error']['message'] : null) : null) ??
-            'This booking is no longer eligible for a 30-day warranty claim.';
-        setState(() {
-          _isEligible = false;
-          _ineligibleReason = reason.toString();
-          _isLoading = false;
-        });
-      }
-    } catch (_) {
-      // Fallback: check locally if booking completed within 30 days
+      setState(() {
+        _isEligible = data['isEligible'] == true;
+        _daysRemaining = (data['daysRemaining'] as num?)?.toInt() ?? 0;
+        _ineligibleReason = data['reason']?.toString() ?? 'This booking is not covered by warranty.';
+        _isLoading = false;
+      });
+    } catch (e) {
       if (!mounted) return;
-      final diff = DateTime.now().difference(widget.booking.date).inDays;
-      if (diff <= 30) {
-        setState(() {
-          _isEligible = true;
-          _daysRemaining = 30 - diff;
-          _isLoading = false;
-        });
-      } else {
-        setState(() {
-          _isEligible = false;
-          _ineligibleReason = '30-day warranty window has expired for this booking.';
-          _isLoading = false;
-        });
-      }
+      setState(() {
+        _isEligible = false;
+        _ineligibleReason = e is ApiException ? e.message : 'Could not check your warranty. Please try again.';
+        _isLoading = false;
+      });
     }
   }
 
@@ -117,41 +94,26 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
 
     setState(() => _isSubmitting = true);
     try {
-      final res = await ApiClient().post(
-        '/api/v1/customer/warranty-claims',
+      final claim = await ApiClient().post(
+        '${ApiConfig.baseUrl}/api/v1/customer/warranty-claims',
         body: {
           'bookingId': widget.booking.id,
           'issueCategory': _selectedCategory,
           'description': desc,
         },
-      );
-
+      ) as Map<String, dynamic>;
       if (!mounted) return;
-
-      if (res is Map<String, dynamic> && res['success'] == true) {
-        final data = res['data'] as Map<String, dynamic>? ?? {};
-        final claimId = data['id']?.toString() ?? 'CLAIM-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-        setState(() {
-          _isSubmitting = false;
-          _submittedClaimId = claimId;
-        });
-      } else {
-        final err = res is Map ? (res['error'] is Map ? res['error']['message'] : res['message']) : 'Failed to submit warranty claim.';
-        setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: FixKaroDesignSystem.errorRose,
-            content: Text(err?.toString() ?? 'Failed to submit claim.'),
-          ),
-        );
-      }
+      setState(() {
+        _isSubmitting = false;
+        _submittedClaimId = claim['id'].toString();
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: FixKaroDesignSystem.errorRose,
-          content: Text('Submission error: $e'),
+          content: Text(e is ApiException ? e.message : 'Could not submit your claim. Please try again.'),
         ),
       );
     }

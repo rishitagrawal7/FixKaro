@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "message": "Warranty rework request submitted successfully.",
+  "data": {
+    "id": "1a97b1ad-00da-4baf-b97d-cb8fab2af2e8",
+    "bookingId": "6dade822-78de-41aa-aba1-5ecf9c738eb9",
+    "customerId": "55f92956-32d9-447d-81a2-fb807d297eaf",
+    "workerId": null,
+    "issueCategory": "Recurring Issue",
+    "description": "The tap is leaking again.",
+    "evidenceUrls": null,
+    "status": "SUBMITTED",
+    "resolutionNotes": null,
+    "originalCompletedAt": "2026-12-08T16:06:01.499Z",
+    "warrantyExpiresAt": "2027-01-07T16:06:01.499Z",
+    "idempotencyKey": null,
+    "createdAt": "2026-12-08T16:06:01.528Z",
+    "updatedAt": "2026-12-08T16:06:01.528Z"
+  }
+}

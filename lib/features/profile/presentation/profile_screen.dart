@@ -19,7 +19,6 @@ import '../domain/user_profile_model.dart';
 import 'customer_auth_gate.dart';
 import '../../../core/config/support_config.dart';
 import 'customer_support_screen.dart';
-import 'fixkaro_club_screen.dart';
 import 'notifications_screen.dart';
 import 'referral_screen.dart';
 import 'refund_policy_screen.dart';
@@ -28,7 +27,6 @@ import '../../booking/presentation/select_address_screen.dart';
 import '../../booking/presentation/service_details_screen.dart';
 import '../../home/data/home_repository.dart';
 import '../../home/data/saved_services_repository.dart';
-import '../../customer_web/presentation/views/customer_web_membership_modal.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -401,22 +399,6 @@ class ProfileScreen extends StatelessWidget {
                   onNavigateToTab: onNavigateToTab,
                 ),
               ),
-            );
-          },
-        ),
-        _ProfileTile(
-          icon: Icons.shield_outlined,
-          title: 'FixKaro Shield AMC',
-          subtitle: 'Annual maintenance & priority repair discounts',
-          onTap: () => CustomerWebMembershipModal.show(context),
-        ),
-        _ProfileTile(
-          icon: Icons.military_tech_outlined,
-          title: 'FixKaro Club & Loyalty',
-          subtitle: 'Tier perks, cashback & reward points',
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const FixKaroClubScreen()),
             );
           },
         ),

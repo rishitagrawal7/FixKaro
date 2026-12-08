@@ -82,21 +82,14 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
     });
 
     try {
-      final payableAmount = widget.booking.totalPrice > 0
-          ? widget.booking.totalPrice
-          : (widget.booking.basePrice + widget.booking.serviceFee + widget.booking.tax);
+      final payableAmount = widget.booking.amountDue ?? widget.booking.totalPrice;
 
       final result = await _paymentRepository.processPayment(
         bookingId: widget.booking.id,
         method: PaymentMethodType.upi,
-        amount: payableAmount > 0 ? payableAmount : 299.0,
+        amount: payableAmount,
       );
 
-      if (!mounted) return;
-
-      // Brief verifying phase so user sees the server-side check step
-      setState(() => _phase = 'verifying');
-      await Future.delayed(const Duration(milliseconds: 350));
       if (!mounted) return;
 
       if (result.isSuccess) {
@@ -261,15 +254,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                   const SizedBox(height: 12),
                   Builder(
                     builder: (context) {
-                      final base = widget.booking.basePrice > 0
-                          ? widget.booking.basePrice
-                          : (double.tryParse(widget.booking.service.price.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 299.0);
+                      final base = widget.booking.basePrice;
                       final discount = widget.booking.discountAmount;
-                      final fee = widget.booking.serviceFee;
-                      final tax = widget.booking.tax > 0 ? widget.booking.tax : (base * 0.18);
-                      final total = widget.booking.totalPrice > 0
-                          ? widget.booking.totalPrice
-                          : (base + fee + tax - discount);
+                      final fee = widget.booking.expressFee;
+                      final tax = widget.booking.tax;
+                      final total = widget.booking.totalPrice;
 
                       return Container(
                         padding: const EdgeInsets.all(16),
@@ -285,8 +274,8 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                             if (discount > 0)
                               _buildPriceRow('Discount Applied', '-₹${discount.toStringAsFixed(2)}', isDiscount: true),
                             if (fee > 0)
-                              _buildPriceRow('Service & Platform Fee', '₹${fee.toStringAsFixed(2)}'),
-                            _buildPriceRow('Taxes & GST (18%)', '₹${tax.toStringAsFixed(2)}'),
+                              _buildPriceRow('Express fee', '₹${fee.toStringAsFixed(2)}'),
+                            _buildPriceRow('Taxes & GST', '₹${tax.toStringAsFixed(2)}'),
                             const Divider(color: FixKaroDesignSystem.cardBorder, height: 22),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -4,16 +4,10 @@ import '../../../../core/network/auth_repository.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/profile/data/profile_repository.dart';
-import '../../data/loyalty_repository.dart';
-import '../../data/membership_repository.dart';
-import '../../data/wallet_repository.dart';
 import '../views/customer_web_auth_modal.dart';
-import '../views/customer_web_loyalty_modal.dart';
-import '../views/customer_web_membership_modal.dart';
 import '../views/customer_web_notifications_modal.dart';
 import '../views/customer_web_saved_services_modal.dart';
 import '../views/customer_web_support_modal.dart';
-import '../views/customer_web_wallet_modal.dart';
 import '../../../../features/home/data/saved_services_repository.dart';
 import '../../../../features/home/data/home_repository.dart';
 import '../../../../core/services/localization_service.dart';
@@ -697,66 +691,6 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
               // Account & Support Settings
               const Text('Account & Support', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
               const SizedBox(height: 12),
-              ListTile(
-                onTap: () {
-                  showDialog(
-                    context: context,
-                    builder: (_) => const CustomerWebWalletModal(),
-                  );
-                },
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.account_balance_wallet_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
-                ),
-                title: const Text('FixKaro Wallet', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: ValueListenableBuilder<double>(
-                  valueListenable: WalletRepository.instance.balanceNotifier,
-                  builder: (ctx, bal, _) => Text(
-                    'Available Balance: ₹${bal.toStringAsFixed(2)}',
-                    style: const TextStyle(color: FixKaroDesignSystem.brandOrange, fontWeight: FontWeight.w600, fontSize: 12),
-                  ),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
-                tileColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // AMC Membership Tile
-              ListTile(
-                onTap: () => CustomerWebMembershipModal.show(context),
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.shield_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
-                ),
-                title: const Text('FixKaro AMC Membership', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: ValueListenableBuilder<UserMembership?>(
-                  valueListenable: MembershipRepository.instance.activeMembershipNotifier,
-                  builder: (ctx, mem, _) => Text(
-                    mem != null ? '${mem.discountPercentage}% discount active • ${mem.freeServicesRemaining} free visits remaining' : 'Annual protection plans starting ₹999/yr',
-                    style: TextStyle(color: mem != null ? FixKaroDesignSystem.successGreen : const Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 12),
-                  ),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
-                tileColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                ),
-              ),
-              const SizedBox(height: 10),
-
               // Refer & Earn Tile
               ListTile(
                 onTap: () => CustomerWebReferralModal.show(context),
@@ -769,7 +703,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   child: const Icon(Icons.card_giftcard_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
                 title: const Text('Refer & Earn Rewards', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('Give ₹50, Get ₹100 for every friend on first repair visit', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                subtitle: const Text('Invite friends and earn rewards', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
                 trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
                 tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
@@ -796,34 +730,6 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                       ? 'GSTIN: ${FixKaroStorageService.instance.getString("user_gstin")}'
                       : 'Add GSTIN for business tax invoices',
                   style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
-                tileColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Loyalty Rewards Tile
-              ListTile(
-                onTap: () => CustomerWebLoyaltyModal.show(context),
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.stars_rounded, color: FixKaroDesignSystem.brandOrange, size: 20),
-                ),
-                title: const Text('Loyalty Rewards & Tier', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: ValueListenableBuilder<int>(
-                  valueListenable: LoyaltyRepository.instance.pointsBalanceNotifier,
-                  builder: (ctx, pts, _) => Text(
-                    '${LoyaltyRepository.instance.tierName} Member • $pts pts available',
-                    style: const TextStyle(color: FixKaroDesignSystem.brandOrange, fontWeight: FontWeight.w600, fontSize: 12),
-                  ),
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
                 tileColor: Colors.white,
@@ -903,53 +809,6 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
               const SizedBox(height: 28),
 
               // Referral & Loyalty Card
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [
-                      FixKaroDesignSystem.brandNavy,
-                      Color(0xFF1A3A5C),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 3),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.card_giftcard_rounded, color: FixKaroDesignSystem.brandOrange, size: 32),
-                    const SizedBox(width: 16),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Refer & Earn ₹150',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Share code FIXKARO150 with neighbors & friends.',
-                            style: TextStyle(color: Colors.white70, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: FixKaroDesignSystem.brandOrange),
-                      ),
-                      child: const Text(
-                        'FIXKARO150',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               const SizedBox(height: 36),
 
               // Logout Button

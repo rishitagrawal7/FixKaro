@@ -11,7 +11,6 @@ import '../domain/pricing_engine.dart';
 
 class BookingRepository {
   BookingRepository._internal() {
-    _initDefaultData();
   }
 
   static final BookingRepository instance = BookingRepository._internal();
@@ -23,23 +22,6 @@ class BookingRepository {
 
   final ValueNotifier<List<UserAddress>> addressesNotifier =
       ValueNotifier<List<UserAddress>>([]);
-
-  void _initDefaultData() {
-    if (addressesNotifier.value.isEmpty) {
-      addressesNotifier.value = [
-        const UserAddress(
-          id: 'addr-default-1',
-          title: 'Home',
-          houseFlatNumber: 'Flat 402, Lotus Heights',
-          street: '12th Main, Vasant Kunj',
-          area: 'Vasant Kunj',
-          city: 'Delhi',
-          pincode: '110070',
-          isDefault: true,
-        ),
-      ];
-    }
-  }
 
   List<UserAddress> getAddresses() {
     return List.unmodifiable(addressesNotifier.value);
@@ -845,9 +827,7 @@ class BookingRepository {
       final newBookings = <BookingModel>[];
       for (final item in list) {
         if (item is Map<String, dynamic>) {
-          try {
-            newBookings.add(BookingModel.fromJson(item));
-          } catch (_) {}
+          newBookings.add(BookingModel.fromJson(item));
         }
       }
 
@@ -880,9 +860,7 @@ class BookingRepository {
       final fetchedBookings = <BookingModel>[];
       for (final item in list) {
         if (item is Map<String, dynamic>) {
-          try {
-            fetchedBookings.add(BookingModel.fromJson(item));
-          } catch (_) {}
+          fetchedBookings.add(BookingModel.fromJson(item));
         }
       }
 
@@ -1137,6 +1115,41 @@ class BookingRepository {
   // ------------------------------------------------------
   // TRACKING, ETA & LOCATION STATUS
   // ------------------------------------------------------
+
+  /// Reloads one booking with its live job details (codes, arrival, ETA), and returns the raw
+  /// tracking data. Null when the server could not be reached.
+  Future<Map<String, dynamic>?> refreshLiveBooking(String bookingId) async {
+    final tracking = await fetchBookingTracking(bookingId);
+    if (tracking == null) return null;
+    try {
+      var booking = BookingModel.fromJson(await fetchBookingByIdFromApi(bookingId));
+      final hasArrived = (tracking['workerArrival'] as Map?)?['hasArrived'] == true;
+      if (hasArrived &&
+          (booking.statusEnum == BookingStatus.onTheWay || booking.statusEnum == BookingStatus.professionalAssigned)) {
+        booking = booking.copyWith(status: BookingStatus.arrived.displayName);
+      }
+      final eta = ((tracking['eta'] as Map?)?['estimatedMinutes'] as num?)?.toInt();
+      final pro = booking.assignedProfessional;
+      if (pro != null && eta != null) {
+        booking = booking.copyWith(
+          assignedProfessional: AssignedProfessional.fromJson({...pro.toJson(), 'etaMinutes': eta}),
+        );
+      }
+      final list = List<BookingModel>.from(bookingsNotifier.value);
+      final index = list.indexWhere((b) => b.id == booking.id);
+      if (index >= 0) {
+        // Entered on this phone only
+        booking = booking.copyWith(recipient: list[index].recipient, instructions: list[index].instructions);
+        list[index] = booking;
+      } else {
+        list.insert(0, booking);
+      }
+      bookingsNotifier.value = list;
+    } catch (e) {
+      debugPrint('BookingRepository: refreshLiveBooking failed: $e');
+    }
+    return tracking;
+  }
 
   Future<Map<String, dynamic>?> fetchBookingTracking(String bookingId) async {
     try {
@@ -1692,43 +1705,7 @@ class BookingRepository {
   // ============================================================================
   // 1. SERVICE MAINTENANCE CALENDAR
   // ============================================================================
-  Future<Map<String, dynamic>> fetchMaintenanceCalendar() async {
-    final fallback = {
-      'totalTrackedServices': 2,
-      'items': [
-        {
-          'serviceId': 'srv-ac-deep',
-          'serviceTitle': 'AC Deep Cleaning & Filter Service',
-          'bookingId': 'BK-PREV-01',
-          'lastServiceDate': '2026-08-15',
-          'recommendedIntervalDays': 90,
-          'recommendedNextServiceDate': '2026-11-13',
-          'remindersEnabled': true,
-          'currentCatalogServiceAvailable': true,
-          'canBookAgain': true,
-        },
-        {
-          'serviceId': 'srv-ro-service',
-          'serviceTitle': 'Water Purifier RO Membrane Check',
-          'bookingId': 'BK-PREV-02',
-          'lastServiceDate': '2026-06-20',
-          'recommendedIntervalDays': 120,
-          'recommendedNextServiceDate': '2026-10-18',
-          'remindersEnabled': true,
-          'currentCatalogServiceAvailable': true,
-          'canBookAgain': true,
-        }
-      ]
-    };
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerMaintenanceCalendar);
-      if (res['data'] != null) return (res['data'] as Map<String, dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: fetchMaintenanceCalendar failed, using fallback: $e');
-    }
-    return fallback;
-  }
+  Future<Map<String, dynamic>> fetchMaintenanceCalendar() async => await ApiClient().get(ApiConfig.customerMaintenanceCalendar) as Map<String, dynamic>;
 
   Future<void> toggleMaintenanceReminder(String serviceId, bool enabled) async {
     try {
@@ -1744,74 +1721,12 @@ class BookingRepository {
   // ============================================================================
   // 2. SERVICE PASSPORT
   // ============================================================================
-  Future<Map<String, dynamic>> fetchServicePassport() async {
-    final fallback = {
-      'passportHolderId': 'cust-curr',
-      'totalCertifiedRecords': 2,
-      'records': [
-        {
-          'passportRecordId': 'PASS-BK-8812',
-          'bookingId': 'BK-8812',
-          'serviceTitle': 'Main Inverter & Switchboard Wiring Overhaul',
-          'completedAt': '2026-09-12T14:30:00Z',
-          'propertyAddress': 'Flat 402, Lotus Heights, Vasant Kunj, Delhi (110070)',
-          'professionalSummary': 'Full inspection, diagnostics and manufacturer standard maintenance fulfilled.',
-          'warrantyStatus': {
-            'hasWarranty': true,
-            'warrantyDurationDays': 30,
-            'warrantyValidUntil': '2026-10-12',
-            'coverage': 'Zero-cost revisit for the same reported failure within warranty window.'
-          },
-          'receiptReference': 'RCP-BK-8812',
-          'verifiedStamp': 'FIXKARO-PROPERTY-PASSPORT-V1',
-        }
-      ]
-    };
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerServicePassport);
-      if (res['data'] != null) return (res['data'] as Map<String, dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: fetchServicePassport failed, using fallback: $e');
-    }
-    return fallback;
-  }
+  Future<Map<String, dynamic>> fetchServicePassport() async => await ApiClient().get(ApiConfig.customerServicePassport) as Map<String, dynamic>;
 
   // ============================================================================
   // 3. SAVED SERVICE BUNDLES
   // ============================================================================
-  Future<List<dynamic>> fetchSavedBundles() async {
-    final fallback = [
-      {
-        'id': 'BNDL-SEASON-01',
-        'title': 'Pre-Summer AC & Electrical Care',
-        'description': 'Regular maintenance for 2 ACs + electrical panel checking',
-        'catalogEstimatedTotalRupees': 998.0,
-        'items': [
-          {
-            'serviceId': 'srv-ac-1',
-            'serviceTitle': 'Split AC Foam Wash',
-            'quantity': 2,
-            'currentUnitPriceRupees': 399.0
-          },
-          {
-            'serviceId': 'srv-elec-1',
-            'serviceTitle': 'Switchboard Load Inspection',
-            'quantity': 1,
-            'currentUnitPriceRupees': 200.0
-          }
-        ]
-      }
-    ];
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerSavedBundles);
-      if (res['data'] != null) return (res['data'] as List<dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: fetchSavedBundles failed, using fallback: $e');
-    }
-    return fallback;
-  }
+  Future<List<dynamic>> fetchSavedBundles() async => await ApiClient().get(ApiConfig.customerSavedBundles) as List<dynamic>;
 
   Future<void> deleteSavedBundle(String bundleId) async {
     try {
@@ -1824,25 +1739,7 @@ class BookingRepository {
   // ============================================================================
   // 4. CUSTOMER PREFERENCE PROFILE
   // ============================================================================
-  Future<Map<String, dynamic>> fetchPreferenceProfile() async {
-    final fallback = {
-      'appointmentTimePreference': 'MORNING_10_TO_1',
-      'preferredLanguage': 'English / Hindi',
-      'petsAtHome': false,
-      'petNotes': '',
-      'parkingAccessNotes': 'Visitor parking available at Tower C visitor gate.',
-      'communicationPreference': 'CALL_BEFORE_ARRIVAL',
-      'serviceInstructions': 'Please ring bell and wipe shoes outside before entering.',
-    };
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerPreferenceProfile);
-      if (res['data'] != null) return (res['data'] as Map<String, dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: fetchPreferenceProfile failed, using fallback: $e');
-    }
-    return fallback;
-  }
+  Future<Map<String, dynamic>> fetchPreferenceProfile() async => await ApiClient().get(ApiConfig.customerPreferenceProfile) as Map<String, dynamic>;
 
   Future<void> updatePreferenceProfile(Map<String, dynamic> body) async {
     try {
@@ -1856,11 +1753,7 @@ class BookingRepository {
   // 5. TRUST & SERVICE VERIFICATION CENTER
   // ============================================================================
   Future<Map<String, dynamic>> verifyAssignedWorker(String workerId) async {
-    final res = await ApiClient().get(ApiConfig.customerVerifyWorker(workerId));
-    if (res['data'] is Map<String, dynamic>) {
-      return res['data'] as Map<String, dynamic>;
-    }
-    return {};
+    return await ApiClient().get(ApiConfig.customerVerifyWorker(workerId)) as Map<String, dynamic>;
   }
 
   Future<void> reportSuspiciousWorker(String workerId, {required String reason, required String description}) async {
@@ -1909,6 +1802,17 @@ class BookingQuote {
     required this.items,
     this.address,
   });
+
+  /// The price to show, exactly as the server will charge it.
+  PriceBreakdown toBreakdown({String? couponCode}) => PriceBreakdown(
+        basePrice: subtotalRupees,
+        serviceFee: 0,
+        expressFee: expressFeeRupees,
+        discountAmount: discountRupees,
+        tax: taxRupees,
+        totalAmount: totalRupees,
+        appliedCouponCode: couponCode,
+      );
 
   factory BookingQuote.fromJson(Map<String, dynamic> json) {
     return BookingQuote(

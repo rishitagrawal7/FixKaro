@@ -13,11 +13,13 @@ class SelectScheduleScreen extends StatefulWidget {
   const SelectScheduleScreen({
     super.key,
     required this.service,
+    this.quantity = 1,
     required this.address,
     this.recipient = const BookingRecipient(),
   });
 
   final PopularService service;
+  final int quantity;
   final UserAddress address;
   final BookingRecipient recipient;
 
@@ -633,6 +635,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                                   MaterialPageRoute(
                                     builder: (_) => BookingSummaryScreen(
                                       service: widget.service,
+                                      quantity: widget.quantity,
                                       address: widget.address,
                                       date: bookingDate,
                                       timeSlot: _selectedSlot!,

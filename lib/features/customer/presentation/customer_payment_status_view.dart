@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../booking/domain/booking_model.dart';
-import '../../booking/presentation/select_payment_screen.dart';
+import '../../booking/data/booking_repository.dart';
+import '../../booking/presentation/pay_online.dart';
 
 class CustomerPaymentStatusView extends StatelessWidget {
   final BookingModel booking;
@@ -10,15 +11,11 @@ class CustomerPaymentStatusView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rawStatus = booking.paymentStatus.toUpperCase();
-    final isFailed = rawStatus == 'FAILED' || rawStatus == 'PAYMENT_FAILED';
-    final isPending = rawStatus == 'PENDING';
-    final isRefunded = rawStatus == 'REFUNDED';
-    final isSuccess = rawStatus == 'PAID' ||
-        rawStatus == 'PAID_ONLINE' ||
-        rawStatus == 'CAPTURED' ||
-        rawStatus == 'SUCCESS' ||
-        rawStatus == 'SUCCESSFUL';
+    final status = booking.paymentStatus;
+    final isFailed = status == 'Payment Failed';
+    final isRefunded = status == 'Refunded';
+    final isSuccess = status == 'Paid Online' || status == 'Paid in Cash';
+    final isPending = !isFailed && !isRefunded && !isSuccess;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Payment Status')),
@@ -67,10 +64,10 @@ class CustomerPaymentStatusView extends StatelessWidget {
                     isFailed
                         ? 'Your payment could not be processed. Please try again.'
                         : isRefunded
-                            ? 'Your refund has been credited to your account.'
+                            ? 'Your refund was sent to your original payment method.'
                             : isPending
                                 ? 'Payment is being processed.'
-                                : 'Your booking is confirmed and payment captured.',
+                                : 'Your payment was received.',
                     style: const TextStyle(color: FixKaroTheme.mutedText),
                     textAlign: TextAlign.center,
                   ),
@@ -91,18 +88,12 @@ class CustomerPaymentStatusView extends StatelessWidget {
                   if (isFailed) ...[
                     const SizedBox(height: 24),
                     ElevatedButton.icon(
-                      onPressed: () {
-                        // Navigate back to payment screen to retry
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute(
-                            builder: (_) => SelectPaymentScreen(
-                              service: booking.service,
-                              address: booking.address,
-                              date: booking.date,
-                              timeSlot: booking.timeSlot,
-                            ),
-                          ),
-                        );
+                      onPressed: () async {
+                        final navigator = Navigator.of(context);
+                        if (await payOnlineForBooking(context, booking)) {
+                          await BookingRepository.instance.syncBookingsFromBackend();
+                          navigator.pop();
+                        }
                       },
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Retry Payment'),

@@ -1,0 +1,38 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "5c191f58-c3f1-48ee-904e-c1d44a1a7add",
+      "categoryId": "77df8253-6c25-4059-95de-266448e6c57e",
+      "category": {
+        "id": "77df8253-6c25-4059-95de-266448e6c57e",
+        "name": "Contract 1796745960409",
+        "slug": "contract-1796745960409"
+      },
+      "title": "Contract Tap Repair 1796745960409",
+      "description": null,
+      "basePricePaise": 59900,
+      "basePriceRupees": 599,
+      "taxRatePercent": 18,
+      "durationMinutes": 60,
+      "imageUrl": null,
+      "inclusions": [
+        "Labour",
+        "Leak test"
+      ],
+      "exclusions": [
+        "Spare parts"
+      ],
+      "visitingPolicy": null,
+      "faqs": [
+        {
+          "question": "Is it covered?",
+          "answer": "For 30 days."
+        }
+      ]
+    }
+  ],
+  "version": "2026-12-08T16:06:01.102Z",
+  "lastUpdated": 1796745961102,
+  "zoneFiltered": false
+}

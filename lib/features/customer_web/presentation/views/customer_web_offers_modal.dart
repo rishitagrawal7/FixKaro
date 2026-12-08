@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../booking/data/coupon_repository.dart';
+import '../../../booking/domain/coupon_model.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 
 class OfferCoupon {
@@ -24,8 +26,25 @@ class OfferCoupon {
     required this.badgeColor,
     this.isExpiringSoon = false,
     this.isPersonalized = false,
-    this.terms = 'Standard FixKaro promo rules apply. Valid on online payments and pay on completion. Cannot be clubbed with other coupon codes.',
+    this.terms = 'One coupon per booking.',
   });
+
+  factory OfferCoupon.fromCoupon(CouponModel c) {
+    final value = c.value.toStringAsFixed(0);
+    final cap = c.maxDiscountAmount;
+    final days = c.expiryDate.difference(DateTime.now()).inDays;
+    return OfferCoupon(
+      code: c.code,
+      title: c.title,
+      description: c.description,
+      discountTag: c.type == CouponType.percentage ? '$value% OFF' : '₹$value OFF',
+      minOrder: c.minOrderAmount > 0 ? 'Min. order ₹${c.minOrderAmount.toStringAsFixed(0)}' : 'No minimum order',
+      expiry: c.hasExpiry ? 'Valid till ${c.expiryDate.day}/${c.expiryDate.month}/${c.expiryDate.year}' : 'No expiry date',
+      badgeColor: FixKaroDesignSystem.successGreen,
+      isExpiringSoon: c.hasExpiry && days <= 3,
+      terms: cap == null ? 'One coupon per booking.' : 'Up to ₹${cap.toStringAsFixed(0)} off. One coupon per booking.',
+    );
+  }
 }
 
 class CustomerWebOffersModal extends StatefulWidget {
@@ -35,73 +54,6 @@ class CustomerWebOffersModal extends StatefulWidget {
     super.key,
     this.onApplyCoupon,
   });
-
-  static const List<OfferCoupon> availableCoupons = [
-    OfferCoupon(
-      code: 'FIXKARO150',
-      title: 'Flat ₹150 Off on Repairs',
-      description: 'Get flat ₹150 off on all electrician, plumbing and appliance repair visits.',
-      discountTag: 'FLAT ₹150 OFF',
-      minOrder: 'Min. order ₹500',
-      expiry: 'Valid till 31 Dec 2026',
-      badgeColor: FixKaroDesignSystem.successGreen,
-      terms: 'Applicable once per customer. Minimum cart value of ₹500 required.',
-    ),
-    OfferCoupon(
-      code: 'FIXKARO50',
-      title: 'Instant ₹50 Savings',
-      description: 'Save ₹50 instantly on any repair or maintenance service with no minimum order.',
-      discountTag: 'FLAT ₹50 OFF',
-      minOrder: 'No minimum order',
-      expiry: 'Valid all year',
-      badgeColor: FixKaroDesignSystem.brandNavy,
-      terms: 'No minimum order value required. Valid on all domestic home repair categories.',
-    ),
-    OfferCoupon(
-      code: 'LOYALTY20',
-      title: 'Exclusive Member Reward: 20% Off',
-      description: 'Special perk for FixKaro Club members. Get 20% discount up to ₹300.',
-      discountTag: '20% OFF EXCLUSIVE',
-      minOrder: 'Min. order ₹400',
-      expiry: 'Expires in 3 days',
-      badgeColor: Color(0xFF8B5CF6),
-      isPersonalized: true,
-      isExpiringSoon: true,
-      terms: 'Exclusive for FixKaro Club members with 50+ coins. Maximum discount ₹300.',
-    ),
-    OfferCoupon(
-      code: 'WELCOME10',
-      title: 'New Customer Special: 10% Off',
-      description: 'First time on FixKaro? Enjoy 10% discount up to ₹200 on your first booking.',
-      discountTag: '10% OFF',
-      minOrder: 'Min. order ₹300',
-      expiry: 'For new customers',
-      badgeColor: FixKaroDesignSystem.warningAmber,
-      terms: 'Valid only on the first confirmed booking for a verified mobile number.',
-    ),
-    OfferCoupon(
-      code: 'REFER100',
-      title: 'Referral Bonus Coupon',
-      description: 'Reward code from your friend invitation. Flat ₹100 instant discount.',
-      discountTag: '₹100 REFERRAL',
-      minOrder: 'Min. order ₹350',
-      expiry: 'Expires in 5 days',
-      badgeColor: FixKaroDesignSystem.successGreen,
-      isPersonalized: true,
-      isExpiringSoon: true,
-      terms: 'Valid on first service visit after successful referral code registration.',
-    ),
-    OfferCoupon(
-      code: 'AMCPRO20',
-      title: 'FixKaro Shield AMC 20% Off',
-      description: 'Get 20% discount on annual maintenance plans with 2 free inspection visits.',
-      discountTag: '20% OFF AMC',
-      minOrder: 'Annual plans',
-      expiry: 'Limited period offer',
-      badgeColor: FixKaroDesignSystem.successGreen,
-      terms: 'Valid exclusively on FixKaro Shield Pro and Family annual packages.',
-    ),
-  ];
 
   static Future<void> show(
     BuildContext context, {
@@ -155,6 +107,21 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   final Set<String> _expandedTerms = {};
+  List<OfferCoupon> _coupons = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final coupons = await CouponRepository.instance.fetchCoupons();
+    if (!mounted) return;
+    setState(() {
+      _coupons = coupons.map(OfferCoupon.fromCoupon).toList();
+    });
+  }
 
   @override
   void dispose() {
@@ -164,10 +131,10 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
 
   List<OfferCoupon> get _filteredCoupons {
     if (_searchQuery.trim().isEmpty) {
-      return CustomerWebOffersModal.availableCoupons;
+      return _coupons;
     }
     final q = _searchQuery.toLowerCase();
-    return CustomerWebOffersModal.availableCoupons.where((c) {
+    return _coupons.where((c) {
       return c.code.toLowerCase().contains(q) ||
           c.title.toLowerCase().contains(q) ||
           c.description.toLowerCase().contains(q) ||
