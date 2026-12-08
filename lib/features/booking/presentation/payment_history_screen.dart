@@ -142,7 +142,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   }
 
   String _formatDate(String? dateStr) {
-    if (dateStr == null) return 'â€”';
+    if (dateStr == null) return '—';
     try {
       final d = DateTime.parse(dateStr).toLocal();
       return '${d.day}/${d.month}/${d.year}  ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -269,7 +269,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                       ),
                                     if (p['bookingId'] != null)
                                       Text(
-                                        'Booking: ${(p['bookingId'] as String).substring(0, 8)}â€¦',
+                                        'Booking: ${(p['bookingId'] as String).substring(0, 8)}…',
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall
@@ -312,7 +312,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                                   child: CircularProgressIndicator(strokeWidth: 2),
                                                 )
                                               : const Icon(Icons.refresh_rounded, size: 16),
-                                          label: Text(isRetrying ? 'Retryingâ€¦' : 'Retry Payment'),
+                                          label: Text(isRetrying ? 'Retrying…' : 'Retry Payment'),
                                         ),
                                       ),
                                     ],

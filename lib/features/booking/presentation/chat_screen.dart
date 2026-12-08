@@ -194,7 +194,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    'Job #${widget.booking.id}',
+                    'Booking ${widget.booking.displayReference}',
                     style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
                   ),
                 ],

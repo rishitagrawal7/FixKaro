@@ -735,7 +735,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Order ID: #${_booking.id}',
+                    'Booking ${_booking.displayReference}',
                     style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
                 ],

@@ -102,8 +102,8 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
     _buildingController = TextEditingController(text: addr?.buildingSociety ?? '');
     _streetController = TextEditingController(text: addr?.street ?? '');
     _areaController = TextEditingController(text: addr?.area ?? '');
-    _cityController = TextEditingController(text: addr?.city ?? 'Delhi');
-    _stateController = TextEditingController(text: addr?.state ?? 'Delhi');
+    _cityController = TextEditingController(text: addr?.city ?? '');
+    _stateController = TextEditingController(text: addr?.state ?? '');
     _pincodeController = TextEditingController(text: addr?.pincode ?? '');
     _landmarkController = TextEditingController(text: addr?.landmark ?? '');
     final defaultPhone = (addr?.contactNumber != null && addr!.contactNumber!.isNotEmpty)
@@ -494,7 +494,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                   maxLength: 6,
                   onChanged: (val) => _onPincodeChanged(val),
                   decoration: InputDecoration(
-                    hintText: 'e.g. 600001 (Chennai), 110001 (Delhi)',
+                    hintText: 'e.g. 474001',
                     prefixIcon: const Icon(Icons.pin_drop_rounded, color: FixKaroTheme.softFawn),
                     suffixIcon: _isLoadingPin
                         ? const Padding(

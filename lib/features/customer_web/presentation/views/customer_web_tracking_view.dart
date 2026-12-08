@@ -543,7 +543,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                       style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: FixKaroDesignSystem.brandNavy),
                     ),
                     Text(
-                      'Booking #${booking.id}',
+                      'Booking ${booking.displayReference}',
                       style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.bold),
                     ),
                   ],

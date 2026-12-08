@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/config/support_config.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../data/support_repository.dart';
@@ -247,22 +248,22 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                   child: const Icon(Icons.phone_in_talk_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '24×7 Toll-Free Support Line',
+                      const Text(
+                        'Talk to us',
                         style: TextStyle(
                           color: FixKaroDesignSystem.brandNavy,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
                       ),
-                      SizedBox(height: 2),
+                      const SizedBox(height: 2),
                       Text(
-                        '1800-267-3490 • support@fixkaro.in',
-                        style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
+                        [SupportConfig.supportPhone, SupportConfig.supportEmail].where((c) => c.isNotEmpty).join(' • '),
+                        style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
                       ),
                     ],
                   ),

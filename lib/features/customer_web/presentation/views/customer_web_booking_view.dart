@@ -1571,8 +1571,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                               id: 'temp',
                               title: 'Service Location',
                               street: _streetController.text.trim(),
-                              area: _areaController.text.trim().isNotEmpty ? _areaController.text.trim() : 'Indiranagar',
-                              city: _cityController.text.trim().isNotEmpty ? _cityController.text.trim() : 'Delhi',
+                              area: _areaController.text.trim(),
+                              city: _cityController.text.trim(),
                               pincode: val.trim(),
                             ),
                           );
@@ -1592,7 +1592,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     TextField(
                       controller: _cityController,
                       style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
-                      decoration: _inputDecoration('e.g. Delhi'),
+                      decoration: _inputDecoration('City'),
                     ),
                   ],
                 ),

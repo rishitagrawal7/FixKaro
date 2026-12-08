@@ -109,8 +109,8 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
     _buildingController = TextEditingController(text: addr?.buildingSociety ?? '');
     _streetController = TextEditingController(text: addr?.street ?? '');
     _areaController = TextEditingController(text: addr?.area ?? '');
-    _cityController = TextEditingController(text: addr?.city.isNotEmpty == true ? addr!.city : 'Delhi');
-    _stateController = TextEditingController(text: addr?.state?.isNotEmpty == true ? addr!.state : 'Delhi');
+    _cityController = TextEditingController(text: addr?.city ?? '');
+    _stateController = TextEditingController(text: addr?.state ?? '');
     _pincodeController = TextEditingController(text: addr?.pincode ?? '');
     _landmarkController = TextEditingController(text: addr?.landmark ?? '');
     _contactController = TextEditingController(text: addr?.contactNumber ?? '');
@@ -294,8 +294,8 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
       buildingSociety: building.isNotEmpty ? building : null,
       street: fullStreet,
       area: area,
-      city: city.isNotEmpty ? city : 'Delhi',
-      state: state.isNotEmpty ? state : 'Delhi',
+      city: city,
+      state: state,
       pincode: pin,
       landmark: landmark.isNotEmpty ? landmark : null,
       contactNumber: contact.isNotEmpty ? contact : null,

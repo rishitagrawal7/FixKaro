@@ -1,3 +1,4 @@
+import 'customer_web_location_modal.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/home/data/home_repository.dart';
@@ -21,31 +22,13 @@ class CustomerWebCatalogView extends StatefulWidget {
   State<CustomerWebCatalogView> createState() => _CustomerWebCatalogViewState();
 }
 
-class _ShowcaseItem {
-  final String title;
-  final ServiceGraphicType type;
-  final String price;
-  final String targetFilter;
-  final bool isCategory;
-
-  const _ShowcaseItem({
-    required this.title,
-    required this.type,
-    required this.price,
-    required this.targetFilter,
-    this.isCategory = false,
-  });
-}
-
 class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
   final HomeRepository _homeRepository = const HomeRepository();
   final TextEditingController _searchController = TextEditingController();
-  final ScrollController _showcaseScrollController = ScrollController();
 
   late String _selectedCategory;
   String _searchQuery = '';
   String _selectedSort = 'popularity';
-  double? _minRating;
   double? _maxPrice;
   String? _durationFilter;
   List<PopularService> _remoteServices = [];
@@ -60,68 +43,14 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
     return 60;
   }
 
-  final List<String> _categories = const [
-    'All Services',
-    'Saved Services',
-    'Electrician',
-    'Plumber',
-    'Appliance Repair',
-    'Carpenter',
-    'Cleaning & Pest',
-    'AC Service',
-    'Painting',
-    'Beauty & Salon',
-    'Home Tutor',
-  ];
+  List<String> get _categories =>
+      ['All Services', 'Saved Services', for (final c in _homeRepository.getCategories()) c.name];
 
-  final List<String> _popularSuggestions = const [
-    'Fan & Wiring',
-    'Tap Leak',
-    'AC Service',
-    'Water Tank',
-    'Deep Cleaning',
-    'Switchboard',
-  ];
+  String? _categoryId(String name) =>
+      _homeRepository.getCategories().where((c) => c.name == name).firstOrNull?.id;
 
-  final List<_ShowcaseItem> _applianceShowcase = const [
-    _ShowcaseItem(
-      title: 'AC',
-      type: ServiceGraphicType.ac,
-      price: 'From \u20b9499',
-      targetFilter: 'AC Service',
-      isCategory: true,
-    ),
-    _ShowcaseItem(
-      title: 'Washing Machine Repair',
-      type: ServiceGraphicType.washingMachine,
-      price: 'From \u20b9449',
-      targetFilter: 'washing machine',
-    ),
-    _ShowcaseItem(
-      title: 'Refrigerator',
-      type: ServiceGraphicType.refrigerator,
-      price: 'From \u20b9499',
-      targetFilter: 'refrigerator',
-    ),
-    _ShowcaseItem(
-      title: 'Geyser Service & Repair',
-      type: ServiceGraphicType.geyser,
-      price: 'From \u20b9399',
-      targetFilter: 'geyser',
-    ),
-    _ShowcaseItem(
-      title: 'Television Repair',
-      type: ServiceGraphicType.television,
-      price: 'From \u20b9349',
-      targetFilter: 'tv',
-    ),
-    _ShowcaseItem(
-      title: 'RO Water Purifier',
-      type: ServiceGraphicType.waterPurifier,
-      price: 'From \u20b9399',
-      targetFilter: 'ro',
-    ),
-  ];
+  String _categoryName(PopularService service) =>
+      _homeRepository.getCategories().where((c) => c.id == service.categoryId).firstOrNull?.name ?? '';
 
   @override
   void initState() {
@@ -132,25 +61,20 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
 
   Future<void> _fetchServicesCatalog() async {
     try {
-      final s = await _homeRepository.fetchServicesFromApi();
-      if (mounted && s.isNotEmpty) {
-        setState(() {
-          _remoteServices = s;
-                  });
-        return;
-      }
-    } catch (_) {}
-    if (mounted) {
-      setState(() {
-        _remoteServices = _homeRepository.getPopularServices();
-              });
+      final results = await Future.wait<List<Object>>([
+        _homeRepository.fetchServicesFromApi(pincode: CustomerWebLocationNotifier.instance.locationNotifier.value.pincode),
+        _homeRepository.fetchCategoriesFromApi(),
+      ]);
+      if (mounted) setState(() => _remoteServices = results.first.cast<PopularService>());
+    } catch (e) {
+      debugPrint('CustomerWebCatalogView: catalog failed to load: $e');
+      if (mounted) setState(() => _remoteServices = _homeRepository.getPopularServices());
     }
   }
 
   @override
   void dispose() {
     _searchController.dispose();
-    _showcaseScrollController.dispose();
     super.dispose();
   }
 
@@ -193,27 +117,20 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
       } else if (_selectedCategory == 'Saved Services') {
         matchesCategory = SavedServicesRepository.instance.isSaved(s.id);
       } else {
-        final catLower = _selectedCategory.toLowerCase();
-        final firstWord = catLower.split(' ')[0];
-        final rootWord = firstWord.length > 5 ? firstWord.substring(0, 5) : firstWord;
-        matchesCategory = s.categoryId.toLowerCase().contains(rootWord) ||
-            s.name.toLowerCase().contains(rootWord) ||
-            catLower.contains(s.categoryId.toLowerCase()) ||
-            s.categoryId.toLowerCase().contains(firstWord);
+        matchesCategory = s.categoryId == _categoryId(_selectedCategory);
       }
 
       final matchesQuery = _searchQuery.isEmpty ||
           s.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           s.description.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          s.categoryId.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          _categoryName(s).toLowerCase().contains(_searchQuery.toLowerCase()) ||
           s.keywords.any((keyword) => keyword.toLowerCase().contains(_searchQuery.toLowerCase())) ||
           s.tags.any((tag) => tag.toLowerCase().contains(_searchQuery.toLowerCase()));
 
-      final matchesRating = _minRating == null || s.rating >= _minRating!;
       final matchesPrice = _maxPrice == null || PricingEngine.parsePriceString(s.price) <= _maxPrice!;
       final matchesDuration = _durationFilter == null || _parseDurationMinutes(s.duration) < 60;
 
-      return matchesCategory && matchesQuery && matchesRating && matchesPrice && matchesDuration;
+      return matchesCategory && matchesQuery && matchesPrice && matchesDuration;
     }).toList()
       ..sort((a, b) {
         if (_selectedSort == 'rating') {
@@ -227,19 +144,6 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
         }
         return 0;
       });
-  }
-
-  void _scrollShowcase(double delta) {
-    if (!_showcaseScrollController.hasClients) return;
-    final target = (_showcaseScrollController.offset + delta).clamp(
-      0.0,
-      _showcaseScrollController.position.maxScrollExtent,
-    );
-    _showcaseScrollController.animateTo(
-      target,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
   }
 
   void _showServiceDetails(BuildContext context, PopularService service) {
@@ -292,7 +196,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                     border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3)),
                   ),
                   child: Text(
-                    service.categoryId.toUpperCase(),
+                    _categoryName(service).toUpperCase(),
                     style: const TextStyle(
                       color: FixKaroDesignSystem.brandOrange,
                       fontSize: 11,
@@ -330,7 +234,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                           const Icon(Icons.star_rounded, color: FixKaroDesignSystem.brandGold, size: 18),
                           const SizedBox(width: 4),
                           Text(
-                            '${service.rating.toStringAsFixed(1)} (120+ reviews)',
+                            service.rating > 0 ? service.rating.toStringAsFixed(1) : 'New',
                             style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(width: 12),
@@ -497,205 +401,6 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
   }
 
   // ---------------------------------------------------------------------------
-  // Visual Appliance Showcase Section (inspired by reference screenshot)
-  // ---------------------------------------------------------------------------
-  Widget _buildApplianceShowcaseSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const Flexible(
-              child: Text(
-                'Appliance repair & service',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: FixKaroDesignSystem.brandNavy,
-                  letterSpacing: -0.4,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: () {
-                setState(() {
-                  _selectedCategory = 'Appliance Repair';
-                  _searchController.clear();
-                  _searchQuery = '';
-                });
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: FixKaroDesignSystem.brandNavy,
-                side: const BorderSide(color: Color(0xFFCBD5E1)),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                minimumSize: const Size(0, 32),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              child: const Text(
-                'See all',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-
-        // Scrollable carousel row with forward arrow
-        Stack(
-          alignment: Alignment.centerRight,
-          clipBehavior: Clip.none,
-          children: [
-            SingleChildScrollView(
-              controller: _showcaseScrollController,
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 36, bottom: 4),
-                child: Row(
-                  children: _applianceShowcase.map((item) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: _buildShowcaseCard(item),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-
-            // Arrow button to scroll forward
-            Positioned(
-              right: -4,
-              child: Material(
-                color: Colors.white,
-                elevation: 3,
-                shadowColor: Colors.black.withValues(alpha: 0.14),
-                shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => _scrollShowcase(200),
-                  child: const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 18,
-                      color: FixKaroDesignSystem.brandNavy,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-
-        // Thin divider before main grid
-        Container(height: 1, color: const Color(0xFFE2E8F0)),
-        const SizedBox(height: 24),
-      ],
-    );
-  }
-
-  Widget _buildShowcaseCard(_ShowcaseItem item) {
-    return Dimensional3DCard(
-      onTap: () {
-        setState(() {
-          if (item.isCategory) {
-            _selectedCategory = item.targetFilter;
-            _searchController.clear();
-            _searchQuery = '';
-          } else {
-            _selectedCategory = 'All Services';
-            _searchController.text = item.targetFilter;
-            _searchQuery = item.targetFilter;
-          }
-        });
-      },
-      elevation: 0.7,
-      hoverTranslateY: -4.0,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFE8EEF4), width: 1.0),
-      gradient: const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Color(0xFFFFFFFF),
-          Color(0xFFF5F9FC),
-          Color(0xFFEBF3F8),
-        ],
-        stops: [0.0, 0.55, 1.0],
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-      child: SizedBox(
-        width: 164,
-        height: 186,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: FixKaroDesignSystem.brandNavy,
-                    letterSpacing: -0.15,
-                    height: 1.25,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  item.price,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.9),
-                  ),
-                ),
-              ],
-            ),
-            Center(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.asset(
-                  item.type == ServiceGraphicType.ac
-                      ? 'assets/services/ac-service.webp'
-                      : (item.type == ServiceGraphicType.washingMachine
-                          ? 'assets/services/washing-machine-service.jpg'
-                          : (item.type == ServiceGraphicType.refrigerator
-                              ? 'assets/services/refrigerator-cooling-fix.jpg'
-                              : (item.type == ServiceGraphicType.waterPurifier
-                                  ? 'assets/services/ro-water-purifier.jpg'
-                                  : (item.type == ServiceGraphicType.geyser
-                                      ? 'assets/services/tap-pipe.jpg'
-                                      : 'assets/services/switchboard-socket-install.jpg')))),
-                  width: 130,
-                  height: 100,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => ServiceApplianceGraphic(
-                    type: item.type,
-                    width: 130,
-                    height: 100,
-                    withBackground: false,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
   // Compact Horizontal Service Card for Grid
   // ---------------------------------------------------------------------------
   Widget _buildCompactServiceCard(BuildContext context, PopularService service) {
@@ -743,7 +448,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          service.categoryId.toUpperCase(),
+                          _categoryName(service).toUpperCase(),
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: FixKaroDesignSystem.brandNavy,
@@ -791,17 +496,6 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                 // Rating & duration
                 Row(
                   children: [
-                    const Icon(Icons.star_rounded, color: FixKaroDesignSystem.brandGold, size: 12),
-                    const SizedBox(width: 2),
-                    Text(
-                      service.rating.toStringAsFixed(1),
-                      style: const TextStyle(
-                        color: FixKaroDesignSystem.brandNavy,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
                     const Icon(Icons.schedule_rounded, color: Color(0xFF94A3B8), size: 10),
                     const SizedBox(width: 2),
                     Flexible(
@@ -875,8 +569,6 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
       cardAspectRatio = 2.55;
     }
 
-    final showApplianceShowcase = _searchQuery.isEmpty &&
-        (_selectedCategory == 'All Services' || _selectedCategory == 'Appliance Repair');
 
     return SingleChildScrollView(
       child: CustomerWebResponsiveContainer(
@@ -1016,7 +708,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
                     ),
                     const SizedBox(width: 8),
-                    ..._popularSuggestions.map((suggestion) {
+                    ..._homeRepository.getCategories().take(6).map((c) => c.name).map((suggestion) {
                       return Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: InkWell(
@@ -1102,18 +794,6 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                   const Text('Filters:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
                   const SizedBox(width: 8),
                   _filterChip(
-                    label: '\u2605 4.5+',
-                    selected: _minRating == 4.5,
-                    onSelected: (val) => setState(() => _minRating = val ? 4.5 : null),
-                  ),
-                  const SizedBox(width: 6),
-                  _filterChip(
-                    label: '\u2605 4.0+',
-                    selected: _minRating == 4.0,
-                    onSelected: (val) => setState(() => _minRating = val ? 4.0 : null),
-                  ),
-                  const SizedBox(width: 6),
-                  _filterChip(
                     label: 'Under \u20b9500',
                     selected: _maxPrice == 500,
                     onSelected: (val) => setState(() => _maxPrice = val ? 500 : null),
@@ -1130,11 +810,10 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                     selected: _durationFilter == '< 60m',
                     onSelected: (val) => setState(() => _durationFilter = val ? '< 60m' : null),
                   ),
-                  if (_minRating != null || _maxPrice != null || _durationFilter != null) ...[
+                  if (_maxPrice != null || _durationFilter != null) ...[
                     const SizedBox(width: 8),
                     TextButton.icon(
                       onPressed: () => setState(() {
-                        _minRating = null;
                         _maxPrice = null;
                         _durationFilter = null;
                       }),
@@ -1146,9 +825,6 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
               ),
             ),
             const SizedBox(height: 20),
-
-            // ── 6. Appliance Showcase (conditional) ───────────────────────────
-            if (showApplianceShowcase) _buildApplianceShowcaseSection(context),
 
             // ── 7. Section Sub-heading ────────────────────────────────────────
             Row(
@@ -1199,8 +875,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                           setState(() {
                             _searchQuery = '';
                             _selectedCategory = 'All Services';
-                            _minRating = null;
-                            _maxPrice = null;
+                                _maxPrice = null;
                             _durationFilter = null;
                           });
                         },

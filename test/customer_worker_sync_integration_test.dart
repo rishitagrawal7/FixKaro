@@ -115,7 +115,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sunil Kumar'), findsOneWidget);
-    expect(find.text('Job #BK-TEST-CHAT-01'), findsOneWidget);
+    expect(find.text('Booking BK-TEST-CHAT-01'), findsOneWidget);
     expect(find.text('Type your message to technician...'), findsOneWidget);
     expect(find.byIcon(Icons.send_rounded), findsOneWidget);
   });

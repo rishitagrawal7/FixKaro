@@ -1303,17 +1303,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
   String? _selectedLocalityName;
   int _lookupRequestId = 0;
 
-  static const List<String> _popularCities = [
-    'Delhi',
-    'Mumbai',
-    'Bengaluru',
-    'Hyderabad',
-    'Pune',
-    'Chennai',
-    'Kolkata',
-    'Ahmedabad',
-    'Jaipur',
-  ];
+  static const List<String> _popularCities = ['Gwalior'];
 
   @override
   void dispose() {

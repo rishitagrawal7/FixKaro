@@ -186,6 +186,7 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       'Authorization',
       'x-request-id',
       'idempotency-key',
+      'x-idempotency-key',
       'x-razorpay-signature',
       'x-razorpay-event-id',
       'x-test-rate-limit',

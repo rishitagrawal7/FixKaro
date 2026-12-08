@@ -222,7 +222,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                             children: [
                               const Icon(Icons.confirmation_number_outlined, size: 14, color: FixKaroTheme.softFawn),
                               const SizedBox(width: 6),
-                              Text('Booking ID: ${booking.id}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                              Text('Booking ${booking.displayReference}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
                             ],
                           ),
                         ],

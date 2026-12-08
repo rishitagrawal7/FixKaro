@@ -9,7 +9,6 @@ import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_booking_view.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_chat_view.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
-import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_location_modal.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_payment_view.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_tracking_view.dart';
 import 'package:fixkaro_app/features/booking/data/tracking_repository.dart';
@@ -152,7 +151,7 @@ void main() {
     expect(find.text('All Services'), findsOneWidget);
 
     // Filter by Electrical
-    await tester.tap(find.text('Electrician').first);
+    await tester.tap(find.text('Electrical').first);
     await tester.pumpAndSettle();
 
     // Live search
@@ -211,7 +210,7 @@ void main() {
       '110001',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('City')),
       'Delhi',
     );
     await tester.pumpAndSettle();
@@ -362,7 +361,7 @@ void main() {
       '110001',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('City')),
       'Delhi',
     );
     await tester.pumpAndSettle();
@@ -484,36 +483,29 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
-  testWidgets('Customer Web Location: Modal opens, lists popular cities, and updates location notifier',
-      (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1.0;
+  testWidgets('Customer Web Location: a PIN code is checked with our own server', (tester) => withServer({
+        '/service-areas/474001': {'pincode': '474001', 'cityName': 'Gwalior', 'isServiceable': true},
+      }, () async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(const FixKaroCustomerWebApp());
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Choose your location'));
+        await tester.pumpAndSettle();
 
-    await tester.pumpWidget(const FixKaroCustomerWebApp());
-    await tester.pumpAndSettle();
+        final pin = find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('474001'));
+        await tester.enterText(pin, '999999');
+        await tester.tap(find.text('Check'));
+        await tester.pumpAndSettle();
+        expect(find.text('We do not serve this PIN code yet.'), findsOneWidget);
 
-    // Find and tap Location button on Navbar
-    final locationPill = find.byTooltip('Selected Service City & PIN: Vasant Kunj, Delhi NCR (110070)');
-    expect(locationPill, findsOneWidget);
-    await tester.tap(locationPill);
-    await tester.pumpAndSettle();
+        await tester.enterText(pin, '474001');
+        await tester.tap(find.text('Check'));
+        await tester.pumpAndSettle();
+        expect(find.text('Good news: we serve Gwalior.'), findsOneWidget);
+      }));
 
-    // Verify modal appeared
-    expect(find.text('Select Service Location'), findsOneWidget);
-    expect(find.text('Bengaluru'), findsOneWidget);
-    expect(find.text('Mumbai'), findsOneWidget);
-
-    // Tap on Bengaluru chip
-    await tester.tap(find.text('Bengaluru'));
-    await tester.pumpAndSettle();
-
-    // Verify location updated in notifier
-    expect(CustomerWebLocationNotifier.instance.locationNotifier.value.cityName, 'Bengaluru');
-    expect(CustomerWebLocationNotifier.instance.locationNotifier.value.pincode, '560001');
-
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
-  });
 
   testWidgets('Customer Web Booking Flow: Coupon code applies discount on review summary and reflects on booking',
       (WidgetTester tester) => withServer(testCouponAnswers, () async {
@@ -558,7 +550,7 @@ void main() {
       '110001',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('City')),
       'Delhi',
     );
     await tester.pumpAndSettle();

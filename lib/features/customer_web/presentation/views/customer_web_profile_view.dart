@@ -251,11 +251,11 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
   void _showPreferencesDialog(dynamic profile) {
     bool notifs = profile.notificationsEnabled;
     String language = profile.preferredLanguage.isNotEmpty ? profile.preferredLanguage : 'English';
-    String city = profile.preferredLocation.isNotEmpty ? profile.preferredLocation : 'Delhi';
+    String city = profile.preferredLocation.isNotEmpty ? profile.preferredLocation : 'Gwalior';
     bool isSaving = false;
 
     final languages = ['English', 'Hindi', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Bengali', 'Gujarati'];
-    final cities = ['Delhi', 'Mumbai', 'Bangalore', 'Chennai', 'Hyderabad', 'Pune', 'Kolkata', 'Ahmedabad', 'Jaipur'];
+    final cities = {city, 'Gwalior'}.toList();
 
     showDialog(
       context: context,
@@ -590,7 +590,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: _prefChip(Icons.location_city_rounded,
-                                profile.preferredLocation.isNotEmpty ? profile.preferredLocation : 'Delhi', true),
+                                profile.preferredLocation.isNotEmpty ? profile.preferredLocation : 'Gwalior', true),
                           ),
                           const SizedBox(width: 10),
                           TextButton(

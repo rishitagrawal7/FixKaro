@@ -19,6 +19,7 @@ import '../domain/user_profile_model.dart';
 import 'customer_auth_gate.dart';
 import '../../../core/config/support_config.dart';
 import 'customer_support_screen.dart';
+import 'legal_pages.dart';
 import 'notifications_screen.dart';
 import 'referral_screen.dart';
 import 'refund_policy_screen.dart';
@@ -498,13 +499,13 @@ class ProfileScreen extends StatelessWidget {
           icon: Icons.gavel_rounded,
           title: 'Terms & Conditions',
           subtitle: 'Service rules & customer agreement',
-          onTap: () => _showTermsModal(context),
+          onTap: () => showTerms(context),
         ),
         _ProfileTile(
           icon: Icons.privacy_tip_outlined,
           title: 'Privacy Policy',
           subtitle: 'Data usage & protection principles',
-          onTap: () => _showPrivacyModal(context),
+          onTap: () => showPrivacyPolicy(context),
         ),
         _ProfileTile(
           icon: Icons.policy_outlined,
@@ -1322,7 +1323,7 @@ class ProfileScreen extends StatelessWidget {
     UserProfile profile,
     ProfileRepository repository,
   ) {
-    final cities = ['Delhi', 'Mumbai', 'Bengaluru', 'Hyderabad', 'Pune', 'Chennai'];
+    const cities = ['Gwalior'];
 
     showModalBottomSheet(
       context: context,
@@ -1486,7 +1487,7 @@ class ProfileScreen extends StatelessWidget {
                 if (SupportConfig.supportPhone.isNotEmpty) ...[
                   ListTile(
                     leading: const Icon(Icons.phone_rounded, color: FixKaroTheme.softFawn),
-                    title: const Text('Toll-Free Support Line'),
+                    title: const Text('Call support'),
                     subtitle: Text(SupportConfig.supportPhoneDisplay),
                     trailing: const Icon(Icons.call, size: 20),
                     onTap: () => SupportService.launchCall(),
@@ -1519,95 +1520,6 @@ class ProfileScreen extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _showTermsModal(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Terms & Conditions',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
-                  Text(
-                    '1. Service Agreement\nFixKaro acts as an aggregator connecting customers with background-verified service professionals.\n\n'
-                    '2. Pricing & Payments\nAll estimates provided are transparent base charges. Final costs may vary if additional parts or scope of work are approved by customer.\n\n'
-                    '3. Cancellation Policy\nFree cancellation is available up to 2 hours prior to scheduled slot time.\n\n'
-                    '4. FixKaro Guarantee\nOur 30-day service warranty covers rework for the specific scope of service delivered.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingLg),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('I Understand'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _showPrivacyModal(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Privacy Policy',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
-                  Text(
-                    '1. Data Collection\nWe collect personal details (name, email, phone, location) solely to fulfill home service bookings and improve user experience.\n\n'
-                    '2. Data Protection\nYour personal data is encrypted in transit and at rest. We never sell your personal contact information to third parties.\n\n'
-                    '3. Location Permissions\nLocation access is strictly used to match you with nearby service technicians and present relevant local services.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingLg),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         );

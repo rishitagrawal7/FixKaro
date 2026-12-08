@@ -236,7 +236,7 @@ class _ActiveBookingTrackingScreenState
 
         return Scaffold(
           appBar: AppBar(
-            title: Text('Track Booking #${booking.id}'),
+            title: Text('Booking ${booking.displayReference}'),
           ),
           body: SafeArea(
             child: SingleChildScrollView(

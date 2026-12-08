@@ -520,7 +520,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                                 spacing: 4,
                                 children: [
                                   Text(
-                                    'ID: ${booking.id}',
+                                    'Booking ${booking.displayReference}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(

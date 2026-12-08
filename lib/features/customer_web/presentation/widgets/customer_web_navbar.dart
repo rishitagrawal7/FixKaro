@@ -139,7 +139,7 @@ class CustomerWebNavbar extends StatelessWidget {
                     valueListenable: CustomerWebLocationNotifier.instance.locationNotifier,
                     builder: (ctx, loc, _) {
                       return Tooltip(
-                        message: 'Selected Service City & PIN: ${loc.displayName} (${loc.pincode ?? "110070"})',
+                        message: loc.pincode == null ? 'Choose your location' : 'Service location: ${loc.displayName} (${loc.pincode})',
                         child: InkWell(
                           onTap: () => CustomerWebLocationModal.show(context),
                           borderRadius: BorderRadius.circular(16),
@@ -161,7 +161,7 @@ class CustomerWebNavbar extends StatelessWidget {
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(maxWidth: 120),
                                   child: Text(
-                                    loc.cityName ?? 'Delhi NCR',
+                                    loc.cityName ?? 'Set location',
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 12,
