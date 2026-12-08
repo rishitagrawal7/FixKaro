@@ -333,7 +333,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Service Overview'), findsOneWidget);
-    expect(find.text("What's Included"), findsOneWidget);
 
     // 3. Click 'Book This Service' to launch Booking Wizard
     await tester.tap(find.text('Book This Service').first);
@@ -837,8 +836,6 @@ void main() {
     // Verify coordinates card rendered
     expect(find.text('Vikram Singh'), findsWidgets);
     expect(find.text('Open in Google Maps'), findsOneWidget);
-    expect(find.text('31 km/h'), findsOneWidget); // 8.5 * 3.6 = 30.6 -> 31 km/h
-    expect(find.text('±12m'), findsOneWidget);
 
     // Test worker offline transition
     WorkerTrackingRepository.instance.setWorkerOffline(workerName: 'Vikram Singh');

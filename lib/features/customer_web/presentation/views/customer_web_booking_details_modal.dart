@@ -322,9 +322,6 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
     DateTime selectedDate = _booking.date.isAfter(now)
         ? _booking.date
         : now.add(const Duration(days: 1));
-    String selectedSlot = _booking.timeSlot.isNotEmpty
-        ? _booking.timeSlot
-        : '11:00 AM - 01:00 PM';
     bool isRescheduling = false;
     bool isCheckingAvailability = false;
     bool? isSlotAvailable;
@@ -339,6 +336,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       '04:00 PM - 06:00 PM',
       '06:00 PM - 08:00 PM',
     ];
+    var selectedSlot = availableSlots.contains(_booking.timeSlot) ? _booking.timeSlot : availableSlots.first;
 
     showDialog(
       context: context,
@@ -827,9 +825,11 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _booking.paymentStatus == 'Paid Online'
-                                    ? 'A full refund of ₹${total.toStringAsFixed(2)} was credited to your FixKaro Wallet.'
-                                    : 'No charges were incurred for this cancelled order.',
+                                switch (_booking.paymentStatus) {
+                                  'Refunded' => 'Your refund was sent to your original payment method.',
+                                  'Refund Processing' => 'Your refund is on its way to your original payment method.',
+                                  _ => 'You were not charged.',
+                                },
                                 style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                               ),
                             ],
@@ -933,6 +933,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 ),
                 const SizedBox(height: 20),
 
+                if (_booking.assignedProfessional != null) ...[
                 // Assigned Technician Section
                 const Text(
                   'Assigned Service Specialist',
@@ -959,7 +960,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              _booking.assignedProfessional?.name ?? 'FixKaro Verified Specialist',
+                              _booking.assignedProfessional?.name ?? 'We are finding your professional',
                               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                             ),
                             const SizedBox(height: 2),
@@ -1005,6 +1006,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   ),
                 ),
                 const SizedBox(height: 24),
+
+                ],
 
                 // Itemized Tax Invoice Breakdown
                 Row(

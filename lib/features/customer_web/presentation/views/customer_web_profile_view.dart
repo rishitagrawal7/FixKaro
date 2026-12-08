@@ -13,7 +13,7 @@ import '../../../../features/home/data/home_repository.dart';
 import '../../../../core/services/localization_service.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import 'customer_web_address_modal.dart';
-import 'customer_web_referral_modal.dart';
+import '../../../profile/presentation/referral_screen.dart';
 
 class CustomerWebProfileView extends StatefulWidget {
   final VoidCallback? onLoggedOut;
@@ -143,6 +143,30 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
         ),
       ),
     );
+  }
+
+  Future<void> _removeAddress(UserAddress address) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove this address?'),
+        content: Text(address.fullAddress),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final removed = await _bookingRepository.deleteAddressOnBackend(address.id);
+    if (!mounted) return;
+    if (removed) {
+      setState(() {});
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not remove the address. Please try again.')),
+      );
+    }
   }
 
   Future<void> _confirmDeleteAccount() async {
@@ -599,10 +623,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                         IconButton(
                           icon: const Icon(Icons.delete_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 18),
                           tooltip: 'Remove address',
-                          onPressed: () {
-                            _bookingRepository.deleteAddress(addr.id);
-                            setState(() {});
-                          },
+                          onPressed: () => _removeAddress(addr),
                         ),
                       ],
                     ),
@@ -615,7 +636,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
               const SizedBox(height: 12),
               // Refer & Earn Tile
               ListTile(
-                onTap: () => CustomerWebReferralModal.show(context),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReferralScreen())),
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
@@ -693,7 +714,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   child: const Icon(Icons.headset_mic_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
                 title: const Text('Help & Customer Support', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('FAQs, refund queries & 24×7 helpline', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                subtitle: const Text('FAQs, refunds and support tickets', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
                 trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
                 tileColor: Colors.white,
                 shape: RoundedRectangleBorder(

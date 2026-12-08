@@ -953,12 +953,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                             title: FixKaroLocalization.tr('secure'),
                                             text: FixKaroLocalization.tr('secure_desc'),
                                           ),
-                                          _ValuePoint(
-                                            icon: Icons.support_agent_rounded,
-                                            tag: '24×7',
-                                            title: FixKaroLocalization.tr('support_24_7'),
-                                            text: FixKaroLocalization.tr('support_desc'),
-                                          ),
                                         ],
                                       ),
                                     ],

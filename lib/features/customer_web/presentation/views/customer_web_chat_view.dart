@@ -265,8 +265,8 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
                             Expanded(
                               child: Text(
                                 widget.booking != null
-                                    ? 'Online • Job #${widget.booking!.id}'
-                                    : 'Online • Active Job Chat',
+                                    ? 'Booking ${widget.booking!.displayReference}'
+                                    : 'Job chat',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(

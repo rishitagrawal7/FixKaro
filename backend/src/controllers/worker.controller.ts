@@ -1103,22 +1103,7 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
     });
   }
 
-  if (claimedJobIds.has(bookingId)) {
-    return reply.status(409).send({
-      success: false,
-      error: {
-        code: 'JOB_ALREADY_CLAIMED',
-        message: 'This job has already been claimed by another worker.',
-        requestId: request.id
-      }
-    });
-  }
-
-  // Atomically mark claimed in-memory before async resolution
-  claimedJobIds.add(bookingId);
-
   if (booking.status !== BookingStatus.CONFIRMED && booking.status !== BookingStatus.ASSIGNING_WORKER) {
-    claimedJobIds.delete(bookingId);
     return reply.status(400).send({
       success: false,
       error: {
@@ -1154,7 +1139,6 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
     });
 
     if (hasActiveAssignment) {
-      claimedJobIds.delete(bookingId);
       return reply.status(409).send({
         success: false,
         error: {
@@ -1184,7 +1168,6 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
       }
     });
     if (overlapping) {
-      claimedJobIds.delete(bookingId);
       return reply.status(409).send({
         success: false,
         error: {
@@ -1195,6 +1178,20 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
       });
     }
   }
+
+  if (claimedJobIds.has(bookingId)) {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'JOB_ALREADY_CLAIMED',
+        message: 'This job has already been claimed by another worker.',
+        requestId: request.id
+      }
+    });
+  }
+
+  // Only once this worker may take the job, so one who may not never blocks one who may
+  claimedJobIds.add(bookingId);
 
   try {
     const updatedBooking = await prisma.$transaction(async (tx) => {

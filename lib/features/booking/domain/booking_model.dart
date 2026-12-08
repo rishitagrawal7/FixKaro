@@ -195,7 +195,7 @@ class UserAddress {
       if (houseFlatNumber != null && houseFlatNumber!.isNotEmpty) houseFlatNumber,
       if (buildingSociety != null && buildingSociety!.isNotEmpty) buildingSociety,
       street,
-      area,
+      if (area != street) area,
       if (locality != null && locality!.isNotEmpty && locality != area) locality,
       ?landmarkStr,
       if (state != null && state!.isNotEmpty) '$city, $state - $pincode' else '$city - $pincode',
@@ -243,7 +243,11 @@ class UserAddress {
     final hFlat = (houseFlatNumber != null && houseFlatNumber!.isNotEmpty)
         ? houseFlatNumber!
         : (buildingSociety != null && buildingSociety!.isNotEmpty ? buildingSociety! : street);
-    final sArea = (area.isNotEmpty) ? area : street;
+    // The server keeps everything between the house number and the city in one line
+    final sArea = {
+      for (final part in [if (hFlat != buildingSociety) buildingSociety, if (hFlat != street) street, area])
+        if (part != null && part.isNotEmpty) part,
+    }.join(', ');
 
     return {
       'id': id,

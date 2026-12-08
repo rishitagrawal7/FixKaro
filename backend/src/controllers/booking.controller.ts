@@ -496,7 +496,8 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     }
 
     const scheduledStart = new Date(scheduledStartTime);
-    const scheduledEnd = new Date(scheduledStart.getTime() + 60 * 60 * 1000);
+    // Customers book two-hour arrival slots
+    const scheduledEnd = new Date(scheduledStart.getTime() + 2 * 60 * 60 * 1000);
 
     const bookingReference = generateBookingReference();
 

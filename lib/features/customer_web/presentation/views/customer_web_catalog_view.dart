@@ -1,3 +1,4 @@
+import '../../../home/presentation/service_content.dart';
 import 'customer_web_location_modal.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
@@ -294,15 +295,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
               style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.5),
             ),
             const SizedBox(height: 18),
-            const Text(
-              'What\'s Included',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
-            ),
-            const SizedBox(height: 8),
-            _buildIncludedItem('Diagnostic check & comprehensive inspection'),
-            _buildIncludedItem('Expert repair using genuine standard parts'),
-            _buildIncludedItem('30-Day FixKaro post-service rework warranty'),
-            _buildIncludedItem('Post-service cleanup and safety check'),
+            ServiceContent(service: service),
             const SizedBox(height: 16),
 
             // Assurance banner
@@ -378,24 +371,6 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildIncludedItem(String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          const Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen, size: 15),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 12.5),
-            ),
-          ),
-        ],
       ),
     );
   }

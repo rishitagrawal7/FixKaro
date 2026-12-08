@@ -7,6 +7,7 @@ import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
 import 'package:fixkaro_app/features/booking/presentation/warranty_claim_sheet.dart';
 import 'package:fixkaro_app/features/home/data/home_repository.dart';
+import 'package:fixkaro_app/features/home/presentation/service_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -72,6 +73,14 @@ void main() {
         expect(service.inclusions, ['Labour', 'Leak test']);
         expect(service.exclusions, ['Spare parts']);
         expect(service.faqs.single['question'], 'Is it covered?');
+      }));
+
+  testWidgets('a service page shows that content', (tester) => withServer({'/services': fixture('services')}, () async {
+        final service = (await const HomeRepository().fetchServicesFromApi(categoryId: 'x')).single;
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: ServiceContent(service: service))));
+        expect(find.text('Leak test'), findsOneWidget);
+        expect(find.text('Spare parts'), findsOneWidget);
+        expect(find.textContaining('For 30 days.', findRichText: true), findsOneWidget);
       }));
 
   test('admin settings and feature flags reach the app', () => withServer({

@@ -1,3 +1,4 @@
+import '../../../home/presentation/service_content.dart';
 import '../../../../core/config/support_config.dart';
 import '../../../profile/presentation/legal_pages.dart';
 import '../../../profile/presentation/refund_policy_screen.dart';
@@ -504,15 +505,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
               style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.5),
             ),
             const SizedBox(height: 20),
-            const Text(
-              "What's Included in FixKaro Visit",
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
-            ),
-            const SizedBox(height: 8),
-            _buildIncludedBullet('Multi-point diagnostics & complete physical inspection'),
-            _buildIncludedBullet('Professional service execution by verified specialist'),
-            _buildIncludedBullet('30-Day FixKaro rework & satisfaction guarantee'),
-            _buildIncludedBullet('Post-service cleanup and safety operation check'),
+            ServiceContent(service: service),
             const SizedBox(height: 24),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -588,24 +581,6 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
         ),
       );
     }
-  }
-
-  Widget _buildIncludedBullet(String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          const Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen, size: 16),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildOffersBanner(BuildContext context, {required bool isMobile}) {

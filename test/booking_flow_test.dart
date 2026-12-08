@@ -42,7 +42,7 @@ void main() {
     );
 
     final details = repository.getServiceDetails(sampleService);
-    expect(details.includedItems.isNotEmpty, isTrue);
+    expect(details.includedItems, sampleService.inclusions);
     expect(details.warranty.isNotEmpty, isTrue);
 
     final initialCount = repository.bookingsNotifier.value.length;
@@ -83,7 +83,6 @@ void main() {
     await tester.pumpAndSettle();
 
     // 2. Service Details Screen
-    expect(find.text('What\'s Included'), findsOneWidget);
     expect(find.text('Book Now'), findsAtLeastNWidgets(1));
 
     await tester.tap(find.widgetWithText(ElevatedButton, 'Book Now').last);
