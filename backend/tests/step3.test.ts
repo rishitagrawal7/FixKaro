@@ -490,6 +490,26 @@ describe('FixKaro Step 3 Suite: Authoritative Booking, Pricing & Payments', () =
     expect(body.data.totalPaise).toBe(70682);
   });
 
+  it.each([
+    ['Pay on Completion (Cash / UPI at Doorstep)', 'CONFIRMED'],
+    ['UPI Instant Pay (GPay / PhonePe / Paytm)', 'CREATED']
+  ])('9b. Booking paid by "%s" starts as %s', async (paymentMethod, status) => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/bookings',
+      headers: { authorization: `Bearer ${customerToken}` },
+      payload: {
+        items: [{ serviceId: activeService.id, quantity: 1 }],
+        addressId: validAddress.id,
+        scheduledStartTime: new Date(Date.now() + 86400000).toISOString(),
+        paymentMethod
+      }
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.status).toBe(status);
+  });
+
   it('10. Unauthenticated customer rejected', async () => {
     const res = await app.inject({
       method: 'POST',

@@ -19,6 +19,7 @@ class CustomerFcmService {
   static final CustomerFcmService instance = CustomerFcmService._();
 
   final FirebaseMessaging _fcm = FirebaseMessaging.instance;
+  bool _listening = false;
   StreamSubscription<String>? _tokenRefreshSub;
   StreamSubscription<RemoteMessage>? _foregroundSub;
   StreamSubscription<RemoteMessage>? _messageOpenedSub;
@@ -38,26 +39,30 @@ class CustomerFcmService {
 
       debugPrint('[CUSTOMER-FCM] Permission status: ${settings.authorizationStatus}');
 
-      // 2. Register background handler
-      FirebaseMessaging.onBackgroundMessage(_customerFirebaseMessagingBackgroundHandler);
+      // Listeners are attached once; the token is sent again after every sign-in
+      if (!_listening) {
+        _listening = true;
+        // 2. Register background handler
+        FirebaseMessaging.onBackgroundMessage(_customerFirebaseMessagingBackgroundHandler);
 
-      // 3. Register foreground handler
-      _foregroundSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        debugPrint('[CUSTOMER-FCM-FG] Message received: ${message.notification?.title} - ${message.data}');
-        _handleIncomingMessage(message);
-      });
+        // 3. Register foreground handler
+        _foregroundSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+          debugPrint('[CUSTOMER-FCM-FG] Message received: ${message.notification?.title} - ${message.data}');
+          _handleIncomingMessage(message);
+        });
 
-      // 4. Handle notification tap when app opened from background
-      _messageOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        debugPrint('[CUSTOMER-FCM-TAP-BG] App opened from notification: ${message.data}');
-        _handleNotificationTap(message);
-      });
+        // 4. Handle notification tap when app opened from background
+        _messageOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+          debugPrint('[CUSTOMER-FCM-TAP-BG] App opened from notification: ${message.data}');
+          _handleNotificationTap(message);
+        });
 
-      // 5. Handle notification tap when app launched from terminated state
-      final initialMessage = await _fcm.getInitialMessage();
-      if (initialMessage != null) {
-        debugPrint('[CUSTOMER-FCM-TAP-TERM] App launched from notification: ${initialMessage.data}');
-        _handleNotificationTap(initialMessage);
+        // 5. Handle notification tap when app launched from terminated state
+        final initialMessage = await _fcm.getInitialMessage();
+        if (initialMessage != null) {
+          debugPrint('[CUSTOMER-FCM-TAP-TERM] App launched from notification: ${initialMessage.data}');
+          _handleNotificationTap(initialMessage);
+        }
       }
 
       // 6. Retrieve initial token & sync with backend
@@ -68,7 +73,7 @@ class CustomerFcmService {
       }
 
       // 7. Token refresh listener
-      _tokenRefreshSub = _fcm.onTokenRefresh.listen((newToken) async {
+      _tokenRefreshSub ??= _fcm.onTokenRefresh.listen((newToken) async {
         debugPrint('[CUSTOMER-FCM] Token refreshed.');
         await registerTokenWithBackend(newToken);
       });
@@ -122,6 +127,10 @@ class CustomerFcmService {
   }
 
   Future<void> navigateToBooking(String bookingId) async {
+    // A tap that launched the app arrives before its first screen exists
+    for (var i = 0; i < 50 && FixKaroApp.navigatorKey.currentState == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
     final navState = FixKaroApp.navigatorKey.currentState;
     if (navState == null) {
       debugPrint('[CUSTOMER-FCM] Navigator state not ready for booking $bookingId');

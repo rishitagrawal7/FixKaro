@@ -6,7 +6,7 @@ import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 import { setAuthPrismaClient } from '../src/controllers/auth.controller.js';
 import { setAdminPrismaClient } from '../src/controllers/admin.controller.js';
-import { setWorkerPrismaClient, workerLedgerStore } from '../src/controllers/worker.controller.js';
+import { setWorkerPrismaClient } from '../src/controllers/worker.controller.js';
 import { setBookingPrismaClient } from '../src/controllers/booking.controller.js';
 
 describe('Worker Batch 3 Gap-Fill: Earnings History, Payout Constraints, Idempotency, and UTR Confirmation', () => {
@@ -18,6 +18,8 @@ describe('Worker Batch 3 Gap-Fill: Earnings History, Payout Constraints, Idempot
   let workerToken: string;
 
   let adminUser: any;
+  let customerUser: any;
+  let earnedBookingId: string;
   let adminToken: string;
 
   beforeAll(async () => {
@@ -33,7 +35,7 @@ describe('Worker Batch 3 Gap-Fill: Earnings History, Payout Constraints, Idempot
     const testAdminPhone = '+919666622222';
 
     await prisma.user.deleteMany({
-      where: { phone: { in: [testWorkPhone, testAdminPhone] } }
+      where: { phone: { in: [testWorkPhone, testAdminPhone, '+919666633333'] } }
     });
 
     workerUser = await prisma.user.create({
@@ -80,26 +82,60 @@ describe('Worker Batch 3 Gap-Fill: Earnings History, Payout Constraints, Idempot
       tokenVersion: 1
     }, getEnv().JWT_SECRET, 3600);
 
-    workerLedgerStore.set(workerUser.id, [
-      {
-        id: `ledger_b3_${Date.now()}`,
-        bookingId: `bk_${Date.now()}`,
-        amountPaise: 250000,
-        description: 'Job completed payout credit',
-        createdAt: new Date().toISOString()
+    // Real earnings: a completed job with a ledger credit
+    customerUser = await prisma.user.create({
+      data: {
+        phone: '+919666633333',
+        role: UserRole.CUSTOMER,
+        customerProfile: { create: { fullName: 'Batch 3 Customer', referralCode: `B3${Date.now()}`.slice(0, 14) } }
+      },
+      include: { customerProfile: true }
+    });
+    const address = await prisma.address.create({
+      data: { customerId: customerUser.customerProfile.id, label: 'HOME', houseFlat: '1', streetArea: 'Test', city: 'Gwalior', pincode: '474001' }
+    });
+    const booking = await prisma.booking.create({
+      data: {
+        bookingReference: `B3-${Date.now()}`,
+        customerId: customerUser.customerProfile.id,
+        addressId: address.id,
+        workerId: workerProfile.id,
+        status: 'COMPLETED',
+        scheduledStartTime: new Date(),
+        scheduledEndTime: new Date(),
+        subtotalPaise: 300000n,
+        totalPaise: 300000n
       }
-    ]);
+    });
+    earnedBookingId = booking.id;
+    await prisma.financialLedger.create({
+      data: {
+        bookingId: booking.id,
+        accountType: LedgerAccountType.WORKER_EARNING,
+        entryType: LedgerEntryType.CREDIT,
+        amountPaise: 250000n,
+        description: 'Job completed payout credit'
+      }
+    });
+    await prisma.workerPaymentMethod.create({
+      data: { workerId: workerUser.id, type: 'UPI', details: 'b3@upi', maskedDetails: 'b3***@upi', isDefault: true }
+    });
   });
 
   afterAll(async () => {
     if (prisma) {
       if (workerUser?.id) {
-        workerLedgerStore.delete(workerUser.id);
+        await prisma.workerPaymentMethod.deleteMany({ where: { workerId: workerUser.id } });
         await (prisma as any).workerPayout?.deleteMany({
           where: { workerId: workerUser.id }
         });
       }
-      const uIds = [workerUser?.id, adminUser?.id].filter(Boolean);
+      if (earnedBookingId) {
+        await prisma.financialLedger.deleteMany({ where: { bookingId: earnedBookingId } });
+        await prisma.booking.deleteMany({ where: { id: earnedBookingId } });
+      }
+      if (customerUser) await prisma.address.deleteMany({ where: { customerId: customerUser.customerProfile.id } });
+      const uIds = [workerUser?.id, adminUser?.id, customerUser?.id].filter(Boolean);
       if (uIds.length > 0) {
         await prisma.user.deleteMany({
           where: { id: { in: uIds } }

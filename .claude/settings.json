@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(npx prisma migrate *)", "PowerShell(npx prisma migrate *)",
+      "Bash(npx prisma db *)", "PowerShell(npx prisma db *)",
+      "Bash(npm run prisma:*)", "PowerShell(npm run prisma:*)",
+      "Bash(npm run db:*)", "PowerShell(npm run db:*)",
+      "Bash(npm run admin:*)", "PowerShell(npm run admin:*)",
+      "Bash(firebase deploy *)", "PowerShell(firebase deploy *)",
+      "Bash(git push *)", "PowerShell(git push *)"
+    ],
+    "deny": ["Read(./**/.env)", "Read(./**/.env.*)"]
+  }
+}

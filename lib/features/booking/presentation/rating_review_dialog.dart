@@ -193,10 +193,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
         review,
       );
 
-      if (!success) {
-        // Review failed — delete orphaned uploads to avoid dangling files
-        await ReviewPhotoUploadService.instance.deletePhotos(uploadedUrls);
-      } else {
+      if (success) {
         AnalyticsService.instance.logReviewSubmitted(widget.booking.id);
       }
 
@@ -214,10 +211,6 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
       });
     } catch (e) {
       if (!mounted) return;
-      // Upload or submission error — clean up any partial uploads
-      if (uploadedUrls.isNotEmpty) {
-        ReviewPhotoUploadService.instance.deletePhotos(uploadedUrls).catchError((_) => {});
-      }
       final errStr = e.toString();
       final errorMsg = (errStr.contains('DUPLICATE_REVIEW') || errStr.contains('already been submitted'))
           ? 'Review has already been submitted for this booking.'

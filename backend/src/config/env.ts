@@ -36,6 +36,12 @@ const envSchema = z.object({
   SMS_GATEWAY_URL: z.string().url().optional(),
   SMS_API_KEY: z.string().optional(),
 
+  // Firebase service account: push notifications and file uploads (both stay off until set)
+  FIREBASE_PROJECT_ID: z.string().optional(),
+  FIREBASE_CLIENT_EMAIL: z.string().optional(),
+  FIREBASE_PRIVATE_KEY: z.string().optional(),
+  FIREBASE_STORAGE_BUCKET: z.string().optional(),
+
   // Referral Configuration (server-authoritative, never sent from client)
   REFERRAL_REWARD_PAISE: z.coerce.number().int().min(0).default(5000), // default ₹50
 

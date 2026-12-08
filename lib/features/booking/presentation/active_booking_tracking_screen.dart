@@ -13,7 +13,8 @@ import '../domain/booking_model.dart';
 import 'booking_tracking_sheet.dart';
 import 'chat_screen.dart';
 import 'booking_receipt_dialog.dart';
-import '../../customer_web/presentation/views/customer_web_upi_qr_dialog.dart';
+import 'extra_work_quotes_card.dart';
+import 'pay_online.dart';
 
 typedef BookingTrackingScreen = ActiveBookingTrackingScreen;
 
@@ -41,6 +42,7 @@ class _ActiveBookingTrackingScreenState
   final WorkerTrackingRepository _trackingRepo =
       WorkerTrackingRepository.instance;
   Timer? _pollingTimer;
+  final ValueNotifier<int> _pollTick = ValueNotifier(0);
   String? _startJobOtp;
   String? _completionPin;
 
@@ -69,13 +71,16 @@ class _ActiveBookingTrackingScreenState
     }
     _pollTracking();
     _pollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (mounted) _pollTracking();
+      if (!mounted) return;
+      _pollTick.value++;
+      _pollTracking();
     });
   }
 
   @override
   void dispose() {
     _pollingTimer?.cancel();
+    _pollTick.dispose();
     _trackingRepo.stopTrackingSession();
     super.dispose();
   }
@@ -338,10 +343,9 @@ class _ActiveBookingTrackingScreenState
                                   Expanded(
                                     child: ElevatedButton.icon(
                                       onPressed: () {
-                                        CustomerWebUpiQrDialog.show(
+                                        payOnlineForBooking(
                                           context,
-                                          booking: booking,
-                                          payableAmount: booking.totalPrice,
+                                          booking,
                                           onPaymentSuccess: () {
                                             _bookingRepo.updateBookingStatus(booking.id, BookingStatus.confirmed);
                                             ScaffoldMessenger.of(context).showSnackBar(
@@ -385,8 +389,12 @@ class _ActiveBookingTrackingScreenState
                                           ),
                                         );
                                         if (confirmed == true) {
-                                          await _bookingRepo.cancelBookingWithBackend(booking.id, reason: 'Customer cancelled pending payment');
-                                          _bookingRepo.updateBookingStatus(booking.id, BookingStatus.cancelled);
+                                          final cancelled = await _bookingRepo.cancelBookingWithBackend(booking.id, reason: 'Customer cancelled pending payment');
+                                          if (!cancelled && context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(content: Text('Could not cancel the booking. Please try again.')),
+                                            );
+                                          }
                                         }
                                       },
                                       icon: const Icon(Icons.cancel_outlined, size: 18),
@@ -404,6 +412,8 @@ class _ActiveBookingTrackingScreenState
                         ),
                         const SizedBox(height: FixKaroDesignSystem.spacingLg),
                       ],
+
+                      ExtraWorkQuotesCard(booking: booking, refresh: _pollTick),
 
                       // Customer Security Verification Card (Start OTP & Completion PIN)
                       if (hasStartOtp || hasEndOtp) ...[
@@ -871,21 +881,20 @@ class _ActiveBookingTrackingScreenState
                                     Expanded(
                                       child: ElevatedButton.icon(
                                         onPressed: () {
-                                          CustomerWebUpiQrDialog.show(
+                                          payOnlineForBooking(
                                             context,
-                                            booking: booking,
-                                            payableAmount: booking.totalPrice,
+                                            booking,
                                             onPaymentSuccess: () {
                                               ScaffoldMessenger.of(context).showSnackBar(
                                                 const SnackBar(
-                                                  content: Text('UPI payment verified successfully! Thank you.'),
+                                                  content: Text('Payment successful! Thank you.'),
                                                 ),
                                               );
                                             },
                                           );
                                         },
                                         icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                                        label: const Text('Pay via UPI QR'),
+                                        label: const Text('Pay Online'),
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: FixKaroTheme.carbonBlack,
                                           foregroundColor: Colors.white,

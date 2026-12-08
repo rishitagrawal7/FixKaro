@@ -17,16 +17,21 @@ import { enforceBookingRules, enforcePaymentRules } from './b17-app-control-exte
 import { calculateAuthoritativeQuote } from '../services/pricing.service.js';
 import { getBookingWorkerLocationAndEta } from '../services/location-distance.service.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
-import { reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
-import { ACTIVE_COUPONS, computeCouponDiscount, reverseCouponForBooking } from './coupon.controller.js';
+import { notifyEligibleWorkers, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
+import { reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
+import { evaluateCoupon, redeemCoupon, reverseCouponForBooking } from './coupon.controller.js';
 import { completeReferralOnFirstBooking } from './referral.controller.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { getBusinessConfig } from '../config/businessRules.config.js';
 import { recordWorkerEarning } from '../services/worker-earnings.service.js';
+import { isCashConfirmed, PAID_ONLINE_STATUSES, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { validateMagicBytes } from '../utils/file-upload.js';
+import { normalizePaymentMethod } from '../utils/payment-method.js';
+import { getAuthoritativeOtpsForCustomer } from '../services/service-otp.service.js';
+import { getEnv } from '../config/env.js';
 
 let prismaClient: PrismaClient | null = null;
 
@@ -181,51 +186,24 @@ export async function getBookingQuoteHandler(request: FastifyRequest, reply: Fas
           error: { code: couponGate.code || 'COUPONS_SUSPENDED', message: couponGate.reason || 'Coupons are temporarily disabled.', requestId: request.id }
         });
       }
-      const cleanCode = parseResult.data.couponCode.trim().toUpperCase();
-      const coupon = ACTIVE_COUPONS.find(c => c.code.toUpperCase() === cleanCode && c.isActive);
-      if (!coupon) {
-        return reply.status(400).send({
-          success: false,
-          error: { code: 'COUPON_NOT_FOUND', message: `Coupon code '${cleanCode}' is invalid or does not exist.`, requestId: request.id }
-        });
-      }
-      if (new Date(coupon.expiryDate) <= new Date()) {
-        return reply.status(400).send({
-          success: false,
-          error: { code: 'COUPON_EXPIRED', message: `Coupon code '${cleanCode}' has expired.`, requestId: request.id }
-        });
-      }
-
-      if (cleanCode.startsWith('WELCOME')) {
-        const customerProfile = await prisma.customerProfile.findUnique({ where: { userId: request.user!.userId } });
-        if (customerProfile) {
-          const priorBookingCount = await prisma.booking.count({
-            where: { customerId: customerProfile.id, status: { notIn: [BookingStatus.CANCELLED] } }
-          });
-          if (priorBookingCount > 0) {
-            return reply.status(400).send({
-              success: false,
-              error: { code: 'COUPON_FIRST_BOOKING_ONLY', message: 'This welcome coupon is only valid on your first booking.', requestId: request.id }
-            });
-          }
-        }
-      }
-
       const baseQuote = await calculateAuthoritativeQuote(prisma, {
         items: parseResult.data.items,
         addressId: parseResult.data.addressId,
         customerUserId: request.user!.userId
       });
-
-      if (baseQuote.subtotalRupees < coupon.minOrderAmount) {
+      const evaluated = await evaluateCoupon(prisma, parseResult.data.couponCode, {
+        userId: request.user!.userId,
+        subtotalPaise: Number(baseQuote.subtotalPaise),
+        serviceIds: baseQuote.items.map((i) => i.serviceId),
+        pincode: baseQuote.address.pincode
+      });
+      if (!evaluated.ok) {
         return reply.status(400).send({
           success: false,
-          error: { code: 'MIN_ORDER_NOT_MET', message: `Minimum booking amount of ₹${coupon.minOrderAmount.toFixed(0)} required for this coupon.`, requestId: request.id }
+          error: { code: evaluated.code, message: evaluated.message, requestId: request.id }
         });
       }
-
-      const discountAmount = computeCouponDiscount(coupon, baseQuote.subtotalRupees);
-      discountPaise = BigInt(Math.round(discountAmount * 100));
+      discountPaise = BigInt(evaluated.discountPaise);
     }
 
     const quote = await calculateAuthoritativeQuote(prisma, {
@@ -290,6 +268,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
 
   const { items, addressId, scheduledStartTime } = parseResult.data;
   const prisma = getPrisma();
+  const isPayAfterService = normalizePaymentMethod(parseResult.data.paymentMethod) === 'COD';
 
   // Enforce server-authoritative operational gates (Emergency killswitches & Feature flags)
   const gateCheck = await checkOperationalGate(prisma, 'BOOKINGS');
@@ -315,7 +294,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
   if (parseResult.data.paymentMethod) {
     const pRuleCheck = await enforcePaymentRules(prisma, {
       appId: 'CUSTOMER_APP',
-      paymentMethod: parseResult.data.paymentMethod,
+      paymentMethod: normalizePaymentMethod(parseResult.data.paymentMethod) ?? '',
       amountRupees: 0,
     });
     if (!pRuleCheck.allowed && pRuleCheck.code === 'PAYMENT_METHOD_DISABLED') {
@@ -342,7 +321,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       });
     }
 
-    if (parseResult.data.paymentMethod && ['COD', 'CASH_ON_DELIVERY'].includes(parseResult.data.paymentMethod.toUpperCase())) {
+    if (isPayAfterService) {
       const codGate = await checkOperationalGate(prisma, 'COD');
       if (!codGate.allowed) {
         return reply.status(503).send({
@@ -352,7 +331,47 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       }
     }
 
+    // Before the coupon: a retry must get its booking back, not be told the coupon is used
+    const idempotencyKey = extractIdempotencyKey(request);
+    if (idempotencyKey) {
+      const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+      if (cached) {
+        return reply.status(200).send({
+          ...JSON.parse(cached.responseBody),
+          message: 'Idempotent replay'
+        });
+      }
+      try {
+        const existingBooking = await prisma.booking.findUnique({
+          where: { idempotencyKey },
+          include: { bookingItems: true }
+        });
+        if (existingBooking) {
+          const replayData = {
+            success: true,
+            message: 'Idempotent replay',
+            data: {
+              id: existingBooking.id,
+              bookingReference: existingBooking.bookingReference,
+              status: existingBooking.status,
+              scheduledStartTime: existingBooking.scheduledStartTime,
+              subtotalPaise: Number(existingBooking.subtotalPaise),
+              discountPaise: Number(existingBooking.discountPaise),
+              expressFeePaise: Number(existingBooking.expressFeePaise),
+              taxPaise: Number(existingBooking.taxPaise),
+              totalPaise: Number(existingBooking.totalPaise),
+              totalRupees: Number((Number(existingBooking.totalPaise) / 100).toFixed(2)),
+              isExpress: existingBooking.isExpress,
+              itemsCount: existingBooking.bookingItems.length
+            }
+          };
+          return reply.status(200).send(replayData);
+        }
+      } catch (_) {}
+    }
+
     const controls = await getPlatformControls(prisma);
+    let redeemCouponCode: string | null = null;
     let discountPaise = BigInt(0);
     if (parseResult.data.couponCode) {
       const couponGate = await checkOperationalGate(prisma, 'COUPONS');
@@ -362,51 +381,25 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
           error: { code: couponGate.code || 'COUPONS_SUSPENDED', message: couponGate.reason || 'Coupons are temporarily disabled.', requestId: request.id }
         });
       }
-      const cleanCode = parseResult.data.couponCode.trim().toUpperCase();
-      const coupon = ACTIVE_COUPONS.find(c => c.code.toUpperCase() === cleanCode && c.isActive);
-      if (!coupon) {
-        return reply.status(400).send({
-          success: false,
-          error: { code: 'COUPON_NOT_FOUND', message: `Coupon code '${cleanCode}' is invalid or does not exist.`, requestId: request.id }
-        });
-      }
-      if (new Date(coupon.expiryDate) <= new Date()) {
-        return reply.status(400).send({
-          success: false,
-          error: { code: 'COUPON_EXPIRED', message: `Coupon code '${cleanCode}' has expired.`, requestId: request.id }
-        });
-      }
-
-      if (cleanCode.startsWith('WELCOME')) {
-        const customerProfile = await prisma.customerProfile.findUnique({ where: { userId: request.user!.userId } });
-        if (customerProfile) {
-          const priorBookingCount = await prisma.booking.count({
-            where: { customerId: customerProfile.id, status: { notIn: [BookingStatus.CANCELLED] } }
-          });
-          if (priorBookingCount > 0) {
-            return reply.status(400).send({
-              success: false,
-              error: { code: 'COUPON_FIRST_BOOKING_ONLY', message: 'This welcome coupon is only valid on your first booking.', requestId: request.id }
-            });
-          }
-        }
-      }
-
       const baseQuote = await calculateAuthoritativeQuote(prisma, {
-        items,
-        addressId,
+        items: parseResult.data.items,
+        addressId: parseResult.data.addressId,
         customerUserId: request.user!.userId
       });
-
-      if (baseQuote.subtotalRupees < coupon.minOrderAmount) {
+      const evaluated = await evaluateCoupon(prisma, parseResult.data.couponCode, {
+        userId: request.user!.userId,
+        subtotalPaise: Number(baseQuote.subtotalPaise),
+        serviceIds: baseQuote.items.map((i) => i.serviceId),
+        pincode: baseQuote.address.pincode
+      });
+      if (!evaluated.ok) {
         return reply.status(400).send({
           success: false,
-          error: { code: 'MIN_ORDER_NOT_MET', message: `Minimum booking amount of ₹${coupon.minOrderAmount.toFixed(0)} required for this coupon.`, requestId: request.id }
+          error: { code: evaluated.code, message: evaluated.message, requestId: request.id }
         });
       }
-
-      const discountAmount = computeCouponDiscount(coupon, baseQuote.subtotalRupees);
-      discountPaise = BigInt(Math.round(discountAmount * 100));
+      discountPaise = BigInt(evaluated.discountPaise);
+      redeemCouponCode = evaluated.couponId ? evaluated.couponCode : null;
     }
 
     // Per-Service Pause Verification
@@ -451,6 +444,21 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       isExpress: parseResult.data.isExpress ?? false
     });
 
+    // Enforce admin-configured COD limits against the authoritative total
+    if (isPayAfterService) {
+      const codRule = await enforcePaymentRules(prisma, {
+        appId: 'CUSTOMER_APP',
+        paymentMethod: 'COD',
+        amountRupees: Number(quote.totalPaise) / 100
+      });
+      if (!codRule.allowed) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: codRule.code || 'PAYMENT_RULE_VIOLATION', message: codRule.message, requestId: request.id }
+        });
+      }
+    }
+
     // Validate service area availability for target address PIN
     const addressPincode = quote.address.pincode?.trim();
     if (addressPincode && (prisma as any).serviceArea) {
@@ -487,44 +495,6 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     const scheduledStart = new Date(scheduledStartTime);
     const scheduledEnd = new Date(scheduledStart.getTime() + 60 * 60 * 1000);
 
-    const idempotencyKey = extractIdempotencyKey(request);
-    if (idempotencyKey) {
-      const cached = await getIdempotencyRecord(prisma, idempotencyKey);
-      if (cached) {
-        return reply.status(200).send({
-          ...JSON.parse(cached.responseBody),
-          message: 'Idempotent replay'
-        });
-      }
-      try {
-        const existingBooking = await prisma.booking.findUnique({
-          where: { idempotencyKey },
-          include: { bookingItems: true }
-        });
-        if (existingBooking) {
-          const replayData = {
-            success: true,
-            message: 'Idempotent replay',
-            data: {
-              id: existingBooking.id,
-              bookingReference: existingBooking.bookingReference,
-              status: existingBooking.status,
-              scheduledStartTime: existingBooking.scheduledStartTime,
-              subtotalPaise: Number(existingBooking.subtotalPaise),
-              discountPaise: Number(existingBooking.discountPaise),
-              expressFeePaise: Number(existingBooking.expressFeePaise),
-              taxPaise: Number(existingBooking.taxPaise),
-              totalPaise: Number(existingBooking.totalPaise),
-              totalRupees: Number((Number(existingBooking.totalPaise) / 100).toFixed(2)),
-              isExpress: existingBooking.isExpress,
-              itemsCount: existingBooking.bookingItems.length
-            }
-          };
-          return reply.status(200).send(replayData);
-        }
-      } catch (_) {}
-    }
-
     const bookingReference = generateBookingReference();
 
     const supportsNewCols = await checkPlatformFeeColumnsSupport(prisma);
@@ -532,7 +502,8 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       bookingReference,
       customerId: customerProfile.id,
       addressId: quote.address.id,
-      status: BookingStatus.CREATED,
+      // Pay-after-service needs no upfront payment, so it is dispatchable immediately
+      status: isPayAfterService ? BookingStatus.CONFIRMED : BookingStatus.CREATED,
       scheduledStartTime: scheduledStart,
       scheduledEndTime: scheduledEnd,
       subtotalPaise: quote.subtotalPaise,
@@ -553,6 +524,9 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     if (idempotencyKey) {
       bookingData.idempotencyKey = idempotencyKey;
     }
+    if (redeemCouponCode) {
+      bookingData.couponCode = redeemCouponCode;
+    }
 
     if (supportsNewCols) {
       bookingData.platformFeePaise = BigInt(controls.platformFeePaise ?? 4900);
@@ -568,6 +542,16 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
             bookingItems: true
           }
         });
+
+        // Same transaction: a booking never keeps a discount its coupon could not cover
+        if (redeemCouponCode) {
+          await redeemCoupon(tx, redeemCouponCode, {
+            userId: request.user!.userId,
+            bookingId: created.id,
+            subtotalPaise: Number(quote.subtotalPaise),
+            discountPaise: Number(discountPaise)
+          });
+        }
 
         if (typeof (tx.auditLog as any)?.create === 'function') {
           await tx.auditLog.create({
@@ -635,6 +619,8 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
         itemsCount: (newBooking as any).bookingItems?.length || quote.items.length
       }
     };
+
+    if (isPayAfterService) void notifyEligibleWorkers(prisma, newBooking.id);
 
     if (idempotencyKey) {
       await saveIdempotencyRecord(prisma, idempotencyKey, '/api/v1/bookings', 201, responsePayload, request.user?.userId);
@@ -706,7 +692,17 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
     });
   }
 
+  // Shown to the customer only; the worker must ask them for it
+  const otps = await getAuthoritativeOtpsForCustomer(prisma, booking.id, request.user!.userId, request.user!.role)
+    .catch((err) => {
+      request.log.error({ err, bookingId: booking.id }, 'Could not issue job OTPs');
+      return null;
+    });
   const totalPaiseNum = Number(booking.totalPaise);
+  const paidPaise = ((booking.payments ?? []) as Array<{ status: string; amountPaise: bigint }>)
+    .filter((p) => (PAID_ONLINE_STATUSES as string[]).includes(p.status))
+    .reduce((sum, p) => sum + Number(p.amountPaise), 0);
+  const amountDuePaise = await isCashConfirmed(prisma, booking.id) ? 0 : Math.max(0, totalPaiseNum - paidPaise);
 
   return reply.status(200).send({
     success: true,
@@ -714,14 +710,7 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
       id: booking.id,
       bookingReference: booking.bookingReference,
       status: booking.status,
-      startJobOtp: (() => {
-        const rawRef = booking.bookingReference.replaceAll(/\D/g, '');
-        return (rawRef.length >= 4 ? rawRef.slice(-4) : booking.id.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
-      })(),
-      completionPin: (() => {
-        const rawRef = booking.bookingReference.replaceAll(/\D/g, '');
-        return (rawRef.length >= 4 ? rawRef.slice(0, 4) : booking.id.replaceAll(/\D/g, '').slice(0, 4)).padEnd(4, '7').slice(0, 4);
-      })(),
+      ...(otps ?? {}),
       scheduledStartTime: booking.scheduledStartTime,
       scheduledEndTime: booking.scheduledEndTime,
       subtotalPaise: Number(booking.subtotalPaise),
@@ -729,6 +718,7 @@ export async function getBookingByIdHandler(request: FastifyRequest, reply: Fast
       discountPaise: Number(booking.discountPaise),
       totalPaise: totalPaiseNum,
       totalRupees: Number((totalPaiseNum / 100).toFixed(2)),
+      amountDuePaise,
       address: {
         houseFlat: booking.address.houseFlat,
         streetArea: booking.address.streetArea,
@@ -1138,17 +1128,22 @@ export async function getBookingTrackingHandler(request: FastifyRequest, reply: 
       request.user!.role
     );
 
-    const rawRef = (tracking.bookingReference ?? '').replaceAll(/\D/g, '');
-    const startJobOtp = (rawRef.length >= 4 ? rawRef.slice(-4) : tracking.bookingId.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
-    const completionPin = (rawRef.length >= 4 ? rawRef.slice(0, 4) : tracking.bookingId.replaceAll(/\D/g, '').slice(0, 4)).padEnd(4, '7').slice(0, 4);
-
-    const isOwnerOrAdmin = request.user?.role === 'CUSTOMER' || request.user?.role === 'ADMIN' || request.user?.role === 'STAFF';
+    const otps = await getAuthoritativeOtpsForCustomer(
+      prisma,
+      tracking.bookingId,
+      request.user!.userId,
+      request.user!.role
+    ).catch((err) => {
+      // Live tracking must keep working even if codes cannot be issued
+      request.log.error({ err, bookingId: tracking.bookingId }, 'Could not issue job OTPs');
+      return null;
+    });
 
     return reply.status(200).send({
       success: true,
       data: {
         ...tracking,
-        ...(isOwnerOrAdmin ? { startJobOtp, completionPin } : {})
+        ...(otps ?? {})
       }
     });
   } catch (error: any) {
@@ -1823,9 +1818,13 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     });
   }
 
-  const capturedPayment = await prisma.payment.findFirst({
-    where: { bookingId: booking.id, status: 'CAPTURED' }
+  let capturedPayment = await prisma.payment.findFirst({
+    where: { bookingId: booking.id, status: 'CAPTURED' },
+    orderBy: { amountPaise: 'desc' }
   });
+  // Extra work can add further payments, which are refunded too
+  const refundContext = { bookingId: booking.id, actorUserId: request.user!.userId, reason: `Customer Cancellation: ${reason}` };
+  let otherRefunds: Awaited<ReturnType<typeof reserveRefunds>> = [];
   if (capturedPayment && !capturedPayment.gatewayPaymentId) {
     return reply.status(400).send({
       success: false,
@@ -1843,6 +1842,12 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
       request.user!.userId,
       reason,
       async (tx: Prisma.TransactionClient) => {
+        // Re-read under the booking lock: a capture may have landed since the check above
+        if (!capturedPayment && typeof tx.payment?.findFirst === 'function') {
+          capturedPayment = await tx.payment.findFirst({
+            where: { bookingId: booking.id, status: 'CAPTURED', gatewayPaymentId: { not: null } }
+          });
+        }
         if (capturedPayment) {
           const activeRefunds = await tx.paymentRefund.findMany({
             where: { paymentId: capturedPayment.id, status: { in: ['PROCESSED', 'PENDING'] } }
@@ -1856,6 +1861,10 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
             : 0n;
           const availablePaise = capturedPayment.amountPaise - totalReservedPaise;
           const refundPaise = availablePaise > feePaise ? availablePaise - feePaise : 0n;
+          otherRefunds = await reserveRefunds(tx, refundContext, {
+            exceptPaymentId: capturedPayment.id,
+            feePaise: feePaise > availablePaise ? feePaise - availablePaise : 0n
+          });
           if (refundPaise > 0n) {
             pendingRefundRecord = await tx.paymentRefund.create({
               data: {
@@ -1895,6 +1904,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     throw error;
   }
 
+  const otherRefundedPaise = await sendRefunds(prisma, refundContext, otherRefunds);
   let refundData: Awaited<ReturnType<typeof prisma.paymentRefund.update>> | null = null;
   if (capturedPayment && pendingRefundRecord) {
     let gatewayRefundId: string;
@@ -1902,13 +1912,14 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
       ({ gatewayRefundId } = await getPaymentGateway().createRefund(
         capturedPayment.gatewayPaymentId!,
         pendingRefundRecord.amountPaise,
-        `Customer Cancellation: ${reason}`
+        `Customer Cancellation: ${reason}`,
+        pendingRefundRecord.id
       ));
     } catch (error) {
       const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed during booking cancellation';
       await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
         const failedRefund = await tx.paymentRefund.update({
-          where: { id: pendingRefundRecord!.id },
+          where: { id: pendingRefundRecord!.id, status: 'PENDING' },
           data: { status: 'FAILED', failureReason }
         });
         await tx.auditLog.create({
@@ -1974,7 +1985,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
       bookingId: updatedBooking.id,
       status: updatedBooking.status,
       cancellationReason: reason,
-      refund: refundData ? { refundId: refundData.id, amountPaise: Number(refundData.amountPaise), status: 'PROCESSED' } : null
+      refund: refundData ? { refundId: refundData.id, amountPaise: Number(refundData.amountPaise + otherRefundedPaise), status: 'PROCESSED' } : null
     }
   };
 
@@ -2042,7 +2053,14 @@ export async function updateWorkerJobProgressHandler(request: FastifyRequest, re
     const assignedWorkerId = (assignmentLog?.newState as any)?.workerUserId
       || (assignmentLog?.action === 'WORKER_ACCEPTED_JOB' ? assignmentLog?.actorId : null)
       || (assignmentLog?.newState as any)?.workerId;
-    if (!assignedWorkerId || assignedWorkerId !== request.user.userId) {
+    // booking.workerId is authoritative after a reassignment; the log covers rows without it
+    const ownProfile = booking.workerId
+      ? await prisma.workerProfile.findUnique({ where: { userId: request.user.userId } })
+      : null;
+    const isAssigned = booking.workerId
+      ? ownProfile?.id === booking.workerId
+      : Boolean(assignedWorkerId) && assignedWorkerId === request.user.userId;
+    if (!isAssigned) {
       return reply.status(403).send({
         success: false,
         error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
@@ -2080,8 +2098,10 @@ export async function updateWorkerJobProgressHandler(request: FastifyRequest, re
       }
     });
 
-    // Move booking to WORK_IN_PROGRESS if progress is IN_PROGRESS and not already there
-    if (progress === 'IN_PROGRESS' && booking.status === BookingStatus.ASSIGNED) {
+    // Move booking to WORK_IN_PROGRESS if progress is IN_PROGRESS and not already there.
+    // In production only after the customer's start OTP, so this cannot bypass that check.
+    const mayStart = booking.startOtpVerified || getEnv().NODE_ENV !== 'production';
+    if (progress === 'IN_PROGRESS' && booking.status === BookingStatus.ASSIGNED && mayStart) {
       await prisma.booking.update({
         where: { id: bookingId },
         data: { status: BookingStatus.WORK_IN_PROGRESS }
@@ -2161,7 +2181,11 @@ export async function customerConfirmServiceHandler(request: FastifyRequest, rep
   const financialSyncState: { result: Awaited<ReturnType<typeof recordWorkerEarning>> | null } = { result: null };
   const completeCustomerConfirmation = async (tx: Prisma.TransactionClient, incrementCompletedJobs: boolean) => {
     const payment = await tx.payment.findFirst({ where: { bookingId, status: 'CAPTURED' } });
-    if (payment) {
+    // Cash jobs earn too, but only once the cash the worker owes is tracked against them
+    const cashTracked = booking.workerId
+      ? await recordCashDueOnCompletion(tx, booking.id, booking.workerId)
+      : false;
+    if (payment || cashTracked) {
       let workerUserId: string | null = null;
       if (booking.workerId) {
         const workerProfile = await tx.workerProfile.findUnique({ where: { id: booking.workerId } });
@@ -2719,6 +2743,18 @@ export async function expireUnpaidBookingsHandler(request: FastifyRequest, reply
 export async function getCustomerExtraWorkQuotesHandler(request: FastifyRequest, reply: FastifyReply) {
   const { id: bookingId } = request.params as { id: string };
   const prisma = getPrisma();
+  const owner = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { customer: true, assignedWorker: true }
+  });
+  const callerId = request.user!.userId;
+  const isStaff = request.user!.isSuperAdmin || request.user!.role === 'ADMIN' || request.user!.role === 'STAFF';
+  if (!isStaff && owner?.customer?.userId !== callerId && owner?.assignedWorker?.userId !== callerId) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied.', requestId: request.id }
+    });
+  }
   let quotes: any[] = [];
   if ((prisma as any)?.workerExtraWorkQuote?.findMany) {
     const records = await (prisma as any).workerExtraWorkQuote.findMany({
@@ -2747,6 +2783,15 @@ export async function customerRespondExtraWorkQuoteHandler(request: FastifyReque
   const { action } = request.body as { action: 'APPROVE' | 'REJECT' };
   const prisma = getPrisma();
 
+  // Only the customer who owns the booking may accept a higher bill
+  const owner = await prisma.booking.findUnique({ where: { id: bookingId }, include: { customer: true } });
+  if (owner?.customer?.userId !== request.user!.userId) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You do not own this booking.', requestId: request.id }
+    });
+  }
+
   const quote = await (prisma as any).workerExtraWorkQuote.findUnique({
     where: { id: quoteId }
   });
@@ -2765,28 +2810,38 @@ export async function customerRespondExtraWorkQuoteHandler(request: FastifyReque
     });
   }
 
-  const updatedStatus = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
-  const updatedQuote = await (prisma as any).workerExtraWorkQuote.update({
-    where: { id: quoteId },
-    data: {
-      status: updatedStatus,
-      customerApprovedAt: action === 'APPROVE' ? new Date() : null
-    }
-  });
-
-  if (action === 'APPROVE') {
-    const extraPaise = quote.totalAmountPaise || BigInt(0);
-    await prisma.booking.update({
-      where: { id: bookingId },
-      data: {
-        totalPaise: { increment: extraPaise }
-      }
+  if (action !== 'APPROVE' && action !== 'REJECT') {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_INPUT', message: 'action must be APPROVE or REJECT.', requestId: request.id }
     });
+  }
+  const updatedStatus = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+  const updatedQuote = await prisma.$transaction(async (tx) => {
+    // Same lock as cash confirmation, so the bill cannot grow after it is settled
+    await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    if (action === 'APPROVE') {
+      const live = await tx.booking.findUnique({ where: { id: bookingId } });
+      const isActive = live && ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'].includes(live.status);
+      if (!isActive || await isCashConfirmed(tx, bookingId)) return null;
+    }
 
-    if (prisma.auditLog) {
-      await prisma.auditLog.create({
+    const claimed = await tx.workerExtraWorkQuote.updateMany({
+      where: { id: quoteId, status: quote.status },
+      data: { status: updatedStatus, customerApprovedAt: action === 'APPROVE' ? new Date() : null }
+    });
+    if (claimed.count === 0) return null;
+
+    if (action === 'APPROVE') {
+      const extraPaise = quote.totalAmountPaise || BigInt(0);
+      await tx.booking.update({ where: { id: bookingId }, data: { totalPaise: { increment: extraPaise } } });
+      await tx.cashCollection.updateMany({
+        where: { bookingId, status: 'PENDING_CONFIRMATION' },
+        data: { amountPaise: { increment: Number(extraPaise) } }
+      });
+      await tx.auditLog.create({
         data: {
-          actorId: request.user?.userId || 'customer',
+          actorId: request.user!.userId,
           action: 'CUSTOMER_APPROVED_EXTRA_WORK',
           entityType: 'Booking',
           entityId: bookingId,
@@ -2794,6 +2849,14 @@ export async function customerRespondExtraWorkQuoteHandler(request: FastifyReque
         }
       });
     }
+    return tx.workerExtraWorkQuote.findUnique({ where: { id: quoteId } });
+  });
+
+  if (!updatedQuote) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'BILL_CLOSED', message: 'This quote can no longer be answered.', requestId: request.id }
+    });
   }
 
   return reply.status(200).send({

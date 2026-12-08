@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -1570,9 +1570,70 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         );
 
       case WorkerTaskStatus.completed:
+        return OutlinedButton.icon(
+          key: const Key('confirm_cash_button'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          icon: const Icon(Icons.payments_rounded, size: 16),
+          label: const Text('Confirm Cash Received'),
+          onPressed: () => _promptCashCollection(task, announceNoneDue: true),
+        );
+
       case WorkerTaskStatus.rejected:
         return const SizedBox.shrink();
     }
+  }
+
+  /// Asks the worker to confirm cash for an unpaid job. The amount always comes from the server.
+  Future<void> _promptCashCollection(WorkerTask task, {bool announceNoneDue = false}) async {
+    void notify(String text, {bool isError = false}) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(text),
+          backgroundColor: isError ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.successGreen,
+        ),
+      );
+    }
+
+    final int duePaise;
+    try {
+      duePaise = await _repository.fetchCashDuePaise(task.id);
+    } catch (e) {
+      debugPrint('WorkerTaskDetailsScreen: cash due check failed: $e');
+      if (announceNoneDue) notify('Could not check payment. Please try again.', isError: true);
+      return;
+    }
+    if (!mounted) return;
+    if (duePaise <= 0) {
+      if (announceNoneDue) notify('No cash is due for this job.');
+      return;
+    }
+
+    final amount = '₹${(duePaise / 100).toStringAsFixed(2)}';
+    final received = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text('Collect $amount in cash'),
+        content: Text('This booking is not paid online. Confirm only after the customer has given you $amount.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Not yet'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Cash received'),
+          ),
+        ],
+      ),
+    );
+    if (received != true) return;
+    final ok = await _repository.confirmCashCollection(task.id, duePaise);
+    notify(
+      ok ? '$amount cash recorded.' : 'Cash was not recorded. Please try again.',
+      isError: !ok,
+    );
   }
 
 
@@ -1892,6 +1953,8 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
 
   void _showCompletionSheet(BuildContext context, WorkerTask task) {
     final notesController = TextEditingController();
+    final pinController = TextEditingController();
+    String? pinError;
     final List<XFile> pickedFiles = [];
     final List<String> uploadedUrls = [];
     bool isUploading = false;
@@ -1924,15 +1987,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             });
 
             try {
-              final storageRef = FirebaseStorage.instance
-                  .ref()
-                  .child('worker-proof')
-                  .child(task.id)
-                  .child('${DateTime.now().millisecondsSinceEpoch}.jpg');
-
-              final uploadTask = storageRef.putFile(File(file.path));
-              await uploadTask;
-              final url = await storageRef.getDownloadURL();
+              final url = await _repository.api.uploadFile(
+                'job-proof',
+                await file.readAsBytes(),
+                bookingId: task.id,
+              );
+              // Save it on the job, so the office sees it too
+              await _repository.attachJobProof(task.id, fileUrl: url, proofType: 'COMPLETION');
               setSheetState(() {
                 uploadedUrls.add(url);
                 isUploading = false;
@@ -2035,12 +2096,19 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(8),
-                            child: Image.file(
-                              File(pickedFiles[i].path),
-                              width: 80,
-                              height: 80,
-                              fit: BoxFit.cover,
-                            ),
+                            child: kIsWeb
+                                ? Image.network(
+                                    pickedFiles[i].path,
+                                    width: 80,
+                                    height: 80,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Image.file(
+                                    File(pickedFiles[i].path),
+                                    width: 80,
+                                    height: 80,
+                                    fit: BoxFit.cover,
+                                  ),
                           ),
                           // Overlay: uploading spinner or success tick
                           Positioned.fill(
@@ -2106,6 +2174,20 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     ],
                   ],
                 ),
+                const SizedBox(height: 16),
+                TextField(
+                  key: const Key('completion_pin_field'),
+                  controller: pinController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    labelText: 'Customer completion PIN',
+                    helperText: 'Ask the customer for the 4-digit PIN in their app',
+                    counterText: '',
+                    errorText: pinError,
+                  ),
+                ),
                 const SizedBox(height: 20),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -2116,9 +2198,18 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   onPressed: (isUploading || isSubmitting || uploadedUrls.isEmpty)
                       ? null
                       : () async {
-                          setSheetState(() => isSubmitting = true);
+                          final pin = pinController.text.trim();
+                          if (pin.length != 4) {
+                            setSheetState(() => pinError = 'Enter the 4-digit PIN');
+                            return;
+                          }
+                          setSheetState(() {
+                            isSubmitting = true;
+                            pinError = null;
+                          });
                           final notes = notesController.text.trim();
                           final success = await _repository.completeTask(
+                            completionPin: pin,
                             taskId: task.id,
                             notes: notes.isNotEmpty
                                 ? notes
@@ -2126,6 +2217,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                             photoUrls: List<String>.from(uploadedUrls),
                           );
                           if (!bottomCtx.mounted) return;
+                          if (!success) {
+                            setSheetState(() {
+                              isSubmitting = false;
+                              pinError = 'Not accepted. Check the PIN with the customer.';
+                            });
+                            return;
+                          }
                           Navigator.of(bottomCtx).pop();
                           if (success) {
                             NotificationRepository.instance.emitEvent(
@@ -2150,6 +2248,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                               ),
                             );
                           }
+                          if (success) await _promptCashCollection(task);
                         },
                   child: isSubmitting
                       ? const SizedBox(

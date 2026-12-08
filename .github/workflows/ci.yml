@@ -2,7 +2,7 @@ name: FixKaro CI
 
 on:
   push:
-    branches: [main, security-hardening, worker-polish]
+    branches: [main, security-hardening, worker-polish, customer-complete]
   pull_request:
     branches: [main, security-hardening]
 

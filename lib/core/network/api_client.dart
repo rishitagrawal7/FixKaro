@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../services/storage_service.dart';
 import 'api_config.dart';
+import 'upload_content_type.dart';
 
 class ApiException implements Exception {
   final String code;
@@ -91,21 +92,40 @@ class ApiClient {
         ));
   }
 
-  Future<dynamic> delete(String url, {Map<String, String>? headers}) async {
+  Future<dynamic> delete(String url, {Map<String, String>? headers, Object? body}) async {
+    final encodedBody = body != null ? jsonEncode(body) : null;
     return _sendWithRetry(() => _httpClient.delete(
           Uri.parse(url),
           headers: _buildHeaders(headers),
+          body: encodedBody,
         ));
   }
 
-  Future<dynamic> _sendWithRetry(Future<http.Response> Function() requestFn) async {
+  /// Uploads a photo and returns its URL.
+  Future<String> uploadFile(String kind, Uint8List bytes, {String? bookingId}) async {
+    final contentType = uploadContentType(bytes);
+    final data = await _sendWithRetry(
+      () => _httpClient.post(
+        ApiConfig.upload(kind, bookingId: bookingId),
+        headers: _buildHeaders({'Content-Type': contentType}),
+        body: bytes,
+      ),
+      timeout: ApiConfig.uploadTimeout,
+    );
+    return (data as Map<String, dynamic>)['url'] as String;
+  }
+
+  Future<dynamic> _sendWithRetry(
+    Future<http.Response> Function() requestFn, {
+    Duration timeout = ApiConfig.requestTimeout,
+  }) async {
     try {
-      final response = await requestFn().timeout(ApiConfig.requestTimeout);
+      final response = await requestFn().timeout(timeout);
       if (response.statusCode == 401) {
         // Attempt automatic refresh if refresh token available
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
-          final retryResponse = await requestFn().timeout(ApiConfig.requestTimeout);
+          final retryResponse = await requestFn().timeout(timeout);
           return _handleResponse(retryResponse);
         }
       }

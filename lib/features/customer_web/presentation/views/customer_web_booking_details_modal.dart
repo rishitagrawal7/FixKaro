@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../core/network/api_client.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/home/data/home_repository.dart';
 import '../../../customer/presentation/customer_invoice_view.dart';
 import '../../../../features/profile/data/notification_repository.dart';
-import '../../data/wallet_repository.dart';
+import '../../../../core/network/api_client.dart';
 
 class CustomerWebBookingDetailsModal extends StatefulWidget {
   final BookingModel booking;
@@ -135,7 +134,6 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
           final isPaid = _booking.paymentStatus == 'Paid Online';
-          final refundAmount = _booking.totalPrice > 0 ? _booking.totalPrice : 299.0;
 
           return Dialog(
             backgroundColor: Colors.white,
@@ -234,7 +232,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Instant Refund: ₹${refundAmount.toStringAsFixed(2)} will be credited back to your FixKaro Wallet immediately upon confirmation.',
+                                'Your payment, less any cancellation fee, will be refunded to your original payment method.',
                                 style: const TextStyle(color: FixKaroDesignSystem.successGreen, fontSize: 12, fontWeight: FontWeight.w600),
                               ),
                             ),
@@ -267,20 +265,26 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                       _booking.id,
                                       reason: finalReason,
                                     );
-                                  } catch (_) {}
+                                  } catch (e) {
+                                    // Not cancelled: the professional would still come
+                                    _isCancelling = false;
+                                    if (!dialogCtx.mounted) return;
+                                    setDlgState(() {});
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(e is ApiException
+                                            ? e.message
+                                            : 'Could not cancel the booking. Please try again.'),
+                                        backgroundColor: FixKaroDesignSystem.errorRose,
+                                      ),
+                                    );
+                                    return;
+                                  }
 
                                   BookingRepository.instance.cancelBooking(
                                     _booking.id,
                                     reason: finalReason,
                                   );
-
-                                  if (isPaid) {
-                                    WalletRepository.instance.creditRefund(
-                                      _booking.id,
-                                      refundAmount,
-                                      finalReason,
-                                    );
-                                  }
 
                                   if (!mounted) return;
                                   if (!dialogCtx.mounted) return;
@@ -293,7 +297,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(isPaid
-                                          ? 'Booking cancelled. Refund of ₹${refundAmount.toStringAsFixed(0)} credited to your FixKaro Wallet.'
+                                          ? 'Booking cancelled. Your refund will go to your original payment method.'
                                           : 'Booking cancelled successfully.'),
                                       backgroundColor: FixKaroDesignSystem.successGreen,
                                     ),

@@ -40,6 +40,7 @@ class WorkerFcmService {
   static const String channelGeneral = 'fixkaro_worker_general';
 
   FirebaseMessaging get _fcm => FirebaseMessaging.instance;
+  bool _listening = false;
   StreamSubscription<String>? _tokenRefreshSub;
   StreamSubscription<RemoteMessage>? _foregroundSub;
   StreamSubscription<RemoteMessage>? _messageOpenedSub;
@@ -59,26 +60,30 @@ class WorkerFcmService {
 
       debugPrint('[FCM] Permission status: ${settings.authorizationStatus}');
 
-      // 2. Register background handler
-      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+      // Listeners are attached once; the token is sent again after every sign-in
+      if (!_listening) {
+        _listening = true;
+        // 2. Register background handler
+        FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
-      // 3. Register foreground handler
-      _foregroundSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        debugPrint('[FCM-FG] Message received: ${message.notification?.title} - ${message.data}');
-        _handleIncomingJobMessage(message);
-      });
+        // 3. Register foreground handler
+        _foregroundSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+          debugPrint('[FCM-FG] Message received: ${message.notification?.title} - ${message.data}');
+          _handleIncomingJobMessage(message);
+        });
 
-      // 4. Handle notification tap when app opened from background
-      _messageOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        debugPrint('[FCM-TAP-BG] App opened from notification: ${message.data}');
-        _handleNotificationTap(message);
-      });
+        // 4. Handle notification tap when app opened from background
+        _messageOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+          debugPrint('[FCM-TAP-BG] App opened from notification: ${message.data}');
+          _handleNotificationTap(message);
+        });
 
-      // 5. Handle notification tap when app launched from terminated state
-      final initialMessage = await _fcm.getInitialMessage();
-      if (initialMessage != null) {
-        debugPrint('[FCM-TAP-TERM] App launched from notification: ${initialMessage.data}');
-        _handleNotificationTap(initialMessage);
+        // 5. Handle notification tap when app launched from terminated state
+        final initialMessage = await _fcm.getInitialMessage();
+        if (initialMessage != null) {
+          debugPrint('[FCM-TAP-TERM] App launched from notification: ${initialMessage.data}');
+          _handleNotificationTap(initialMessage);
+        }
       }
 
       // 6. Token handling & sync with backend
@@ -89,7 +94,7 @@ class WorkerFcmService {
       }
 
       // 7. Token refresh listener
-      _tokenRefreshSub = _fcm.onTokenRefresh.listen((newToken) async {
+      _tokenRefreshSub ??= _fcm.onTokenRefresh.listen((newToken) async {
         debugPrint('[FCM] Token refreshed.');
         await _registerTokenWithBackend(newToken);
       });
@@ -203,6 +208,10 @@ class WorkerFcmService {
     var task = repo.getTaskById(jobId);
     task ??= await repo.fetchJobDetailsFromBackend(jobId);
 
+    // A tap that launched the app arrives before its first screen exists
+    for (var i = 0; i < 50 && FixKaroApp.navigatorKey.currentState == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
     final navState = FixKaroApp.navigatorKey.currentState;
     if (navState == null) {
       debugPrint('[FCM] Navigator state not available yet for job $jobId');

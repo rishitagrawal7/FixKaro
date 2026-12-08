@@ -330,6 +330,7 @@ class WorkerOfflineSyncService {
           action.targetId,
           status,
           startJobOtp: startOtp,
+          completionPin: action.payload['completionPin'] as String?,
         );
         return true;
 

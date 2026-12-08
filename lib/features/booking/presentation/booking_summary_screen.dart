@@ -286,6 +286,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         addressId: addressId,
         scheduledStartTime: scheduledStart,
         couponCode: _appliedCoupon?.code,
+        paymentMethod: _selectedPaymentMethod.displayName,
         idempotencyKey: idempotencyKey,
       ).timeout(
         const Duration(seconds: 20),

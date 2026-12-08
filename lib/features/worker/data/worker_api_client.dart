@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/network/upload_content_type.dart';
 import '../../../core/services/storage_service.dart';
 
 class WorkerAuthUser {
@@ -543,10 +544,18 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> updateJobStatus(String jobId, String status, {String? startJobOtp}) async {
+  Future<Map<String, dynamic>> updateJobStatus(
+    String jobId,
+    String status, {
+    String? startJobOtp,
+    String? completionPin,
+  }) async {
     final body = <String, dynamic>{'status': status};
     if (startJobOtp != null && startJobOtp.isNotEmpty) {
       body['startJobOtp'] = startJobOtp;
+    }
+    if (completionPin != null && completionPin.isNotEmpty) {
+      body['completionPin'] = completionPin;
     }
     final response = await _patch(
       ApiConfig.workerUpdateJobStatus(jobId),
@@ -590,13 +599,30 @@ class WorkerApiClient {
         ),
       );
 
-  Future<dynamic> _sendWithRetry(Future<http.Response> Function() requestFn) async {
+  /// Uploads a photo or document and returns its URL.
+  Future<String> uploadFile(String kind, Uint8List bytes, {String? bookingId}) async {
+    final contentType = uploadContentType(bytes);
+    final response = await _sendWithRetry(
+      () => _httpClient.post(
+        ApiConfig.upload(kind, bookingId: bookingId),
+        headers: _buildHeaders(customHeaders: {'Content-Type': contentType}),
+        body: bytes,
+      ),
+      timeout: ApiConfig.uploadTimeout,
+    );
+    return (response as Map<String, dynamic>)['data']['url'] as String;
+  }
+
+  Future<dynamic> _sendWithRetry(
+    Future<http.Response> Function() requestFn, {
+    Duration timeout = ApiConfig.requestTimeout,
+  }) async {
     try {
-      final response = await requestFn().timeout(ApiConfig.requestTimeout);
+      final response = await requestFn().timeout(timeout);
       if (response.statusCode == 401) {
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
-          final retryResponse = await requestFn().timeout(ApiConfig.requestTimeout);
+          final retryResponse = await requestFn().timeout(timeout);
           return _handleResponse(retryResponse);
         }
       }

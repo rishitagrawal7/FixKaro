@@ -14,7 +14,7 @@ describe('Item 7: Database-Enforced Parallel Refund Protection Across Separate C
 
   const customerPhone = '+919988771199';
   let customerId: string;
-  let customerToken: string;
+  let adminToken: string;
   let testBookingId: string;
   let testPaymentId: string;
 
@@ -55,7 +55,7 @@ describe('Item 7: Database-Enforced Parallel Refund Protection Across Separate C
       include: { customerProfile: true }
     });
     customerId = user.id;
-    customerToken = signJwt({ userId: customerId, role: 'CUSTOMER' }, env.JWT_SECRET, 900);
+    adminToken = signJwt({ userId: customerId, role: 'ADMIN' }, env.JWT_SECRET, 900);
 
     const address = await prismaA.address.create({
       data: {
@@ -121,7 +121,7 @@ describe('Item 7: Database-Enforced Parallel Refund Protection Across Separate C
       appA.inject({
         method: 'POST',
         url: '/api/v1/payments/refund',
-        headers: { authorization: `Bearer ${customerToken}` },
+        headers: { authorization: `Bearer ${adminToken}` },
         payload: {
           bookingId: testBookingId,
           amountPaise: 10000,
@@ -131,7 +131,7 @@ describe('Item 7: Database-Enforced Parallel Refund Protection Across Separate C
       appB.inject({
         method: 'POST',
         url: '/api/v1/payments/refund',
-        headers: { authorization: `Bearer ${customerToken}` },
+        headers: { authorization: `Bearer ${adminToken}` },
         payload: {
           bookingId: testBookingId,
           amountPaise: 10000,

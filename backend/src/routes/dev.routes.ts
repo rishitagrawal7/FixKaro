@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { getEnv } from '../config/env.js';
@@ -90,6 +91,51 @@ export async function devOtpRoutes(fastify: FastifyInstance) {
           otp,
           warning: 'TEST-ONLY. Never expose this endpoint in production.'
         }
+      });
+    }
+  );
+
+  // DEV/TEST ONLY - Sign a dev order_dev_* payment for local Flutter Web checkout
+  // Disabled in production and whenever PAYMENT_GATEWAY_PROVIDER !== 'dev'.
+  fastify.post(
+    '/dev/payments/sign-dev-order',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const env = getEnv();
+      if (env.NODE_ENV === 'production' || env.PAYMENT_GATEWAY_PROVIDER !== 'dev') {
+        return reply.status(403).send({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Dev payment signing is disabled in production or live gateway mode.',
+            requestId: request.id,
+          },
+        });
+      }
+      const { orderId } = (request.body as { orderId?: string }) || {};
+      if (!orderId || !orderId.startsWith('order_dev_')) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'INVALID_INPUT',
+            message: 'orderId must be a valid order_dev_* dev gateway order.',
+            requestId: request.id,
+          },
+        });
+      }
+      const razorpayPaymentId = `pay_dev_${Date.now()}`;
+      const razorpaySignature = crypto
+        .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+        .update(`${orderId}|${razorpayPaymentId}`)
+        .digest('hex');
+
+      return reply.status(200).send({
+        success: true,
+        data: {
+          razorpayOrderId: orderId,
+          razorpayPaymentId,
+          razorpaySignature,
+          warning: 'DEV-ONLY. Never expose in production.',
+        },
       });
     }
   );

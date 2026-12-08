@@ -745,6 +745,13 @@ class BookingRepository {
     return BookingQuote.fromJson(data as Map<String, dynamic>);
   }
 
+  /// Formats [dateTime] as a UTC ISO-8601 string ending in `Z` so backend
+  /// `z.string().datetime()` validation always accepts it regardless of local timezone.
+  @visibleForTesting
+  static String formatScheduledStartTime(DateTime dateTime) {
+    return dateTime.toUtc().toIso8601String();
+  }
+
   Future<Map<String, dynamic>> createBookingFromApi({
     required List<Map<String, dynamic>> items,
     required String addressId,
@@ -759,7 +766,7 @@ class BookingRepository {
     final body = <String, dynamic>{
       'items': items,
       'addressId': addressId,
-      'scheduledStartTime': scheduledStartTime.toIso8601String(),
+      'scheduledStartTime': formatScheduledStartTime(scheduledStartTime),
       if (isExpress) 'isExpress': true,
     };
     if (couponCode != null && couponCode.isNotEmpty) {
@@ -1238,8 +1245,8 @@ class BookingRepository {
       debugPrint('BookingRepository: cancelBookingOnBackend failed: $e');
       final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
           WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-      final isOffline = e is ApiException && (e.statusCode == 0 || e.statusCode == 404);
-      if (isFlutterTest || isOffline) {
+      // Never claim a cancellation the server did not make: the job would still go ahead
+      if (isFlutterTest) {
         return {'success': true, 'offlineFallback': true};
       }
       rethrow;

@@ -105,6 +105,12 @@ async function main() {
     });
   }
 
+  // End every existing session, including ones opened by phone OTP
+  await prisma.refreshToken.updateMany({
+    where: { userId: targetUser.id, isRevoked: false },
+    data: { isRevoked: true }
+  });
+
   if (emailToSet && emailToSet !== targetUser.email) {
     await prisma.user.update({
       where: { id: targetUser.id },

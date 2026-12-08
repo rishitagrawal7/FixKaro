@@ -27,7 +27,7 @@ class _MockFavoritesApiClient extends ApiClient {
   }
 
   @override
-  Future<dynamic> delete(String url, {Map<String, String>? headers}) async {
+  Future<dynamic> delete(String url, {Map<String, String>? headers, Object? body}) async {
     final serviceId = url.split('/').last;
     deletedFavorites.add(serviceId);
     return {'success': true, 'data': {'serviceId': serviceId, 'saved': false}};

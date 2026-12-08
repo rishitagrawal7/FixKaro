@@ -78,16 +78,30 @@ describe('P1: End-to-End Worker Journey (Real DB)', () => {
       },
     });
     bookingId = booking.id;
+    await prisma.payment.create({
+      data: {
+        bookingId,
+        gatewayOrderId: `order_p1_${ts}`,
+        gatewayPaymentId: `pay_p1_${ts}`,
+        amountPaise: 100000n,
+        status: 'CAPTURED',
+      },
+    });
+    await prisma.workerPaymentMethod.create({
+      data: { workerId: workerUserId, type: 'UPI', details: 'p1worker@upi', maskedDetails: 'p1***@upi', isDefault: true },
+    });
   });
 
   afterAll(async () => {
     if (bookingId) {
       await prisma.workerJobChecklistItem.deleteMany({ where: { bookingId } }).catch(() => {});
       await prisma.auditLog.deleteMany({ where: { entityId: bookingId } }).catch(() => {});
-      await prisma.financialLedger.deleteMany({ where: { actorId: workerUserId } }).catch(() => {});
+      await prisma.financialLedger.deleteMany({ where: { bookingId } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { bookingId } }).catch(() => {});
       await prisma.booking.delete({ where: { id: bookingId } }).catch(() => {});
     }
     await prisma.workerPayout.deleteMany({ where: { workerId: workerUserId } }).catch(() => {});
+    await prisma.workerPaymentMethod.deleteMany({ where: { workerId: workerUserId } }).catch(() => {});
     if (addressId) await prisma.address.delete({ where: { id: addressId } }).catch(() => {});
     if (customerProfileId) await prisma.customerProfile.delete({ where: { id: customerProfileId } }).catch(() => {});
     if (customerUserId) await prisma.user.delete({ where: { id: customerUserId } }).catch(() => {});

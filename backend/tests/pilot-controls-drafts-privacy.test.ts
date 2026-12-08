@@ -253,15 +253,15 @@ describe('FixKaro Pilot Readiness: Persistent Drafts, Pilot Controls & Privacy V
     const quote = mockPrisma.workerExtraWorkQuotes[0];
     expect(quote).toBeDefined();
 
-    // 1. Approve quote
-    const approveRes = await app.inject({
+    // 1. A worker cannot approve their own quote; the customer does
+    const selfApprove = await app.inject({
       method: 'PATCH',
       url: `/api/v1/worker/jobs/${bookingId}/extra-work-quotes/${quote.id}/status`,
       headers: { authorization: `Bearer ${workerToken}` },
       payload: { status: 'APPROVED' },
     });
-    expect(approveRes.statusCode).toBe(200);
-    expect(mockPrisma.workerExtraWorkQuotes[0].status).toBe('APPROVED');
+    expect(selfApprove.statusCode).toBe(403);
+    quote.status = 'APPROVED';
 
     // 2. Execute quote -> writes financial ledger and updates database status to EXECUTED
     const execRes = await app.inject({
@@ -519,12 +519,7 @@ describe('FixKaro Pilot Readiness: Persistent Drafts, Pilot Controls & Privacy V
     });
     const quote = JSON.parse(postRes.body).quote;
 
-    await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/worker/jobs/${bookingId}/extra-work-quotes/${quote.id}/status`,
-      headers: { authorization: `Bearer ${workerToken}` },
-      payload: { status: 'APPROVED' },
-    });
+    mockPrisma.workerExtraWorkQuotes.find((q) => q.id === quote.id).status = 'APPROVED'; // customer approval
 
     const initialLedgerCount = mockPrisma.financialLedgers.length;
 

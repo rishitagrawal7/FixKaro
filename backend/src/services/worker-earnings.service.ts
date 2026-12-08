@@ -30,7 +30,13 @@ export async function recordWorkerEarning(
   }
 
   const existingEntry = await tx.financialLedger.findFirst({
-    where: { bookingId: booking.id, accountType: 'WORKER_EARNING', entryType: 'CREDIT' }
+    // Match the job's base pay only: extra-work credits on the same booking must not replace it
+    where: {
+      bookingId: booking.id,
+      accountType: 'WORKER_EARNING',
+      entryType: 'CREDIT',
+      description: { startsWith: 'Earnings for completed job' }
+    }
   });
   if (existingEntry) {
     return {

@@ -246,6 +246,7 @@ class AdminRepository {
   Future<bool> loginWithPassword({
     required String identifier,
     required String password,
+    String? totpCode,
   }) async {
     try {
       final res = await ApiClient().post(
@@ -253,6 +254,7 @@ class AdminRepository {
         body: {
           'identifier': identifier.trim(),
           'password': password,
+          if (totpCode != null && totpCode.isNotEmpty) 'totpCode': totpCode,
         },
       );
 

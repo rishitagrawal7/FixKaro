@@ -413,6 +413,8 @@ describe('Worker Job Security & IDOR Enforcement', () => {
     });
     const quoteId = JSON.parse(quoteRes.payload).quote.id;
 
+    await prisma.workerExtraWorkQuote.update({ where: { id: quoteId }, data: { status: 'APPROVED' } }); // customer approval
+
     // First execution -> success
     const execRes1 = await app.inject({
       method: 'PATCH',
@@ -479,10 +481,19 @@ describe('Worker Job Security & IDOR Enforcement', () => {
         subtotalPaise: 35000n,
         discountPaise: 0n,
         taxPaise: 0n,
-        scheduledStartTime: new Date(),
+        scheduledStartTime: new Date(Date.now() - 15 * 60_000),
         scheduledEndTime: new Date(Date.now() + 3600000),
       },
     });
+
+    await prisma.auditLog.create({
+      data: { actorId: assignedWorkerUserId, action: 'WORKER_ARRIVED', entityType: 'Booking', newState: { distanceMeters: 20 }, entityId: noShowBooking.id, createdAt: new Date(Date.now() - 15 * 60_000) },
+    });
+    for (let i = 0; i < 2; i++) {
+      await prisma.auditLog.create({
+        data: { actorId: assignedWorkerUserId, action: 'NO_SHOW_CONTACT_ATTEMPT', entityType: 'Booking', entityId: noShowBooking.id },
+      });
+    }
 
     // First resolve -> success
     const resolveRes1 = await app.inject({
@@ -520,6 +531,8 @@ describe('Worker Job Security & IDOR Enforcement', () => {
       },
     });
     const quoteId = JSON.parse(quoteRes.payload).quote.id;
+
+    await prisma.workerExtraWorkQuote.update({ where: { id: quoteId }, data: { status: 'APPROVED' } }); // customer approval
 
     // Fire 5 concurrent execution requests simultaneously
     const concurrentRequests = Array.from({ length: 5 }, () =>
@@ -591,10 +604,19 @@ describe('Worker Job Security & IDOR Enforcement', () => {
         subtotalPaise: 25000n,
         discountPaise: 0n,
         taxPaise: 0n,
-        scheduledStartTime: new Date(),
+        scheduledStartTime: new Date(Date.now() - 15 * 60_000),
         scheduledEndTime: new Date(Date.now() + 3600000),
       },
     });
+
+    await prisma.auditLog.create({
+      data: { actorId: assignedWorkerUserId, action: 'WORKER_ARRIVED', entityType: 'Booking', newState: { distanceMeters: 20 }, entityId: concurrentNoShowBooking.id, createdAt: new Date(Date.now() - 15 * 60_000) },
+    });
+    for (let i = 0; i < 2; i++) {
+      await prisma.auditLog.create({
+        data: { actorId: assignedWorkerUserId, action: 'NO_SHOW_CONTACT_ATTEMPT', entityType: 'Booking', entityId: concurrentNoShowBooking.id },
+      });
+    }
 
     // Fire 5 concurrent resolve requests simultaneously
     const concurrentRequests = Array.from({ length: 5 }, () =>

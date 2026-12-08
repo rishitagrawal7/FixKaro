@@ -1,3 +1,4 @@
+import { sendPushToUser } from '../services/push.service.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -20,70 +21,11 @@ function getPrisma(request?: FastifyRequest): PrismaClient {
   throw new Error('Prisma client not initialized for CustomerProfileController');
 }
 
-export async function dispatchFcmHttpWithRetry(
-  token: string,
-  payload: { title: string; body: string; data?: Record<string, string> },
-  maxRetries = 2,
-  timeoutMs = 5000,
-  serverKey = process.env.FCM_SERVER_KEY
-): Promise<boolean> {
-  if (!serverKey) return false;
-
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      const response = await fetch('https://fcm.googleapis.com/fcm/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `key=${serverKey}`
-        },
-        body: JSON.stringify({
-          to: token,
-          notification: { title: payload.title, body: payload.body },
-          data: payload.data || {}
-        }),
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      if (response.ok) {
-        const result: unknown = await response.json();
-        if (
-          typeof result === 'object' &&
-          result !== null &&
-          'success' in result &&
-          result.success === 1 &&
-          'failure' in result &&
-          result.failure === 0
-        ) {
-          return true;
-        }
-      }
-    } catch {
-      if (attempt === maxRetries) return false;
-    }
-  }
-  return false;
-}
-
 export async function sendFcmNotificationToCustomer(
   customerUserId: string,
   payload: { title: string; body: string; data?: Record<string, string> }
 ): Promise<boolean> {
-  let token = customerFcmTokenStore.get(customerUserId);
-  if (!token && prismaClient) {
-    const tokenModel = prismaClient.deviceFcmToken;
-    if (tokenModel && typeof tokenModel.findUnique === 'function') {
-      const record = await tokenModel.findUnique({
-        where: { userId: customerUserId }
-      });
-      if (record?.token) {
-        token = record.token;
-        customerFcmTokenStore.set(customerUserId, token);
-      }
-    }
-  }
-
-  if (!token) return false;
-  return dispatchFcmHttpWithRetry(token, payload);
+  return sendPushToUser(prismaClient, customerUserId, payload);
 }
 
 const updateProfileSchema = z.object({
@@ -288,6 +230,8 @@ export async function registerCustomerFcmTokenHandler(request: FastifyRequest, r
 
   const prisma = getPrisma(request);
   try {
+    // A phone belongs to whoever signed in last: stop sending the previous user's alerts to it
+    await (prisma as any).deviceFcmToken.deleteMany?.({ where: { token: cleanToken, userId: { not: customerUserId } } });
     await (prisma as any).deviceFcmToken.upsert({
       where: { userId: customerUserId },
       update: {

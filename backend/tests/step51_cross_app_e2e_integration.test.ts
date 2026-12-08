@@ -442,9 +442,6 @@ describe('FIXKARO — Cross-App Production Integration Audit (P0 & P1)', () => {
 
     createdBookingId = body.data.id;
     createdBookingRef = body.data.bookingReference;
-
-    const rawRef = createdBookingRef.replaceAll(/\D/g, '');
-    startOtp = (rawRef.length >= 4 ? rawRef.slice(-4) : createdBookingId.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
   });
 
   it('P0 IDOR: Customer B cannot view Customer A booking', async () => {
@@ -609,6 +606,15 @@ describe('FIXKARO — Cross-App Production Integration Audit (P0 & P1)', () => {
   });
 
   it('P0: Starting job requires correct customer startJobOtp', async () => {
+    // The random OTP is visible to the customer only
+    const customerView = await app.inject({
+      method: 'GET',
+      url: `/api/v1/bookings/${createdBookingId}`,
+      headers: { authorization: `Bearer ${customerAToken}` },
+    });
+    startOtp = customerView.json().data.startJobOtp;
+    expect(startOtp).toMatch(/^\d{4}$/);
+
     // Wrong OTP -> Rejected
     const wrongOtpRes = await app.inject({
       method: 'PATCH',

@@ -105,6 +105,7 @@ describe('FixKaro Production Security Hardening & Audit Verification', () => {
         }
       },
       workerProfile: {
+        update: async () => ({}),
         findUnique: async ({ where }: any) => {
           if (where.userId === assignedWorkerUserId) {
             return { id: assignedWorkerProfileId, userId: assignedWorkerUserId, fullName: 'Assigned Worker' };
@@ -133,6 +134,8 @@ describe('FixKaro Production Security Hardening & Audit Verification', () => {
         }
       },
       payment: {
+        findMany: async ({ where }: any) =>
+          mockPayments.filter(p => p.bookingId === where.bookingId && where.status?.in?.includes(p.status)),
         findFirst: async ({ where }: any) => {
           return mockPayments.find(p => p.bookingId === where.bookingId && where.status?.in?.includes(p.status)) || null;
         }
@@ -143,7 +146,7 @@ describe('FixKaro Production Security Hardening & Audit Verification', () => {
         },
         findMany: async ({ where }: any = {}) => {
           const all = Array.from(mockCashCollections.values());
-          if (where?.status !== undefined) {
+          if (typeof where?.status === 'string') {
             return all.filter(c => c.status === where.status);
           }
           if (where?.OR) {
@@ -350,6 +353,7 @@ describe('FixKaro Production Security Hardening & Audit Verification', () => {
     });
 
     it('simultaneous concurrent cash confirmations succeed idempotently without duplicate records', async () => {
+      mockBookingRecord.status = 'COMPLETED';
       let status1 = 0, status2 = 0;
       let body1: any = null, body2: any = null;
 
@@ -395,6 +399,7 @@ describe('FixKaro Production Security Hardening & Audit Verification', () => {
     });
 
     it('prevents cash confirmation on already-paid online booking', async () => {
+      mockBookingRecord.status = 'COMPLETED';
       mockPayments.push({
         bookingId,
         status: 'CAPTURED',

@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/config/support_config.dart';
@@ -71,18 +70,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
             });
 
             try {
-              final workerId = _repository.profileNotifier.value.id.isNotEmpty
-                  ? _repository.profileNotifier.value.id
-                  : 'worker';
-              final storageRef = FirebaseStorage.instance
-                  .ref()
-                  .child('support-tickets')
-                  .child(workerId)
-                  .child('${DateTime.now().millisecondsSinceEpoch}.jpg');
-
-              final uploadTask = storageRef.putFile(File(file.path));
-              await uploadTask;
-              final url = await storageRef.getDownloadURL();
+              final url = await _repository.api.uploadFile('support', await file.readAsBytes());
               setSheetState(() {
                 uploadedPhotoUrls.add(url);
                 isUploadingPhoto = false;

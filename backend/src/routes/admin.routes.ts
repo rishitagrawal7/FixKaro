@@ -1,3 +1,4 @@
+import { isCashConfirmed } from '../services/worker-balance.service.js';
 import { registerAnalyticsRoutes } from '../controllers/analytics.controller.js';
 import { registerAdvancedAdminRoutes } from '../controllers/advanced-admin.controller.js';
 import { registerB15AdminRoutes } from '../controllers/b15-admin.controller.js';
@@ -1542,7 +1543,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
       } else if (entityType === 'ADJUST_PRICE') {
         const bookingId = payload.bookingId || payload.entityId;
         const newTotalPaise = payload.newTotalPaise;
-        if (bookingId && newTotalPaise !== undefined && prisma?.booking?.update) {
+        if (bookingId && newTotalPaise !== undefined && prisma?.booking?.update && !(await isCashConfirmed(prisma, bookingId))) {
           await prisma.booking.update({
             where: { id: bookingId },
             data: { totalPaise: BigInt(newTotalPaise) }
@@ -4510,6 +4511,12 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         });
       }
 
+      if (await isCashConfirmed(prisma, bookingId)) {
+        return reply.status(409).send({
+          success: false,
+          error: { code: 'BILL_CLOSED', message: 'Cash for this booking is already confirmed; its price cannot change.' }
+        });
+      }
       await prisma.booking.update({
         where: { id: bookingId },
         data: { totalPaise: BigInt(newTotalPaise) }
@@ -4527,6 +4534,13 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           where: { id: booking.payments[0].id },
           data: { status: 'CAPTURED' }
         });
+        // The worker no longer owes cash for this job
+        if (typeof (prisma as any).cashCollection?.updateMany === 'function') {
+          await prisma.cashCollection.updateMany({
+            where: { bookingId, status: 'PENDING_CONFIRMATION' },
+            data: { status: 'PAID_ONLINE' }
+          });
+        }
       }
       newState.paymentStatus = 'CAPTURED';
     } else if (action === 'MARK_UNPAID') {

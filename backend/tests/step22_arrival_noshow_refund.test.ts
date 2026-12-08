@@ -132,6 +132,7 @@ beforeAll(async () => {
 afterAll(async () => {
   try {
     await prisma.paymentRefund.deleteMany({ where: { payment: { bookingId: { in: [activeBookingId, paidBookingId] } } } }).catch(() => {});
+    await prisma.financialLedger.deleteMany({ where: { bookingId: { in: [activeBookingId, paidBookingId] } } });
     await prisma.payment.deleteMany({ where: { bookingId: { in: [activeBookingId, paidBookingId] } } });
     await prisma.bookingItem.deleteMany({ where: { bookingId: { in: [activeBookingId, paidBookingId] } } });
     await prisma.auditLog.deleteMany({ where: { entityId: { in: [activeBookingId, paidBookingId] } } }).catch(() => {});
@@ -189,7 +190,30 @@ describe('Phase 7 — Worker Arrival, No-Show Flows & Cancellation Refund Integr
   });
 
   // -- 2. CUSTOMER NO-SHOW REPORTING BY WORKER --------------------------------
+  it('rejects a no-show report when the arrival location is unverified', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/worker/jobs/${activeBookingId}/no-show`,
+      headers: { authorization: `Bearer ${worker1Token}` },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('ARRIVAL_NOT_VERIFIED');
+  });
+
   it('assigned worker reports customer no-show after arrival', async () => {
+    await prisma.auditLog.updateMany({
+      where: { entityId: activeBookingId, action: 'WORKER_ARRIVED' },
+      data: { createdAt: new Date(Date.now() - 20 * 60_000), newState: { distanceMeters: 20 } },
+    });
+    await prisma.booking.update({
+      where: { id: activeBookingId },
+      data: { scheduledStartTime: new Date(Date.now() - 20 * 60_000) },
+    });
+    for (let i = 0; i < 2; i++) {
+      await prisma.auditLog.create({
+        data: { actorId: worker1UserId, action: 'NO_SHOW_CONTACT_ATTEMPT', entityType: 'Booking', entityId: activeBookingId },
+      });
+    }
     const res = await app.inject({
       method: 'POST',
       url: `/api/v1/worker/jobs/${activeBookingId}/no-show`,

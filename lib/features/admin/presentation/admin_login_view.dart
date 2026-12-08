@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/design_system/admin_editorial_theme.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
 import '../data/admin_repository.dart';
 
 class AdminLoginView extends StatefulWidget {
@@ -17,6 +19,16 @@ class _AdminLoginViewState extends State<AdminLoginView> {
   final TextEditingController _otpController = TextEditingController();
   final AdminRepository _repository = AdminRepository.instance;
 
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _totpController = TextEditingController();
+
+  /// Phone OTP is only for the local demo account; the server rejects it for real admins.
+  bool _useDemoOtp = false;
+  bool _totpRequired = false;
+
+  bool get _isLocalBackend =>
+      const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(Uri.parse(ApiConfig.baseUrl).host);
+
   bool _otpSent = false;
   bool _isLoading = false;
   String? _errorMessage;
@@ -28,6 +40,8 @@ class _AdminLoginViewState extends State<AdminLoginView> {
     _timer?.cancel();
     _phoneController.dispose();
     _otpController.dispose();
+    _passwordController.dispose();
+    _totpController.dispose();
     super.dispose();
   }
 
@@ -109,6 +123,83 @@ class _AdminLoginViewState extends State<AdminLoginView> {
         _errorMessage = 'Invalid or expired OTP, or unauthorized admin account.';
       });
     }
+  }
+
+  Future<void> _handlePasswordLogin() async {
+    final identifier = _phoneController.text.trim();
+    final password = _passwordController.text;
+    if (identifier.isEmpty || password.isEmpty) {
+      setState(() => _errorMessage = 'Enter your email or mobile number, and password.');
+      return;
+    }
+    final code = _totpController.text.trim();
+    if (_totpRequired && code.length != 6) {
+      setState(() => _errorMessage = 'Enter the 6-digit code from your authenticator app.');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    String? error;
+    var needsCode = _totpRequired;
+    try {
+      final ok = await _repository.loginWithPassword(
+        identifier: identifier.contains('@') ? identifier : _formatPhone(identifier),
+        password: password,
+        totpCode: _totpRequired ? code : null,
+      );
+      if (!ok) error = 'This account does not have admin access.';
+    } on ApiException catch (e) {
+      error = e.code == 'TOTP_REQUIRED' ? null : e.message;
+      needsCode = needsCode || e.code == 'TOTP_REQUIRED';
+    } catch (_) {
+      error = 'Could not sign in. Check your connection and try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      _errorMessage = error;
+      _totpRequired = needsCode;
+      _totpController.clear();
+    });
+  }
+
+  Widget _passwordField({
+    required Key key,
+    required String label,
+    required TextEditingController controller,
+    required IconData icon,
+    bool isCode = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: TextField(
+        key: key,
+        controller: controller,
+        enabled: !_isLoading,
+        obscureText: !isCode,
+        autofillHints: isCode ? const [AutofillHints.oneTimeCode] : const [AutofillHints.password],
+        keyboardType: isCode ? TextInputType.number : TextInputType.visiblePassword,
+        maxLength: isCode ? 6 : null,
+        inputFormatters: isCode ? [FilteringTextInputFormatter.digitsOnly] : null,
+        onSubmitted: (_) => _isLoading ? null : _handlePasswordLogin(),
+        style: const TextStyle(color: Colors.white, fontSize: 15),
+        decoration: InputDecoration(
+          labelText: label,
+          counterText: '',
+          prefixIcon: Icon(icon, color: const Color(0xFF8B949E), size: 18),
+          filled: true,
+          fillColor: const Color(0xFF161B22),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xFF30363D)),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -209,19 +300,19 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                   ],
 
                   // Phone Input
-                  const Text(
-                    'Mobile Phone Number',
-                    style: TextStyle(color: Color(0xFFC9D1D9), fontSize: 13, fontWeight: FontWeight.w600),
+                  Text(
+                    _useDemoOtp ? 'Mobile Phone Number' : 'Email or Mobile Number',
+                    style: const TextStyle(color: Color(0xFFC9D1D9), fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     key: const Key('admin_phone_field'),
                     controller: _phoneController,
                     enabled: !_isLoading && !_otpSent,
-                    keyboardType: TextInputType.phone,
+                    keyboardType: _useDemoOtp ? TextInputType.phone : TextInputType.emailAddress,
                     style: const TextStyle(color: Colors.white, fontSize: 15),
                     decoration: InputDecoration(
-                      hintText: 'e.g. 9109048346 or +919109048346',
+                      hintText: 'e.g. ops@fixkaro.in or 9876543210',
                       hintStyle: const TextStyle(color: Color(0xFF484F58), fontSize: 14),
                       prefixIcon: const Icon(Icons.phone_outlined, color: Color(0xFF8B949E), size: 18),
                       filled: true,
@@ -241,6 +332,22 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                     ),
                   ),
                   const SizedBox(height: 20),
+
+                  if (!_useDemoOtp)
+                    _passwordField(
+                      key: const Key('admin_password_field'),
+                      label: 'Password',
+                      controller: _passwordController,
+                      icon: Icons.lock_outline,
+                    ),
+                  if (!_useDemoOtp && _totpRequired)
+                    _passwordField(
+                      key: const Key('admin_totp_field'),
+                      label: 'Authenticator code',
+                      controller: _totpController,
+                      icon: Icons.verified_user_outlined,
+                      isCode: true,
+                    ),
 
                   // OTP Input (if sent)
                   if (_otpSent) ...[
@@ -308,8 +415,18 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                   SizedBox(
                     height: 44,
                     child: ElevatedButton(
-                      key: Key(_otpSent ? 'admin_verify_otp_btn' : 'admin_request_otp_btn'),
-                      onPressed: _isLoading ? null : (_otpSent ? _handleVerifyOtp : _handleRequestOtp),
+                      key: Key(!_useDemoOtp
+                          ? 'admin_password_login_btn'
+                          : _otpSent
+                              ? 'admin_verify_otp_btn'
+                              : 'admin_request_otp_btn'),
+                      onPressed: _isLoading
+                          ? null
+                          : !_useDemoOtp
+                              ? _handlePasswordLogin
+                              : _otpSent
+                                  ? _handleVerifyOtp
+                                  : _handleRequestOtp,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: FixKaroDesignSystem.brandGold,
                         foregroundColor: Colors.black,
@@ -323,11 +440,34 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
                             )
                           : Text(
-                              _otpSent ? 'Verify & Sign In' : 'Send One-Time Password',
+                              !_useDemoOtp
+                                  ? 'Sign In'
+                                  : _otpSent
+                                      ? 'Verify & Sign In'
+                                      : 'Send One-Time Password',
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                             ),
                     ),
                   ),
+
+                  if (_isLocalBackend && !_otpSent) ...[
+                    const SizedBox(height: 12),
+                    Center(
+                      child: TextButton(
+                        key: const Key('admin_demo_otp_toggle'),
+                        onPressed: _isLoading
+                            ? null
+                            : () => setState(() {
+                                  _useDemoOtp = !_useDemoOtp;
+                                  _errorMessage = null;
+                                }),
+                        child: Text(
+                          _useDemoOtp ? 'Sign in with password' : 'Local demo: sign in with OTP',
+                          style: const TextStyle(color: Color(0xFF8B949E), fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
 
                   // Reset phone option if OTP sent
                   if (_otpSent) ...[

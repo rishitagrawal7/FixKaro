@@ -157,6 +157,7 @@ describe('Item 3 – Remaining Pilot-Critical Admin Mutations Smoke Tests (Real 
         workerId: WRK_PRF_ID,
         bookingId: BKG_ID,
         amountPaise: 50000,
+        status: 'CONFIRMED',
       },
     });
 

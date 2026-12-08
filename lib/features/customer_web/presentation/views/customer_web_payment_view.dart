@@ -8,7 +8,6 @@ import '../../../../features/booking/domain/payment_model.dart';
 import '../../../customer/presentation/customer_invoice_view.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
-import 'customer_web_upi_qr_dialog.dart';
 
 class CustomerWebPaymentView extends StatefulWidget {
   final BookingModel booking;
@@ -34,7 +33,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   late bool _isPaid;
   String? _transactionId;
   String? _errorMessage;
-  int _selectedMethodIndex = 0; // 0: Instant Gateway, 1: UPI QR Scan
+  int _selectedMethodIndex = 0; // Both open Razorpay, which shows the QR itself
 
   bool get _isProcessing => _phase == 'processing' || _phase == 'verifying';
 
@@ -124,34 +123,6 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
       setState(() {
         _phase = 'failure';
         _errorMessage = 'Payment gateway encountered a network timeout. Please retry safely.';
-      });
-    }
-  }
-
-  void _openUpiQrModal() async {
-    if (_isProcessing) return;
-
-    final payableAmount = widget.booking.totalPrice > 0
-        ? widget.booking.totalPrice
-        : (widget.booking.basePrice + widget.booking.serviceFee + widget.booking.tax - widget.booking.discountAmount);
-
-    final success = await CustomerWebUpiQrDialog.show(
-      context,
-      booking: widget.booking,
-      payableAmount: payableAmount > 0 ? payableAmount : 299.0,
-      onPaymentSuccess: () {
-        setState(() {
-          _isPaid = true;
-          _transactionId =
-              'TXN-QR-${widget.booking.id}-${DateTime.now().millisecondsSinceEpoch % 100000}';
-        });
-        widget.onPaymentSuccess?.call();
-      },
-    );
-
-    if (success == true && mounted) {
-      setState(() {
-        _isPaid = true;
       });
     }
   }
@@ -473,7 +444,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                       child: ElevatedButton.icon(
                         onPressed: _isProcessing
                             ? null
-                            : (_selectedMethodIndex == 1 ? _openUpiQrModal : _handlePay),
+                            : _handlePay,
                         icon: _isProcessing
                             ? const SizedBox(
                                 width: 18,
@@ -494,25 +465,6 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
-                      child: OutlinedButton.icon(
-                        onPressed: _isProcessing ? null : _openUpiQrModal,
-                        icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                        label: const Text(
-                          'Scan & Pay with UPI QR (Desktop)',
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: FixKaroDesignSystem.brandNavy,
-                          side: const BorderSide(color: FixKaroDesignSystem.cardBorder, width: 1.5),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
-                        ),
-                      ),
-                    ),
                     const SizedBox(height: 14),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,

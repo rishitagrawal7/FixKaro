@@ -324,7 +324,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Post-Service Payment Due'), findsOneWidget);
-      expect(find.text('Pay via UPI QR'), findsOneWidget);
+      expect(find.text('Pay Online'), findsOneWidget);
       expect(find.text('Paid in Cash'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Paid in Cash'));

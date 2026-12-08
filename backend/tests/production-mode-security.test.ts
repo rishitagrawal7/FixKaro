@@ -362,7 +362,7 @@ describe('Production Mode Security & Defense-In-Depth Verification', () => {
 
     const refundApp = await buildApp(mockPrismaWithCapturedPay);
     await refundApp.ready();
-    const token = signJwt({ userId: 'usr-customer-1', role: 'CUSTOMER' }, getEnv().JWT_SECRET, 3600);
+    const token = signJwt({ userId: 'usr-admin-1', role: 'ADMIN' }, getEnv().JWT_SECRET, 3600);
 
     const res = await refundApp.inject({
       method: 'POST',
@@ -404,7 +404,7 @@ describe('Production Mode Security & Defense-In-Depth Verification', () => {
 
     const refundApp = await buildApp(mockPrisma);
     await refundApp.ready();
-    const token = signJwt({ userId: 'usr-customer-1', role: 'CUSTOMER' }, getEnv().JWT_SECRET, 3600);
+    const token = signJwt({ userId: 'usr-admin-1', role: 'ADMIN' }, getEnv().JWT_SECRET, 3600);
 
     const res = await refundApp.inject({
       method: 'POST',

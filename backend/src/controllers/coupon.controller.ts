@@ -1,3 +1,4 @@
+import { getEnv } from '../config/env.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
@@ -76,7 +77,8 @@ export function computeCouponDiscountPaise(
 /** Legacy helper for booking controller (still accepts old float amounts) */
 export function computeCouponDiscount(coupon: CouponData, subtotalRupees: number): number {
   const subtotalPaise = Math.round(subtotalRupees * 100);
-  const valuePaise = Math.round(coupon.value * 100);
+  // A percentage is already a plain number (10 = 10%); only flat amounts are in rupees
+  const valuePaise = coupon.type === 'percentage' ? coupon.value : Math.round(coupon.value * 100);
   const maxPaise = coupon.maxDiscountAmount != null ? Math.round(coupon.maxDiscountAmount * 100) : null;
   return computeCouponDiscountPaise(coupon.type, valuePaise, maxPaise, subtotalPaise) / 100;
 }
@@ -92,7 +94,8 @@ async function validateCouponRules(
   coupon: any,
   userId: string,
   subtotalPaise: number,
-  bookingId?: string
+  bookingId?: string,
+  scope?: { serviceIds: string[]; pincode: string }
 ): Promise<{ ok: boolean; code?: string; message?: string }> {
   const now = new Date();
   if (coupon.status !== 'ACTIVE') return { ok: false, code: 'COUPON_INACTIVE', message: 'Coupon is inactive.' };
@@ -100,6 +103,12 @@ async function validateCouponRules(
   if (coupon.validUntil && coupon.validUntil <= now) return { ok: false, code: 'COUPON_EXPIRED', message: `Coupon code '${coupon.code}' has expired.` };
   if (subtotalPaise < coupon.minOrderPaise) {
     return { ok: false, code: 'MIN_ORDER_NOT_MET', message: `Minimum order of ₹${(coupon.minOrderPaise / 100).toFixed(0)} required.` };
+  }
+  if (scope && coupon.serviceIds?.length > 0 && !scope.serviceIds.every((id) => coupon.serviceIds.includes(id))) {
+    return { ok: false, code: 'COUPON_NOT_APPLICABLE', message: 'This coupon does not apply to the selected service.' };
+  }
+  if (scope && coupon.areaPincodes?.length > 0 && !coupon.areaPincodes.includes(scope.pincode)) {
+    return { ok: false, code: 'COUPON_NOT_APPLICABLE', message: 'This coupon is not available in your area.' };
   }
   if (coupon.totalLimit != null && coupon.redemptionCount >= coupon.totalLimit) {
     return { ok: false, code: 'COUPON_EXHAUSTED', message: 'Coupon has reached its usage limit.' };
@@ -118,7 +127,16 @@ async function validateCouponRules(
   // First-order-only check
   if (coupon.firstOrderOnly && userId) {
     const hasRedemption = await prisma.couponRedemption.findFirst({ where: { userId, reversedAt: null } });
-    if (hasRedemption) return { ok: false, code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is valid only on your first booking.' };
+    const priorBookings = typeof prisma.booking?.count === 'function'
+      ? await prisma.booking.count({
+          where: {
+            customer: { userId },
+            status: { notIn: ['CANCELLED', 'PAYMENT_FAILED'] },
+            ...(bookingId ? { id: { not: bookingId } } : {})
+          }
+        })
+      : 0;
+    if (hasRedemption || priorBookings > 0) return { ok: false, code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is valid only on your first booking.' };
   }
 
   return { ok: true };
@@ -198,7 +216,7 @@ export async function validateCouponHandler(request: FastifyRequest, reply: Fast
     }
   }
 
-  const fallbackCoupon = ACTIVE_COUPONS.find(c => c.code.toUpperCase() === cleanCode);
+  const fallbackCoupon = getEnv().NODE_ENV === 'production' ? undefined : ACTIVE_COUPONS.find(c => c.code.toUpperCase() === cleanCode);
   if (fallbackCoupon && fallbackCoupon.isActive) {
     const now = new Date();
     if (new Date(fallbackCoupon.expiryDate) <= now) {
@@ -361,41 +379,93 @@ export async function adminGetCouponRedemptionsHandler(request: FastifyRequest, 
 }
 
 // ─── BOOKING INTEGRATION: apply coupon atomically ────────────────────────────
-export async function applyCouponToBooking(
+type CouponEvaluation =
+  | { ok: true; couponCode: string; couponId: string | null; discountPaise: number }
+  | { ok: false; code: string; message: string };
+
+/** Prices a coupon for a booking. Admin's coupons in the database are the authority. */
+export async function evaluateCoupon(
   prisma: any,
-  code: string,
-  userId: string,
-  bookingId: string,
-  subtotalPaise: number
-): Promise<{ discountPaise: number; couponId: string } | null> {
-  if (!code || !prisma) return null;
-  const cleanCode = code.trim().toUpperCase();
+  rawCode: string,
+  ctx: { userId: string; subtotalPaise: number; serviceIds: string[]; pincode: string }
+): Promise<CouponEvaluation> {
+  const couponCode = rawCode.trim().toUpperCase();
+  const coupon = typeof prisma.coupon?.findUnique === 'function' ? await getCouponFromDb(prisma, couponCode) : null;
+  if (coupon) {
+    const check = await validateCouponRules(prisma, coupon, ctx.userId, ctx.subtotalPaise, undefined, ctx);
+    if (!check.ok) return { ok: false, code: check.code!, message: check.message! };
+    const discountPaise = computeCouponDiscountPaise(coupon.type, coupon.valuePaise, coupon.maxDiscountPaise, ctx.subtotalPaise);
+    return { ok: true, couponCode, couponId: coupon.id, discountPaise };
+  }
 
-  // Race-safe: use transaction
-  return prisma.$transaction(async (tx: any) => {
-    const coupon = await tx.coupon.findUnique({ where: { code: cleanCode } });
-    if (!coupon) return null;
+  // Built-in samples are for tests and local development: they have no usage limits
+  const sample = getEnv().NODE_ENV === 'production'
+    ? undefined
+    : ACTIVE_COUPONS.find((c) => c.code === couponCode && c.isActive);
+  if (!sample) {
+    return { ok: false, code: 'COUPON_NOT_FOUND', message: `Coupon code '${couponCode}' is invalid or does not exist.` };
+  }
+  const subtotalRupees = ctx.subtotalPaise / 100;
+  if (subtotalRupees < sample.minOrderAmount) {
+    return { ok: false, code: 'MIN_ORDER_NOT_MET', message: `Minimum booking amount of Rs ${sample.minOrderAmount.toFixed(0)} required for this coupon.` };
+  }
+  return { ok: true, couponCode, couponId: null, discountPaise: Math.round(computeCouponDiscount(sample, subtotalRupees) * 100) };
+}
 
-    const check = await validateCouponRules(tx, coupon, userId, subtotalPaise);
-    if (!check.ok) return null;
+class CouponUnavailableError extends Error {}
 
-    const discountPaise = computeCouponDiscountPaise(coupon.type, coupon.valuePaise, coupon.maxDiscountPaise, subtotalPaise);
-
-    // Atomic increment redemption count
-    await tx.coupon.update({
-      where: { id: coupon.id },
-      data: { redemptionCount: { increment: 1 } }
-    });
-
-    await tx.couponRedemption.create({
-      data: { couponId: coupon.id, bookingId, userId, discountPaise }
-    });
-
-    return { discountPaise, couponId: coupon.id };
+/** Uses up a coupon inside the booking's transaction. Throws, undoing the booking, if it no longer applies. */
+export async function redeemCoupon(
+  tx: Prisma.TransactionClient,
+  couponCode: string,
+  ctx: { userId: string; bookingId: string; subtotalPaise: number; discountPaise: number }
+): Promise<void> {
+  // One redemption at a time, so limits hold under parallel bookings
+  if (typeof tx.$executeRaw === 'function') {
+    await tx.$executeRaw`SELECT id FROM coupons WHERE code = ${couponCode} FOR UPDATE`;
+  }
+  const coupon = await getCouponFromDb(tx, couponCode);
+  if (!coupon) throw new CouponUnavailableError('This coupon is no longer available.');
+  const check = await validateCouponRules(tx, coupon, ctx.userId, ctx.subtotalPaise, ctx.bookingId);
+  if (!check.ok) throw new CouponUnavailableError(check.message);
+  await tx.coupon.update({ where: { id: coupon.id }, data: { redemptionCount: { increment: 1 } } });
+  await tx.couponRedemption.create({
+    data: { couponId: coupon.id, bookingId: ctx.bookingId, userId: ctx.userId, discountPaise: ctx.discountPaise }
   });
 }
 
 // ─── BOOKING CANCELLATION: reverse coupon redemption ─────────────────────────
+/**
+ * An unpaid booking gives its coupon back when it expires. Takes it again before the booking is paid
+ * at the discounted price; false means the coupon has since been used up or withdrawn.
+ */
+export async function holdCouponForBooking(
+  prisma: PrismaClient | Prisma.TransactionClient,
+  booking: { id: string; couponCode?: string | null; subtotalPaise: bigint; discountPaise: bigint; customerId: string }
+): Promise<boolean> {
+  const { couponCode } = booking;
+  if (!couponCode || typeof (prisma as any).couponRedemption?.findFirst !== 'function') return true;
+  const hold = async (tx: Prisma.TransactionClient) => {
+    await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
+    const held = await tx.couponRedemption.findFirst({ where: { bookingId: booking.id, reversedAt: null } });
+    if (held) return;
+    const customer = await tx.customerProfile.findUniqueOrThrow({ where: { id: booking.customerId } });
+    await redeemCoupon(tx, couponCode, {
+      userId: customer.userId,
+      bookingId: booking.id,
+      subtotalPaise: Number(booking.subtotalPaise),
+      discountPaise: Number(booking.discountPaise)
+    });
+  };
+  try {
+    await ('$transaction' in prisma ? prisma.$transaction(hold) : hold(prisma));
+    return true;
+  } catch (err) {
+    if (err instanceof CouponUnavailableError) return false;
+    throw err;
+  }
+}
+
 export async function reverseCouponForBooking(prisma: PrismaClient | Prisma.TransactionClient, bookingId: string): Promise<void> {
   const reverse = async (tx: Prisma.TransactionClient) => {
     const redemption = await tx.couponRedemption.findFirst({

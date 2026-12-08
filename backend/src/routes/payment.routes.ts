@@ -45,9 +45,10 @@ export async function paymentRoutes(fastify: FastifyInstance) {
     { preHandler: [requireAuth, requireRole('CUSTOMER', 'ADMIN'), paymentOrderLimiter] },
     retryPaymentOrderHandler
   );
+  // Admin only: customers are refunded automatically when they cancel
   fastify.post(
     '/api/v1/payments/refund',
-    { preHandler: customerPaymentAuth },
+    { preHandler: [requireAuth, requireRole('ADMIN')] },
     processRefundHandler
   );
   fastify.get(

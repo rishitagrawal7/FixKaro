@@ -10,6 +10,7 @@ const prisma = new PrismaClient();
 
 describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
   let app: FastifyInstance;
+  let refundAdminToken: string;
   let cust1Token: string;
   let cust2Token: string;
   let cust1UserId: string;
@@ -85,6 +86,7 @@ describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
     });
     cancelledBookingId = cancelledBooking.id;
 
+    refundAdminToken = signJwt({ userId: cust1UserId, role: 'ADMIN' }, env.JWT_SECRET, 3600);
     cust1Token = signJwt({ userId: cust1UserId, role: 'CUSTOMER' }, env.JWT_SECRET, 3600);
     cust2Token = signJwt({ userId: cust2UserId, role: 'CUSTOMER' }, env.JWT_SECRET, 3600);
   });
@@ -209,7 +211,7 @@ describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
   it('processes refund for captured payment with authoritative limits', async () => {
     const res = await app.inject({
       method: 'POST', url: '/api/v1/payments/refund',
-      headers: { authorization: `Bearer ${cust1Token}` },
+      headers: { authorization: `Bearer ${refundAdminToken}` },
       payload: {
         bookingId: validBookingId,
         amountPaise: 50000,
@@ -237,7 +239,7 @@ describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
   it('rejects refund when requested amount exceeds available captured amount', async () => {
     const res = await app.inject({
       method: 'POST', url: '/api/v1/payments/refund',
-      headers: { authorization: `Bearer ${cust1Token}` },
+      headers: { authorization: `Bearer ${refundAdminToken}` },
       payload: {
         bookingId: validBookingId,
         amountPaise: 100000, // Exceeds remaining 68000

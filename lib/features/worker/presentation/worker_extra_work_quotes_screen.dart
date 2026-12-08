@@ -148,6 +148,10 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                   );
                   if (quote != null) {
                     _loadQuotes();
+                  } else if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Quote not sent. Please try again.')),
+                    );
                   }
                 },
                 child: const Text('Send Quote to Customer', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -169,6 +173,10 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
         ),
       );
       _loadQuotes();
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Not accepted. The customer must approve the quote first.')),
+      );
     }
   }
 

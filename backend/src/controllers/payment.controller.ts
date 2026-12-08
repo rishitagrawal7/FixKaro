@@ -1,9 +1,12 @@
+import { holdCouponForBooking } from './coupon.controller.js';
+import { getAmountDuePaise } from '../services/worker-balance.service.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { PrismaClient, BookingStatus, PaymentStatus, LedgerAccountType, LedgerEntryType } from '@prisma/client';
+import { Prisma, PrismaClient, BookingStatus, PaymentStatus, LedgerAccountType, LedgerEntryType } from '@prisma/client';
 import { z } from 'zod';
 import { getEnv } from '../config/env.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
-import { transitionBookingStatus } from '../services/booking-state.service.js';
+import { applyBookingTransition, notifyBookingStatus, transitionBookingStatus } from '../services/booking-state.service.js';
+import { notifyEligibleWorkers } from '../services/worker-dispatch.service.js';
 import { sendFcmNotificationToCustomer } from './customer-profile.controller.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { deterministicUuid } from '../utils/crypto.js';
@@ -29,6 +32,126 @@ function getPrisma(request?: FastifyRequest): PrismaClient {
     return prismaClient;
   }
   throw new Error('Prisma client not initialized for PaymentController');
+}
+
+const AWAITING_PAYMENT_STATUSES: BookingStatus[] = [
+  BookingStatus.CREATED,
+  BookingStatus.PENDING_PAYMENT,
+  BookingStatus.PAYMENT_FAILED
+];
+
+async function lockBooking(tx: Prisma.TransactionClient, bookingId: string): Promise<void> {
+  if (typeof tx.$executeRaw === 'function') {
+    await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+  }
+}
+
+/**
+ * Confirms a booking whose payment was just captured, in the capture's own transaction.
+ * A booking already past payment (e.g. pay-after-service paid online) keeps its status;
+ * a cancelled one is audited so the money can be refunded.
+ */
+async function confirmPaidBooking(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+  paymentId: string,
+  actorUserId: string | undefined,
+  reason: string
+) {
+  const booking = await tx.booking.findUnique({ where: { id: bookingId } });
+  if (!booking) return null;
+  if (typeof (tx.payment as any).findMany === 'function') {
+    const captured = await tx.payment.findMany({ where: { bookingId, status: PaymentStatus.CAPTURED } });
+    const overpaid = captured.reduce((sum, p) => sum + BigInt(p.amountPaise), 0n) - BigInt(booking.totalPaise);
+    if (captured.length > 1 && overpaid > 0n) {
+      await tx.auditLog.create({
+        data: {
+          actorId: actorUserId ?? null,
+          action: 'DUPLICATE_PAYMENT_CAPTURED',
+          entityType: 'Booking',
+          entityId: bookingId,
+          newState: { paymentId, overpaidPaise: Number(overpaid), refundRequired: true }
+        }
+      });
+    }
+  }
+  if (typeof (tx as any).cashCollection?.updateMany === 'function') {
+    // Whatever was paid online is no longer owed in cash
+    const stillDue = await getAmountDuePaise(tx, booking);
+    await tx.cashCollection.updateMany({
+      where: { bookingId, status: 'PENDING_CONFIRMATION' },
+      data: stillDue > 0 ? { amountPaise: stillDue } : { status: 'PAID_ONLINE' }
+    });
+    const cash = await tx.cashCollection.findUnique({ where: { bookingId } });
+    if (cash?.status === 'CONFIRMED') {
+      await tx.auditLog.create({
+        data: {
+          actorId: actorUserId ?? null,
+          action: 'DUPLICATE_PAYMENT_CAPTURED',
+          entityType: 'Booking',
+          entityId: bookingId,
+          newState: { paymentId, cashCollectionId: cash.id, refundRequired: true }
+        }
+      });
+    }
+  }
+  if (booking.status === BookingStatus.CANCELLED) {
+    await tx.auditLog.create({
+      data: {
+        actorId: actorUserId ?? null,
+        action: 'PAYMENT_CAPTURED_AFTER_CANCELLATION',
+        entityType: 'Booking',
+        entityId: bookingId,
+        newState: { paymentId, refundRequired: true }
+      }
+    });
+    return null;
+  }
+  if (!AWAITING_PAYMENT_STATUSES.includes(booking.status)) return null;
+  if (!(await holdCouponForBooking(tx, booking))) {
+    // Paid after the booking expired and the coupon went elsewhere: the money is in, so tell admin
+    await tx.auditLog.create({
+      data: {
+        actorId: actorUserId ?? null,
+        action: 'COUPON_REUSED_BY_LATE_PAYMENT',
+        entityType: 'Booking',
+        entityId: bookingId,
+        newState: { paymentId, couponCode: booking.couponCode, discountPaise: Number(booking.discountPaise) }
+      }
+    });
+  }
+  return applyBookingTransition(tx, bookingId, BookingStatus.CONFIRMED, actorUserId, reason);
+}
+
+async function isPaidInCash(prisma: PrismaClient, bookingId: string): Promise<boolean> {
+  if (typeof (prisma as any).cashCollection?.findUnique !== 'function') return false;
+  const cash = await prisma.cashCollection.findUnique({ where: { bookingId } });
+  return cash?.status === 'CONFIRMED';
+}
+
+/**
+ * Saves a new order unless a parallel request already saved one, so a double tap can never
+ * leave the customer with two payable orders. The spare gateway order simply expires unpaid.
+ */
+async function createSinglePayment(
+  prisma: PrismaClient,
+  bookingId: string,
+  amountPaise: bigint,
+  gatewayOrderId: string
+) {
+  return prisma.$transaction(async (tx) => {
+    await lockBooking(tx, bookingId);
+    const existing = typeof (tx.payment as any).findFirst === 'function'
+      ? await tx.payment.findFirst({
+          where: { bookingId, amountPaise, status: { in: [PaymentStatus.CREATED, PaymentStatus.AUTHORIZED] } }
+        })
+      : null;
+    if (existing && existing.bookingId === bookingId && BigInt(existing.amountPaise) === amountPaise) return { payment: existing, isNew: false };
+    const payment = await tx.payment.create({
+      data: { bookingId, gatewayOrderId, amountPaise, status: PaymentStatus.CREATED }
+    });
+    return { payment, isNew: true };
+  });
 }
 
 const createOrderSchema = z.object({
@@ -129,8 +252,28 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
     });
   }
 
+  // Never take a second payment for a booking that is already paid
+  if (AWAITING_PAYMENT_STATUSES.includes(booking.status) && !(await holdCouponForBooking(prisma, booking))) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'COUPON_UNAVAILABLE', message: 'The coupon on this booking is no longer available. Please make a new booking.', requestId: request.id }
+    });
+  }
+
+  // Extra work can leave a balance even after an online payment
+  const paidPaise = booking.payments
+    .filter(p => p.status === PaymentStatus.CAPTURED || p.status === PaymentStatus.REFUNDED)
+    .reduce((sum, p) => sum + BigInt(p.amountPaise), 0n);
+  const duePaise = BigInt(booking.totalPaise) - paidPaise;
+  if (duePaise <= 0n || await isPaidInCash(prisma, booking.id)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'ALREADY_PAID', message: 'This booking has already been paid.', requestId: request.id }
+    });
+  }
+
   // 3. Idempotency Check: Return existing active gateway order if already created
-  const existingActivePayment = booking.payments.find(p => p.status === PaymentStatus.CREATED || p.status === PaymentStatus.AUTHORIZED);
+  const existingActivePayment = booking.payments.find(p => (p.status === PaymentStatus.CREATED || p.status === PaymentStatus.AUTHORIZED) && BigInt(p.amountPaise) === duePaise);
   if (existingActivePayment) {
     return reply.status(200).send({
       success: true,
@@ -147,19 +290,28 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
 
   // 4. Create Order via Payment Gateway Abstraction using Server Authoritative Total Amount
   const gateway = getPaymentGateway();
-  const { gatewayOrderId } = await gateway.createOrder(booking.id, booking.totalPaise, 'INR');
+  const { gatewayOrderId } = await gateway.createOrder(booking.id, duePaise, 'INR');
 
   // 5. Persist Payment Record & Transition Booking Status
-  const newPayment = await prisma.payment.create({
-    data: {
-      bookingId: booking.id,
-      gatewayOrderId,
-      amountPaise: booking.totalPaise,
-      status: PaymentStatus.CREATED
-    }
-  });
+  const { payment: newPayment, isNew } = await createSinglePayment(prisma, booking.id, duePaise, gatewayOrderId);
+  if (!isNew) {
+    return reply.status(200).send({
+      success: true,
+      data: {
+        bookingId: booking.id,
+        paymentId: newPayment.id,
+        gatewayOrderId: newPayment.gatewayOrderId,
+        keyId: env.RAZORPAY_KEY_ID,
+        amountPaise: Number(newPayment.amountPaise),
+        currency: 'INR'
+      }
+    });
+  }
 
-  await transitionBookingStatus(prisma, booking.id, BookingStatus.PENDING_PAYMENT, request.user!.userId);
+  // Bookings already past payment (e.g. pay-after-service paid online) keep their status
+  if (AWAITING_PAYMENT_STATUSES.includes(booking.status)) {
+    await transitionBookingStatus(prisma, booking.id, BookingStatus.PENDING_PAYMENT, request.user!.userId);
+  }
 
   const responsePayload = {
     success: true,
@@ -168,7 +320,7 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
       paymentId: newPayment.id,
       gatewayOrderId,
       keyId: env.RAZORPAY_KEY_ID,
-      amountPaise: Number(booking.totalPaise),
+      amountPaise: Number(duePaise),
       currency: 'INR'
     }
   };
@@ -286,6 +438,7 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
     });
   }
 
+  let confirmedNow = false;
   try {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${paymentRecord.bookingId}::uuid FOR UPDATE`;
@@ -293,6 +446,12 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
       const liveBooking = await tx.booking.findUnique({ where: { id: paymentRecord.bookingId } });
       if (liveBooking?.status === BookingStatus.CANCELLED) {
         throw new Error('BOOKING_ALREADY_CANCELLED');
+      }
+
+      // The webhook may have captured (or a refund completed) while we waited for the lock
+      if (typeof (tx.payment as any).findUnique === 'function') {
+        const livePayment = await tx.payment.findUnique({ where: { id: paymentRecord.id } });
+        if (livePayment?.status === PaymentStatus.CAPTURED || livePayment?.status === PaymentStatus.REFUNDED) return;
       }
 
       await tx.payment.update({
@@ -314,13 +473,14 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
           description: `Verified Payment Captured via Razorpay (Order: ${razorpayOrderId}, Payment: ${razorpayPaymentId})`
         }
       });
-      await transitionBookingStatus(
+      const confirmed = await confirmPaidBooking(
         tx,
         paymentRecord.bookingId,
-        BookingStatus.CONFIRMED,
+        paymentRecord.id,
         request.user!.userId,
         'Razorpay Verified Payment'
       );
+      confirmedNow = confirmed !== null;
     });
   } catch (txErr: any) {
     if (txErr.message === 'BOOKING_ALREADY_CANCELLED') {
@@ -335,6 +495,8 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
     }
     throw txErr;
   }
+
+  if (confirmedNow) void notifyEligibleWorkers(prisma, paymentRecord.bookingId);
 
   logPaymentSuccess({
     entityRef: paymentRecord.id,
@@ -408,7 +570,26 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
     });
   }
 
-  const activePayment = booking.payments.find(p => p.status === PaymentStatus.CREATED || p.status === PaymentStatus.AUTHORIZED);
+  if (AWAITING_PAYMENT_STATUSES.includes(booking.status) && !(await holdCouponForBooking(prisma, booking))) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'COUPON_UNAVAILABLE', message: 'The coupon on this booking is no longer available. Please make a new booking.', requestId: request.id }
+    });
+  }
+
+  // Extra work can leave a balance even after an online payment
+  const paidPaise = booking.payments
+    .filter(p => p.status === PaymentStatus.CAPTURED || p.status === PaymentStatus.REFUNDED)
+    .reduce((sum, p) => sum + BigInt(p.amountPaise), 0n);
+  const duePaise = BigInt(booking.totalPaise) - paidPaise;
+  if (duePaise <= 0n || await isPaidInCash(prisma, booking.id)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'ALREADY_PAID', message: 'This booking has already been paid.', requestId: request.id }
+    });
+  }
+
+  const activePayment = booking.payments.find(p => (p.status === PaymentStatus.CREATED || p.status === PaymentStatus.AUTHORIZED) && BigInt(p.amountPaise) === duePaise);
   if (activePayment) {
     return reply.status(200).send({
       success: true,
@@ -425,16 +606,22 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
 
   // Create fresh gateway order for retry
   const gateway = getPaymentGateway();
-  const { gatewayOrderId } = await gateway.createOrder(booking.id, booking.totalPaise, 'INR');
+  const { gatewayOrderId } = await gateway.createOrder(booking.id, duePaise, 'INR');
 
-  const newPayment = await prisma.payment.create({
-    data: {
-      bookingId: booking.id,
-      gatewayOrderId,
-      amountPaise: booking.totalPaise,
-      status: PaymentStatus.CREATED
-    }
-  });
+  const { payment: newPayment, isNew } = await createSinglePayment(prisma, booking.id, duePaise, gatewayOrderId);
+  if (!isNew) {
+    return reply.status(200).send({
+      success: true,
+      data: {
+        bookingId: booking.id,
+        paymentId: newPayment.id,
+        gatewayOrderId: newPayment.gatewayOrderId,
+        keyId: env.RAZORPAY_KEY_ID,
+        amountPaise: Number(newPayment.amountPaise),
+        currency: 'INR'
+      }
+    });
+  }
 
   const responsePayload = {
     success: true,
@@ -443,7 +630,7 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
       paymentId: newPayment.id,
       gatewayOrderId,
       keyId: env.RAZORPAY_KEY_ID,
-      amountPaise: Number(booking.totalPaise),
+      amountPaise: Number(duePaise),
       currency: 'INR'
     }
   };
@@ -490,13 +677,6 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Booking not found', requestId: request.id }
-    });
-  }
-
-  if (booking.customer.userId !== request.user!.userId && request.user!.role !== 'ADMIN') {
-    return reply.status(403).send({
-      success: false,
-      error: { code: 'FORBIDDEN', message: 'Access denied.', requestId: request.id }
     });
   }
 
@@ -577,7 +757,7 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
   let gatewayRefundId: string;
   try {
     const gateway = getPaymentGateway();
-    const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason);
+    const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason, pendingRefundRecord.id);
     gatewayRefundId = gwRes.gatewayRefundId;
   } catch (gwErr: unknown) {
     const failureReason = gwErr instanceof Error ? gwErr.message : 'Payment gateway refund failed';
@@ -588,7 +768,7 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
     });
     await prisma.$transaction(async (tx) => {
       const failedRefund = await tx.paymentRefund.update({
-        where: { id: pendingRefundRecord.id },
+        where: { id: pendingRefundRecord.id, status: 'PENDING' },
         data: { status: 'FAILED', failureReason }
       });
       await tx.auditLog.create({
@@ -768,10 +948,12 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
   const prisma = getPrisma(request);
 
   // ── REPLAY PROTECTION & IDEMPOTENCY (TASK 2) ───────────────────────────
-  // If this gateway event has already been recorded and processed, return 200 immediately
-  // without repeating payment state transitions or financial ledger mutations.
+  // If this gateway event was fully processed, return 200 without repeating any mutation.
+  // The log row is written in the same transaction as the event's effects (below), so a failed
+  // delivery leaves no row behind and Razorpay's retry is processed. Rows left as PROCESSING by
+  // older versions fall through: PaymentEvent.idempotencyKey still blocks double-processing.
+  let hasEventLogRow = false;
   if ((prisma as any)?.webhookEventLog?.findUnique) {
-    try {
       const existingEvent = await (prisma as any).webhookEventLog.findUnique({
         where: {
           gateway_eventId: {
@@ -781,7 +963,8 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
         }
       });
 
-      if (existingEvent) {
+      hasEventLogRow = Boolean(existingEvent);
+      if (existingEvent?.status === 'PROCESSED') {
         request.log.info({ eventId, eventType }, 'Webhook already processed (idempotent replay detected). Skipping execution.');
         return reply.status(200).send({
           success: true,
@@ -789,28 +972,6 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
           data: { eventId, status: existingEvent.status, replayed: true }
         });
       }
-
-      // Atomic log insertion to prevent concurrent double-deliveries
-      await (prisma as any).webhookEventLog.create({
-        data: {
-          gateway: 'RAZORPAY',
-          eventId,
-          eventType,
-          payload: typeof payload === 'object' ? payload : {},
-          status: 'PROCESSING'
-        }
-      });
-    } catch (err: any) {
-      // Unique constraint violation P2002 means another concurrent thread grabbed this event
-      if (err.code === 'P2002' || err.message?.includes('unique constraint')) {
-        request.log.info({ eventId }, 'Concurrent webhook arrival caught by unique constraint. Handled idempotently.');
-        return reply.status(200).send({
-          success: true,
-          message: 'Concurrent webhook already accepted.',
-          data: { eventId, replayed: true }
-        });
-      }
-    }
   }
 
   // Extract Razorpay payment entity or order entity
@@ -832,9 +993,10 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
   // Find payment record by gatewayOrderId
   const paymentRecord = await prisma.payment.findFirst({
     where: {
+      // Omit absent IDs: an empty OR branch must never match an unrelated payment
       OR: [
-        { gatewayOrderId: gatewayOrderId || undefined },
-        { gatewayPaymentId: gatewayPaymentId || undefined }
+        ...(gatewayOrderId ? [{ gatewayOrderId }] : []),
+        ...(gatewayPaymentId ? [{ gatewayPaymentId }] : [])
       ]
     },
     include: { booking: true }
@@ -851,8 +1013,22 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
   // Record and process the event in one transaction so a retry cannot be
   // acknowledged after recording an event but before applying its effects.
   try {
-    let shouldConfirmBooking = false;
-    await prisma.$transaction(async (tx) => {
+    const transitioned = await prisma.$transaction(async (tx) => {
+      // Same lock order as verifyPaymentHandler (booking, then payment)
+      await lockBooking(tx, paymentRecord.bookingId);
+
+      if (!hasEventLogRow && typeof (tx as any).webhookEventLog?.create === 'function') {
+        await (tx as any).webhookEventLog.create({
+          data: {
+            gateway: 'RAZORPAY',
+            eventId,
+            eventType,
+            payload: typeof payload === 'object' ? payload : {},
+            status: 'PROCESSED'
+          }
+        });
+      }
+
       await tx.paymentEvent.create({
         data: {
           paymentId: paymentRecord.id,
@@ -882,7 +1058,7 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
           const updated = await (tx.payment as any).updateMany({
             where: {
               id: paymentRecord.id,
-              status: { not: PaymentStatus.CAPTURED }
+              status: { notIn: [PaymentStatus.CAPTURED, PaymentStatus.REFUNDED] }
             },
             data: paymentUpdate
           });
@@ -907,23 +1083,43 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
               description: `Customer Payment Captured via ${paymentRecord.gateway} (Order: ${paymentRecord.gatewayOrderId})`
             }
           });
-          shouldConfirmBooking = true;
+          const booking = await confirmPaidBooking(
+            tx,
+            paymentRecord.bookingId,
+            paymentRecord.id,
+            undefined,
+            'Razorpay Payment Captured'
+          );
+          if (booking) return { booking, status: BookingStatus.CONFIRMED };
         }
       } else if (eventType === 'payment.failed') {
-        await tx.payment.update({
-          where: { id: paymentRecord.id },
-          data: { status: PaymentStatus.FAILED }
-        });
+        // A late failure event must never undo a capture or refund
+        if (typeof (tx.payment as any).updateMany === 'function') {
+          await tx.payment.updateMany({
+            where: { id: paymentRecord.id, status: { in: [PaymentStatus.CREATED, PaymentStatus.AUTHORIZED] } },
+            data: { status: PaymentStatus.FAILED }
+          });
+        } else if (paymentRecord.status !== PaymentStatus.CAPTURED && paymentRecord.status !== PaymentStatus.REFUNDED) {
+          await tx.payment.update({ where: { id: paymentRecord.id }, data: { status: PaymentStatus.FAILED } });
+        }
+        const live = await tx.booking.findUnique({ where: { id: paymentRecord.bookingId } });
+        if (live && (live.status === BookingStatus.CREATED || live.status === BookingStatus.PENDING_PAYMENT)) {
+          const booking = await applyBookingTransition(
+            tx,
+            paymentRecord.bookingId,
+            BookingStatus.PAYMENT_FAILED,
+            undefined,
+            'Razorpay Payment Failed'
+          );
+          return { booking, status: BookingStatus.PAYMENT_FAILED };
+        }
       } else if (['payment.refunded', 'refund.processed'].includes(eventType)) {
-        await tx.payment.update({
-          where: { id: paymentRecord.id },
-          data: { status: PaymentStatus.REFUNDED }
-        });
         const refundEntity = payload.payload?.refund?.entity;
         const refundAmountPaise = refundEntity?.amount != null ? BigInt(refundEntity.amount) : paymentRecord.amountPaise;
         const gwRefundId = refundEntity?.id || `ref_${eventId}`;
 
-        if ((tx as any).paymentRefund?.upsert) {
+        const refunds = (tx as any).paymentRefund;
+        if (refunds?.findFirst || refunds?.upsert) {
           let refundCustomerId = paymentRecord.booking?.customerId;
           if (!refundCustomerId && paymentRecord.bookingId && typeof (tx as any).booking?.findUnique === 'function') {
             const bk = await (tx as any).booking.findUnique({
@@ -933,34 +1129,50 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
             refundCustomerId = bk?.customerId;
           }
           if (refundCustomerId) {
-            await (tx as any).paymentRefund.upsert({
-              where: { gatewayRefundId: gwRefundId },
-              update: { status: 'PROCESSED' },
-              create: {
-                paymentId: paymentRecord.id,
-                bookingId: paymentRecord.bookingId,
-                customerId: refundCustomerId,
-                amountPaise: refundAmountPaise,
-                gatewayRefundId: gwRefundId,
-                status: 'PROCESSED',
-                reason: 'Gateway Webhook Refund Event'
-              }
-            });
+            const refundRow = {
+              paymentId: paymentRecord.id,
+              bookingId: paymentRecord.bookingId,
+              customerId: refundCustomerId,
+              amountPaise: refundAmountPaise,
+              gatewayRefundId: gwRefundId,
+              status: 'PROCESSED',
+              reason: 'Gateway Webhook Refund Event'
+            };
+            if (refunds.findFirst && refunds.create) {
+              // Usually our own refund, whose request may still be in flight or have timed out
+              const own = await refunds.findFirst({ where: { paymentId: paymentRecord.id, gatewayRefundId: gwRefundId } })
+                ?? await refunds.findFirst({
+                  where: {
+                    paymentId: paymentRecord.id,
+                    gatewayRefundId: null,
+                    amountPaise: refundAmountPaise,
+                    status: { in: ['PENDING', 'FAILED'] }
+                  },
+                  orderBy: { createdAt: 'desc' }
+                });
+              if (own) await refunds.update({ where: { id: own.id }, data: { status: 'PROCESSED', gatewayRefundId: gwRefundId } });
+              else await refunds.create({ data: refundRow });
+            } else {
+              await refunds.upsert({ where: { gatewayRefundId: gwRefundId }, update: { status: 'PROCESSED' }, create: refundRow });
+            }
           } else {
             request.log.warn({ paymentId: paymentRecord.id, bookingId: paymentRecord.bookingId }, 'Skipping paymentRefund upsert in webhook: customerId not found');
           }
         }
+        // A partial refund leaves the rest of the payment refundable
+        const processed: Array<{ amountPaise: bigint }> = refunds?.findMany
+          ? await refunds.findMany({ where: { paymentId: paymentRecord.id, status: 'PROCESSED' } })
+          : [{ amountPaise: refundAmountPaise }];
+        if (processed.reduce((sum, r) => sum + BigInt(r.amountPaise), 0n) >= BigInt(paymentRecord.amountPaise)) {
+          await tx.payment.update({ where: { id: paymentRecord.id }, data: { status: PaymentStatus.REFUNDED } });
+        }
       }
+      return null;
     });
 
-    if (shouldConfirmBooking) {
-      await transitionBookingStatus(prisma, paymentRecord.bookingId, BookingStatus.CONFIRMED, undefined, 'Razorpay Payment Captured');
-    } else if (eventType === 'payment.failed') {
-      const booking = paymentRecord.booking
-        ?? await prisma.booking.findUnique({ where: { id: paymentRecord.bookingId } });
-      if (booking?.status !== BookingStatus.CONFIRMED) {
-        await transitionBookingStatus(prisma, paymentRecord.bookingId, BookingStatus.PAYMENT_FAILED, undefined, 'Razorpay Payment Failed');
-      }
+    if (transitioned) {
+      await notifyBookingStatus(prisma, transitioned.booking, paymentRecord.bookingId, transitioned.status);
+      if (transitioned.status === BookingStatus.CONFIRMED) void notifyEligibleWorkers(prisma, paymentRecord.bookingId);
     }
   } catch (err: any) {
     if (err.message === 'AMOUNT_MISMATCH') {

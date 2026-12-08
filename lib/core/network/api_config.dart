@@ -39,6 +39,14 @@ class ApiConfig {
   static bool get isDevBypassAuthEnabled =>
       !kReleaseMode && kDebugMode && const bool.fromEnvironment('DEV_BYPASS_AUTH', defaultValue: false);
   static String get logout => '$baseUrl/api/v1/auth/logout';
+
+  /// Photo and document uploads; see backend upload.routes.ts for the kinds.
+  static Uri upload(String kind, {String? bookingId}) => Uri.parse('$baseUrl/api/v1/uploads/$kind')
+      .replace(queryParameters: bookingId != null ? {'bookingId': bookingId} : null);
+  static const Duration uploadTimeout = Duration(seconds: 60);
+
+  static const String razorpayCheckoutScript = 'https://checkout.razorpay.com/v1/checkout.js';
+
   static String get adminLogin => '$baseUrl/api/v1/admin/auth/login';
   static String get adminChangePassword => '$baseUrl/api/v1/admin/auth/change-password';
 
@@ -76,8 +84,6 @@ class ApiConfig {
 
   // Payment endpoints
   static String get razorpayOrder => '$baseUrl/api/v1/payments/razorpay/order';
-  static String get upiMerchantVpa => const String.fromEnvironment('UPI_MERCHANT_VPA', defaultValue: 'pay.fixkaro@icici');
-  static String get upiMerchantName => const String.fromEnvironment('UPI_MERCHANT_NAME', defaultValue: 'FixKaro Home Services');
 
   // Customer Profile & Notification endpoints
   static String get customerProfile => '$baseUrl/api/v1/profile';

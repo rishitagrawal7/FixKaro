@@ -657,6 +657,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           addressId: addressToUse.id,
           scheduledStartTime: scheduledStart,
           couponCode: _appliedCoupon,
+          paymentMethod: _selectedPaymentMethod.displayName,
           isExpress: _selectedOption.contains('Express'),
         );
         final data = (responseMap.containsKey('data') && responseMap['data'] is Map<String, dynamic>)

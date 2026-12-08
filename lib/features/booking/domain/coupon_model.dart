@@ -23,16 +23,26 @@ class CouponModel {
 
   factory CouponModel.fromJson(Map<String, dynamic> json) {
     final typeStr = (json['type'] as String?)?.toLowerCase() ?? 'flat';
+    // The server's coupons use paise; a percentage is a plain number in both formats
+    double? rupees(String key) {
+      final paise = json[key] as num?;
+      return paise == null ? null : paise / 100;
+    }
+
+    final isPercentage = typeStr == 'percentage';
+    final expiry = json['expiryDate'] ?? json['validUntil'];
     return CouponModel(
       code: json['code'] as String? ?? '',
       title: json['title'] as String? ?? '',
       description: json['description'] as String? ?? '',
-      type: typeStr == 'percentage' ? CouponType.percentage : CouponType.flat,
-      value: (json['value'] as num?)?.toDouble() ?? 0.0,
-      minOrderAmount: (json['minOrderAmount'] as num?)?.toDouble() ?? 0.0,
-      maxDiscountAmount: (json['maxDiscountAmount'] as num?)?.toDouble(),
-      expiryDate: json['expiryDate'] != null
-          ? DateTime.tryParse(json['expiryDate'] as String) ??
+      type: isPercentage ? CouponType.percentage : CouponType.flat,
+      value: (json['value'] as num?)?.toDouble() ??
+          (isPercentage ? (json['valuePaise'] as num?)?.toDouble() : rupees('valuePaise')) ??
+          0.0,
+      minOrderAmount: (json['minOrderAmount'] as num?)?.toDouble() ?? rupees('minOrderPaise') ?? 0.0,
+      maxDiscountAmount: (json['maxDiscountAmount'] as num?)?.toDouble() ?? rupees('maxDiscountPaise'),
+      expiryDate: expiry is String
+          ? DateTime.tryParse(expiry) ??
               DateTime.now().add(const Duration(days: 30))
           : DateTime.now().add(const Duration(days: 30)),
     );

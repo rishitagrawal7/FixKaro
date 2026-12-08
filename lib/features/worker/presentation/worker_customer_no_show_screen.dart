@@ -105,7 +105,14 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
         );
       }
     } catch (_) {
-      if (mounted) setState(() => _isResolving = false);
+      if (!mounted) return;
+      setState(() => _isResolving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Not accepted. Mark your arrival, wait 10 minutes and try the customer twice, then retry.'),
+          backgroundColor: FixKaroDesignSystem.errorRose,
+        ),
+      );
     }
   }
 

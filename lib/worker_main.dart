@@ -1,6 +1,7 @@
 ﻿import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import 'app.dart' show FixKaroApp;
 import 'firebase_options.dart';
 import 'l10n/app_localizations.dart';
 import 'features/worker/presentation/worker_main_navigation.dart';
@@ -11,6 +12,7 @@ import 'core/services/storage_service.dart';
 import 'dart:ui' show PlatformDispatcher;
 import 'core/services/app_config_service.dart';
 import 'core/services/crash_reporting_service.dart';
+import 'core/services/firebase_crash_reporting.dart';
 import 'features/worker/services/worker_connectivity_service.dart';
 import 'features/worker/services/worker_fcm_service.dart';
 import 'features/worker/services/worker_language_voice_service.dart';
@@ -20,6 +22,7 @@ Future<void> main() async {
   await FixKaroStorageService.instance.init();
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    FirebaseCrashReporting.enable();
     await WorkerFcmService.instance.initialize();
   } catch (e) {
     debugPrint('Firebase init error: $e');
@@ -53,6 +56,8 @@ class WorkerApp extends StatelessWidget {
       builder: (context, lang, _) {
         final locale = lang == WorkerLanguage.hindi ? const Locale('hi') : const Locale('en');
         return MaterialApp(
+          // Lets a tapped notification open the job
+          navigatorKey: FixKaroApp.navigatorKey,
           debugShowCheckedModeBanner: false,
           title: 'FixKaro Worker',
           theme: FixKaroTheme.lightTheme,

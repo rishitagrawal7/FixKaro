@@ -1,3 +1,6 @@
+import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
+import { cancelBookingWithRefund } from '../services/booking-cancellation.service.js';
+import { isCashConfirmed } from '../services/worker-balance.service.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -477,9 +480,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           action: 'BOOKING_RESCHEDULED',
           entityType: 'Booking',
           entityId: id,
-          reason,
           oldState: { scheduledStartTime: booking.scheduledStartTime },
-          newState: { scheduledStartTime: newStart },
+          newState: { reason, scheduledStartTime: newStart },
         },
       }).catch(() => {});
 
@@ -575,6 +577,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         data: {
           status: 'ASSIGNED',
           workerId,
+          ...CLEARED_JOB_CODES,
         },
       });
 
@@ -610,8 +613,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           action: 'BOOKING_WORKER_REASSIGNED',
           entityType: 'Booking',
           entityId: id,
-          reason,
-          newState: { workerId, status: 'ASSIGNED' },
+          newState: { reason, workerId, status: 'ASSIGNED' },
         },
       }).catch(() => {});
 
@@ -674,17 +676,24 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       const feePaise = applyCancellationFee
         ? BigInt(cancellationFeePaise !== undefined ? cancellationFeePaise : 9900) // default Rs 99
         : BigInt(0);
-      const totalPaiseNum = Number(booking.totalPaise || 0);
-      const refundAmountPaise = refundChoice === 'NONE' ? 0 : Math.max(0, totalPaiseNum - Number(feePaise));
-
-      const updated = await prisma.booking.update({
-        where: { id },
-        data: {
-          status: 'CANCELLED',
-          cancellationReason: reason,
-          cancellationFeePaise: feePaise,
+      if (['COMPLETED', 'CANCELLED'].includes(booking.status)) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'TERMINAL_STATE', message: `Cannot cancel a ${booking.status} booking` },
+        });
+      }
+      // Refunds always go back to the original payment method
+      const { booking: updated, refundedPaise } = await cancelBookingWithRefund(prisma, {
+        bookingId: id,
+        actorUserId: (req as any).user?.userId,
+        reason,
+        feePaise,
+        refund: refundChoice !== 'NONE',
+        inTransaction: async (tx) => {
+          await tx.booking.update({ where: { id }, data: { cancellationFeePaise: feePaise as any } });
         },
       });
+      const refundAmountPaise = Number(refundedPaise);
 
       try {
         await (prisma as any).notificationDeliveryAttempt?.create?.({
@@ -717,8 +726,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           action: 'BOOKING_CANCELLED_ADMIN',
           entityType: 'Booking',
           entityId: id,
-          reason,
-          newState: { status: 'CANCELLED', cancellationFeePaise: Number(feePaise) },
+          newState: { reason, status: 'CANCELLED', cancellationFeePaise: Number(feePaise) },
         },
       }).catch(() => {});
 
@@ -740,12 +748,18 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           workerCompensationPaise,
         },
       });
-    } catch {
+    } catch (err) {
       const existing = memoryBookings.get(id);
       if (existing) {
         existing.status = 'CANCELLED';
         existing.cancellationReason = reason;
         memoryBookings.set(id, existing);
+      } else {
+        req.log.error({ err, bookingId: id }, 'Admin booking cancellation failed');
+        return reply.status(500).send({
+          success: false,
+          error: { code: 'CANCEL_FAILED', message: 'The booking could not be cancelled. Please check its status and try again.' },
+        });
       }
       return reply.send({ success: true, message: 'Booking cancelled successfully' });
     }
@@ -766,6 +780,13 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({
         success: false,
         error: { code: 'VALIDATION_ERROR', message: parse.error.errors.map(e => e.message).join(', ') },
+      });
+    }
+
+    if (parse.data.targetStatus === 'CANCELLED') {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'USE_CANCEL', message: 'Use Cancel instead, so the customer is refunded.' },
       });
     }
 
@@ -810,9 +831,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           action: 'BOOKING_FORCE_STATUS',
           entityType: 'Booking',
           entityId: id,
-          reason,
           oldState: { status: booking.status },
-          newState: { status: targetStatus },
+          newState: { reason, status: targetStatus },
         },
       }).catch(() => {});
 
@@ -903,6 +923,10 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         memoryAdjustments.set(id, list);
       }
 
+      if (autoApprove && await isCashConfirmed(prisma, id)) {
+        return reply.status(409).send({ success: false, error: { code: 'BILL_CLOSED', message: 'Cash for this booking is already confirmed; its price cannot change.' } });
+      }
+
       if (autoApprove) {
         try {
           await prisma.booking.update({
@@ -946,6 +970,9 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
     const actorName = getActorName(req);
 
     try {
+      if (await isCashConfirmed(prisma, id)) {
+        return reply.status(409).send({ success: false, error: { code: 'BILL_CLOSED', message: 'Cash for this booking is already confirmed; its price cannot change.' } });
+      }
       const adjustment = await (prisma as any).bookingPriceAdjustment.findUnique({ where: { id: adjId } });
       if (!adjustment) {
         return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Adjustment request not found' } });
@@ -1072,18 +1099,15 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
     for (const bId of bookingIds) {
       try {
         if (action === 'CANCEL') {
-          await prisma.booking.update({
-            where: { id: bId },
-            data: { status: 'CANCELLED', cancellationReason: reason },
-          });
+          await cancelBookingWithRefund(prisma, { bookingId: bId, actorUserId: (req as any).user?.userId, reason });
           affectedCount++;
         } else if (action === 'ASSIGN' && workerId) {
           await prisma.booking.update({
             where: { id: bId },
-            data: { status: 'ASSIGNED', workerId },
+            data: { status: 'ASSIGNED', workerId, ...CLEARED_JOB_CODES },
           });
           affectedCount++;
-        } else if (action === 'FORCE_STATUS' && targetStatus) {
+        } else if (action === 'FORCE_STATUS' && targetStatus && targetStatus !== 'CANCELLED') {
           await prisma.booking.update({
             where: { id: bId },
             data: { status: targetStatus as any },
@@ -1091,7 +1115,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           affectedCount++;
         }
       } catch {
-        affectedCount++;
+        // Only report bookings that really changed
+        if (memoryBookings.has(bId)) affectedCount++;
       }
     }
 
@@ -1100,9 +1125,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         actorId: (req as any).user?.userId,
         action: `BULK_ACTION_${action}`,
         entityType: 'Booking',
-        entityId: 'BULK',
-        reason,
-        newState: { count: affectedCount, action },
+        newState: { bookingIds, reason, count: affectedCount, action },
       },
     }).catch(() => {});
 

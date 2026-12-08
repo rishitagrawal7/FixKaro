@@ -1,0 +1,28 @@
+import 'package:flutter/material.dart';
+
+import '../data/payment_repository.dart';
+import '../domain/booking_model.dart';
+import '../domain/payment_model.dart';
+
+/// Takes a verified online payment for an unpaid booking. Returns whether it succeeded.
+Future<bool> payOnlineForBooking(
+  BuildContext context,
+  BookingModel booking, {
+  VoidCallback? onPaymentSuccess,
+  double? amount,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final result = await PaymentRepository.instance.processPayment(
+    bookingId: booking.id,
+    method: PaymentMethodType.upi,
+    amount: amount ?? booking.totalPrice,
+  );
+  if (!result.isSuccess) {
+    messenger.showSnackBar(
+      SnackBar(content: Text(result.message ?? 'Payment failed. Please try again.')),
+    );
+    return false;
+  }
+  if (context.mounted) onPaymentSuccess?.call();
+  return true;
+}

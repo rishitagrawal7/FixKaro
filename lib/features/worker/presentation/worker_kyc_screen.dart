@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -73,17 +72,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
     });
 
     try {
-      final workerId = _repository.profileNotifier.value.id.isNotEmpty
-          ? _repository.profileNotifier.value.id
-          : 'unknown';
-      final storageRef = FirebaseStorage.instance
-          .ref()
-          .child('kyc-documents')
-          .child(workerId)
-          .child('${_selectedDocType}_${DateTime.now().millisecondsSinceEpoch}.jpg');
-
-      await storageRef.putFile(File(file.path));
-      final url = await storageRef.getDownloadURL();
+      final url = await _repository.api.uploadFile('kyc', await file.readAsBytes());
 
       if (mounted) {
         setState(() {

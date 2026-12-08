@@ -1,3 +1,4 @@
+import { extraWorkQuotesStore } from '../src/controllers/worker.controller.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
@@ -33,6 +34,7 @@ class DailyUseMockPrisma {
     count: async () => 20,
   };
   financialLedger = {
+    findUnique: async () => null,
     create: async ({ data }: any) => {
       const entry = { id: uuid('fl'), ...data, createdAt: new Date() };
       this.financialLedgers.push(entry);
@@ -169,6 +171,7 @@ describe('Worker Daily-Use 8 Features API Integration', () => {
     expect(createBody.success).toBe(true);
     const quoteId = createBody.quote.id;
     expect(createBody.quote.totalAmountPaise).toBe(70000);
+    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     const execRes = await app.inject({
       method: 'PATCH',
@@ -265,7 +268,7 @@ describe('Worker Daily-Use 8 Features API Integration', () => {
     expect(JSON.parse(getTracker.payload).tracker.logs.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('7. Customer No-Show — records contact attempts and resolves with visiting compensation', async () => {
+  it('7. Customer No-Show — records contact attempts but pays nothing without an arrival', async () => {
     await app.inject({
       method: 'POST',
       url: `/api/v1/worker/jobs/${bookingId}/no-show-attempt`,
@@ -288,17 +291,15 @@ describe('Worker Daily-Use 8 Features API Integration', () => {
     expect(statusRes.statusCode).toBe(200);
     const statusBody = JSON.parse(statusRes.payload);
     expect(statusBody.contactAttemptsCount).toBe(2);
-    expect(statusBody.isEligibleForCompensation).toBe(true);
+    expect(statusBody.isEligibleForCompensation).toBe(false);
 
     const resolveRes = await app.inject({
       method: 'POST',
       url: `/api/v1/worker/jobs/${bookingId}/no-show-resolve`,
       headers: { authorization: `Bearer ${workerToken}` },
     });
-    expect(resolveRes.statusCode).toBe(200);
-    const resolveBody = JSON.parse(resolveRes.payload);
-    expect(resolveBody.success).toBe(true);
-    expect(resolveBody.compensationCreditedPaise).toBe(15000); // ₹150 visit fee
+    expect(resolveRes.statusCode).toBe(400);
+    expect(mockPrisma.financialLedgers.filter((l) => l.amountPaise === 15000n)).toEqual([]);
   });
 
   it('8. Earning Goals — updates daily/weekly targets and returns live progress from ledger', async () => {

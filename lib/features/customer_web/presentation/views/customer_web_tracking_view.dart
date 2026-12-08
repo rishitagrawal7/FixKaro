@@ -8,7 +8,8 @@ import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/presentation/booking_receipt_dialog.dart';
 import 'customer_web_booking_details_modal.dart';
 import 'customer_web_support_modal.dart';
-import 'customer_web_upi_qr_dialog.dart';
+import '../../../booking/presentation/extra_work_quotes_card.dart';
+import '../../../booking/presentation/pay_online.dart';
 import '../widgets/customer_web_responsive_container.dart';
 
 class CustomerWebTrackingView extends StatefulWidget {
@@ -40,6 +41,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
   String? _refreshError;
 
   Timer? _trackingPollingTimer;
+  final ValueNotifier<int> _pollTick = ValueNotifier(0);
 
   @override
   void initState() {
@@ -60,6 +62,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
   @override
   void dispose() {
     _trackingPollingTimer?.cancel();
+    _pollTick.dispose();
     _trackingRepo.stopTrackingSession();
     _bookingRepository.bookingsNotifier.removeListener(_onBookingsChanged);
     super.dispose();
@@ -122,7 +125,9 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
         WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
     if (!isFlutterTest) {
       _trackingPollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-        if (mounted) _pollWorkerLocation();
+        if (!mounted) return;
+        _pollTick.value++;
+        _pollWorkerLocation();
       });
     }
   }
@@ -732,6 +737,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                 ],
 
                 // Doorstep Verification Codes (Start OTP & Completion PIN)
+                const SizedBox(height: 18),
+                ExtraWorkQuotesCard(booking: booking, refresh: _pollTick),
                 if (!statusEnum.isTerminal && statusEnum != BookingStatus.serviceCompleted) ...[
                   const SizedBox(height: 18),
                   Container(
@@ -908,16 +915,15 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                           booking.paymentStatus != 'Settled in Cash' &&
                           booking.paymentStatus != 'Paid via Cash') ...[
                         ElevatedButton.icon(
-                          onPressed: () => CustomerWebUpiQrDialog.show(
+                          onPressed: () => payOnlineForBooking(
                             context,
-                            booking: booking,
-                            payableAmount: booking.totalPrice,
+                            booking,
                             onPaymentSuccess: () {
                               if (mounted) setState(() {});
                             },
                           ),
                           icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
-                          label: Text('Pay ₹${booking.totalPrice.toStringAsFixed(0)} via UPI QR'),
+                          label: Text('Pay ₹${booking.totalPrice.toStringAsFixed(0)} online'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: FixKaroDesignSystem.brandOrange,
                             foregroundColor: Colors.white,

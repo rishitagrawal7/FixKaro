@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -10,6 +11,7 @@ import '../domain/worker_notification_model.dart';
 import '../domain/worker_profile_model.dart';
 import '../domain/worker_task_model.dart';
 import '../domain/worker_validators.dart';
+import '../services/worker_fcm_service.dart';
 import '../services/worker_location_service.dart';
 import '../services/worker_offline_sync_service.dart';
 import '../services/worker_connectivity_service.dart';
@@ -120,6 +122,14 @@ class WorkerRepository {
     return error.statusCode == 0 || error.statusCode == 408;
   }
 
+  /// The server answered and said no (wrong code, job reassigned, server error).
+  /// Only a lost connection or timeout may be queued and shown as done.
+  bool _isServerRefusal(Object error) =>
+      error is ApiException &&
+      error.statusCode != 0 &&
+      error.statusCode != 408 &&
+      !_canUseMockFallback(error);
+
   String _deriveWorkerCode(String id) {
     final digits = id.replaceAll(RegExp(r'\D'), '').padLeft(4, '0');
     final suffix =
@@ -175,6 +185,8 @@ class WorkerRepository {
         refreshToken: tokensJson['refreshToken'] as String,
       );
       isLoggedInNotifier.value = true;
+      // Register this device for job alerts now that we know whose it is
+      unawaited(WorkerFcmService.instance.initialize());
 
       if (user.role == 'WORKER') {
         await refreshProfileFromBackend();
@@ -377,6 +389,15 @@ class WorkerRepository {
       debugPrint('WorkerRepository: initiateMaskedCall failed: $e');
       return null;
     }
+  }
+
+  /// Cash (in paise) the worker still has to collect for this job, 0 if none.
+  /// Throws when the server cannot be reached, so "unknown" is never shown as "nothing due".
+  Future<int> fetchCashDuePaise(String taskId) async {
+    final res = await _api.fetchJobDetails(taskId);
+    final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : res;
+    if (data['paymentStatus'] != 'CASH_DUE') return 0;
+    return ((data['cashDuePaise'] ?? data['totalAmountPaise']) as num?)?.toInt() ?? 0;
   }
 
   Future<bool> confirmCashCollection(String taskId, int amountPaise) async {
@@ -858,7 +879,7 @@ class WorkerRepository {
     return true;
   }
 
-  Future<bool> startTask(String taskId, {String startJobOtp = '1234'}) async {
+  Future<bool> startTask(String taskId, {String startJobOtp = ''}) async {
     final lockKey = 'start_$taskId';
     if (!_inFlightActions.add(lockKey)) {
       debugPrint('WorkerRepository: duplicate startTask in flight for $taskId');
@@ -872,10 +893,7 @@ class WorkerRepository {
           await _api.updateJobStatus(taskId, 'WORK_IN_PROGRESS', startJobOtp: startJobOtp);
         } catch (e) {
           debugPrint('WorkerRepository: startTask API failed: $e');
-          if (e is ApiException && !_canUseMockFallback(e)) {
-            // If server rejected with a business validation error (e.g. invalid OTP), don't queue
-            if (e.statusCode == 400) return false;
-          }
+          if (_isServerRefusal(e)) return false;
           // Network offline or timeout: queue action for automatic sync
           WorkerOfflineSyncService.instance.enqueueAction(
             actionType: 'UPDATE_JOB_STATUS',
@@ -930,14 +948,18 @@ class WorkerRepository {
 
       if (isLoggedInNotifier.value) {
         try {
-          await _api.updateJobStatus(taskId, 'COMPLETED');
+          await _api.updateJobStatus(taskId, 'COMPLETED', completionPin: completionPin);
         } catch (e) {
           debugPrint('WorkerRepository: completeTask API failed: $e');
+          if (_isServerRefusal(e)) return false;
           // Queue action for automatic sync
           WorkerOfflineSyncService.instance.enqueueAction(
             actionType: 'UPDATE_JOB_STATUS',
             targetId: taskId,
-            payload: {'status': 'COMPLETED'},
+            payload: {
+              'status': 'COMPLETED',
+              if (completionPin != null && completionPin.isNotEmpty) 'completionPin': completionPin,
+            },
           );
         }
       }
@@ -4328,7 +4350,8 @@ class WorkerRepository {
         );
         return res['quote'] as Map<String, dynamic>?;
       } catch (e) {
-        debugPrint('WorkerRepository: createExtraWorkQuote failed, fallback: $e');
+        debugPrint('WorkerRepository: createExtraWorkQuote failed: $e');
+        return null;
       }
     }
     return {
@@ -4364,6 +4387,7 @@ class WorkerRepository {
         return res['success'] == true;
       } catch (e) {
         debugPrint('WorkerRepository: updateExtraWorkQuoteStatus failed: $e');
+        return false;
       }
     }
     return true;
@@ -4538,6 +4562,7 @@ class WorkerRepository {
         return res['success'] == true;
       } catch (e) {
         debugPrint('WorkerRepository: recordNoShowContactAttempt failed: $e');
+        return false;
       }
     }
     return true;
@@ -4550,6 +4575,7 @@ class WorkerRepository {
         if (res.isNotEmpty) return res;
       } catch (e) {
         debugPrint('WorkerRepository: fetchNoShowStatus failed: $e');
+        rethrow;
       }
     }
     return {
@@ -4571,6 +4597,7 @@ class WorkerRepository {
         if (res.isNotEmpty) return res;
       } catch (e) {
         debugPrint('WorkerRepository: resolveCustomerNoShow failed: $e');
+        rethrow;
       }
     }
     return {

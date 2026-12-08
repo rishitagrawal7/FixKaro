@@ -12,7 +12,6 @@ import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_location_modal.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_payment_view.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_tracking_view.dart';
-import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_upi_qr_dialog.dart';
 import 'package:fixkaro_app/features/customer_web/data/loyalty_repository.dart';
 import 'package:fixkaro_app/features/booking/data/tracking_repository.dart';
 import 'package:fixkaro_app/features/profile/data/notification_repository.dart';
@@ -762,94 +761,6 @@ void main() {
 
     // Modal closes and tracking view opens
     expect(find.text('Booking Confirmed - Specialist Assigned'), findsOneWidget);
-
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
-  });
-
-  // ==========================================
-  // FEATURE 1: DESKTOP UPI QR PAYMENT TESTS
-  // ==========================================
-  test('Customer Web UPI QR: Generates dynamic UPI URI with amount, booking ID and merchant config', () {
-    final uri = CustomerWebUpiQrDialog.generateUpiUri(
-      payeeVpa: 'pay.fixkaro@icici',
-      payeeName: 'FixKaro Home Services',
-      amount: 499.50,
-      bookingId: 'BK-QR-123',
-      transactionRef: 'TXN-QR-999',
-    );
-
-    expect(uri.startsWith('upi://pay?'), isTrue);
-    expect(uri.contains('am=499.50'), isTrue);
-    expect(uri.contains('cu=INR'), isTrue);
-    expect(uri.contains('tr=TXN-QR-999'), isTrue);
-    expect(uri.contains('BK-QR-123'), isTrue);
-    expect(uri.contains('pa=pay.fixkaro%40icici') || uri.contains('pa=pay.fixkaro@icici'), isTrue);
-    expect(uri.contains('pn='), isTrue);
-  });
-
-  testWidgets('Customer Web UPI QR: Payment view renders Scan & Pay button and opens QR modal',
-      (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1.0;
-
-    final testBooking = BookingModel(
-      id: 'BK-UPI-TEST-1',
-      service: const PopularService(
-        id: 'srv-upi',
-        name: 'AC Filter Clean',
-        categoryId: 'ac',
-        price: '₹349',
-        rating: 4.8,
-        duration: '30 mins',
-        description: 'AC deep filter clean.',
-      ),
-      address: const UserAddress(
-        id: 'addr-upi',
-        title: 'Home',
-        street: 'MG Road',
-        area: 'Indiranagar',
-        city: 'Delhi',
-        pincode: '110070',
-      ),
-      date: DateTime.now().add(const Duration(days: 1)),
-      timeSlot: '10:00 AM - 12:00 PM',
-      basePrice: 349.0,
-      serviceFee: 49.0,
-      tax: 39.80,
-      totalPrice: 437.80,
-      status: 'Confirmed',
-      createdAt: DateTime.now(),
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: CustomerWebPaymentView(booking: testBooking),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Verify "Scan & Pay with UPI QR (Desktop)" button exists
-    final qrButton = find.text('Scan & Pay with UPI QR (Desktop)');
-    expect(qrButton, findsOneWidget);
-
-    // Tap the UPI QR button
-    await tester.tap(qrButton);
-    await tester.pumpAndSettle();
-
-    // Verify QR Dialog opened
-    expect(find.text('Scan & Pay with UPI'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(CustomerWebUpiQrDialog),
-        matching: find.text('₹437.80'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('I Have Paid • Verify Payment'), findsOneWidget);
-    expect(find.text('Booking #BK-UPI-TEST-1'), findsOneWidget);
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();

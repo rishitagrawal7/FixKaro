@@ -626,6 +626,8 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
 
     try {
       await prisma.adminTotp.update({ where: { adminUserId }, data: { isEnabled: true, verifiedAt, lastUsedCounter: result.counter } });
+      // Sessions opened without 2FA must sign in again
+      await prisma.refreshToken?.updateMany?.({ where: { userId: adminUserId, isRevoked: false }, data: { isRevoked: true } });
       await prisma.auditLog.create({ data: { actorId: adminUserId, action: 'TOTP_ENABLED', entityType: 'AdminUser', entityId: adminUserId } }).catch(() => {});
     } catch {
       const mem = memTotp.get(adminUserId) || {};
@@ -642,6 +644,21 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
     }
     const adminUserId = req.user?.userId ?? 'sys';
     const prisma = (fastify as any).prisma;
+    // A stolen session must not be able to remove 2FA
+    const record = await prisma?.adminTotp?.findUnique?.({ where: { adminUserId } });
+    if (record?.isEnabled) {
+      const rl = checkTotpRateLimit(adminUserId);
+      if (rl.locked) {
+        return reply.status(429).send({ success: false, error: { code: 'TOO_MANY_ATTEMPTS', message: `Too many failed TOTP attempts. Retry in ${rl.minutesLeft} minutes.` } });
+      }
+      const token = String((req.body as any)?.token ?? '');
+      const check = verifyTotp(token, decryptTotpSecret(record.secret, getEnv().JWT_SECRET), record.lastUsedCounter);
+      if (!check.valid) {
+        recordTotpFailure(adminUserId);
+        return reply.status(400).send({ success: false, error: { code: 'INVALID_TOKEN', message: 'Enter a current authenticator code to turn off 2FA.' } });
+      }
+      clearTotpFailures(adminUserId);
+    }
     try {
       await prisma.adminTotp.update({ where: { adminUserId }, data: { isEnabled: false, verifiedAt: null } });
       await prisma.auditLog.create({ data: { actorId: adminUserId, action: 'TOTP_DISABLED', entityType: 'AdminUser', entityId: adminUserId } }).catch(() => {});
@@ -735,11 +752,14 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
 
   // --- SUPER_ADMIN RESET ANOTHER ADMIN'S 2FA ---
   fastify.post('/api/v1/admin/governance/totp/:userId/reset', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    const role = (req.user?.role ?? '').toUpperCase();
-    if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+    if (!isSuperAdmin(req)) {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN required' } });
     }
     const { userId } = req.params as { userId: string };
+    // Your own 2FA is turned off with a live code, never with a session alone
+    if (userId === req.user?.userId) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'You cannot reset your own 2FA.' } });
+    }
     const { reason } = (req.body as any) || {};
     if (!reason || String(reason).trim().length < 3) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Reason is mandatory' } });
