@@ -452,7 +452,7 @@ class PaymentRepository {
       return PaymentResult(
         isSuccess: false,
         transaction: failedTx,
-        message: 'Payment checkout error: $e',
+        message: 'We could not complete the payment. Please try again, or choose Pay on Completion.',
       );
     }
   }

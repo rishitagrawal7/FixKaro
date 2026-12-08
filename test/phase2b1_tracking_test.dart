@@ -184,8 +184,12 @@ void main() {
       repo.updateBookingStatus(booking.id, BookingStatus.searchingForProfessional);
       repo.updateBookingStatus(booking.id, BookingStatus.professionalAssigned);
       repo.updateBookingStatus(booking.id, BookingStatus.professionalAccepted);
-      repo.updateBookingStatus(booking.id, BookingStatus.onTheWay);
 
+      // Assigned, perhaps for another day: no arrival time yet
+      await tester.pumpWidget(MaterialApp(home: ActiveBookingTrackingScreen(bookingId: booking.id)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Estimated Arrival: ~'), findsNothing);
+      repo.updateBookingStatus(booking.id, BookingStatus.onTheWay);
 
       await tester.pumpWidget(
         MaterialApp(

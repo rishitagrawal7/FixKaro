@@ -30,13 +30,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
       final data = await BookingRepository.instance.fetchPaymentHistory();
       if (!mounted) return;
       setState(() {
-        _payments = data.expand<Map<String, dynamic>>((booking) {
-          final payments = (booking['payments'] as List<dynamic>?) ?? [];
-          return payments.map<Map<String, dynamic>>((p) => {
-                ...p as Map<String, dynamic>,
-                'bookingId': booking['id'],
-              });
-        }).toList();
+        _payments = data;
         _isLoading = false;
       });
     } catch (e) {
@@ -45,35 +39,6 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
         _error = 'Failed to load payment history.';
         _isLoading = false;
       });
-    }
-  }
-
-  Future<void> _retry(Map<String, dynamic> payment) async {
-    final bookingId = payment['bookingId'] as String? ?? '';
-    setState(() => payment['_retrying'] = true);
-    try {
-      final result = await BookingRepository.instance.retryPayment(bookingId);
-      if (!mounted) return;
-      if (result != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Payment retry initiated. Check status shortly.')),
-        );
-        await _loadHistory();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Retry failed. Please try again.'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Retry error: $e'), backgroundColor: Colors.red),
-      );
-    } finally {
-      if (mounted) setState(() => payment.remove('_retrying'));
     }
   }
 
@@ -131,14 +96,9 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     }
   }
 
-  bool _isRetryable(String? status) {
-    final s = status?.toUpperCase();
-    return s == 'FAILED' || s == 'PENDING' || s == 'CREATED';
-  }
-
   String _formatAmount(dynamic amountPaise) {
     final paise = (amountPaise as num?)?.toInt() ?? 0;
-    return '?${(paise / 100).toStringAsFixed(2)}';
+    return '₹${(paise / 100).toStringAsFixed(2)}';
   }
 
   String _formatDate(String? dateStr) {
@@ -203,11 +163,12 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                           final p = _payments[index];
                           final status = p['status'] as String?;
                           final statusColor = _statusColor(status);
-                          final refunds = (p['refunds'] as List<dynamic>?) ?? [];
+                          final refunds = ((p['refunds'] as List<dynamic>?) ?? [])
+                              .where((r) => (r as Map)['status'] != 'FAILED')
+                              .toList();
                           final totalRefundedPaise = refunds.fold<int>(0, (sum, r) {
                             return sum + ((r as Map)['amountPaise'] as num? ?? 0).toInt();
                           });
-                          final isRetrying = p['_retrying'] == true;
 
                           return Card(
                             elevation: 2,
@@ -267,16 +228,16 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                             ?.copyWith(color: Colors.grey[600]),
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                    if (p['bookingId'] != null)
+                                    if (p['bookingReference'] != null)
                                       Text(
-                                        'Booking: ${(p['bookingId'] as String).substring(0, 8)}…',
+                                        'Booking: ${p['bookingReference']}',
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall
                                             ?.copyWith(color: Colors.grey[600]),
                                       ),
                                     Text(
-                                      _formatDate(p['updatedAt'] as String?),
+                                      _formatDate(p['createdAt'] as String?),
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall
@@ -296,23 +257,6 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                           '(${refunds.length} refund${refunds.length > 1 ? "s" : ""})',
                                           style: const TextStyle(
                                               color: Colors.indigo, fontSize: 12),
-                                        ),
-                                      ),
-                                    ],
-                                    if (_isRetryable(status)) ...[
-                                      const SizedBox(height: 12),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: OutlinedButton.icon(
-                                          onPressed: isRetrying ? null : () => _retry(p),
-                                          icon: isRetrying
-                                              ? const SizedBox(
-                                                  width: 14,
-                                                  height: 14,
-                                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                                )
-                                              : const Icon(Icons.refresh_rounded, size: 16),
-                                          label: Text(isRetrying ? 'Retrying…' : 'Retry Payment'),
                                         ),
                                       ),
                                     ],

@@ -604,15 +604,20 @@ class BookingModel {
 
   /// What cancelling now would cost, in words.
   String get cancellationNotice {
-    final isPaid = paymentStatus == 'Paid Online';
+    final paid = switch (paymentStatus) {
+      'Paid Online' => totalPrice,
+      'Partially Paid' => totalPrice - (amountDue ?? 0),
+      _ => 0.0,
+    };
+    final isPaid = paid > 0;
     if (statusEnum != BookingStatus.onTheWay || cancellationFee <= 0 || !isPaid) {
       return isPaid
-          ? 'Cancelling now is free. ₹${totalPrice.toStringAsFixed(2)} will be refunded to your original payment method.'
+          ? 'Cancelling now is free. ₹${paid.toStringAsFixed(2)} will be refunded to your original payment method.'
           : 'Cancelling now is free.';
     }
-    final fee = cancellationFee > totalPrice ? totalPrice : cancellationFee;
+    final fee = cancellationFee > paid ? paid : cancellationFee;
     return 'Your professional is already on the way, so a cancellation fee of ₹${fee.toStringAsFixed(2)} applies. '
-        '₹${(totalPrice - fee).toStringAsFixed(2)} will be refunded to your original payment method.';
+        '₹${(paid - fee).toStringAsFixed(2)} will be refunded to your original payment method.';
   }
 
   /// The booking number to show people.

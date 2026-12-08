@@ -478,6 +478,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
         case 5:
           body = CustomerWebProfileView(
             onLoggedOut: () => _navigateToTab(0),
+            onBookService: _startBooking,
           );
           break;
         case -1:
@@ -522,6 +523,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
                   onProceedToBooking: _startBooking,
                 ),
                 onOpenBooking: _openBookingById,
+                onBookService: _startBooking,
               ),
               Expanded(child: body),
             ],
@@ -580,7 +582,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
               title: const Text('Saved Services', style: TextStyle(color: FixKaroTheme.carbonBlack)),
               onTap: () {
                 Navigator.of(context).pop();
-                CustomerWebSavedServicesModal.show(context);
+                CustomerWebSavedServicesModal.show(context, onBookService: _startBooking);
               },
             ),
             ListTile(

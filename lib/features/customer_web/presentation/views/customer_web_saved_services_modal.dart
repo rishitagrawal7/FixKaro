@@ -154,7 +154,7 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${service.categoryId.toUpperCase()} • ${service.price}',
+                                  '${service.duration} • ${service.price}',
                                   style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                                 ),
                               ],

@@ -12,7 +12,6 @@ import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
 import '../../booking/presentation/address_form_sheet.dart';
 import 'package:fixkaro_app/features/booking/presentation/payment_history_screen.dart';
-import 'package:fixkaro_app/features/booking/presentation/saved_payment_methods_screen.dart';
 import '../data/notification_repository.dart';
 import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
@@ -384,22 +383,6 @@ class ProfileScreen extends StatelessWidget {
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const PaymentHistoryScreen()),
-            );
-          },
-        ),
-        _ProfileTile(
-          icon: Icons.credit_card_rounded,
-          title: 'Saved Payment Methods',
-          subtitle: 'Manage UPI, cards & saved instruments',
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => SavedPaymentMethodsScreen(
-                  // Pass tab-switch callback so "Book a Service" switches
-                  // HomeScreen to tab 0 (service discovery), not just pops.
-                  onNavigateToTab: onNavigateToTab,
-                ),
-              ),
             );
           },
         ),

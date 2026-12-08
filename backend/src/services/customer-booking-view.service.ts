@@ -28,7 +28,10 @@ export function toCustomerBooking(
   const isCashPaid = extras.cash?.status === 'CONFIRMED';
   const amountDuePaise = isCashPaid ? 0 : Math.max(0, totalPaise - paidPaise);
 
-  const refunds: any[] = payments.flatMap((p) => p.refunds ?? []);
+  // A failed refund only matters while nothing has replaced it
+  const allRefunds: any[] = payments.flatMap((p) => p.refunds ?? []);
+  const good = allRefunds.filter((r) => r.status !== 'FAILED');
+  const refunds = good.length > 0 ? good : allRefunds;
   const refund = refunds.length > 0
     ? {
         amountPaise: sumPaise(refunds),

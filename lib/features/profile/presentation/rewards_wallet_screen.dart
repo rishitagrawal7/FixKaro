@@ -198,7 +198,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                       color: FixKaroTheme.softFawn, size: 22),
                   SizedBox(width: 8),
                   Text(
-                    'Authoritative Rewards Balance',
+                    'Rewards balance',
                     style: TextStyle(
                       color: Color(0xFFD4C5B9),
                       fontSize: 13,
@@ -448,7 +448,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
     final refundTxs = _paymentHistory
         .where((tx) =>
             (tx['status'] as String? ?? '').toUpperCase() == 'REFUNDED' ||
-            tx['refund'] != null)
+            (tx['refunds'] as List? ?? const []).any((r) => r['status'] != 'FAILED'))
         .toList();
 
     return FixKaroSectionCard(
@@ -462,10 +462,6 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
               Text(
                 'Refunds & Credits (${refundTxs.length})',
                 style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const FixKaroStatusBadge(
-                label: 'Server Authoritative',
-                color: FixKaroTheme.softFawn,
               ),
             ],
           ),
@@ -488,7 +484,10 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
               separatorBuilder: (_, _) => const Divider(height: 16),
               itemBuilder: (context, index) {
                 final tx = refundTxs[index];
-                final amountPaise = (tx['amountPaise'] as num?)?.toInt() ?? 0;
+                final amountPaise = (tx['refunds'] as List? ?? const [])
+                    .where((r) => r['status'] != 'FAILED')
+                    .fold<int>(0, (sum, r) => sum + (r['amountPaise'] as num).toInt());
+                final isPending = (tx['refunds'] as List? ?? const []).any((r) => r['status'] == 'PENDING');
                 final amountRupees = amountPaise / 100;
                 final bookingRef = tx['bookingReference'] ?? tx['bookingId'] ?? '';
 
@@ -506,7 +505,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Refund Processed',
+                            isPending ? 'Refund in progress' : 'Refund processed',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           if (bookingRef.toString().isNotEmpty)

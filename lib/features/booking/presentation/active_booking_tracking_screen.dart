@@ -225,11 +225,8 @@ class _ActiveBookingTrackingScreenState
             statusEnum == BookingStatus.failed ||
             statusEnum == BookingStatus.cancelled;
 
-        final isTrackingEligible = statusEnum == BookingStatus.professionalAssigned ||
-            statusEnum == BookingStatus.professionalAccepted ||
-            statusEnum == BookingStatus.onTheWay ||
-            statusEnum == BookingStatus.arrived ||
-            statusEnum == BookingStatus.serviceStarted;
+        // Where they are only matters once they have set off; the job may be days away
+        final isTrackingEligible = statusEnum == BookingStatus.onTheWay;
 
         final hasAssignedPro = pro != null && !isExceptional;
         final startOtpStr = _startJobOtp ?? booking.startJobOtp;
@@ -553,7 +550,7 @@ class _ActiveBookingTrackingScreenState
                                                 .labelMedium,
                                           ),
                                           Text(
-                                            trackingStatus.displayName,
+                                            isTrackingEligible ? trackingStatus.displayName : 'Shown once they set off',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge
@@ -565,7 +562,7 @@ class _ActiveBookingTrackingScreenState
                                         ],
                                       ),
                                     ),
-                                    Container(
+                                    if (isTrackingEligible) Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                         vertical: 4,
@@ -617,9 +614,8 @@ class _ActiveBookingTrackingScreenState
                                                     : statusEnum ==
                                                             BookingStatus.serviceCompleted
                                                         ? 'Service completed successfully'
-                                                        : trackingStatus ==
-                                                                TrackingStatusState.offline
-                                                            ? 'ETA paused — Specialist is currently offline'
+                                                        : statusEnum == BookingStatus.arrived
+                                                            ? 'Your professional has arrived'
                                                             : 'ETA will appear once your professional is on the way',
                                             style: Theme.of(context)
                                                 .textTheme
@@ -1383,7 +1379,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  hasWorkerLoc ? 'LIVE' : '${widget.trackingStatus.displayName.toUpperCase()}',
+                  hasWorkerLoc ? 'LIVE' : widget.isTrackingEligible ? widget.trackingStatus.displayName.toUpperCase() : 'NOT STARTED',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,

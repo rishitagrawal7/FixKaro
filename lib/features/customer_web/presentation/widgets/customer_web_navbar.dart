@@ -12,6 +12,7 @@ import '../views/customer_web_notifications_modal.dart';
 import '../views/customer_web_support_modal.dart';
 import '../views/customer_web_saved_services_modal.dart';
 import '../views/customer_web_offers_modal.dart';
+import '../../../home/data/home_repository.dart';
 import '../../../home/data/location_state.dart';
 import '../views/customer_web_location_modal.dart';
 import 'customer_web_responsive_container.dart';
@@ -22,6 +23,7 @@ class CustomerWebNavbar extends StatelessWidget {
   final VoidCallback? onOpenDrawer;
   final VoidCallback? onOpenCart;
   final ValueChanged<String>? onOpenBooking;
+  final ValueChanged<PopularService>? onBookService;
 
   const CustomerWebNavbar({
     super.key,
@@ -30,6 +32,7 @@ class CustomerWebNavbar extends StatelessWidget {
     this.onOpenDrawer,
     this.onOpenCart,
     this.onOpenBooking,
+    this.onBookService,
   });
 
   @override
@@ -274,7 +277,7 @@ class CustomerWebNavbar extends StatelessWidget {
                         } else if (value == 'profile') {
                           onItemSelected(5);
                         } else if (value == 'saved') {
-                          CustomerWebSavedServicesModal.show(context);
+                          CustomerWebSavedServicesModal.show(context, onBookService: onBookService);
                         } else if (value == 'offers') {
                           CustomerWebOffersModal.show(context);
                         } else if (value == 'bookings') {

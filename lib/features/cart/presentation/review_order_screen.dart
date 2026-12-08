@@ -176,7 +176,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
             bookingNotes(widget.recipient, widget.instructions),
             for (final item in widget.cartItems)
               if (item.customNote?.isNotEmpty ?? false) '${item.service.name}: ${item.customNote}',
-          ].where((note) => note.isNotEmpty).join('\n'),
+          ].where((note) => note.isNotEmpty).join('\n').characters.take(1000).toString(),
           idempotencyKey: _idempotencyKey,
         ).timeout(
           const Duration(seconds: 20),

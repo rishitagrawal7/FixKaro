@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/core/services/storage_service.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
 import 'package:fixkaro_app/features/booking/presentation/job_photos_card.dart';
+import 'package:fixkaro_app/features/booking/presentation/payment_history_screen.dart';
 import 'package:fixkaro_app/features/booking/presentation/safety_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +36,25 @@ void main() {
       final notice = booking(status: 'WORKER_EN_ROUTE').cancellationNotice;
       expect(notice, contains('fee of ₹99.00'));
       expect(notice, contains('₹607.82 will be refunded'));
+    });
+
+    test('counting only what was paid, when extra work is still unpaid', () {
+      final notice = BookingModel.fromJson({
+        'id': 'b1', 'status': 'WORKER_EN_ROUTE', 'paymentStatus': 'Partially Paid',
+        'totalPaise': 100682, 'amountDuePaise': 30000, 'cancellationFeePaise': 9900,
+      }).cancellationNotice;
+      expect(notice, contains('fee of ₹99.00'));
+      expect(notice, contains('₹607.82 will be refunded'));
+    });
+  });
+
+  testWidgets('payment history shows real payments and refunds', (tester) {
+    final answer = jsonDecode(File('test/fixtures/customer/payment_history.json').readAsStringSync()) as Map;
+    return withServer({'/payments/history': answer['data'] as Object}, () async {
+      await tester.pumpWidget(const MaterialApp(home: PaymentHistoryScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('₹600.00'), findsOneWidget);
+      expect(find.text('Refunded: ₹500.00 (1 refund)'), findsOneWidget);
     });
   });
 

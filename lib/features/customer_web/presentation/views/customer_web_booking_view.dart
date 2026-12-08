@@ -89,6 +89,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
 
   /// Created but not yet paid for: a retry must pay for this one, not book again.
   BookingModel? _unpaidBooking;
+
+  /// The choices [_unpaidBooking] was made with. Changing any of them needs a new booking.
+  String? _unpaidChoices;
+
+  /// Counts quote requests, so a late answer to an old one is ignored.
+  int _quoteRequests = 0;
   String? _idempotencyKey;
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
   bool _isSubmitting = false;
@@ -334,6 +340,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   Future<bool> _loadQuote() async {
     final addressId = _selectedAddress?.id ?? '';
     if (addressId.isEmpty || addressId.startsWith('addr-')) return false;
+    final request = ++_quoteRequests;
     setState(() {
       _quote = null;
       _quoteError = null;
@@ -346,17 +353,18 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         couponCode: _appliedCoupon,
         isExpress: _isExpress,
       );
+      if (request != _quoteRequests) return false;
       if (mounted) setState(() => _quote = quote);
       return true;
     } catch (e) {
-      if (mounted) {
+      if (mounted && request == _quoteRequests) {
         setState(() => _quoteError = e is ApiException
             ? e.message.replaceFirst('EXPRESS_NOT_SUPPORTED: ', '')
             : 'Could not get the price. Please check your connection.');
       }
       return false;
     } finally {
-      if (mounted) setState(() => _isQuoting = false);
+      if (mounted && request == _quoteRequests) setState(() => _isQuoting = false);
     }
   }
   double _computeSubtotal() {
@@ -571,6 +579,15 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               keywords: _currentService.keywords,
               tags: _currentService.tags,
             );
+      final choices = [
+        addressToUse.id, bookingDate, _selectedTimeSlot, _appliedCoupon, _isExpress, _orderItems,
+        bookingNotes(recipient, instructions), _selectedPaymentMethod == PaymentMethodType.payOnCompletion,
+      ].join('|');
+      if (_unpaidBooking != null && _unpaidChoices != choices) {
+        await _bookingRepository.cancelBookingOnBackend(_unpaidBooking!.id, reason: 'Customer changed the booking before paying');
+        _unpaidBooking = null;
+        _idempotencyKey = null;
+      }
       BookingModel confirmedBooking;
       try {
         if (_unpaidBooking != null) throw const _AlreadyBooked();
@@ -661,6 +678,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           setState(() {
             _isSubmitting = false;
             _unpaidBooking = confirmedBooking;
+            _unpaidChoices = choices;
             _errorMessage = payResult.message ?? 'Payment failed. You can retry or switch to Pay on Completion.';
           });
           return;

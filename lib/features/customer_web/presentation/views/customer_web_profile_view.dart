@@ -609,7 +609,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                                 style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14),
                               ),
                               Text(
-                                '${addr.fullAddress} (${addr.pincode})',
+                                addr.fullAddress,
                                 style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                               ),
                             ],
@@ -658,7 +658,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
 
               // Saved Services Tile
               ListTile(
-                onTap: () => CustomerWebSavedServicesModal.show(context),
+                onTap: () => CustomerWebSavedServicesModal.show(context, onBookService: widget.onBookService),
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(

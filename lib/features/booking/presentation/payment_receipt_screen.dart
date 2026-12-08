@@ -21,11 +21,11 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
   bool _isLoadingReceipt = false;
   String? _receiptError;
 
-  String get _paymentId => widget.payment['id'] as String? ?? '';
+  String get _paymentId => widget.payment['paymentId'] as String? ?? '';
 
   String _formatAmount(dynamic amountPaise) {
     final paise = (amountPaise as num?)?.toInt() ?? 0;
-    return '?${(paise / 100).toStringAsFixed(2)}';
+    return '₹${(paise / 100).toStringAsFixed(2)}';
   }
 
   String _formatDate(String? dateStr) {
@@ -148,13 +148,13 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
                 _DetailRow('Amount', _formatAmount(p['amountPaise'])),
                 _DetailRow('Currency', p['currency'] as String? ?? 'INR'),
                 _DetailRow('Status', status?.replaceAll('_', ' ') ?? '—'),
-                _DetailRow('Date', _formatDate(p['updatedAt'] as String?)),
+                _DetailRow('Date', _formatDate(p['createdAt'] as String?)),
                 if (p['gatewayOrderId'] != null)
                   _DetailRow('Gateway Order ID', p['gatewayOrderId'] as String),
                 if (p['gatewayPaymentId'] != null)
                   _DetailRow('Payment ID', p['gatewayPaymentId'] as String),
-                if (p['bookingId'] != null)
-                  _DetailRow('Booking Ref', (p['bookingId'] as String).substring(0, 8)),
+                if (p['bookingReference'] != null)
+                  _DetailRow('Booking Ref', '${p['bookingReference']}'),
               ],
             ),
 

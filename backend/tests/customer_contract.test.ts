@@ -95,6 +95,8 @@ describe('What the customer app receives', () => {
 
   afterAll(async () => {
     const bookings = (await prisma.booking.findMany({ where: { customerId }, select: { id: true } })).map((b) => b.id);
+    await prisma.paymentRefund.deleteMany({ where: { payment: { bookingId: { in: bookings } } } });
+    await prisma.payment.deleteMany({ where: { bookingId: { in: bookings } } });
     await prisma.workerRating.deleteMany({ where: { bookingId: { in: bookings } } });
     await prisma.warrantyClaim.deleteMany({ where: { bookingId: { in: bookings } } });
     await prisma.workerJobProof.deleteMany({ where: { bookingId: { in: bookings } } });
@@ -228,6 +230,27 @@ describe('What the customer app receives', () => {
     expect(claim.statusCode).toBe(201);
     matchFixture('warranty_claim', claim.json());
     expect(await prisma.warrantyClaim.count({ where: { bookingId, customerId } })).toBe(1);
+  });
+
+  it('lists payments, with refunds, and gives a receipt', async () => {
+    const payment = await prisma.payment.create({
+      data: {
+        bookingId, gateway: 'RAZORPAY', gatewayOrderId: `order_contract_${run}`, amountPaise: 60000n, status: 'REFUNDED',
+        refunds: { create: [
+          { bookingId, customerId, gatewayRefundId: `rf_${run}_0`, amountPaise: 50000n, status: 'FAILED', reason: 'Cancelled' },
+          { bookingId, customerId, gatewayRefundId: `rf_${run}_1`, amountPaise: 50000n, status: 'PROCESSED', reason: 'Cancelled' }
+        ] }
+      }
+    });
+    const history = await call('GET', '/api/v1/payments/history');
+    expect(history.json().data).toHaveLength(1);
+    expect(history.json().data[0]).toMatchObject({ paymentId: payment.id, bookingId, amountPaise: 60000 });
+    matchFixture('payment_history', history.json());
+    const receipt = await call('GET', `/api/v1/payments/${payment.id}/receipt`);
+    expect(receipt.statusCode).toBe(201);
+    expect(receipt.json().data).toMatchObject({ paymentId: payment.id, amountPaise: 60000 });
+    const shown = await call('GET', `/api/v1/bookings/${bookingId}`);
+    expect(shown.json().data.refund).toEqual({ amountPaise: 50000, status: 'PROCESSED' });
   });
 
   it('serves the catalog, settings, flags and coupons', async () => {

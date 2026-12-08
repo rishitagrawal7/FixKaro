@@ -729,19 +729,6 @@ class BookingRepository {
     return null;
   }
 
-  Future<Map<String, dynamic>?> retryPayment(String bookingId) async {
-    try {
-      final res = await ApiClient().post(
-        ApiConfig.retryPayment,
-        body: {'bookingId': bookingId},
-      );
-      if (res is Map<String, dynamic>) return res;
-    } catch (e) {
-      debugPrint('BookingRepository: retryPayment failed: $e');
-    }
-    return null;
-  }
-
   Future<bool> recordCashPaymentOnBackend(String bookingId, double amount) async {
     try {
       await ApiClient().post(
@@ -777,13 +764,8 @@ class BookingRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchPaymentHistory() async {
-    try {
-      final res = await ApiClient().get(ApiConfig.paymentHistory);
-      if (res is List) return res.cast<Map<String, dynamic>>();
-    } catch (e) {
-      debugPrint('BookingRepository: fetchPaymentHistory failed: $e');
-    }
-    return [];
+    final res = await ApiClient().get(ApiConfig.paymentHistory);
+    return res is List ? res.cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> fetchPaymentReceipt(String paymentId) async {
@@ -794,58 +776,6 @@ class BookingRepository {
       debugPrint('BookingRepository: fetchPaymentReceipt failed: $e');
     }
     return null;
-  }
-
-  Future<List<Map<String, dynamic>>> fetchSavedPaymentMethods() async {
-    try {
-      final res = await ApiClient().get(ApiConfig.savedPaymentMethods);
-      if (res is List) return res.cast<Map<String, dynamic>>();
-    } catch (e) {
-      debugPrint('BookingRepository: fetchSavedPaymentMethods failed: $e');
-    }
-    return [];
-  }
-
-  Future<Map<String, dynamic>?> addSavedPaymentMethod({
-    required String methodType,
-    required String maskedDetails,
-    String? providerToken,
-    bool isDefault = false,
-  }) async {
-    try {
-      final Map<String, dynamic> body = {
-        'methodType': methodType,
-        'maskedDetails': maskedDetails,
-        'isDefault': isDefault,
-      };
-      if (providerToken != null) body['providerToken'] = providerToken;
-      final res = await ApiClient().post(ApiConfig.savedPaymentMethods, body: body);
-      if (res is Map<String, dynamic>) return res;
-    } catch (e) {
-      debugPrint('BookingRepository: addSavedPaymentMethod failed: $e');
-    }
-    return null;
-  }
-
-  // For DELETE/PATCH with no body['data'], ApiClient returns full body {success:true}
-  Future<bool> setDefaultSavedPaymentMethod(String id) async {
-    try {
-      await ApiClient().patch(ApiConfig.savedPaymentMethodDefault(id));
-      return true; // throws on failure
-    } catch (e) {
-      debugPrint('BookingRepository: setDefaultSavedPaymentMethod failed: $e');
-      return false;
-    }
-  }
-
-  Future<bool> removeSavedPaymentMethod(String id) async {
-    try {
-      await ApiClient().delete(ApiConfig.savedPaymentMethodById(id));
-      return true; // throws on failure
-    } catch (e) {
-      debugPrint('BookingRepository: removeSavedPaymentMethod failed: $e');
-      return false;
-    }
   }
 
   // ------------------------------------------------------

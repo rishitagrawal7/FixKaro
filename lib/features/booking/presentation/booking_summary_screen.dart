@@ -147,8 +147,19 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
   /// Created but not yet paid for: a retry must pay for this one, not book again.
   Map<String, dynamic>? _unpaidBooking;
 
+  /// The choices [_unpaidBooking] was made with. Changing any of them needs a new booking.
+  String? _unpaidChoices;
+  String get _choices =>
+      '${_appliedCoupon?.code}|$_isExpress|${_selectedPaymentMethod == PaymentMethodType.payOnCompletion}';
+
+  /// Counts quote requests, so a late answer to an old one is ignored.
+  int _quoteRequests = 0;
+  bool _isQuoteStale = true;
+
   Future<bool> _loadQuote() async {
     if (widget.address.id.isEmpty || !ProfileRepository.instance.isLoggedInNotifier.value) return false;
+    final request = ++_quoteRequests;
+    _isQuoteStale = true;
     try {
       final quote = await _repository.fetchBookingQuoteFromApi(
         items: [
@@ -158,8 +169,10 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         couponCode: _appliedCoupon?.code,
         isExpress: _isExpress,
       );
+      if (request != _quoteRequests) return false;
       if (mounted) {
         setState(() {
+          _isQuoteStale = false;
           _quote = quote;
           _quoteError = null;
         });
@@ -167,6 +180,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
       return true;
     } catch (e) {
       debugPrint('BookingSummaryScreen: quote failed: $e');
+      if (request != _quoteRequests) return false;
       if (mounted) {
         setState(() => _quote = null);
         _quoteError = e is ApiException ? e.message : 'Could not get the price. Please check your connection.';
@@ -215,7 +229,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
     // Same key is reused on timeout-retry; a new key is generated next time the
     // user deliberately taps Confirm fresh (after a hard error reset).
     _bookingIdempotencyKey ??= _generateIdempotencyKey();
-    final idempotencyKey = _bookingIdempotencyKey!;
+    var idempotencyKey = _bookingIdempotencyKey!;
 
     setState(() => _isSubmitting = true);
 
@@ -225,7 +239,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
     try {
       final shown = _breakdown.totalAmount;
       final isTest = WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-      if (!isTest && _quote == null) {
+      if (!isTest && (_quote == null || _isQuoteStale)) {
         final answered = await _loadQuote();
         if (!mounted) return;
         if (!answered || (_breakdown.totalAmount - shown).abs() >= 0.5) {
@@ -268,6 +282,13 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
 
       final scheduledStart = _buildScheduledStart(widget.date, widget.timeSlot);
 
+      if (_unpaidBooking != null && _unpaidChoices != _choices) {
+        final old = _unpaidBooking!['data'] as Map<String, dynamic>? ?? _unpaidBooking!;
+        await _repository.cancelBookingOnBackend('${old['id']}', reason: 'Customer changed the booking before paying');
+        _unpaidBooking = null;
+        _bookingIdempotencyKey = idempotencyKey = _generateIdempotencyKey();
+      }
+
       final responseMap = _unpaidBooking ?? await _repository.createBookingFromApi(
         items: items,
         addressId: addressId,
@@ -295,6 +316,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
 
         if (!paymentResult.isSuccess) {
           _unpaidBooking = responseMap;
+          _unpaidChoices = _choices;
           _repository.updatePaymentStatus(
             backendBookingId,
             paymentStatus: 'Payment Failed',
