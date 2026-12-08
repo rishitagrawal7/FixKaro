@@ -15,8 +15,8 @@
         "role": "CUSTOMER"
       },
       "tokens": {
-        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJmaXhrYXJvLWF1dGgiLCJhdWQiOiJmaXhrYXJvLWFwaSIsInVzZXJJZCI6IjY0MTRhZDdjLWI3NWMtNDdlZC1hZTA2LTMwZmRhYjkyOTQ2MSIsInJvbGUiOiJDVVNUT01FUiIsInN1YiI6IjY0MTRhZDdjLWI3NWMtNDdlZC1hZTA2LTMwZmRhYjkyOTQ2MSIsImlhdCI6MTc5NjEyMDk1NSwiZXhwIjoxNzk2MTIxODU1fQ.TEwBKma6LNEu5MSLw5eWtA76uvoqExexu0vwdJUCuGs",
-        "refreshToken": "72851b3c8aaed0546ac87bdf774c1487bd4c312433b008688b53928777622b48",
+        "accessToken": "test-accessToken",
+        "refreshToken": "test-refreshToken",
         "tokenType": "Bearer",
         "expiresInSeconds": 900
       }
@@ -39,8 +39,8 @@
   "authRefresh": {
     "success": true,
     "data": {
-      "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJmaXhrYXJvLWF1dGgiLCJhdWQiOiJmaXhrYXJvLWFwaSIsInVzZXJJZCI6IjY0MTRhZDdjLWI3NWMtNDdlZC1hZTA2LTMwZmRhYjkyOTQ2MSIsInJvbGUiOiJDVVNUT01FUiIsInN1YiI6IjY0MTRhZDdjLWI3NWMtNDdlZC1hZTA2LTMwZmRhYjkyOTQ2MSIsImlhdCI6MTc5NjEyMDk1NSwiZXhwIjoxNzk2MTIxODU1fQ.TEwBKma6LNEu5MSLw5eWtA76uvoqExexu0vwdJUCuGs",
-      "refreshToken": "dc3a8334c3bef1b6334bb08ba041dca0948e4806585e3b124df90a28597e0519",
+      "accessToken": "test-accessToken",
+      "refreshToken": "test-refreshToken",
       "tokenType": "Bearer",
       "expiresInSeconds": 900
     }
@@ -67,8 +67,8 @@
         "role": "WORKER"
       },
       "tokens": {
-        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJmaXhrYXJvLWF1dGgiLCJhdWQiOiJmaXhrYXJvLWFwaSIsInVzZXJJZCI6ImE1OWM0MDJhLTBlM2QtNGU1OC05YjQ3LTYyYzkxNWEwNGViNiIsInJvbGUiOiJXT1JLRVIiLCJzdWIiOiJhNTljNDAyYS0wZTNkLTRlNTgtOWI0Ny02MmM5MTVhMDRlYjYiLCJpYXQiOjE3OTYxMjA5NTUsImV4cCI6MTc5NjEyMTg1NX0.bm_aVmAhtmlSGF4hKMASbpVM_Vm-tWycJUkq3ZCgeUA",
-        "refreshToken": "a0f866aa6c65b47e154f501dcc48c0a719687763154eb0eda4397feb5518e515",
+        "accessToken": "test-accessToken",
+        "refreshToken": "test-refreshToken",
         "tokenType": "Bearer",
         "expiresInSeconds": 900
       },
@@ -119,8 +119,8 @@
         "passwordResetRequired": false
       },
       "tokens": {
-        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJmaXhrYXJvLWF1dGgiLCJhdWQiOiJmaXhrYXJvLWFwaSIsInVzZXJJZCI6IjlhNTZiNjVhLTQ1MDktNDhmMi04ZjBjLTkyOGIwOTdkYjUxNCIsInJvbGUiOiJBRE1JTiIsInN1YiI6IjlhNTZiNjVhLTQ1MDktNDhmMi04ZjBjLTkyOGIwOTdkYjUxNCIsImlhdCI6MTc5NjEyMDk1NSwiZXhwIjoxNzk2MTIxODU1fQ.-UFDKLGEIOeItC2yJsyymZVxG8rf38lOLmaz8Y8lp_4",
-        "refreshToken": "174e498e380b76de427cdfd6a6abc2631162a6e34cd4ffca7a04c393a72bcf69",
+        "accessToken": "test-accessToken",
+        "refreshToken": "test-refreshToken",
         "tokenType": "Bearer",
         "expiresInSeconds": 900
       }

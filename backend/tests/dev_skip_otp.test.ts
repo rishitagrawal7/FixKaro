@@ -19,7 +19,7 @@ describe('DEV_SKIP_OTP guard & behavior', () => {
     process.env = {
       ...originalEnv,
       NODE_ENV: 'test',
-      DATABASE_URL: 'postgresql://postgres:freefire%40321@localhost:5432/fixkaro_test_b?schema=public',
+      DATABASE_URL: 'postgresql://postgres:test@localhost:5432/fixkaro_test_b?schema=public',
     };
     delete process.env.DEV_SKIP_OTP;
   });
@@ -113,7 +113,7 @@ describe('DEV_SKIP_OTP guard & behavior', () => {
     vi.resetModules();
     process.env.NODE_ENV = 'development';
     process.env.DEV_SKIP_OTP = 'true';
-    process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/fixkaro?schema=public';
+    process.env.DATABASE_URL = 'postgresql://postgres:test@localhost:5432/fixkaro?schema=public';
     const { getEnv: getEnvWrongDb } = await import('../src/config/env.js');
     expect(() => getEnvWrongDb()).toThrow(/SAFETY GUARD/i);
   });

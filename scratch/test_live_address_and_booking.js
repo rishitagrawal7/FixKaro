@@ -71,7 +71,8 @@ async function loginUser(phone) {
 }
 
 function makeJwt(userId, role = 'CUSTOMER') {
-  const secret = 'super_secret_change_me_in_production_min_32_chars';
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error('JWT_SECRET is not set');
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
   const payload = Buffer.from(JSON.stringify({ sub: userId, role, iat: now, exp: now + 3600 })).toString('base64url');

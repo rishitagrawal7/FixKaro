@@ -1,7 +1,9 @@
 import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient({
-  datasources: { db: { url: 'postgresql://postgres:freefire@321@localhost:5432/postgres?schema=public' } }
-});
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set. Set it in backend/.env (see backend/.env.example).');
+const url = new URL(process.env.DATABASE_URL);
+if (!['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('REFUSED: this script only runs against a local database.');
+url.pathname = '/postgres';
+const prisma = new PrismaClient({ datasources: { db: { url: url.href } } });
 try {
   await prisma.$connect();
   try {

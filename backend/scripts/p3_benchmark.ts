@@ -2,11 +2,10 @@ import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../src/app.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
+import { assertAllowedTestDatabase, requireDatabaseUrl } from '../src/utils/test-db-guard.js';
 
-const dbUrl = process.env.DATABASE_URL || 'postgresql://postgres:freefire@321@localhost:5432/fixkaro_test_b?schema=public';
-if (!dbUrl.includes('fixkaro_test_b')) {
-  throw new Error(`REFUSED: DATABASE_URL must point to fixkaro_test_b, got: ${dbUrl}`);
-}
+const dbUrl = requireDatabaseUrl();
+assertAllowedTestDatabase(dbUrl, null);
 
 async function main() {
   process.env.DATABASE_URL = dbUrl;

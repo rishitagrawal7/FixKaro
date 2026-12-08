@@ -4,9 +4,9 @@ import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../src/app.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
-import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
+import { assertAllowedTestDatabase, requireDatabaseUrl } from '../src/utils/test-db-guard.js';
 
-const dbUrl = process.env.DATABASE_URL || 'postgresql://postgres:freefire@321@localhost:5432/fixkaro_test_b?schema=public';
+const dbUrl = requireDatabaseUrl();
 assertAllowedTestDatabase(dbUrl);
 
 describe('Admin Polish Real-DB Verification (Today + Fake-Data Fixes + Money Path)', () => {

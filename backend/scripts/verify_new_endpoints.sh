@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 BASE="http://127.0.0.1:3000"
+: "${ADMIN_EMAIL:?Set ADMIN_EMAIL}" "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}"
 
 # Login to get token
 TOKEN=$(curl -s -X POST "$BASE/api/v1/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@fixkaro.in","password":"Admin@123"}' | \
+  -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" | \
   python3 -c "import sys,json; print(json.load(sys.stdin)['data']['accessToken'])" 2>/dev/null)
 
 if [ -z "$TOKEN" ]; then
   echo "ERROR: Could not get auth token"
   exit 1
 fi
-echo "Token obtained: ${TOKEN:0:20}..."
+echo "Token obtained"
 
 AUTH="-H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/json\""
 
