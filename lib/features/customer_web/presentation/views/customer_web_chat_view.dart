@@ -493,7 +493,7 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
-                              'Please call when you arrive',
+                              'Please message when you arrive',
                               'I am at home',
                               'Please ring bell',
                               'What is your current ETA?',

@@ -517,8 +517,8 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                               CheckboxListTile(
                                 contentPadding: EdgeInsets.zero,
                                 activeColor: FixKaroTheme.softFawn,
-                                title: const Text('Call before arriving'),
-                                subtitle: const Text('Technician will call 15 mins prior to arrival'),
+                                title: const Text('Message me before arriving'),
+                                subtitle: const Text('Your professional will send a chat message first'),
                                 value: _callBeforeArriving,
                                 onChanged: (val) =>
                                     setState(() => _callBeforeArriving = val ?? false),

@@ -382,15 +382,6 @@ class WorkerRepository {
     isLoggedInNotifier.value = false;
   }
 
-  Future<Map<String, dynamic>?> initiateMaskedCall(String taskId) async {
-    try {
-      return await _api.initiateMaskedCall(taskId);
-    } catch (e) {
-      debugPrint('WorkerRepository: initiateMaskedCall failed: $e');
-      return null;
-    }
-  }
-
   /// Cash (in paise) the worker still has to collect for this job, 0 if none.
   /// Throws when the server cannot be reached, so "unknown" is never shown as "nothing due".
   Future<int> fetchCashDuePaise(String taskId) async {

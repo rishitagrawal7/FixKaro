@@ -1,3 +1,4 @@
+import { hidePhoneNumbers } from '../utils/hide-phone-numbers.js';
 import { randomBytes } from 'node:crypto';
 import { cancelBookingWithRefund, findArrival, getNoShowEvidence, NO_SHOW_MIN_ATTEMPTS, NO_SHOW_WAIT_MINUTES, resolveNoShow } from '../services/booking-cancellation.service.js';
 import { sendPushToUser } from '../services/push.service.js';
@@ -1735,7 +1736,7 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
       status: booking.status,
       scheduledStartTime: booking.scheduledStartTime,
       scheduledEndTime: booking.scheduledEndTime,
-      customerNotes: customerNotes.map((n: any) => n.note).join('\n') || null,
+      customerNotes: hidePhoneNumbers(customerNotes.map((n: any) => n.note).join('\n')) || null,
       totalAmountPaise: Number(booking.totalPaise),
       paymentStatus,
       cashDuePaise,
@@ -6025,7 +6026,7 @@ export async function sendJobChatMessageHandler(request: FastifyRequest, reply: 
       bookingId,
       senderId: userId!,
       senderRole: userRole as any,
-      messageText,
+      messageText: hidePhoneNumbers(messageText),
       attachmentUrl: attachmentUrl || null
     }
   });
@@ -9148,7 +9149,6 @@ export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply:
   const netWorkerEarningPaise = Math.max(0, subtotalPaise - platformFeePaise + travelAllowancePaise);
 
   // Customer Privacy Protection: Mask phone and precise house number
-  const maskedPhone = '+91 ••••• ••421';
   const locationSummary = booking.address
     ? `${booking.address.streetArea || 'Service Area'}, ${booking.address.city || 'City'} - ${booking.address.pincode || 'XXXXXX'}`
     : 'Customer Verified Service Location';
@@ -9163,7 +9163,6 @@ export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply:
     workerId: workerUserId,
     workerName: 'Verified FixKaro Partner',
     customerLocationSummary: locationSummary,
-    customerMaskedPhone: maskedPhone,
     pricing: {
       serviceTotalRupees: subtotalPaise / 100,
       platformCommissionRupees: platformFeePaise / 100,
@@ -12051,14 +12050,10 @@ export async function initiateWorkerCallHandler(request: FastifyRequest, reply: 
       error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
     });
   }
-  const { id: bookingId } = request.params as { id: string };
-  return reply.status(200).send({
-    success: true,
-    data: {
-      bookingId,
-      callSessionId: `mock-call-${Date.now()}`,
-      maskedNumber: '+91-XXXX-XX-0000'
-    }
+  // No telephony provider yet, and real numbers are never shared: in-app chat is the only channel
+  return reply.status(501).send({
+    success: false,
+    error: { code: 'CALLING_NOT_AVAILABLE', message: 'Calling is not available yet. Please use in-app chat.', requestId: request.id }
   });
 }
 

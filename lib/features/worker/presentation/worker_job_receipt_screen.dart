@@ -107,7 +107,6 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
     final workerName = data['workerName'] ?? 'Partner';
     final customerMasked = data['customerMaskedName'] ?? 'Verified Customer';
     final maskedAddress = data['maskedAddress'] ?? 'Protected Area';
-    final maskedPhone = data['maskedPhone'] ?? 'Protected Contact';
     final breakdown = (data['itemizedBreakdown'] as Map?) ?? {};
     final warranty = (data['warrantyInfo'] as Map?) ?? {};
 
@@ -208,7 +207,6 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
                       const SizedBox(height: 6),
                       Text('Customer: $customerMasked', style: const TextStyle(fontSize: 12)),
                       Text('Location: $maskedAddress', style: const TextStyle(fontSize: 12)),
-                      Text('Phone: $maskedPhone', style: const TextStyle(fontSize: 12)),
                     ],
                   ),
                 ),

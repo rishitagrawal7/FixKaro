@@ -715,7 +715,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                         style: Theme.of(context).textTheme.labelMedium,
                                       ),
                                       if (widget.instructions.callBeforeArriving)
-                                        const Text('• Call 15 mins before arrival'),
+                                        const Text('• Message before arriving'),
                                       if (widget.instructions.gateInstructions != null)
                                         Text('• Gate: ${widget.instructions.gateInstructions}'),
                                       if (widget.instructions.houseNotes != null)

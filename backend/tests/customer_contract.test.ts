@@ -97,6 +97,7 @@ describe('What the customer app receives', () => {
     const bookings = (await prisma.booking.findMany({ where: { customerId }, select: { id: true } })).map((b) => b.id);
     await prisma.paymentRefund.deleteMany({ where: { payment: { bookingId: { in: bookings } } } });
     await prisma.payment.deleteMany({ where: { bookingId: { in: bookings } } });
+    await prisma.bookingChatMessage.deleteMany({ where: { bookingId: { in: bookings } } });
     await prisma.workerRating.deleteMany({ where: { bookingId: { in: bookings } } });
     await prisma.warrantyClaim.deleteMany({ where: { bookingId: { in: bookings } } });
     await prisma.workerJobProof.deleteMany({ where: { bookingId: { in: bookings } } });
@@ -167,6 +168,26 @@ describe('What the customer app receives', () => {
     const tracking = await call('GET', `/api/v1/bookings/${bookingId}/tracking`);
     expect(tracking.json().data.worker.fullName).toBe('Ramesh Contract');
     matchFixture('tracking', tracking.json());
+  });
+
+  it('keeps phone numbers private on both sides: chat is the only channel', async () => {
+    const worker = { authorization: `Bearer ${signJwt({ userId: workerUserId, role: 'WORKER' }, env.JWT_SECRET, 3600)}` };
+    await prisma.bookingInternalNote.updateMany({ where: { bookingId }, data: { note: 'Call Asha on +91 98765-43210' } });
+    const job = await app.inject({ method: 'GET', url: `/api/v1/worker/jobs/${bookingId}`, headers: worker });
+    expect(job.json().data.customerNotes).toBe('Call Asha on [number hidden]');
+
+    const messages = `/api/v1/worker/jobs/${bookingId}/messages`;
+    expect((await app.inject({ method: 'POST', url: messages, headers: worker, payload: { messageText: 'Mera number 9876543210 hai' } })).statusCode).toBe(201);
+    expect((await call('POST', messages, { messageText: 'Gate 2, flat 402, pincode 474001' })).statusCode).toBe(201);
+    const saved = await prisma.bookingChatMessage.findMany({ where: { bookingId }, orderBy: { createdAt: 'asc' } });
+    expect(saved.map((m) => m.messageText)).toEqual(['Mera number [number hidden] hai', 'Gate 2, flat 402, pincode 474001']);
+
+    for (const url of ['/api/v1/worker/jobs', '/api/v1/worker/jobs/active', `/api/v1/worker/jobs/${bookingId}`]) {
+      expect((await app.inject({ method: 'GET', url, headers: worker })).body).not.toContain(phone(1).slice(3));
+    }
+    const calling = await app.inject({ method: 'POST', url: `/api/v1/worker/jobs/${bookingId}/call-initiate`, headers: worker });
+    expect(calling.statusCode).toBe(501);
+    expect(calling.json().error.code).toBe('CALLING_NOT_AVAILABLE');
   });
 
   it('raises one SOS per emergency, for the customer\'s own booking only', async () => {

@@ -68,10 +68,10 @@ void main() {
     expect(bookingNotes(const BookingRecipient(), const SpecialInstructions()), '');
     expect(
       bookingNotes(
-        const BookingRecipient(isForSelf: false, recipientName: 'Asha', relationship: 'Parent'),
+        const BookingRecipient(isForSelf: false, recipientName: 'Asha', recipientPhone: '9876543210', relationship: 'Parent'),
         const SpecialInstructions(callBeforeArriving: true, gateInstructions: 'Side gate'),
       ),
-      'For: Asha [Parent]\nPlease call before arriving\nGate: Side gate',
+      'For: Asha [Parent]\nPlease message before arriving\nGate: Side gate',
     );
   });
 

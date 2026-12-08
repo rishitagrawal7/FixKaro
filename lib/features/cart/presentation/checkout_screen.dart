@@ -975,7 +975,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   CheckboxListTile(
-                                    title: const Text('Call before arriving'),
+                                    title: const Text('Message me before arriving'),
                                     value: _callBeforeArriving,
                                     onChanged: (val) => setState(
                                       () => _callBeforeArriving = val ?? false,

@@ -76,7 +76,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   final _gateController = TextEditingController();
   final _houseNotesController = TextEditingController();
   // Feature 12: Emergency / Alternate Contact
-  final _emergencyContactController = TextEditingController();
   final _couponController = TextEditingController();
   String? _appliedCoupon;
   double _discountAmount = 0.0;
@@ -199,7 +198,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     _pincodeController.dispose();
     _gateController.dispose();
     _houseNotesController.dispose();
-    _emergencyContactController.dispose();
     _couponController.dispose();
     super.dispose();
   }
@@ -548,8 +546,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         gateInstructions: _gateController.text.trim().isEmpty ? null : _gateController.text.trim(),
         houseNotes: [
           if (_houseNotesController.text.trim().isNotEmpty) _houseNotesController.text.trim(),
-          if (_emergencyContactController.text.trim().isNotEmpty)
-            'Emergency Contact: ${_emergencyContactController.text.trim()}',
         ].join(' | '),
         isFlexibleTiming: _isFlexibleTiming,
       );
@@ -1730,19 +1726,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               ),
             ],
           ],
-          // Feature 12: Emergency / Alternate Contact
-          const SizedBox(height: 8),
-          const Text(
-            'Emergency / Alternate contact (optional)',
-            style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 4),
-          TextField(
-            controller: _emergencyContactController,
-            keyboardType: TextInputType.phone,
-            style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
-            decoration: _inputDecoration('e.g. +91 98765 43210'),
-          ),
           const SizedBox(height: 12),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -2063,7 +2046,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 190),
                         child: const Text(
-                          'Call before arriving',
+                          'Message me before arriving',
                           style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy),
                           overflow: TextOverflow.ellipsis,
                         ),

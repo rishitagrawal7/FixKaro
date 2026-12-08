@@ -11,7 +11,6 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/worker_repository.dart';
-import 'widgets/worker_masked_call_widget.dart';
 import '../domain/worker_task_model.dart';
 import 'worker_job_chat_screen.dart';
 import 'worker_smart_earnings_sheet.dart';
@@ -645,38 +644,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: WorkerMaskedCallWidget(
-                  task: task,
-                  onCallPressed: () async {
-                    if (task.status == WorkerTaskStatus.onTheWay ||
-                        task.status == WorkerTaskStatus.inProgress) {
-                      final uri = Uri(scheme: 'tel', path: task.clientPhone);
-                      if (await canLaunchUrl(uri)) {
-                        await launchUrl(uri);
-                      } else if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Could not open dialer.'),
-                            backgroundColor: FixKaroDesignSystem.errorRose,
-                          ),
-                        );
-                      }
-                    } else {
-                      final res = await _repository.initiateMaskedCall(task.id);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              res != null
-                                  ? 'Masked call initiated via FixKaro.'
-                                  : 'Number hidden until job is active.',
-                            ),
-                          ),
-                        );
-                      }
-                    }
-                  },
-                ),
+                child: Text(task.clientName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
               ),
               IconButton.filledTonal(
                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
