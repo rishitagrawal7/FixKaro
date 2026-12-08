@@ -75,7 +75,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                               ),
                             ),
                             FixKaroStatusBadge(
-                              label: booking.id,
+                              label: booking.displayReference,
                               color: FixKaroTheme.softFawn,
                             ),
                           ],
@@ -112,7 +112,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                           icon: Icons.receipt_rounded,
                           title: 'Total Amount',
                           subtitle:
-                              '₹${booking.totalPrice.toStringAsFixed(0)} (${booking.paymentMethod})',
+                              '₹${booking.totalPrice.toStringAsFixed(2)} (${booking.paymentMethod})',
                         ),
                       ],
                     ),

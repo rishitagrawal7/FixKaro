@@ -563,7 +563,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           border: Border.all(color: FixKaroDesignSystem.cardBorder),
                         ),
                         child: Text(
-                          '₹${booking.totalPrice.toStringAsFixed(0)}',
+                          '₹${booking.totalPrice.toStringAsFixed(2)}',
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w900,

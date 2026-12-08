@@ -15,7 +15,7 @@ extension TrackingStatusStateX on TrackingStatusState {
   String get displayName {
     switch (this) {
       case TrackingStatusState.connecting:
-        return 'Connecting Location Stream';
+        return 'Waiting for location';
       case TrackingStatusState.live:
         return 'Live GPS Tracking';
       case TrackingStatusState.recent:

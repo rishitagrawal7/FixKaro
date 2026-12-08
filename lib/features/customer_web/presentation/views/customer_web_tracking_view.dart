@@ -899,7 +899,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             },
                           ),
                           icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
-                          label: Text('Pay ₹${booking.totalPrice.toStringAsFixed(0)} online'),
+                          label: Text('Pay ₹${booking.totalPrice.toStringAsFixed(2)} online'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: FixKaroDesignSystem.brandOrange,
                             foregroundColor: Colors.white,
@@ -913,7 +913,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                               context: context,
                               builder: (ctx) => AlertDialog(
                                 title: const Text('Confirm Cash Payment'),
-                                content: Text('Confirm cash payment of ₹${booking.totalPrice.toStringAsFixed(0)} paid to specialist?'),
+                                content: Text('Confirm cash payment of ₹${booking.totalPrice.toStringAsFixed(2)} paid to specialist?'),
                                 actions: [
                                   TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
                                   ElevatedButton(

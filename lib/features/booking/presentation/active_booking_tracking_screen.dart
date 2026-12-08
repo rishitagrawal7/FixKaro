@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -304,7 +305,7 @@ class _ActiveBookingTrackingScreenState
                       ),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
 
-                      if (statusEnum == BookingStatus.pending || booking.paymentStatus.toUpperCase() == 'PENDING') ...[
+                      if (booking.statusEnum == BookingStatus.pending || booking.statusEnum == BookingStatus.failed) ...[
                         FixKaroSectionCard(
                           padding: const EdgeInsets.all(16),
                           child: Column(
@@ -546,7 +547,7 @@ class _ActiveBookingTrackingScreenState
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'GPS Location Stream State',
+                                            'Live location',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .labelMedium,
@@ -821,7 +822,7 @@ class _ActiveBookingTrackingScreenState
                                       ),
                                     ),
                                     Text(
-                                      '₹${booking.totalPrice.toStringAsFixed(0)}',
+                                      '₹${booking.totalPrice.toStringAsFixed(2)}',
                                       style: const TextStyle(
                                         fontSize: 20,
                                         fontWeight: FontWeight.w900,
@@ -873,7 +874,7 @@ class _ActiveBookingTrackingScreenState
                                             builder: (ctx) => AlertDialog(
                                               title: const Text('Confirm Cash Settlement'),
                                               content: Text(
-                                                'Confirm cash payment of ₹${booking.totalPrice.toStringAsFixed(0)} paid to ${booking.assignedProfessional?.name ?? "specialist"}?',
+                                                'Confirm cash payment of ₹${booking.totalPrice.toStringAsFixed(2)} paid to ${booking.assignedProfessional?.name ?? "specialist"}?',
                                               ),
                                               actions: [
                                                 TextButton(
@@ -946,7 +947,7 @@ class _ActiveBookingTrackingScreenState
                                         ),
                                       ),
                                       Text(
-                                        '₹${booking.totalPrice.toStringAsFixed(0)} settled. Official tax invoice available.',
+                                        '₹${booking.totalPrice.toStringAsFixed(2)} settled. Official tax invoice available.',
                                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                               color: FixKaroTheme.mutedText,
                                             ),
@@ -983,7 +984,7 @@ class _ActiveBookingTrackingScreenState
                             Text('Recipient: ${booking.recipient.displaySummary}'),
                             Text('Address: ${booking.address.fullAddress}'),
                             Text('Date & Time: ${booking.formattedDate} • ${booking.timeSlot}'),
-                            Text('Total Amount: ₹${booking.totalPrice.toStringAsFixed(0)} (${booking.paymentMethod})'),
+                            Text('Total Amount: ₹${booking.totalPrice.toStringAsFixed(2)} (${booking.paymentMethod})'),
                           ],
                         ),
                       ),
@@ -1367,7 +1368,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Live Service Route Map (Boundary)',
+                  'Map',
                   style: Theme.of(context).textTheme.titleLarge,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1382,7 +1383,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  hasWorkerLoc ? 'MAP - REAL GPS ACTIVE' : 'MAP - ${widget.trackingStatus.displayName.toUpperCase()}',
+                  hasWorkerLoc ? 'LIVE' : '${widget.trackingStatus.displayName.toUpperCase()}',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
@@ -1395,7 +1396,8 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
             ],
           ),
           const SizedBox(height: 12),
-          if (hasAnyCoords) ...[
+          // Google Maps on the web needs a key of its own, which is not set up
+          if (hasAnyCoords && !kIsWeb) ...[
             Container(
               height: 220,
               width: double.infinity,

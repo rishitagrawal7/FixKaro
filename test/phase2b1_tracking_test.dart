@@ -205,7 +205,7 @@ void main() {
       expect(find.textContaining('Estimated Arrival: ~18 mins'), findsOneWidget);
 
       // Static Map Boundary Placeholder
-      expect(find.textContaining('Boundary'), findsWidgets);
+      expect(find.text('Map'), findsWidgets);
       expect(find.textContaining('MAP'), findsWidgets);
     });
 

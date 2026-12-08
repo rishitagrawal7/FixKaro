@@ -802,7 +802,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                               textCapitalization:
                                                   TextCapitalization.characters,
                                               decoration: InputDecoration(
-                                                hintText: 'Enter promo code (e.g. FIXFIRST)',
+                                                hintText: 'Enter promo code',
                                                 isDense: true,
                                                 contentPadding:
                                                     const EdgeInsets.symmetric(

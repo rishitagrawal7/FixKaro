@@ -302,13 +302,13 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                             children: [
                                               Row(
                                                 children: [
-                                                  FixKaroStatusBadge(
-                                                    label:
-                                                        '${_currentService.rating.toStringAsFixed(1)} ★',
-                                                    color:
-                                                        FixKaroDesignSystem.warningAmber,
-                                                  ),
-                                                  const SizedBox(width: 8),
+                                                  if (_currentService.rating > 0) ...[
+                                                    FixKaroStatusBadge(
+                                                      label: '${_currentService.rating.toStringAsFixed(1)} ★',
+                                                      color: FixKaroDesignSystem.warningAmber,
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                  ],
                                                   FixKaroStatusBadge(
                                                     label:
                                                         _currentService.duration,

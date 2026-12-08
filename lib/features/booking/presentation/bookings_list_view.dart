@@ -755,7 +755,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                         children: [
                           Expanded(
                             child: Text(
-                              booking.id,
+                              booking.displayReference,
                               style: Theme.of(context).textTheme.bodyMedium,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -824,7 +824,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                             ),
                           ),
                           Text(
-                            '₹${booking.totalPrice.toStringAsFixed(0)}',
+                            '₹${booking.totalPrice.toStringAsFixed(2)}',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleLarge

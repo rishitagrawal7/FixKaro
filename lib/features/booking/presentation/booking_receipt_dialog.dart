@@ -78,7 +78,7 @@ class BookingReceiptDialog extends StatelessWidget {
                       children: [
                         Text('Booking ID', style: Theme.of(context).textTheme.bodySmall),
                         Text(
-                          booking.id,
+                          booking.displayReference,
                           style: Theme.of(context).textTheme.labelLarge,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
