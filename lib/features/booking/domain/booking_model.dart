@@ -1,3 +1,4 @@
+import '../../../core/services/localization_service.dart';
 import '../../cart/domain/cart_item.dart';
 import '../../home/data/home_repository.dart';
 
@@ -613,13 +614,31 @@ class BookingModel {
     final isPaid = paid > 0;
     if (statusEnum != BookingStatus.onTheWay || cancellationFee <= 0 || !isPaid) {
       return isPaid
-          ? 'Cancelling now is free. ₹${paid.toStringAsFixed(2)} will be refunded to your original payment method.'
-          : 'Cancelling now is free.';
+          ? tr('cancel_notice_free_refund', {'amount': paid.toStringAsFixed(2)})
+          : tr('cancel_notice_free');
     }
     final fee = cancellationFee > paid ? paid : cancellationFee;
-    return 'Your professional is already on the way, so a cancellation fee of ₹${fee.toStringAsFixed(2)} applies. '
-        '₹${(paid - fee).toStringAsFixed(2)} will be refunded to your original payment method.';
+    return tr('cancel_notice_fee', {'fee': fee.toStringAsFixed(2), 'refund': (paid - fee).toStringAsFixed(2)});
   }
+
+  /// The payment status in the reader's language. [paymentStatus] stays the server's value for logic.
+  String get paymentStatusLabel => switch (paymentStatus) {
+        'Paid Online' => tr('payment_status_paid_online'),
+        'Paid in Cash' => tr('payment_status_paid_cash'),
+        'Partially Paid' => tr('payment_status_partially_paid'),
+        'Payment Failed' => tr('payment_status_failed'),
+        'Refunded' => tr('payment_status_refunded'),
+        'Refund Processing' => tr('payment_status_refund_processing'),
+        'Pending' => tr('payment_status_pending'),
+        _ => paymentStatus,
+      };
+
+  /// How the customer pays, in the reader's language.
+  String get paymentMethodLabel => paymentMethod.startsWith('Pay on Completion')
+      ? tr('payment_method_on_completion')
+      : paymentMethod == 'Online'
+          ? tr('payment_method_online')
+          : paymentMethod;
 
   /// The booking number to show people.
   String get displayReference => bookingReference ?? id;

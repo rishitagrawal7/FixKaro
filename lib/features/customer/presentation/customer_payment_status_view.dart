@@ -81,7 +81,7 @@ class CustomerPaymentStatusView extends StatelessWidget {
                   if (booking.paymentMethod.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      tr('customer_payment_status.method', {'paymentMethod': booking.paymentMethod}),
+                      tr('customer_payment_status.method', {'paymentMethod': booking.paymentMethodLabel}),
                       style: const TextStyle(color: FixKaroTheme.mutedText),
                       textAlign: TextAlign.center,
                     ),

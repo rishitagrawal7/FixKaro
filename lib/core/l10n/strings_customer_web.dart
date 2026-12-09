@@ -297,7 +297,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.new_on_fixkaro': 'New on FixKaro',
     'web.booking_details.not_satisfied_we_make_it':
         'Not satisfied? We make it right.',
-    'web.booking_details.pay_invoice': 'Pay Invoice',
+    'web.booking_details.pay_invoice': 'Pay now',
     'web.booking_details.payment': 'Payment: {paymentStatus}',
     'web.booking_details.please_describe_the_cancellation_reason':
         'Please describe the cancellation reason...',
@@ -638,7 +638,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.payment.inclusive_of_all_applicable_taxes':
         'Inclusive of all applicable taxes',
     'web.payment.instant_gateway': 'Instant Gateway',
-    'web.payment.invoice_checkout': 'Invoice & Checkout',
+    'web.payment.invoice_checkout': 'Review and pay',
     'web.payment.paid': 'PAID',
     'web.payment.pay_amount': 'Pay ₹{amount}',
     'web.payment.pay_now': 'Pay Now',
@@ -1197,7 +1197,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.new_on_fixkaro': 'FixKaro पर नए',
     'web.booking_details.not_satisfied_we_make_it':
         'अगर आप संतुष्ट नहीं हैं तो हम उसे ठीक करेंगे।',
-    'web.booking_details.pay_invoice': 'इनवॉइस का भुगतान करें',
+    'web.booking_details.pay_invoice': 'अभी भुगतान करें',
     'web.booking_details.payment': 'भुगतान: {paymentStatus}',
     'web.booking_details.please_describe_the_cancellation_reason':
         'कृपया रद्द करने का कारण बताएं...',
@@ -1538,7 +1538,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.payment.extra_work': 'अतिरिक्त काम',
     'web.payment.inclusive_of_all_applicable_taxes': 'सभी लागू टैक्स मिलाकर',
     'web.payment.instant_gateway': 'तुरंत गेटवे',
-    'web.payment.invoice_checkout': 'इनवॉइस और चेकआउट',
+    'web.payment.invoice_checkout': 'जांचें और भुगतान करें',
     'web.payment.paid': 'भुगतान हो गया',
     'web.payment.pay_amount': '₹{amount} का भुगतान करें',
     'web.payment.pay_now': 'अभी भुगतान करें',

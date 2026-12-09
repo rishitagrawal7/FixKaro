@@ -1012,7 +1012,9 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
 
                 ],
 
-                // Itemized Tax Invoice Breakdown
+                // Bill: a payment receipt, not a GST invoice yet
+                Text(tr('receipt_gst_pending'), key: const Key('receipt_gst_pending'), style: const TextStyle(fontSize: 12, color: FixKaroDesignSystem.mutedBrown)),
+                const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [

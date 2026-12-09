@@ -587,7 +587,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           ),
                         ),
                         child: Text(
-                          booking.paymentStatus.toUpperCase(),
+                          booking.paymentStatusLabel.toUpperCase(),
                           style: TextStyle(
                             color: booking.paymentStatus == 'Paid Online'
                                 ? FixKaroDesignSystem.successGreen
