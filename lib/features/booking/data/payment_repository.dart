@@ -297,9 +297,10 @@ class PaymentRepository {
         environmentKeyId: const String.fromEnvironment('RAZORPAY_KEY_ID'),
         isReleaseMode: kReleaseMode,
       );
-      final amountPaise = orderRes?['amountPaise'] as num? ?? (amount * 100).round();
+      // Always the server's figure: what the customer is charged is never worked out on the phone
+      final amountPaise = orderRes?['amountPaise'] as num?;
 
-      if (gatewayOrderId == null || gatewayOrderId.isEmpty) {
+      if (gatewayOrderId == null || gatewayOrderId.isEmpty || amountPaise == null) {
         final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
             WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
         if (!kReleaseMode && isFlutterTest) {

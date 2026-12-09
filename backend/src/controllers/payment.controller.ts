@@ -240,8 +240,9 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
     });
   }
 
-  // 2. Check Booking Status (Must not be CANCELLED or CONFIRMED)
-  if ([BookingStatus.CANCELLED, BookingStatus.CONFIRMED].includes(booking.status as any)) {
+  // 2. A cancelled booking takes no payment. A confirmed cash booking may be paid online ahead
+  // of the visit: the due amount below stops a second payment.
+  if (booking.status === BookingStatus.CANCELLED) {
     return reply.status(400).send({
       success: false,
       error: {
