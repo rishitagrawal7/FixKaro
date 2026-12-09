@@ -147,6 +147,14 @@ async function createSinglePayment(
         })
       : null;
     if (existing && existing.bookingId === bookingId && BigInt(existing.amountPaise) === amountPaise) return { payment: existing, isNew: false };
+    // The amount due changed (extra work, discount): an older unpaid order for the old amount is
+    // retired, so only one order is ever payable
+    if (typeof (tx.payment as any).updateMany === 'function') {
+      await tx.payment.updateMany({
+        where: { bookingId, status: PaymentStatus.CREATED, amountPaise: { not: amountPaise } },
+        data: { status: PaymentStatus.FAILED }
+      });
+    }
     const payment = await tx.payment.create({
       data: { bookingId, gatewayOrderId, amountPaise, status: PaymentStatus.CREATED }
     });

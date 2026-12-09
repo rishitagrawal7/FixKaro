@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../../core/network/user_message.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../domain/coupon_model.dart';
@@ -89,24 +90,15 @@ class CouponRepository {
       debugPrint('[CouponRepository] ApiException validating coupon: ${e.message}');
       return CouponValidationResult(
         isValid: false,
-        message: e.message.isNotEmpty ? e.message : 'Coupon $cleanCode is invalid or has expired.',
+        message: userMessage(e, fallbackKey: 'err_coupon_invalid'),
       );
     } catch (e) {
       debugPrint('[CouponRepository] Generic error validating coupon: $e');
-      final errStr = e.toString();
-      final userMessage = (errStr.contains('SocketException') || errStr.contains('Connection') || errStr.contains('network'))
-          ? 'Network error. Please check your internet connection and try again.'
-          : (errStr.contains('COUPON_NOT_FOUND') || errStr.contains('invalid'))
-              ? 'Coupon code \'$cleanCode\' is invalid.'
-              : (errStr.contains('COUPON_EXPIRED') || errStr.contains('expired'))
-                  ? 'Coupon code \'$cleanCode\' has expired.'
-                  : (errStr.contains('MIN_ORDER_NOT_MET'))
-                      ? 'Minimum order amount not met for this coupon.'
-                      : 'Unable to apply coupon. Please try again.';
+      final message = userMessage(e, fallbackKey: 'err_coupon_invalid');
 
       return CouponValidationResult(
         isValid: false,
-        message: userMessage,
+        message: message,
       );
     }
   }

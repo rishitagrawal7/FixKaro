@@ -288,6 +288,25 @@ describe('What the customer app receives', () => {
     expect(Array.isArray(flags.data)).toBe(true);
   });
 
+  it('retires an unpaid order when the amount due changes, so only one order is payable', async () => {
+    const created = await call('POST', '/api/v1/bookings', {
+      items: [{ serviceId, quantity: 1 }], addressId, paymentMethod: 'Pay on Completion',
+      scheduledStartTime: new Date(Date.now() + 3 * 86400000).toISOString()
+    });
+    const id = created.json().data.id;
+    await prisma.booking.update({ where: { id }, data: { status: 'CONFIRMED' } });
+    const first = await call('POST', '/api/v1/payments/create-order', { bookingId: id });
+    const total = BigInt(first.json().data.amountPaise);
+
+    // Extra work raises the total
+    await prisma.booking.update({ where: { id }, data: { totalPaise: total + 30000n } });
+    const second = await call('POST', '/api/v1/payments/create-order', { bookingId: id });
+    expect(second.statusCode).toBe(200);
+    expect(second.json().data.amountPaise).toBe(Number(total + 30000n));
+    const orders = await prisma.payment.findMany({ where: { bookingId: id }, orderBy: { createdAt: 'asc' } });
+    expect(orders.map((o) => o.status)).toEqual(['FAILED', 'CREATED']);
+  });
+
   it('pays a cash booking online once, for the server amount, retries after a failure, refunds to source', async () => {
     const created = await call('POST', '/api/v1/bookings', {
       items: [{ serviceId, quantity: 1 }], addressId, paymentMethod: 'Pay on Completion',

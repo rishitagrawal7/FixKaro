@@ -133,12 +133,10 @@ class PaymentRepository {
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
-    final message = (response.message != null && response.message!.isNotEmpty)
-        ? response.message!
-        : 'Payment was cancelled or failed by bank.';
+    // The gateway's own text is English and technical; it is kept for support in failureReason only
     _finishTransaction(
       isSuccess: false,
-      message: message,
+      message: tr('pay_msg_declined'),
       failureReason: 'Gateway error code ${response.code}: ${response.message}',
     );
   }
