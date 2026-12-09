@@ -282,7 +282,6 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                               try {
                                 await _profileRepository.updatePreferences(
                                   notificationsEnabled: notifs,
-                                  preferredLanguage: language,
                                   preferredLocation: city,
                                 );
                                 FixKaroLocalization.instance.setLanguage(language);

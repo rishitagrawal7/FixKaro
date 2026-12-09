@@ -25,6 +25,7 @@ import 'worker_main.dart' as worker;
 /// Restores existing customer authentication session on app launch if tokens are present.
 Future<void> restoreCustomerSession() async {
   await FixKaroStorageService.instance.init();
+  FixKaroLocalization.instance.restoreCustomerLanguage();
   await AuthRepository.instance.init();
 
   if (AuthRepository.instance.isAuthenticated) {

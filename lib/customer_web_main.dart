@@ -20,6 +20,7 @@ void main() async {
 
   // Initialize storage and restore customer session if available
   await FixKaroStorageService.instance.init();
+  FixKaroLocalization.instance.restoreCustomerLanguage();
   await AuthRepository.instance.init();
   // Fetch remote feature flags and emergency controls from backend
   FeatureFlagService.instance.refresh();
