@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'dart:convert';
 import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/features/booking/data/coupon_repository.dart';
@@ -90,7 +91,7 @@ void main() {
       final apiClient = ApiClient(httpClient: mockClient);
       final result = await repo.validateCoupon('MONSOON20', 300.0, apiClient: apiClient);
       expect(result.isValid, isFalse);
-      expect(result.message, contains('Minimum booking amount'));
+      expect(result.message, tr('err_coupon_min_order'));
     });
 
     test('Rejects invalid coupon code', () async {
@@ -111,7 +112,7 @@ void main() {
       final apiClient = ApiClient(httpClient: mockClient);
       final result = await repo.validateCoupon('INVALIDCODE', 500.0, apiClient: apiClient);
       expect(result.isValid, isFalse);
-      expect(result.message, contains('invalid'));
+      expect(result.message, tr('err_coupon_invalid'));
     });
   });
 }
