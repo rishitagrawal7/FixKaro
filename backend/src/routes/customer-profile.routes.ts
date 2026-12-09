@@ -1,4 +1,5 @@
 import { FastifyInstance } from 'fastify';
+import { getCustomerNotificationsHandler } from '../controllers/customer-notifications.controller.js';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 import {
   getProfileHandler,
@@ -26,6 +27,7 @@ import {
 export async function customerProfileRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/profile', { preHandler: [requireAuth] }, getProfileHandler);
   fastify.patch('/api/v1/profile', { preHandler: [requireAuth] }, updateProfileHandler);
+  fastify.get('/api/v1/customer/notifications', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, getCustomerNotificationsHandler);
   fastify.post('/api/v1/customer/notifications/fcm-token', { preHandler: [requireAuth] }, registerCustomerFcmTokenHandler);
   fastify.delete('/api/v1/customer/notifications/fcm-token', { preHandler: [requireAuth] }, deregisterCustomerFcmTokenHandler);
   fastify.delete('/api/v1/profile', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, requestCustomerAccountDeletionHandler);

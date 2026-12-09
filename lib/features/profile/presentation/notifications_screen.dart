@@ -9,8 +9,19 @@ import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
 import '../../../core/services/localization_service.dart';
 
-class NotificationsScreen extends StatelessWidget {
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    NotificationRepository.instance.syncFromServer();
+  }
 
   @override
   Widget build(BuildContext context) {

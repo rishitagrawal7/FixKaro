@@ -348,4 +348,17 @@ describe('What the customer app receives', () => {
       if (saved === undefined) delete process.env.SUPPORT_WHATSAPP_NUMBER; else process.env.SUPPORT_WHATSAPP_NUMBER = saved;
     }
   });
+
+  it('lists what happened to the customer own bookings, and nobody else', async () => {
+    const res = await call('GET', '/api/v1/customer/notifications');
+    expect(res.statusCode).toBe(200);
+    const items = res.json().data;
+    expect(items.length).toBeGreaterThan(0);
+    const ids = new Set((await prisma.booking.findMany({ where: { customerId }, select: { id: true } })).map((b) => b.id));
+    expect(items.every((n: any) => ids.has(n.bookingId))).toBe(true);
+    expect(items.map((n: any) => n.kind)).toEqual(expect.arrayContaining(['CANCELLED', 'REFUND']));
+    matchFixture('notifications', res.json());
+    const worker = { authorization: `Bearer ${signJwt({ userId: workerUserId, role: 'WORKER' }, env.JWT_SECRET, 3600)}` };
+    expect((await app.inject({ method: 'GET', url: '/api/v1/customer/notifications', headers: worker })).statusCode).toBe(403);
+  });
 });

@@ -1,0 +1,29 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "472049f9-3d86-48c7-89ec-873af1eddc22",
+      "bookingId": "3ffeb0eb-a333-4bb5-b39b-e5d53596e8d5",
+      "bookingReference": "FXK-2026-642337",
+      "kind": "REFUND",
+      "amountPaise": 70682,
+      "createdAt": "2026-12-09T16:42:22.215Z"
+    },
+    {
+      "id": "32802b66-de50-4e23-8ead-83e28db2f698",
+      "bookingId": "3ffeb0eb-a333-4bb5-b39b-e5d53596e8d5",
+      "bookingReference": "FXK-2026-642337",
+      "kind": "CANCELLED",
+      "amountPaise": null,
+      "createdAt": "2026-12-09T16:42:22.193Z"
+    },
+    {
+      "id": "ef936011-31b2-41d4-98d9-59610d71cb14",
+      "bookingId": "3fe38366-a444-4b64-bd74-0c2c0da30799",
+      "bookingReference": "FXK-2026-472472",
+      "kind": "REFUND",
+      "amountPaise": 50000,
+      "createdAt": "2026-12-09T16:42:21.998Z"
+    }
+  ]
+}

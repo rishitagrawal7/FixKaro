@@ -280,7 +280,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Invoice & Checkout'), findsOneWidget);
+    expect(find.text('Review and pay'), findsOneWidget);
     expect(find.text('BK-PAY-TEST-99'), findsOneWidget);
     expect(find.text('Cost Breakdown'), findsOneWidget);
 
