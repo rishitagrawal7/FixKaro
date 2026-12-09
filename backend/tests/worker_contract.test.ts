@@ -49,6 +49,7 @@ describe('What the worker app receives, through one whole job', () => {
   let serviceId: string;
   let addressId: string;
   let bookingId: string;
+  let offeredEarningPaise: number;
 
   const as = (who: keyof typeof tokens) => ({ authorization: `Bearer ${tokens[who]}` });
   const call = (who: keyof typeof tokens, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) =>
@@ -137,6 +138,10 @@ describe('What the worker app receives, through one whole job', () => {
     const job = offered.json().data.find((j: any) => j.id === bookingId);
     expect(job).toMatchObject({ area: { streetArea: 'Phool Bagh', city: 'Gwalior', pincode }, items: [{ title: `Wk Tap Repair ${run}`, quantity: 1 }] });
     expect(JSON.stringify(job)).not.toContain('14-B');
+    // The worker's share, not the customer's bill
+    offeredEarningPaise = job.estimatedEarningsPaise;
+    expect(offeredEarningPaise).toBeGreaterThan(0);
+    expect(offeredEarningPaise).toBeLessThan(job.totalAmountPaise);
     matchFixture('jobs_eligible', { success: true, data: [job] });
 
     for (const who of ['elsewhere', 'otherTrade'] as const) {
@@ -154,6 +159,7 @@ describe('What the worker app receives, through one whole job', () => {
 
     const detail = await call('worker', 'GET', `/api/v1/worker/jobs/${bookingId}`);
     expect(detail.json().data.address.houseFlat).toBe('14-B');
+    expect(detail.json().data.clientName).toBe('Asha');
     expect(detail.body).not.toContain(phone(1).slice(3));
     matchFixture('job_detail', detail.json());
     matchFixture('jobs_active', (await call('worker', 'GET', '/api/v1/worker/jobs/active')).json());
@@ -175,7 +181,7 @@ describe('What the worker app receives, through one whole job', () => {
     expect((await prisma.cashCollection.findUniqueOrThrow({ where: { bookingId } })).status).toBe('CONFIRMED');
 
     const credits = await prisma.financialLedger.findMany({ where: { bookingId, accountType: 'WORKER_EARNING', entryType: 'CREDIT' } });
-    expect(credits.length).toBeGreaterThan(0);
+    expect(credits.map((c) => Number(c.amountPaise))).toEqual([offeredEarningPaise]);
     const earnedPaise = credits.reduce((sum, c) => sum + Number(c.amountPaise), 0);
 
     const receipt = await call('worker', 'GET', `/api/v1/worker/jobs/${bookingId}/receipt`);

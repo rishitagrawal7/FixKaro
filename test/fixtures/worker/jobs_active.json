@@ -1,24 +1,26 @@
 {
   "success": true,
   "data": {
-    "id": "be15fe3d-b086-465c-a7a0-4be86d64961f",
-    "bookingReference": "FXK-2026-236729",
+    "id": "af683bbf-50cc-46c9-bd06-07ba742ba7e6",
+    "bookingReference": "FXK-2026-840810",
     "status": "ASSIGNED",
-    "scheduledStartTime": "2026-12-10T07:08:54.855Z",
-    "scheduledEndTime": "2026-12-10T09:08:54.855Z",
+    "scheduledStartTime": "2026-12-10T07:41:31.050Z",
+    "scheduledEndTime": "2026-12-10T09:41:31.050Z",
     "totalAmountPaise": 70682,
+    "clientName": "Asha",
+    "estimatedEarningsPaise": 52880,
     "address": {
       "houseFlat": "14-B",
       "streetArea": "Phool Bagh",
       "city": "Gwalior",
-      "pincode": "801854"
+      "pincode": "850088"
     },
     "items": [
       {
-        "id": "75764058-d963-4a2c-9a16-c6dc3e24ad06",
-        "serviceId": "7a4606ef-7e1e-4f1a-a23b-5b4fc769b5a3",
-        "title": "Wk Tap Repair 1796800133673",
-        "category": "Wk Plumbing 1796800133673",
+        "id": "33424b2f-aa6c-437d-82af-e70a48d5c8a0",
+        "serviceId": "b34acb4c-e714-4458-a001-7f6bec4ef2ed",
+        "title": "Wk Tap Repair 1796802081888",
+        "category": "Wk Plumbing 1796802081888",
         "quantity": 1,
         "unitPricePaise": 59900
       }

@@ -13,7 +13,7 @@ import { normalizeIndianPhone } from './auth.controller.js';
 import { isValidTransition, transitionBookingStatus } from '../services/booking-state.service.js';
 import { getBusinessConfig } from '../config/businessRules.config.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
-import { recordWorkerEarning } from '../services/worker-earnings.service.js';
+import { estimateWorkerEarningPaise, recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
@@ -894,6 +894,17 @@ export async function toggleWorkerAvailabilityHandler(request: FastifyRequest, r
   });
 }
 
+/** The first word of a name, or null. */
+function firstNameOf(fullName?: string | null): string | null {
+  return String(fullName ?? '').trim().split(/\s+/)[0] || null;
+}
+
+/** The commission and travel rule that decides what a worker earns for a job. */
+async function workerEarningRule(prisma: any) {
+  const [controls, business] = await Promise.all([getPlatformControls(prisma), getBusinessConfig()]);
+  return { commissionPercent: Number(controls.commissionPercent), travelAllowancePerKmPaise: business.travelAllowancePerKmPaise };
+}
+
 export async function getEligibleJobsHandler(request: FastifyRequest, reply: FastifyReply) {
   if (request.user?.role !== 'WORKER') {
     return reply.status(403).send({
@@ -907,6 +918,7 @@ export async function getEligibleJobsHandler(request: FastifyRequest, reply: Fas
   }
 
   const prisma = getPrisma();
+  const earningRule = await workerEarningRule(prisma);
   const workerProfile = await prisma.workerProfile.findUnique({
     where: { userId: request.user.userId }
   });
@@ -960,6 +972,7 @@ export async function getEligibleJobsHandler(request: FastifyRequest, reply: Fas
       scheduledStartTime: b.scheduledStartTime,
       scheduledEndTime: b.scheduledEndTime,
       totalAmountPaise: Number(b.totalPaise),
+      estimatedEarningsPaise: estimateWorkerEarningPaise(b.subtotalPaise, earningRule),
       isExpress: b.isExpress === true,
       // Area only until accepted: the house number is shown to the assigned worker
       area: b.address ? { streetArea: b.address.streetArea, city: b.address.city, pincode: b.address.pincode } : null,
@@ -1665,6 +1678,7 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
 
   const { id: bookingId } = request.params as { id: string };
   const prisma = getPrisma();
+  const earningRule = await workerEarningRule(prisma);
 
   const workerProfile = await prisma.workerProfile.findUnique({
     where: { userId: request.user.userId }
@@ -1684,6 +1698,7 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
     include: {
+      customer: true,
       address: true,
       bookingItems: {
         include: {
@@ -1776,8 +1791,11 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
       status: booking.status,
       scheduledStartTime: booking.scheduledStartTime,
       scheduledEndTime: booking.scheduledEndTime,
+      // First name only, for the assigned worker; never their phone number
+      clientName: isAssignedToThisWorker ? firstNameOf(booking.customer?.fullName) : null,
       customerNotes: hidePhoneNumbers(customerNotes.map((n: any) => n.note).join('\n')) || null,
       totalAmountPaise: Number(booking.totalPaise),
+      estimatedEarningsPaise: estimateWorkerEarningPaise(booking.subtotalPaise, earningRule),
       paymentStatus,
       cashDuePaise,
       cancellationReason: booking.cancellationReason || null,
@@ -1940,6 +1958,7 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
   }
 
   const prisma = getPrisma();
+  const earningRule = await workerEarningRule(prisma);
   const workerProfile = await prisma.workerProfile.findUnique({
     where: { userId: request.user.userId }
   });
@@ -1968,6 +1987,7 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
     },
     orderBy: { updatedAt: 'desc' },
     include: {
+      customer: true,
       address: true,
       bookingItems: {
         include: {
@@ -2017,6 +2037,8 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
           scheduledStartTime: booking.scheduledStartTime,
           scheduledEndTime: booking.scheduledEndTime,
           totalAmountPaise: Number(booking.totalPaise),
+          clientName: firstNameOf((booking as any).customer?.fullName),
+          estimatedEarningsPaise: estimateWorkerEarningPaise(booking.subtotalPaise, earningRule),
           address: booking.address ? {
             houseFlat: booking.address.houseFlat,
             streetArea: booking.address.streetArea,
@@ -2055,6 +2077,7 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
   }
 
   const prisma = getPrisma();
+  const earningRule = await workerEarningRule(prisma);
   const workerProfile = await prisma.workerProfile.findUnique({
     where: { userId: request.user.userId }
   });
@@ -2124,6 +2147,7 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
             scheduledStartTime: booking.scheduledStartTime,
             scheduledEndTime: booking.scheduledEndTime,
             totalAmountPaise: Number(booking.totalPaise),
+            estimatedEarningsPaise: estimateWorkerEarningPaise(booking.subtotalPaise, earningRule),
             cancellationReason: booking.cancellationReason || null,
             address: booking.address ? {
               houseFlat: booking.address.houseFlat,

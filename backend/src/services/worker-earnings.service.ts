@@ -11,6 +11,16 @@ type EarningConfig = {
   travelAllowancePerKmPaise?: number;
 };
 
+/** What the worker is paid for a job's base work: the rule both the job offer and the final credit use. */
+export function estimateWorkerEarningPaise(subtotalPaise: bigint | number, config: EarningConfig): number {
+  const subtotal = Number(subtotalPaise);
+  const commissionPaise = Math.round(subtotal * (config.commissionPercent / 100));
+  const travelPaise = config.travelAllowancePerKmPaise
+    ? Math.round(6.2 * config.travelAllowancePerKmPaise)
+    : 0;
+  return Math.max(0, subtotal - commissionPaise + travelPaise);
+}
+
 export async function recordWorkerEarning(
   tx: Prisma.TransactionClient,
   booking: EarningBooking,
@@ -50,12 +60,7 @@ export async function recordWorkerEarning(
     throw new Error(`Cannot compute worker earnings for booking ${booking.id} with a non-positive subtotal.`);
   }
 
-  const subtotalPaise = Number(booking.subtotalPaise);
-  const commissionPaise = Math.round(subtotalPaise * (config.commissionPercent / 100));
-  const travelPaise = config.travelAllowancePerKmPaise
-    ? Math.round(6.2 * config.travelAllowancePerKmPaise)
-    : 0;
-  const workerEarningsPaise = Math.max(0, subtotalPaise - commissionPaise + travelPaise);
+  const workerEarningsPaise = estimateWorkerEarningPaise(booking.subtotalPaise, config);
   const ledgerEntry = await tx.financialLedger.create({
     data: {
       bookingId: booking.id,
