@@ -3,6 +3,11 @@
 
 const commonStrings = <String, Map<String, String>>{
   'en': {
+    'legal_privacy_body': '1. What we collect\nYour name, phone number, addresses and, with your permission, your location, so that we can provide the services you book.\n\n2. How we use it\nYour name and address are shared with the professional assigned to your booking. Your phone number is never shared with them: you talk through in-app chat. We do not sell your personal information.\n\n3. Your choices\nYou can edit or delete your account from your profile at any time.',
+    'legal_privacy_title': 'Privacy Policy',
+    'legal_terms_body': '1. Service agreement\nFixKaro connects customers with independent service professionals whose identity documents it has checked.\n\n2. Prices and payments\nYou see the full price, including taxes, before you book. Extra work is charged only after you approve its price in the app.\n\n3. Cancellation\nCancelling is free until your professional is on the way. After that, a cancellation fee applies, and it is shown before you confirm. Once the professional has arrived, please contact support instead.\n\n4. 30-day service warranty\nIf the same problem comes back within 30 days, we redo that work at no labour charge.',
+    'legal_terms_title': 'Terms & Conditions',
+    'legal_draft_notice': 'DRAFT: pending legal review. Final terms will be published before launch.',
     'notif_REFUND_body': '₹{amount} for booking {ref} has been sent back to your payment method.',
     'notif_REFUND_title': 'Refund sent',
     'notif_PAYMENT_FAILED_body': 'The payment for booking {ref} did not go through. You can try again or pay after the service.',
@@ -219,6 +224,11 @@ const commonStrings = <String, Map<String, String>>{
         'worker_change_language': 'Change Language',
   },
   'hi': {
+    'legal_privacy_body': '1. हम क्या लेते हैं\nआपका नाम, फ़ोन नंबर, पते और, आपकी अनुमति से, आपकी लोकेशन, ताकि आपकी बुक की गई सेवा दे सकें।\n\n2. हम इसका उपयोग कैसे करते हैं\nआपका नाम और पता आपकी बुकिंग के प्रोफ़ेशनल को दिया जाता है। आपका फ़ोन नंबर उन्हें कभी नहीं दिया जाता: बात ऐप की चैट से होती है। हम आपकी निजी जानकारी नहीं बेचते।\n\n3. आपके विकल्प\nआप कभी भी प्रोफ़ाइल से अपना खाता बदल या हटा सकते हैं।',
+    'legal_privacy_title': 'गोपनीयता नीति',
+    'legal_terms_body': '1. सेवा समझौता\nFixKaro ग्राहकों को ऐसे स्वतंत्र प्रोफ़ेशनल से जोड़ता है जिनके पहचान दस्तावेज़ जांचे गए हैं।\n\n2. कीमत और भुगतान\nबुक करने से पहले आप टैक्स समेत पूरी कीमत देखते हैं। अतिरिक्त काम का पैसा तभी लिया जाता है जब आप ऐप में उसकी कीमत मंज़ूर करें।\n\n3. रद्द करना\nजब तक प्रोफ़ेशनल रास्ते में नहीं हैं, रद्द करना मुफ़्त है। उसके बाद रद्द करने का शुल्क लगता है, जो पक्का करने से पहले दिखाया जाता है। प्रोफ़ेशनल के पहुंचने के बाद कृपया सपोर्ट से संपर्क करें।\n\n4. 30 दिन की सेवा वारंटी\nअगर वही समस्या 30 दिन में फिर आए, तो हम वह काम बिना मज़दूरी के दोबारा करते हैं।',
+    'legal_terms_title': 'नियम और शर्तें',
+    'legal_draft_notice': 'ड्राफ़्ट: कानूनी जांच बाकी है। लॉन्च से पहले अंतिम शर्तें प्रकाशित की जाएंगी।',
     'notif_REFUND_body': 'बुकिंग {ref} के ₹{amount} आपके भुगतान तरीके में वापस भेज दिए गए हैं।',
     'notif_REFUND_title': 'पैसे वापस भेजे गए',
     'notif_PAYMENT_FAILED_body': 'बुकिंग {ref} का भुगतान नहीं हुआ। फिर से कोशिश करें या सेवा के बाद भुगतान करें।',
