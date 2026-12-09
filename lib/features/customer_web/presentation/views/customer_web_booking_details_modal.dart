@@ -664,6 +664,11 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
     final isTerminal = statusEnum.isTerminal;
     final isCompleted = statusEnum == BookingStatus.serviceCompleted;
     final isCancelled = statusEnum == BookingStatus.cancelled;
+    // Once the specialist is on the way the visit can't be moved, and once work starts it can't be
+    // cancelled either; the arrival code and countdown only matter before work starts.
+    final workStarted = statusEnum == BookingStatus.serviceStarted;
+    final canCancel = statusEnum.canBeCancelled;
+    final canReschedule = statusEnum.canBeRescheduled;
 
     final base = _booking.basePrice;
     final discount = _booking.discountAmount;
@@ -732,8 +737,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Start OTP Banner (for active non-terminal bookings)
-                if (!isTerminal) ...[
+                // Start OTP Banner (until work starts)
+                if (!isTerminal && !workStarted) ...[
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -797,7 +802,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 ],
 
                 // ── Feature 13: Booking ETA Countdown ───────────────────────
-                if (!isTerminal && _timeUntilVisit != null) ...[
+                if (!isTerminal && !workStarted && statusEnum != BookingStatus.arrived && _timeUntilVisit != null) ...[
                   _buildEtaCountdownBanner(),
                   const SizedBox(height: 16),
                 ],
@@ -1161,17 +1166,17 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              if (!isTerminal && !isCancelled)
+              if (canCancel || canReschedule)
                 Flexible(
                   child: Wrap(
                     spacing: 8,
                     children: [
-                      TextButton.icon(
+                      if (canCancel) TextButton.icon(
                         onPressed: _showCancellationDialog,
                         icon: const Icon(Icons.cancel_outlined, size: 16, color: FixKaroDesignSystem.errorRose),
                         label: Text(tr('cancel_booking'), style: TextStyle(color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.w600)),
                       ),
-                      TextButton.icon(
+                      if (canReschedule) TextButton.icon(
                         onPressed: _showRescheduleDialog,
                         icon: const Icon(Icons.edit_calendar_outlined, size: 16, color: FixKaroDesignSystem.brandNavy),
                         label: Text(tr('web.booking_details.reschedule'), style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w600)),

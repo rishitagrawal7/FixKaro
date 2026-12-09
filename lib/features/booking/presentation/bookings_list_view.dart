@@ -923,7 +923,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 label: Text(tr('bookings_list.rate_service')),
                               ),
                           ] else ...[
-                            if (!isTerminal)
+                            if (statusEnum.canBeRescheduled)
                               TextButton(
                                 onPressed: () =>
                                     _showRescheduleModal(context, booking),

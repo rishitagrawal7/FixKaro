@@ -59,6 +59,10 @@ extension BookingStatusX on BookingStatus {
 
   bool get canBeCancelled => canTransitionTo(BookingStatus.cancelled);
 
+  /// Matches the server: a visit can be moved only before the specialist sets off.
+  bool get canBeRescheduled =>
+      canBeCancelled && this != BookingStatus.onTheWay && this != BookingStatus.arrived;
+
   bool canTransitionTo(BookingStatus target) {
     if (isTerminal) return false;
     if (this == target) return true;

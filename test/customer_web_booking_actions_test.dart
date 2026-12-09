@@ -1,0 +1,39 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fixkaro_app/core/services/localization_service.dart';
+import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
+import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_booking_details_modal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// The booking popup offers only what the server allows at each stage: cancel and reschedule
+/// before the specialist sets off, cancel until work starts, and neither once work has started.
+void main() {
+  final list = (jsonDecode(File('test/fixtures/customer/bookings.json').readAsStringSync()) as Map)['data'] as List;
+  BookingModel withStatus(String status) =>
+      BookingModel.fromJson({...Map<String, dynamic>.from(list.first as Map), 'status': status});
+
+  Future<void> show(WidgetTester tester, String status) async {
+    tester.view.physicalSize = const Size(1366, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SizedBox(width: 640, height: 2300, child: CustomerWebBookingDetailsModal(booking: withStatus(status)))),
+    ));
+    await tester.pump();
+  }
+
+  for (final (status, cancel, reschedule, code) in [
+    ('CONFIRMED', true, true, true),
+    ('WORKER_EN_ROUTE', true, false, true),
+    ('WORK_IN_PROGRESS', false, false, false),
+  ]) {
+    testWidgets('$status: cancel $cancel, reschedule $reschedule, arrival code $code', (tester) async {
+      await show(tester, status);
+      expect(find.text(tr('cancel_booking')), cancel ? findsWidgets : findsNothing);
+      expect(find.text(tr('web.booking_details.reschedule')), reschedule ? findsOneWidget : findsNothing);
+      expect(find.text(tr('web.booking_details.doorstep_verification_pin')), code ? findsOneWidget : findsNothing);
+    });
+  }
+}
