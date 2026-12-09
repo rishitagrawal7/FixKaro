@@ -656,7 +656,13 @@ class WorkerApiClient {
     }
   }
 
-  Future<bool> _attemptRefreshToken() async {
+  static Future<bool>? _refreshing;
+
+  /// Every request that finds the token expired shares one refresh: the server treats a second
+  /// use of the same refresh token as theft and ends the session everywhere.
+  Future<bool> _attemptRefreshToken() => _refreshing ??= _refreshToken().whenComplete(() => _refreshing = null);
+
+  Future<bool> _refreshToken() async {
     final token = refreshToken;
     if (token == null || token.isEmpty) {
       await clearAuthSession();

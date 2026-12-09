@@ -77,4 +77,22 @@ void main() {
     expect(repo.isLoggedInNotifier.value, isFalse);
     expect(FixKaroStorageService.instance.getString(WorkerApiClient.keyAccessToken), isNull);
   });
+
+  test('requests that find the session expired share one refresh', () async {
+    await FixKaroStorageService.instance.setString(WorkerApiClient.keyRefreshToken, 'refresh-1');
+    var refreshes = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/auth/refresh')) {
+        refreshes++;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return http.Response(jsonEncode({'success': true, 'data': {'accessToken': 'new', 'refreshToken': 'refresh-2'}}), 200);
+      }
+      final fresh = request.headers['Authorization'] == 'Bearer new';
+      return http.Response(jsonEncode(fresh ? {'success': true, 'data': {}} : {'success': false, 'error': {'code': 'INVALID_TOKEN', 'message': 'expired'}}), fresh ? 200 : 401);
+    });
+    final api = WorkerApiClient(httpClient: client);
+    await Future.wait([api.fetchProfile(), api.fetchServiceAreas(), api.fetchPayouts()]);
+    expect(refreshes, 1);
+    expect(api.refreshToken, 'refresh-2');
+  });
 }
