@@ -2072,6 +2072,60 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
   });
 }
 
+/** Every job given to this worker that is not finished yet, soonest first. */
+export async function getAssignedJobsHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== 'WORKER') {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
+    });
+  }
+  const prisma = getPrisma();
+  const workerProfile = await prisma.workerProfile.findUnique({ where: { userId: request.user.userId } });
+  if (!workerProfile) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Worker profile not found', requestId: request.id }
+    });
+  }
+  const earningRule = await workerEarningRule(prisma);
+  const bookings = await prisma.booking.findMany({
+    where: {
+      workerId: workerProfile.id,
+      status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] }
+    },
+    orderBy: { scheduledStartTime: 'asc' },
+    include: { customer: true, address: true, bookingItems: { include: { service: { include: { category: true } } } } }
+  });
+  return reply.status(200).send({
+    success: true,
+    data: bookings.map((booking: any) => ({
+      id: booking.id,
+      bookingReference: booking.bookingReference,
+      status: booking.status,
+      scheduledStartTime: booking.scheduledStartTime,
+      scheduledEndTime: booking.scheduledEndTime,
+      totalAmountPaise: Number(booking.totalPaise),
+      clientName: firstNameOf(booking.customer?.fullName),
+      estimatedEarningsPaise: estimateWorkerEarningPaise(booking.subtotalPaise, earningRule),
+      address: booking.address ? {
+        houseFlat: booking.address.houseFlat,
+        streetArea: booking.address.streetArea,
+        city: booking.address.city,
+        pincode: booking.address.pincode
+      } : null,
+      items: booking.bookingItems.map((item: any) => ({
+        id: item.id,
+        serviceId: item.serviceId,
+        title: item.service?.title ?? null,
+        category: item.service?.category?.name ?? null,
+        quantity: item.quantity,
+        unitPricePaise: Number(item.unitPricePaise)
+      }))
+    }))
+  });
+}
+
 export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply: FastifyReply) {
   if (request.user?.role !== 'WORKER') {
     return reply.status(403).send({

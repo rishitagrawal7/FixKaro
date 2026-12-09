@@ -139,6 +139,7 @@ class ApiConfig {
   static String workerSupportTicketMessages(String id) => '$baseUrl/api/v1/worker/support/tickets/$id/messages';
   static String get workerPerformanceDashboard => '$baseUrl/api/v1/worker/performance';
   static String get workerEligibleJobs => '$baseUrl/api/v1/worker/jobs/eligible';
+  static String get workerAssignedJobs => '$baseUrl/api/v1/worker/jobs/assigned';
   static String get workerActiveJob => '$baseUrl/api/v1/worker/jobs/active';
   static String get workerJobHistory => '$baseUrl/api/v1/worker/jobs/history';
   static String workerJobById(String id) => '$baseUrl/api/v1/worker/jobs/$id';

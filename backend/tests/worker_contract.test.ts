@@ -163,6 +163,10 @@ describe('What the worker app receives, through one whole job', () => {
     expect(detail.body).not.toContain(phone(1).slice(3));
     matchFixture('job_detail', detail.json());
     matchFixture('jobs_active', (await call('worker', 'GET', '/api/v1/worker/jobs/active')).json());
+    const assigned = await call('worker', 'GET', '/api/v1/worker/jobs/assigned');
+    expect(assigned.json().data.map((j: any) => j.id)).toEqual([bookingId]);
+    matchFixture('jobs_assigned', assigned.json());
+    expect((await call('elsewhere', 'GET', '/api/v1/worker/jobs/assigned')).json().data).toEqual([]);
 
     expect((await call('worker', 'PATCH', `/api/v1/worker/jobs/${bookingId}/status`, { status: 'WORKER_EN_ROUTE' })).statusCode).toBe(200);
     expect((await call('worker', 'POST', `/api/v1/worker/jobs/${bookingId}/arrive`, { latitude: 26.2124, longitude: 78.1772, accuracyMeters: 10 })).statusCode).toBe(200);

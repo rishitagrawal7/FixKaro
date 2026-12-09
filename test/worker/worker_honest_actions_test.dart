@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fixkaro_app/core/services/storage_service.dart';
 import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
@@ -94,5 +95,23 @@ void main() {
     await Future.wait([api.fetchProfile(), api.fetchServiceAreas(), api.fetchPayouts()]);
     expect(refreshes, 1);
     expect(api.refreshToken, 'refresh-2');
+  });
+
+  test('jobs given by dispatch appear in the list, parsed from the real response', () async {
+    final assigned = File('test/fixtures/worker/jobs_assigned.json').readAsStringSync();
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      final body = path.endsWith('/jobs/assigned')
+          ? assigned
+          : jsonEncode({'success': true, 'data': path.endsWith('/jobs/eligible') ? [] : null});
+      return http.Response(body, 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    });
+    final repo = WorkerRepository.withApi(WorkerApiClient(httpClient: client));
+    await repo.refreshTasksFromBackend();
+    final expected = (jsonDecode(assigned)['data'] as List).single as Map<String, dynamic>;
+    final task = repo.tasksNotifier.value.singleWhere((t) => t.id == expected['id']);
+    expect(task.status, WorkerTaskStatus.accepted);
+    expect(task.clientName, expected['clientName']);
+    expect(task.estimatedEarnings, (expected['estimatedEarningsPaise'] as num) / 100);
   });
 }

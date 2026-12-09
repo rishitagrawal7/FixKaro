@@ -498,6 +498,11 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> fetchAssignedJobs() async {
+    final response = await _get(ApiConfig.workerAssignedJobs);
+    return response as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> fetchEligibleJobs() async {
     final response = await _get(ApiConfig.workerEligibleJobs);
     return response as Map<String, dynamic>;

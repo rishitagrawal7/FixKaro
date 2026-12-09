@@ -10,6 +10,7 @@ import {
   toggleWorkerAvailabilityHandler,
   getEligibleJobsHandler,
   getActiveJobHandler,
+  getAssignedJobsHandler,
   getWorkerJobHistoryHandler,
   getWorkerJobDetailsHandler,
   acceptJobHandler,
@@ -204,6 +205,7 @@ export async function workerRoutes(fastify: FastifyInstance) {
   fastify.post('/api/v1/worker/notifications/fcm-token', { preHandler: workerAuth }, registerWorkerFcmTokenHandler);
   fastify.get('/api/v1/worker/jobs/eligible', { preHandler: workerAuth }, getEligibleJobsHandler);
   fastify.get('/api/v1/worker/jobs/active', { preHandler: workerAuth }, getActiveJobHandler);
+  fastify.get('/api/v1/worker/jobs/assigned', { preHandler: workerAuth }, getAssignedJobsHandler);
   fastify.get('/api/v1/worker/jobs/history', { preHandler: workerAuth }, getWorkerJobHistoryHandler);
   fastify.get('/api/v1/worker/jobs/:id', { preHandler: workerAuth }, getWorkerJobDetailsHandler);
   fastify.post('/api/v1/worker/jobs/:id/accept', { preHandler: workerAuth }, acceptJobHandler);

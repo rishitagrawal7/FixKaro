@@ -529,14 +529,9 @@ class WorkerRepository {
         final withoutThis = tasksNotifier.value.where((t) => t.id != activeTask.id).toList();
         tasksNotifier.value = [activeTask, ...withoutThis];
         return activeTask;
-      } else {
-        // If server confirms no active job, clear any active/assigned task from local state
-        tasksNotifier.value = tasksNotifier.value.where((t) =>
-            t.status != WorkerTaskStatus.accepted &&
-            t.status != WorkerTaskStatus.onTheWay &&
-            t.status != WorkerTaskStatus.inProgress).toList();
-        return null;
       }
+      // Which jobs are this worker's is decided by fetchAssignedJobsFromBackend
+      return null;
     } catch (e) {
       debugPrint('WorkerRepository: fetchActiveJobFromBackend failed: $e');
       return null;
@@ -599,8 +594,28 @@ class WorkerRepository {
 
   Future<void> refreshTasksFromBackend() async {
     if (!isLoggedInNotifier.value) return;
+    await fetchAssignedJobsFromBackend();
     await fetchActiveJobFromBackend();
     await fetchEligibleJobsFromBackend();
+  }
+
+  /// Every unfinished job the server has given this worker, by them or by dispatch.
+  Future<List<WorkerTask>> fetchAssignedJobsFromBackend() async {
+    if (!isLoggedInNotifier.value) return tasksNotifier.value;
+    try {
+      final res = await _api.fetchAssignedJobs();
+      final assigned = (res['data'] as List<dynamic>? ?? [])
+          .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
+          .toList();
+      final ids = assigned.map((t) => t.id).toSet();
+      // Jobs the server no longer lists as this worker's (finished, cancelled, moved) leave the active lists
+      final stale = {WorkerTaskStatus.accepted, WorkerTaskStatus.onTheWay, WorkerTaskStatus.inProgress};
+      final others = tasksNotifier.value.where((t) => !ids.contains(t.id) && !stale.contains(t.status)).toList();
+      tasksNotifier.value = [...assigned, ...others];
+    } catch (e) {
+      debugPrint('WorkerRepository: fetchAssignedJobsFromBackend failed: $e');
+    }
+    return tasksNotifier.value;
   }
 
   Future<List<WorkerTask>> fetchEligibleJobsFromBackend() async {
