@@ -294,6 +294,18 @@ class CustomerWebNavbar extends StatelessWidget {
                               ],
                             ),
                           ),
+                          // Narrow phones have no room for the bell, so notifications live in the menu
+                          if (isMobile && MediaQuery.sizeOf(context).width < 375)
+                            PopupMenuItem(
+                              value: 'notifications',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.notifications_outlined, color: FixKaroTheme.carbonBlack, size: 18),
+                                  SizedBox(width: 10),
+                                  Text(tr('notifications'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                                ],
+                              ),
+                            ),
                           PopupMenuItem(
                             value: 'offers',
                             child: Row(
