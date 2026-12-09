@@ -114,4 +114,32 @@ void main() {
     expect(task.clientName, expected['clientName']);
     expect(task.estimatedEarnings, (expected['estimatedEarningsPaise'] as num) / 100);
   });
+
+  test('a server error while refreshing keeps the worker signed in', () async {
+    await FixKaroStorageService.instance.setString(WorkerApiClient.keyRefreshToken, 'refresh-1');
+    final client = MockClient((request) async => request.url.path.endsWith('/auth/refresh')
+        ? http.Response('{"success":false}', 503)
+        : http.Response(jsonEncode({'success': false, 'error': {'code': 'INVALID_TOKEN', 'message': 'expired'}}), 401));
+    final api = WorkerApiClient(httpClient: client);
+    await expectLater(api.fetchProfile(), throwsA(anything));
+    expect(api.refreshToken, 'refresh-1');
+    expect(api.accessToken, 'token');
+  });
+
+  test('a second tap on accept gets the first answer', () async {
+    var accepts = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/accept')) {
+        accepts++;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return http.Response(jsonEncode(busy), 409);
+      }
+      return http.Response(jsonEncode({'success': true, 'data': null}), 200);
+    });
+    final repo = WorkerRepository.withApi(WorkerApiClient(httpClient: client));
+    repo.tasksNotifier.value = [job(WorkerTaskStatus.pending)];
+    final answers = await Future.wait([repo.acceptTask('job-1'), repo.acceptTask('job-1')]);
+    expect(answers, [false, false]);
+    expect(accepts, 1);
+  });
 }

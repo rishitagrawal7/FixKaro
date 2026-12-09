@@ -1414,25 +1414,7 @@ export async function updateWorkerJobStatusHandler(request: FastifyRequest, repl
 
   // Verify assignment ownership so an unauthorized worker cannot update another worker's job.
   // booking.workerId is authoritative: after a reassignment, old assignment logs grant nothing.
-  let isAssignedToThisWorker = (booking as any).assignedWorkerId === request.user.userId || (booking as any).workerId === workerProfile.id;
-  if (!isAssignedToThisWorker && !(booking as any).workerId && typeof (prisma.auditLog as any)?.findFirst === 'function') {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-
-    if (assignmentLog) {
-      const newState = assignmentLog.newState as any;
-      isAssignedToThisWorker =
-        assignmentLog.actorId === request.user.userId ||
-        newState?.workerUserId === request.user.userId ||
-        newState?.workerProfileId === workerProfile.id ||
-        newState?.workerId === workerProfile.id;
-    }
-  }
+  let isAssignedToThisWorker = await isBookingAssignedTo(prisma, booking, workerProfile);
 
   if (!isAssignedToThisWorker) {
     return reply.status(403).send({
@@ -1734,24 +1716,22 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
   // Other statuses (CREATED, PENDING_PAYMENT, ASSIGNED, WORKER_EN_ROUTE, WORK_IN_PROGRESS, COMPLETED, CANCELLED) require assignment to this worker.
   const isOpenPool = [BookingStatus.CONFIRMED, BookingStatus.ASSIGNING_WORKER].includes(booking.status as any);
 
-  let isAssignedToThisWorker = (booking as any).assignedWorkerId === request.user.userId || (booking as any).workerId === workerProfile.id;
+  let isAssignedToThisWorker = await isBookingAssignedTo(prisma, booking, workerProfile);
 
-  if (!isAssignedToThisWorker && typeof (prisma.auditLog as any)?.findFirst === 'function') {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
+  // An open job is shown only to verified workers it would be offered to
+  if (isOpenPool && !isAssignedToThisWorker) {
+    const matchable = await prisma.booking.findUnique({
+      where: { id: booking.id },
+      include: { address: true, bookingItems: { include: { service: { include: { category: true } } } } }
     });
-
-    if (assignmentLog) {
-      const newState = assignmentLog.newState as any;
-      isAssignedToThisWorker =
-        assignmentLog.actorId === request.user.userId ||
-        newState?.workerUserId === request.user.userId ||
-        newState?.workerProfileId === workerProfile.id ||
-        newState?.workerId === workerProfile.id;
+    const fits = workerProfile.verificationStatus === VerificationStatus.VERIFIED && matchable
+      ? (await checkWorkerFitsBooking(prisma, workerProfile, matchable)).fits
+      : false;
+    if (!fits) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Access denied. You do not have permission to view this job.', requestId: request.id }
+      });
     }
   }
 
@@ -2016,24 +1996,7 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
 
   // Check which active booking is assigned to this worker
   for (const booking of activeBookings) {
-    let isAssigned = (booking as any).assignedWorkerId === request.user.userId || (booking as any).workerId === workerProfile.id;
-
-    if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
-      const assignmentLog = await prisma.auditLog.findFirst({
-        where: {
-          entityId: booking.id,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
-      });
-
-      if (assignmentLog) {
-        const newState = assignmentLog.newState as any;
-        isAssigned =
-          assignmentLog.actorId === request.user.userId ||
-          newState?.workerUserId === request.user.userId;
-      }
-    }
+    let isAssigned = await isBookingAssignedTo(prisma, booking, workerProfile);
 
     if (isAssigned) {
       return reply.status(200).send({
@@ -2187,24 +2150,7 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
   const workerHistoryBookings = [];
 
   for (const booking of closedBookings) {
-    let isAssigned = (booking as any).assignedWorkerId === request.user.userId || (booking as any).workerId === workerProfile.id;
-
-    if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
-      const assignmentLog = await prisma.auditLog.findFirst({
-        where: {
-          entityId: booking.id,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
-      });
-
-      if (assignmentLog) {
-        const newState = assignmentLog.newState as any;
-        isAssigned =
-          assignmentLog.actorId === request.user.userId ||
-          newState?.workerUserId === request.user.userId;
-      }
-    }
+    let isAssigned = await isBookingAssignedTo(prisma, booking, workerProfile);
 
     if (isAssigned) {
           workerHistoryBookings.push({
@@ -2317,23 +2263,7 @@ export async function cancelWorkerJobHandler(request: FastifyRequest, reply: Fas
   }
 
   // Verify assignment ownership
-  let isAssigned = (booking as any).assignedWorkerId === request.user.userId || (booking as any).workerId === workerProfile.id;
-  if (!isAssigned && !(booking as any).workerId && typeof (prisma.auditLog as any)?.findFirst === 'function') {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-
-    if (assignmentLog) {
-      const newState = assignmentLog.newState as any;
-      isAssigned =
-        assignmentLog.actorId === request.user.userId ||
-        newState?.workerUserId === request.user.userId;
-    }
-  }
+  let isAssigned = await isBookingAssignedTo(prisma, booking, workerProfile);
 
   if (!isAssigned) {
     return reply.status(403).send({
@@ -7738,6 +7668,35 @@ export const workerPrivacySettingsStore = new Map<string, WorkerPrivacySettings>
 
 
 
+const ASSIGN_ACTIONS = ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED', 'ADMIN_WORKER_REASSIGNED', 'BOOKING_WORKER_REASSIGNED'];
+const RELEASE_ACTIONS = ['WORKER_DECLINED_JOB', 'ADMIN_WORKER_UNASSIGNED', 'DISPATCH_OFFER_RELEASED'];
+
+/**
+ * Whether this worker holds the job. booking.workerId decides when set; a reopened job is nobody's;
+ * only old rows without a worker fall back to the latest assign or release record.
+ */
+export async function isBookingAssignedTo(
+  prisma: any,
+  booking: { id: string; status: string; workerId?: string | null },
+  workerProfile: { id: string; userId: string } | null | undefined
+): Promise<boolean> {
+  if (!workerProfile) return false;
+  if (booking.workerId) return booking.workerId === workerProfile.id;
+  if ([BookingStatus.CONFIRMED, BookingStatus.ASSIGNING_WORKER].includes(booking.status as any)) return false;
+  if (typeof prisma?.auditLog?.findFirst !== 'function') return false;
+  const log = await prisma.auditLog.findFirst({
+    where: { entityId: booking.id, action: { in: [...ASSIGN_ACTIONS, ...RELEASE_ACTIONS] } },
+    orderBy: { createdAt: 'desc' }
+  }).catch(() => null);
+  if (!log || RELEASE_ACTIONS.includes(log.action)) return false;
+  const state = (log.newState ?? {}) as any;
+  // An admin's record names the worker in newState; only the worker's own accept names them as actor
+  return (log.action === 'WORKER_ACCEPTED_JOB' && log.actorId === workerProfile.userId) ||
+    state.workerUserId === workerProfile.userId ||
+    state.workerProfileId === workerProfile.id ||
+    state.workerId === workerProfile.id;
+}
+
 export async function verifyWorkerJobAccess(
   prisma: any,
   bookingId: string,
@@ -7783,28 +7742,7 @@ export async function verifyWorkerJobAccess(
     }
   }
 
-  let isAssigned = (booking as any).assignedWorkerId === user.userId ||
-                   (workerProfile && (booking as any).workerId === workerProfile.id);
-
-  if (!isAssigned && !(booking as any).workerId && typeof (prisma?.auditLog as any)?.findFirst === 'function') {
-    try {
-      const assignmentLog = await prisma.auditLog.findFirst({
-        where: {
-          entityId: booking.id,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
-      });
-      if (assignmentLog) {
-        const newState = assignmentLog.newState as any;
-        isAssigned = assignmentLog.actorId === user.userId ||
-                     newState?.workerUserId === user.userId ||
-                     (workerProfile && (newState?.workerProfileId === workerProfile.id || newState?.workerId === workerProfile.id));
-      }
-    } catch {
-      // ignore
-    }
-  }
+  let isAssigned = await isBookingAssignedTo(prisma, booking, workerProfile);
 
   if (!isAssigned) {
     return {

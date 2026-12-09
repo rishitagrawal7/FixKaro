@@ -42,13 +42,14 @@ describe('What the worker app receives, through one whole job', () => {
 
   let app: FastifyInstance;
   const users: string[] = [];
-  const tokens: Record<'customer' | 'worker' | 'elsewhere' | 'otherTrade', string> = {} as any;
+  const tokens: Record<'customer' | 'worker' | 'elsewhere' | 'otherTrade' | 'nowhere', string> = {} as any;
   let workerProfileId: string;
   let categoryId: string;
   let otherCategoryId: string;
   let serviceId: string;
   let addressId: string;
   let bookingId: string;
+  const extraBookings: string[] = [];
   let offeredEarningPaise: number;
 
   const as = (who: keyof typeof tokens) => ({ authorization: `Bearer ${tokens[who]}` });
@@ -105,6 +106,8 @@ describe('What the worker app receives, through one whole job', () => {
     workerProfileId = await makeWorker('worker', 2, 'Gwalior', [categoryId], pincode);
     await makeWorker('elsewhere', 3, 'Indore', [categoryId], '452001');
     await makeWorker('otherTrade', 4, 'Gwalior', [otherCategoryId], pincode);
+    await makeWorker('nowhere', 5, '', [categoryId]);
+    await prisma.workerProfile.update({ where: { userId: users[users.length - 1] }, data: { city: null, pincode: null } });
 
     const created = await call('customer', 'POST', '/api/v1/bookings', {
       items: [{ serviceId, quantity: 1 }], addressId, paymentMethod: 'Pay on Completion',
@@ -116,14 +119,14 @@ describe('What the worker app receives, through one whole job', () => {
   });
 
   afterAll(async () => {
-    const where = { bookingId };
+    const where = { bookingId: { in: [bookingId, ...extraBookings] } };
     await prisma.financialLedger.deleteMany({ where });
     await prisma.cashCollection.deleteMany({ where });
     await prisma.workerJobProof.deleteMany({ where });
     await prisma.bookingChatMessage.deleteMany({ where });
     await prisma.bookingInternalNote.deleteMany({ where });
-    await prisma.auditLog.deleteMany({ where: { OR: [{ entityId: bookingId }, { actorId: { in: users } }] } });
-    await prisma.booking.deleteMany({ where: { id: bookingId } });
+    await prisma.auditLog.deleteMany({ where: { OR: [{ entityId: { in: [bookingId, ...extraBookings] } }, { actorId: { in: users } }] } });
+    await prisma.booking.deleteMany({ where: { id: { in: [bookingId, ...extraBookings] } } });
     await prisma.workerServiceAreaRecord.deleteMany({ where: { workerId: { in: users } } });
     await prisma.serviceArea.deleteMany({ where: { pincode } });
     await prisma.service.deleteMany({ where: { id: serviceId } });
@@ -144,7 +147,8 @@ describe('What the worker app receives, through one whole job', () => {
     expect(offeredEarningPaise).toBeLessThan(job.totalAmountPaise);
     matchFixture('jobs_eligible', { success: true, data: [job] });
 
-    for (const who of ['elsewhere', 'otherTrade'] as const) {
+    for (const who of ['elsewhere', 'otherTrade', 'nowhere'] as const) {
+      expect((await call(who, 'GET', `/api/v1/worker/jobs/${bookingId}`)).statusCode).toBe(403);
       expect((await call(who, 'GET', '/api/v1/worker/jobs/eligible')).json().data.map((j: any) => j.id)).not.toContain(bookingId);
       const refused = await call(who, 'POST', `/api/v1/worker/jobs/${bookingId}/accept`, {});
       expect(refused.statusCode).toBe(403);
@@ -209,5 +213,34 @@ describe('What the worker app receives, through one whole job', () => {
     expect(history.json().data.map((j: any) => j.id)).toContain(bookingId);
     matchFixture('jobs_history', { success: true, data: history.json().data.filter((j: any) => j.id === bookingId) });
     expect((await call('elsewhere', 'GET', '/api/v1/worker/jobs/history')).json().data.map((j: any) => j.id)).not.toContain(bookingId);
+  });
+
+  it('a job taken away or given back is no longer the old worker', async () => {
+    const created = await call('customer', 'POST', '/api/v1/bookings', {
+      items: [{ serviceId, quantity: 1 }], addressId, paymentMethod: 'Pay on Completion',
+      scheduledStartTime: new Date(Date.now() + 2 * 86400000).toISOString()
+    });
+    const second = created.json().data.id;
+    extraBookings.push(second);
+    await prisma.booking.update({ where: { id: second }, data: { status: 'CONFIRMED', workerId: null } });
+    expect((await call('worker', 'POST', `/api/v1/worker/jobs/${second}/accept`, {})).statusCode).toBe(200);
+    const detail = () => call('worker', 'GET', `/api/v1/worker/jobs/${second}`);
+    expect((await detail()).json().data.address.houseFlat).toBe('14-B');
+
+    // Reassigned to another worker: the old worker's accept record grants nothing
+    const other = await prisma.workerProfile.findFirstOrThrow({ where: { user: { phone: phone(4) } } });
+    await prisma.booking.update({ where: { id: second }, data: { workerId: other.id } });
+    expect((await detail()).statusCode).toBe(403);
+    expect((await call('worker', 'GET', `/api/v1/worker/jobs/${second}/messages`)).statusCode).toBe(403);
+
+    // Given back to dispatch: offered again, but without the house number or chat
+    await prisma.booking.update({ where: { id: second }, data: { workerId: null, status: 'ASSIGNING_WORKER' } });
+    expect((await detail()).json().data.address.houseFlat).toBeNull();
+    expect((await call('worker', 'GET', `/api/v1/worker/jobs/${second}/messages`)).statusCode).toBe(403);
+
+    // Then cancelled: it does not come back into the old worker's history
+    await prisma.booking.update({ where: { id: second }, data: { status: 'CANCELLED' } });
+    await prisma.auditLog.create({ data: { action: 'DISPATCH_OFFER_RELEASED', entityType: 'Booking', entityId: second, newState: {} } });
+    expect((await call('worker', 'GET', '/api/v1/worker/jobs/history')).json().data.map((j: any) => j.id)).not.toContain(second);
   });
 });

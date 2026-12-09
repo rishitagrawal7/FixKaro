@@ -233,8 +233,8 @@ export async function checkWorkerLocationEligibility(
     } else if (profile.pincode && targetLocation.pincode) {
       serviceAreaMatched = profile.pincode.trim() === targetLocation.pincode.trim();
     } else {
-      // General serviceability fallback
-      serviceAreaMatched = true;
+      // No areas, city or pincode: nowhere to match, so no job is theirs until they set one
+      serviceAreaMatched = false;
     }
 
     if (!serviceAreaMatched) {
