@@ -53,7 +53,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Invoice & Checkout'), findsOneWidget);
+    expect(find.text('Review and pay'), findsOneWidget);
     expect(find.text('Cost Breakdown'), findsOneWidget);
     expect(find.text('Select Payment Method'), findsOneWidget);
     expect(find.text('Scan & Pay with UPI QR (Desktop)'), findsNothing);
@@ -76,7 +76,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Invoice & Checkout'), findsOneWidget);
+    expect(find.text('Review and pay'), findsOneWidget);
     expect(find.text('Cost Breakdown'), findsOneWidget);
     final error = tester.takeException();
     if (error is FlutterError) {
@@ -101,7 +101,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Invoice & Checkout'), findsOneWidget);
+    expect(find.text('Review and pay'), findsOneWidget);
     expect(find.text('Cost Breakdown'), findsOneWidget);
     expect(tester.takeException(), isNull);
 

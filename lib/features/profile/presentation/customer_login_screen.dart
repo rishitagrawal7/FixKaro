@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
-import '../../../core/network/api_client.dart';
 import '../../../core/network/auth_repository.dart';
 import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
@@ -124,7 +124,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = e is ApiException ? e.message : tr('customer_login.failed_to_send_otp_please');
+        _errorMessage = userMessage(e, fallbackKey: 'customer_login.failed_to_send_otp_please');
       });
     }
   }
@@ -152,7 +152,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = e is ApiException ? e.message : tr('customer_login.invalid_otp_please_check_the');
+        _errorMessage = userMessage(e, fallbackKey: 'customer_login.invalid_otp_please_check_the');
       });
     }
   }

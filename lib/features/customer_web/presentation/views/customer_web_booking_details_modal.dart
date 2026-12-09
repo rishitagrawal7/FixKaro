@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../../core/network/user_message.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
@@ -262,9 +263,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                     setDlgState(() {});
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
-                                        content: Text(e is ApiException
-                                            ? e.message
-                                            : tr('web.booking_details.could_not_cancel_the_booking')),
+                                        content: Text(userMessage(e, fallbackKey: 'web.booking_details.could_not_cancel_the_booking')),
                                         backgroundColor: FixKaroDesignSystem.errorRose,
                                       ),
                                     );
@@ -621,7 +620,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                     if (!mounted) return;
                                     setDlgState(() {
                                       isRescheduling = false;
-                                      rescheduleError = e.message;
+                                      rescheduleError = userMessage(e);
                                       isSlotAvailable = false;
                                     });
                                   } catch (e) {

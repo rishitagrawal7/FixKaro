@@ -1,11 +1,11 @@
 import 'dart:io';
 
+import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
-import '../../../core/network/api_client.dart';
 import '../../../core/network/auth_repository.dart';
 import '../../../core/services/analytics_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -208,7 +208,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _uploadError = e.message;
+        _uploadError = userMessage(e);
       });
     } catch (e) {
       if (!mounted) return;
@@ -217,9 +217,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
           ? 'Review has already been submitted for this booking.'
           : (errStr.contains('SocketException') || errStr.contains('Network') || errStr.contains('Connection refused') || errStr.contains('Failed to fetch'))
               ? 'Network error. Please check your connection and retry.'
-              : e is ApiException
-                  ? e.message
-                  : tr('rating_review.unable_to_submit_review_right');
+              : userMessage(e, fallbackKey: 'rating_review.unable_to_submit_review_right');
       setState(() {
         _isSubmitting = false;
         _uploadError = errorMsg;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/network/user_message.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -143,7 +144,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = e.message;
+        _errorMessage = userMessage(e);
       });
     } catch (e) {
       if (!mounted) return;

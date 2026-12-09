@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/network/user_message.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/services/analytics_service.dart';
 import '../../../core/network/api_client.dart';
@@ -351,7 +352,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text(e.message),
+                                  content: Text(userMessage(e)),
                                   backgroundColor:
                                       FixKaroDesignSystem.errorRose,
                                 ),
@@ -504,7 +505,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                   Navigator.of(context).pop();
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
-                                      content: Text(e.message),
+                                      content: Text(userMessage(e)),
                                       backgroundColor: FixKaroDesignSystem.errorRose,
                                     ),
                                   );

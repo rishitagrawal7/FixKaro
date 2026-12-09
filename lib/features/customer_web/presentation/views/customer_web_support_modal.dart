@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/network/user_message.dart';
 import '../../../../core/config/support_config.dart';
-import '../../../../core/network/api_client.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../data/support_repository.dart';
@@ -101,7 +101,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e is ApiException ? e.message : tr('web.support.your_ticket_was_not_sent'))),
+        SnackBar(content: Text(userMessage(e, fallbackKey: 'web.support.your_ticket_was_not_sent'))),
       );
     }
   }

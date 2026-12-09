@@ -1,4 +1,5 @@
 import '../../../../core/services/app_config_service.dart';
+import '../../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -359,9 +360,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       return true;
     } catch (e) {
       if (mounted && request == _quoteRequests) {
-        setState(() => _quoteError = e is ApiException
-            ? e.message.replaceFirst('EXPRESS_NOT_SUPPORTED: ', '')
-            : tr('web.booking.could_not_get_the_price'));
+        setState(() => _quoteError = userMessage(e, fallbackKey: 'web.booking.could_not_get_the_price'));
       }
       return false;
     } finally {
@@ -713,7 +712,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       if (!mounted) return;
       String errorMsg = tr('web.booking.booking_creation_failed_please_check');
       if (e is ApiException) {
-        errorMsg = e.message;
+        errorMsg = userMessage(e);
       } else if (e is Exception) {
         errorMsg = e.toString().replaceFirst('Exception: ', '');
       }

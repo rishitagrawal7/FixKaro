@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -184,7 +185,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
       if (request != _quoteRequests) return false;
       if (mounted) {
         setState(() => _quote = null);
-        _quoteError = e is ApiException ? e.message : tr('booking_summary.could_not_get_the_price');
+        _quoteError = userMessage(e, fallbackKey: 'booking_summary.could_not_get_the_price');
       }
       return false;
     }
@@ -394,7 +395,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         setState(() => _isSubmitting = false);
         scaffoldMessenger.showSnackBar(
           SnackBar(
-            content: Text(e.message ?? 'Booking timed out. Please retry.'),
+            content: Text(userMessage(e)),
           ),
         );
       }
@@ -460,14 +461,14 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
           } else if (e.statusCode == 400) {
             // Bad request — reset key; the request body itself is invalid.
             _bookingIdempotencyKey = null;
-            errorMessage = e.message;
+            errorMessage = userMessage(e);
           } else if (e.statusCode == 0) {
             // Network error in production — keep key so retry is safe.
             errorMessage = 'Unable to connect right now. Please check your internet connection and try again.';
           } else if (e.statusCode == 409) {
             // Conflict / duplicate — idempotency already handled by server.
             _bookingIdempotencyKey = null;
-            errorMessage = e.message;
+            errorMessage = userMessage(e);
           } else {
             errorMessage = 'Something went wrong while creating your booking. Please try again.';
           }

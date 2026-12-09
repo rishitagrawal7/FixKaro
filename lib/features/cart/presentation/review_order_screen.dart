@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -116,7 +117,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           _isServiceable = !notServiceable;
           _quoteError = notServiceable
               ? 'This address (PIN: ${widget.address.pincode}) is not currently serviceable. Please choose a different address.'
-              : (e is ApiException ? e.message : tr('review_order.unable_to_load_pricing_please'));
+              : (userMessage(e, fallbackKey: 'review_order.unable_to_load_pricing_please'));
         });
       }
     }
@@ -221,7 +222,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           if (mounted) {
             setState(() {
               _isSubmitting = false;
-              _submissionError = apiError.message;
+              _submissionError = userMessage(apiError);
             });
           }
           return;
@@ -288,9 +289,9 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
         setState(() {
           _isSubmitting = false;
           _submissionError = e is ApiException
-              ? e.message
+              ? userMessage(e)
               : (e is TimeoutException
-                  ? (e.message ?? 'Booking timed out. Please retry.')
+                  ? (userMessage(e))
                   : 'Unable to process your order: ${e.toString().replaceFirst("Exception: ", "")}');
         });
       }

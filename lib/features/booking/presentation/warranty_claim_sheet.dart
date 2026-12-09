@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/network/user_message.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
@@ -78,7 +79,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
       if (!mounted) return;
       setState(() {
         _isEligible = false;
-        _ineligibleReason = e is ApiException ? e.message : tr('warranty_claim.could_not_check_your_warranty');
+        _ineligibleReason = userMessage(e, fallbackKey: 'warranty_claim.could_not_check_your_warranty');
         _isLoading = false;
       });
     }
@@ -114,7 +115,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: FixKaroDesignSystem.errorRose,
-          content: Text(e is ApiException ? e.message : tr('warranty_claim.could_not_submit_your_claim')),
+          content: Text(userMessage(e, fallbackKey: 'warranty_claim.could_not_submit_your_claim')),
         ),
       );
     }
