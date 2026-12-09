@@ -334,4 +334,18 @@ describe('What the customer app receives', () => {
     expect(refunds.every((r) => r.refundMethod === 'ORIGINAL')).toBe(true);
     expect((await call('GET', `/api/v1/bookings/${id}`)).json().data.refund).toMatchObject({ amountPaise: total });
   });
+
+  it('publishes the WhatsApp support number from the server settings', async () => {
+    const saved = process.env.SUPPORT_WHATSAPP_NUMBER;
+    process.env.SUPPORT_WHATSAPP_NUMBER = '+91 90000 00000';
+    try {
+      for (const app of ['customer_app', 'customer_web']) {
+        const config = (await call('GET', `/api/v1/app-config/${app}`)).json().data.config;
+        const published = (await prisma.appConfig.findUnique({ where: { app: app.toUpperCase() as any } }))?.publishedConfig as any;
+        expect(config.support.whatsapp).toBe(published?.support?.whatsapp || '+91 90000 00000');
+      }
+    } finally {
+      if (saved === undefined) delete process.env.SUPPORT_WHATSAPP_NUMBER; else process.env.SUPPORT_WHATSAPP_NUMBER = saved;
+    }
+  });
 });

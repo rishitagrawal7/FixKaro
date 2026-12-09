@@ -314,6 +314,12 @@ export function registerAppControlPlaneRoutes(fastify: FastifyInstance) {
       }
     } catch (_) {}
 
+    // The WhatsApp support line comes from the server's settings unless admin has published one
+    const whatsapp = process.env.SUPPORT_WHATSAPP_NUMBER?.trim();
+    if (whatsapp && cleanApp !== 'WORKER_APP' && !configData?.support?.whatsapp) {
+      configData = { ...configData, support: { ...(configData?.support ?? {}), whatsapp } };
+    }
+
     const targetArea = (request.query as any)?.area;
     if (configData && Array.isArray(configData.banners)) {
       configData = {
