@@ -938,7 +938,7 @@ class _ActiveBookingTrackingScreenState
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        tr('active_booking_tracking.payment_settled', {'paymentStatus': booking.paymentStatus}),
+                                        tr('active_booking_tracking.payment_settled', {'paymentStatus': booking.paymentStatusLabel}),
                                         style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 15,

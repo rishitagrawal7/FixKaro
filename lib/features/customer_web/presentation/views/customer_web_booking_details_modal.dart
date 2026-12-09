@@ -1039,7 +1039,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                     ),
                     Text(
-                      tr('web.booking_details.payment', {'paymentStatus': _booking.paymentStatus}),
+                      tr('web.booking_details.payment', {'paymentStatus': _booking.paymentStatusLabel}),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
