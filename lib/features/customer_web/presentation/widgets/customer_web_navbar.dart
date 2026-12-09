@@ -284,22 +284,6 @@ class CustomerWebNavbar extends StatelessWidget {
                               ],
                             ),
                           ),
-                            PopupMenuItem(
-                              value: 'admin_mode',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.admin_panel_settings_rounded, color: Color(0xFFD5B572), size: 18),
-                                  SizedBox(width: 10),
-                                  Text(
-                                    tr('web.navbar.admin_mode'),
-                                    style: TextStyle(
-                                      color: Color(0xFF8C7132),
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                           PopupMenuItem(
                             value: 'saved',
                             child: Row(
