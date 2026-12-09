@@ -50,28 +50,6 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Digital Service Receipt'),
-        actions: [
-          IconButton(
-            tooltip: 'Download Receipt',
-            icon: const Icon(Icons.download),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Receipt #${_receiptData?['receiptNumber'] ?? widget.bookingId} downloaded.'),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Share Receipt',
-            icon: const Icon(Icons.share),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Receipt link copied to clipboard.')),
-              );
-            },
-          )
-        ],
       ),
       body: _buildBody(),
     );
@@ -104,11 +82,10 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
     final receiptNum = data['receiptNumber'] ?? 'REC-${widget.bookingId}';
     final serviceTitle = data['serviceTitle'] ?? 'Service Job';
     final completedAt = data['completedAt'] ?? '';
-    final workerName = data['workerName'] ?? 'Partner';
-    final customerMasked = data['customerMaskedName'] ?? 'Verified Customer';
-    final maskedAddress = data['maskedAddress'] ?? 'Protected Area';
+    final workerName = data['workerName'] ?? '';
+    final customerMasked = data['customerMaskedName'] ?? '';
+    final maskedAddress = data['maskedAddress'] ?? '';
     final breakdown = (data['itemizedBreakdown'] as Map?) ?? {};
-    final warranty = (data['warrantyInfo'] as Map?) ?? {};
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -218,13 +195,11 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 const SizedBox(height: 8),
-                _buildItemRow('Base Service Charge', '₹${breakdown['baseServiceFee'] ?? 0}'),
-                _buildItemRow('Spare Parts & Materials', '₹${breakdown['partsAndMaterials'] ?? 0}'),
-                _buildItemRow('Travel Allowance', '₹${breakdown['travelAllowance'] ?? 0}'),
                 if ((breakdown['discountApplied'] ?? 0) > 0)
                   _buildItemRow('Discount Applied', '- ₹${breakdown['discountApplied']}'),
                 const Divider(height: 20),
                 _buildItemRow('Gross Customer Bill', '₹${breakdown['grossTotal'] ?? 0}', isBold: true),
+                _buildItemRow('Taxes', '- ₹${breakdown['taxes'] ?? 0}'),
                 _buildItemRow('Platform Commission', '- ₹${breakdown['platformFee'] ?? 0}', color: Colors.red.shade700),
                 const Divider(height: 20),
                 _buildItemRow(
@@ -235,55 +210,6 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
                   fontSize: 16,
                 ),
                 const Divider(height: 32),
-
-                // Warranty Box
-                if (warranty['hasWarranty'] == true) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.blue.shade200),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.shield_outlined, size: 16, color: Colors.blue.shade800),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Service Warranty: ${warranty['warrantyDays']} Days',
-                              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue.shade800),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          warranty['terms']?.toString() ?? '',
-                          style: TextStyle(fontSize: 12, color: Colors.blue.shade900),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                // Digital Verification Stamp
-                Center(
-                  child: Column(
-                    children: [
-                      Text(
-                        'DIGITALLY AUTHENTICATED BY FIXKARO ENGINE',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey.shade500),
-                      ),
-                      Text(
-                        data['verifiedDigitalStamp']?.toString() ?? 'FIXKARO-VERIFIED',
-                        style: TextStyle(fontSize: 9, fontFamily: 'monospace', color: Colors.grey.shade400),
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),

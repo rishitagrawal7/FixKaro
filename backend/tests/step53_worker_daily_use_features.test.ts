@@ -114,28 +114,6 @@ describe('Worker Daily-Use 8 Features API Integration', () => {
     await app.close();
   });
 
-  it('1. Job Preference — marks eligible job preferred and fetches preferences', async () => {
-    const markRes = await app.inject({
-      method: 'POST',
-      url: `/api/v1/worker/jobs/${bookingId}/preference`,
-      headers: { authorization: `Bearer ${workerToken}` },
-      payload: { isPreferred: true, preferenceNote: 'Available nearby with immediate spare parts' },
-    });
-    expect(markRes.statusCode).toBe(200);
-    const markBody = JSON.parse(markRes.payload);
-    expect(markBody.success).toBe(true);
-    expect(markBody.isPreferred).toBe(true);
-    expect(markBody.dispatchPriority).toBe('HIGH');
-
-    const getRes = await app.inject({
-      method: 'GET',
-      url: '/api/v1/worker/jobs/preferences',
-      headers: { authorization: `Bearer ${workerToken}` },
-    });
-    expect(getRes.statusCode).toBe(200);
-    const getBody = JSON.parse(getRes.payload);
-    expect(getBody.preferredJobIds).toContain(bookingId);
-  });
 
   it('2. Job Chat + Safe Photos — validates photo URL safety and redacts phone leaks', async () => {
     const chatRes = await app.inject({
@@ -218,55 +196,7 @@ describe('Worker Daily-Use 8 Features API Integration', () => {
     expect(purBody.materialRequest.linkedExpenseId).toBeDefined();
   });
 
-  it('5. Before/After Proof — submits photos + checklist linked to Passport and Receipt', async () => {
-    const proofRes = await app.inject({
-      method: 'POST',
-      url: `/api/v1/worker/jobs/${bookingId}/before-after-proof`,
-      headers: { authorization: `Bearer ${workerToken}` },
-      payload: {
-        beforePhotos: ['https://fixkaro.in/proof/before_coil.jpg'],
-        afterPhotos: ['https://fixkaro.in/proof/after_coil.jpg'],
-        checklistCompleted: [
-          { title: 'Pre-service operating amp draw checked', done: true },
-          { title: 'Refrigerant pressure measured', done: true },
-        ],
-        workSummary: 'Coil replaced and nitrogen pressure held stable at 350 PSI.',
-      },
-    });
-    expect(proofRes.statusCode).toBe(201);
-    const proofBody = JSON.parse(proofRes.payload);
-    expect(proofBody.success).toBe(true);
-    expect(proofBody.proof.passportReferenceId).toContain('PSP-');
-    expect(proofBody.proof.receiptReferenceId).toContain('RCP-');
-  });
 
-  it('6. Job Time Tracker — tracks start, pause, resume, and calculates session seconds', async () => {
-    const startRes = await app.inject({
-      method: 'POST',
-      url: `/api/v1/worker/jobs/${bookingId}/time-tracker/action`,
-      headers: { authorization: `Bearer ${workerToken}` },
-      payload: { action: 'START', note: 'Technician on-site inspection started' },
-    });
-    expect(startRes.statusCode).toBe(200);
-    expect(JSON.parse(startRes.payload).tracker.status).toBe('RUNNING');
-
-    const pauseRes = await app.inject({
-      method: 'POST',
-      url: `/api/v1/worker/jobs/${bookingId}/time-tracker/action`,
-      headers: { authorization: `Bearer ${workerToken}` },
-      payload: { action: 'PAUSE', note: 'Customer stepped out for electricity meter key' },
-    });
-    expect(pauseRes.statusCode).toBe(200);
-    expect(JSON.parse(pauseRes.payload).tracker.status).toBe('PAUSED');
-
-    const getTracker = await app.inject({
-      method: 'GET',
-      url: `/api/v1/worker/jobs/${bookingId}/time-tracker`,
-      headers: { authorization: `Bearer ${workerToken}` },
-    });
-    expect(getTracker.statusCode).toBe(200);
-    expect(JSON.parse(getTracker.payload).tracker.logs.length).toBeGreaterThanOrEqual(2);
-  });
 
   it('7. Customer No-Show — records contact attempts but pays nothing without an arrival', async () => {
     await app.inject({
@@ -302,26 +232,4 @@ describe('Worker Daily-Use 8 Features API Integration', () => {
     expect(mockPrisma.financialLedgers.filter((l) => l.amountPaise === 15000n)).toEqual([]);
   });
 
-  it('8. Earning Goals — updates daily/weekly targets and returns live progress from ledger', async () => {
-    const putRes = await app.inject({
-      method: 'PUT',
-      url: '/api/v1/worker/earning-goals',
-      headers: { authorization: `Bearer ${workerToken}` },
-      payload: { dailyTargetPaise: 250000, weeklyTargetPaise: 1500000 },
-    });
-    expect(putRes.statusCode).toBe(200);
-
-    const getRes = await app.inject({
-      method: 'GET',
-      url: '/api/v1/worker/earning-goals',
-      headers: { authorization: `Bearer ${workerToken}` },
-    });
-    expect(getRes.statusCode).toBe(200);
-    const body = JSON.parse(getRes.payload);
-    expect(body.success).toBe(true);
-    expect(body.dailyTargetPaise).toBe(250000);
-    expect(body.weeklyTargetPaise).toBe(1500000);
-    expect(body.dailyEarnedPaise).toBeGreaterThan(0);
-    expect(body.dailyProgressPercent).toBeGreaterThanOrEqual(0);
-  });
 });

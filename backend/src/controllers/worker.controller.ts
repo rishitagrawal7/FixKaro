@@ -7157,138 +7157,9 @@ export interface WorkerShiftSession {
 export const workerShiftStore = new Map<string, WorkerShiftSession>();
 export const workerShiftHistoryStore = new Map<string, WorkerShiftSession[]>();
 
-export async function getWorkerShiftStatusHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const today = new Date().toISOString().split('T')[0];
-  let session = workerShiftStore.get(workerUserId);
 
-  if (session && session.date !== today && session.isActive) {
-    session.isActive = false;
-    session.shiftEndTime = new Date().toISOString();
-    const history = workerShiftHistoryStore.get(workerUserId) || [];
-    history.unshift({ ...session });
-    workerShiftHistoryStore.set(workerUserId, history);
-    workerShiftStore.delete(workerUserId);
-    session = undefined;
-  }
 
-  const history = (workerShiftHistoryStore.get(workerUserId) || []).slice(0, 7);
 
-  return reply.status(200).send({
-    success: true,
-    data: {
-      currentShift: session || null,
-      weeklyHistory: history,
-    }
-  });
-}
-
-export async function startWorkerShiftHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const today = new Date().toISOString().split('T')[0];
-  const existing = workerShiftStore.get(workerUserId);
-
-  if (existing && existing.isActive) {
-    return reply.status(200).send({
-      success: true,
-      message: 'Work shift is already active (Idempotent response).',
-      data: existing
-    });
-  }
-
-  const newSession: WorkerShiftSession = {
-    id: `shift_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    workerId: workerUserId,
-    date: today,
-    shiftStartTime: new Date().toISOString(),
-    isActive: true,
-    isOnBreak: false,
-    totalBreakMinutes: 0,
-    jobsCompleted: 0,
-    jobsCancelled: 0,
-  };
-
-  workerShiftStore.set(workerUserId, newSession);
-  return reply.status(200).send({ success: true, message: 'Shift started successfully.', data: newSession });
-}
-
-export async function endWorkerShiftHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const session = workerShiftStore.get(workerUserId);
-
-  if (!session || !session.isActive) {
-    const recent = (workerShiftHistoryStore.get(workerUserId) || [])[0];
-    if (recent && (Date.now() - new Date(recent.shiftEndTime!).getTime()) < 15000) {
-      return reply.status(200).send({
-        success: true,
-        message: 'Shift already ended (Idempotent response).',
-        data: recent
-      });
-    }
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'NO_ACTIVE_SHIFT', message: 'No active shift found to end.', requestId: request.id }
-    });
-  }
-
-  if (session.isOnBreak && session.currentBreakStartTime) {
-    const breakDurationMs = Date.now() - new Date(session.currentBreakStartTime).getTime();
-    session.totalBreakMinutes += Math.round(breakDurationMs / 60000);
-    session.isOnBreak = false;
-    session.currentBreakStartTime = undefined;
-  }
-
-  session.isActive = false;
-  session.shiftEndTime = new Date().toISOString();
-
-  const history = workerShiftHistoryStore.get(workerUserId) || [];
-  history.unshift({ ...session });
-  workerShiftHistoryStore.set(workerUserId, history);
-  workerShiftStore.delete(workerUserId);
-
-  return reply.status(200).send({ success: true, message: 'Shift ended successfully.', data: session });
-}
-
-export async function toggleWorkerBreakHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { isStartingBreak } = (request.body as { isStartingBreak: boolean }) || {};
-  const session = workerShiftStore.get(workerUserId);
-
-  if (!session || !session.isActive) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'NO_ACTIVE_SHIFT', message: 'You must start a shift before taking breaks.', requestId: request.id }
-    });
-  }
-
-  if (isStartingBreak) {
-    if (session.isOnBreak) {
-      return reply.status(200).send({
-        success: true,
-        message: 'Worker already on break (Idempotent response).',
-        data: session
-      });
-    }
-    session.isOnBreak = true;
-    session.currentBreakStartTime = new Date().toISOString();
-  } else {
-    if (!session.isOnBreak) {
-      return reply.status(200).send({
-        success: true,
-        message: 'Worker not on break (Idempotent response).',
-        data: session
-      });
-    }
-    if (session.currentBreakStartTime) {
-      const breakDurationMs = Date.now() - new Date(session.currentBreakStartTime).getTime();
-      session.totalBreakMinutes += Math.round(breakDurationMs / 60000);
-    }
-    session.isOnBreak = false;
-    session.currentBreakStartTime = undefined;
-  }
-
-  return reply.status(200).send({ success: true, message: isStartingBreak ? 'Break started.' : 'Break ended. Ready for work.', data: session });
-}
 
 // -------------------------------------------------------------------------
 // 2. WORKER INVENTORY / PERSONAL STOCK
@@ -7307,115 +7178,9 @@ export interface WorkerInventoryItem {
 
 export const workerInventoryStore = new Map<string, WorkerInventoryItem[]>();
 
-export async function getWorkerInventoryHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const items = workerInventoryStore.get(workerUserId) || [
-    {
-      id: 'inv-sample-1',
-      workerId: workerUserId,
-      name: 'Teflon Sealing Tape',
-      category: 'Plumbing',
-      quantity: 8,
-      unit: 'Rolls',
-      lowStockThreshold: 3,
-      costRupees: 25,
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: 'inv-sample-2',
-      workerId: workerUserId,
-      name: 'PVC Pipe 0.5-inch',
-      category: 'Plumbing',
-      quantity: 4,
-      unit: 'Pieces',
-      lowStockThreshold: 5,
-      costRupees: 120,
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: 'inv-sample-3',
-      workerId: workerUserId,
-      name: 'Insulated Wire 1.5mm',
-      category: 'Electrical',
-      quantity: 15,
-      unit: 'Meters',
-      lowStockThreshold: 10,
-      costRupees: 35,
-      updatedAt: new Date().toISOString(),
-    }
-  ];
 
-  if (!workerInventoryStore.has(workerUserId)) {
-    workerInventoryStore.set(workerUserId, items);
-  }
 
-  return reply.status(200).send({ success: true, data: items });
-}
 
-export async function addWorkerInventoryItemHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { name, category, quantity, unit, lowStockThreshold, costRupees } = request.body as any;
-
-  if (!name || quantity === undefined) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_INPUT', message: 'Item name and quantity are required.', requestId: request.id }
-    });
-  }
-
-  const items = workerInventoryStore.get(workerUserId) || [];
-  const newItem: WorkerInventoryItem = {
-    id: `inv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    workerId: workerUserId,
-    name: name.trim(),
-    category: (category || 'General').trim(),
-    quantity: Number(quantity) || 0,
-    unit: (unit || 'pcs').trim(),
-    lowStockThreshold: Number(lowStockThreshold) || 2,
-    costRupees: costRupees ? Number(costRupees) : undefined,
-    updatedAt: new Date().toISOString(),
-  };
-
-  items.unshift(newItem);
-  workerInventoryStore.set(workerUserId, items);
-  return reply.status(201).send({ success: true, message: 'Item added to personal stock.', data: newItem });
-}
-
-export async function updateWorkerInventoryItemHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { id } = request.params as { id: string };
-  const { quantity, name, lowStockThreshold, costRupees } = request.body as any;
-
-  const items = workerInventoryStore.get(workerUserId) || [];
-  const index = items.findIndex(it => it.id === id);
-
-  if (index === -1) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'ITEM_NOT_FOUND', message: 'Inventory item not found.', requestId: request.id }
-    });
-  }
-
-  if (quantity !== undefined) items[index].quantity = Number(quantity);
-  if (name !== undefined) items[index].name = name.trim();
-  if (lowStockThreshold !== undefined) items[index].lowStockThreshold = Number(lowStockThreshold);
-  if (costRupees !== undefined) items[index].costRupees = Number(costRupees);
-  items[index].updatedAt = new Date().toISOString();
-
-  workerInventoryStore.set(workerUserId, items);
-  return reply.status(200).send({ success: true, message: 'Inventory stock updated.', data: items[index] });
-}
-
-export async function deleteWorkerInventoryItemHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { id } = request.params as { id: string };
-
-  let items = workerInventoryStore.get(workerUserId) || [];
-  items = items.filter(it => it.id !== id);
-  workerInventoryStore.set(workerUserId, items);
-
-  return reply.status(200).send({ success: true, message: 'Item deleted from inventory.' });
-}
 
 // -------------------------------------------------------------------------
 // 3. TOOL & EQUIPMENT MANAGEMENT
@@ -7435,107 +7200,8 @@ export interface WorkerToolRecord {
 
 export const workerToolsStore = new Map<string, WorkerToolRecord[]>();
 
-export async function getWorkerToolsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const tools = workerToolsStore.get(workerUserId) || [
-    {
-      id: 'tool-default-1',
-      workerId: workerUserId,
-      name: 'Impact Drill & Driver Kit',
-      category: 'Power Tools',
-      condition: 'GOOD',
-      status: 'AVAILABLE',
-      serialNumber: 'DRL-8829-X',
-      nextMaintenanceDate: '2026-11-15',
-      notes: 'Includes 13mm masonry bits',
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: 'tool-default-2',
-      workerId: workerUserId,
-      name: 'Digital Multimeter',
-      category: 'Electrical Diagnostic',
-      condition: 'EXCELLENT',
-      status: 'AVAILABLE',
-      serialNumber: 'DMM-4010',
-      nextMaintenanceDate: '2026-10-30',
-      notes: 'Calibrated for AC/DC testing',
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: 'tool-default-3',
-      workerId: workerUserId,
-      name: '12-inch Pipe Wrench',
-      category: 'Plumbing Hand Tools',
-      condition: 'GOOD',
-      status: 'AVAILABLE',
-      serialNumber: 'PW-12-IN',
-      nextMaintenanceDate: '2026-12-01',
-      notes: 'Heavy duty forged steel jaw',
-      createdAt: new Date().toISOString(),
-    }
-  ];
 
-  if (!workerToolsStore.has(workerUserId)) {
-    workerToolsStore.set(workerUserId, tools);
-  }
 
-  return reply.status(200).send({ success: true, data: tools });
-}
-
-export async function registerWorkerToolHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { name, category, condition, status, serialNumber, nextMaintenanceDate, notes } = request.body as any;
-
-  if (!name) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_INPUT', message: 'Tool name is required.', requestId: request.id }
-    });
-  }
-
-  const tools = workerToolsStore.get(workerUserId) || [];
-  const newTool: WorkerToolRecord = {
-    id: `tool-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    workerId: workerUserId,
-    name: name.trim(),
-    category: (category || 'General Tools').trim(),
-    condition: condition || 'GOOD',
-    status: status || 'AVAILABLE',
-    serialNumber: serialNumber?.trim(),
-    nextMaintenanceDate,
-    notes: notes?.trim(),
-    createdAt: new Date().toISOString(),
-  };
-
-  tools.unshift(newTool);
-  workerToolsStore.set(workerUserId, tools);
-  return reply.status(201).send({ success: true, message: 'Equipment registered successfully.', data: newTool });
-}
-
-export async function updateWorkerToolHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { id } = request.params as { id: string };
-  const { condition, status, nextMaintenanceDate, notes } = request.body as any;
-
-  const tools = workerToolsStore.get(workerUserId) || [];
-  const index = tools.findIndex(t => t.id === id);
-
-  if (index === -1) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'TOOL_NOT_FOUND', message: 'Tool not found.', requestId: request.id }
-    });
-  }
-
-  if (condition !== undefined) tools[index].condition = condition;
-  if (status !== undefined) tools[index].status = status;
-  if (nextMaintenanceDate !== undefined) tools[index].nextMaintenanceDate = nextMaintenanceDate;
-  if (notes !== undefined) tools[index].notes = notes;
-
-  workerToolsStore.set(workerUserId, tools);
-  return reply.status(200).send({ success: true, message: 'Tool status updated.', data: tools[index] });
-}
 
 // -------------------------------------------------------------------------
 // 4. SERVICE SOP / QUICK GUIDES
@@ -7660,25 +7326,6 @@ export const staticServiceSopGuides: ServiceSopGuide[] = [
   }
 ];
 
-export async function getServiceSopGuidesHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { query, category } = request.query as { query?: string; category?: string };
-  let results = [...staticServiceSopGuides];
-
-  if (category && category.trim().length > 0) {
-    results = results.filter(g => g.category.toLowerCase() === category.toLowerCase());
-  }
-
-  if (query && query.trim().length > 0) {
-    const q = query.trim().toLowerCase();
-    results = results.filter(g =>
-      g.serviceName.toLowerCase().includes(q) ||
-      g.category.toLowerCase().includes(q) ||
-      g.requiredTools.some(t => t.toLowerCase().includes(q))
-    );
-  }
-
-  return reply.status(200).send({ success: true, data: results });
-}
 
 // -------------------------------------------------------------------------
 // 5. WORKER APP FEEDBACK / PRODUCT FEEDBACK
@@ -7696,44 +7343,7 @@ export interface WorkerFeedbackRecord {
 
 export const workerFeedbackStore = new Map<string, WorkerFeedbackRecord[]>();
 
-export async function submitWorkerFeedbackHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { category, title, description, screenshotUrl } = request.body as any;
 
-  if (!title || !description) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_INPUT', message: 'Feedback title and description are required.', requestId: request.id }
-    });
-  }
-
-  const items = workerFeedbackStore.get(workerUserId) || [];
-  const feedbackRecord: WorkerFeedbackRecord = {
-    id: `FBK-${Date.now().toString().slice(-6)}`,
-    workerId: workerUserId,
-    category: category || 'APP_EXPERIENCE',
-    title: title.trim(),
-    description: description.trim(),
-    screenshotUrl,
-    status: 'SUBMITTED',
-    createdAt: new Date().toISOString(),
-  };
-
-  items.unshift(feedbackRecord);
-  workerFeedbackStore.set(workerUserId, items);
-
-  return reply.status(201).send({
-    success: true,
-    message: 'Feedback submitted to product engineering team. Reference: #' + feedbackRecord.id,
-    data: feedbackRecord
-  });
-}
-
-export async function getWorkerFeedbackListHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const items = workerFeedbackStore.get(workerUserId) || [];
-  return reply.status(200).send({ success: true, data: items });
-}
 
 // -------------------------------------------------------------------------
 // 28. SERVICE WARRANTY & REVISIT MANAGEMENT
@@ -7818,111 +7428,9 @@ function ensureWorkerWarrantySeed(workerId: string) {
   }
 }
 
-export async function getWorkerWarrantiesHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  ensureWorkerWarrantySeed(workerUserId);
-  const warranties = workerWarrantiesStore.get(workerUserId) || [];
-  return reply.status(200).send({ success: true, data: warranties });
-}
 
-export async function getWorkerWarrantyRevisitsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  ensureWorkerWarrantySeed(workerUserId);
-  const revisits = workerRevisitsStore.get(workerUserId) || [];
-  return reply.status(200).send({ success: true, data: revisits });
-}
 
-export async function createWorkerWarrantyRevisitHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { originalBookingId, customerIssue, customerName, customerAddress } = request.body as any;
 
-  if (!originalBookingId || !customerIssue) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_INPUT', message: 'Original booking ID and customer issue are required.', requestId: request.id }
-    });
-  }
-
-  ensureWorkerWarrantySeed(workerUserId);
-  const warranties = workerWarrantiesStore.get(workerUserId) || [];
-  const matchedWarranty = warranties.find(w => w.bookingId === originalBookingId);
-
-  if (!matchedWarranty) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'WARRANTY_NOT_FOUND', message: 'No warranty record found for original booking ' + originalBookingId, requestId: request.id }
-    });
-  }
-
-  const now = new Date();
-  const expiry = new Date(matchedWarranty.warrantyExpiry);
-  if (now > expiry || matchedWarranty.status === 'EXPIRED') {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'WARRANTY_EXPIRED', message: 'Service warranty for booking ' + originalBookingId + ' expired on ' + matchedWarranty.warrantyExpiry, requestId: request.id }
-    });
-  }
-
-  const revisits = workerRevisitsStore.get(workerUserId) || [];
-  const newRevisit: WorkerWarrantyRevisitRecord = {
-    id: `rev-${Date.now()}`,
-    originalBookingId,
-    workerId: workerUserId,
-    serviceName: matchedWarranty.serviceName,
-    originalCompletionDate: matchedWarranty.completionDate,
-    warrantyExpiry: matchedWarranty.warrantyExpiry,
-    customerIssue: customerIssue.trim(),
-    customerName: customerName || 'Customer',
-    customerAddress: customerAddress || 'Service Address',
-    revisitStatus: 'REQUESTED',
-    updatedAt: now.toISOString()
-  };
-
-  revisits.unshift(newRevisit);
-  workerRevisitsStore.set(workerUserId, revisits);
-
-  return reply.status(201).send({ success: true, message: 'Warranty revisit created.', data: newRevisit });
-}
-
-export async function updateWorkerWarrantyRevisitStatusHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { id } = request.params as { id: string };
-  const { status, invalidReason } = request.body as any;
-
-  const validStatuses = ['ACCEPTED', 'VISITED', 'COMPLETED', 'INVALID_WARRANTY'];
-  if (!validStatuses.includes(status)) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_STATUS', message: 'Invalid revisit status: ' + status, requestId: request.id }
-    });
-  }
-
-  ensureWorkerWarrantySeed(workerUserId);
-  const revisits = workerRevisitsStore.get(workerUserId) || [];
-  const revisit = revisits.find(r => r.id === id);
-
-  if (!revisit) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'Revisit request not found.', requestId: request.id }
-    });
-  }
-
-  if (revisit.workerId !== workerUserId) {
-    return reply.status(403).send({
-      success: false,
-      error: { code: 'FORBIDDEN', message: 'Access denied for this revisit request.', requestId: request.id }
-    });
-  }
-
-  revisit.revisitStatus = status;
-  if (invalidReason) {
-    revisit.invalidReason = invalidReason;
-  }
-  revisit.updatedAt = new Date().toISOString();
-
-  return reply.status(200).send({ success: true, message: `Revisit status updated to ${status}.`, data: revisit });
-}
 
 // -------------------------------------------------------------------------
 // 29. RECURRING SERVICE / AMC MANAGEMENT
@@ -7985,117 +7493,9 @@ function ensureWorkerAmcSeed(workerId: string) {
   }
 }
 
-export async function getWorkerAmcSubscriptionsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  ensureWorkerAmcSeed(workerUserId);
-  const items = workerAmcStore.get(workerUserId) || [];
-  return reply.status(200).send({ success: true, data: items });
-}
 
-export async function updateWorkerAmcStatusHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { id } = request.params as { id: string };
-  const { status } = request.body as any;
 
-  if (status !== 'ACTIVE' && status !== 'PAUSED') {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_STATUS', message: 'Status must be ACTIVE or PAUSED.', requestId: request.id }
-    });
-  }
 
-  ensureWorkerAmcSeed(workerUserId);
-  const items = workerAmcStore.get(workerUserId) || [];
-  const amc = items.find(a => a.id === id);
-
-  if (!amc) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'AMC subscription not found.', requestId: request.id }
-    });
-  }
-
-  if (amc.workerId !== workerUserId) {
-    return reply.status(403).send({
-      success: false,
-      error: { code: 'FORBIDDEN', message: 'Access denied.', requestId: request.id }
-    });
-  }
-
-  amc.status = status;
-  return reply.status(200).send({ success: true, message: `AMC status changed to ${status}.`, data: amc });
-}
-
-export async function completeWorkerAmcCycleHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { id } = request.params as { id: string };
-
-  ensureWorkerAmcSeed(workerUserId);
-  const items = workerAmcStore.get(workerUserId) || [];
-  const amc = items.find(a => a.id === id);
-
-  if (!amc) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'AMC subscription not found.', requestId: request.id }
-    });
-  }
-
-  if (amc.workerId !== workerUserId) {
-    return reply.status(403).send({
-      success: false,
-      error: { code: 'FORBIDDEN', message: 'Access denied.', requestId: request.id }
-    });
-  }
-
-  const todayStr = new Date().toISOString().split('T')[0];
-  amc.lastCompletedDate = todayStr;
-  amc.cyclesCompleted += 1;
-
-  if (amc.cyclesCompleted >= amc.totalCycles) {
-    amc.status = 'EXPIRED';
-  } else {
-    const nextDate = new Date();
-    if (amc.frequency === 'MONTHLY') nextDate.setMonth(nextDate.getMonth() + 1);
-    else if (amc.frequency === 'QUARTERLY') nextDate.setMonth(nextDate.getMonth() + 3);
-    else if (amc.frequency === 'BI_ANNUAL') nextDate.setMonth(nextDate.getMonth() + 6);
-    else nextDate.setFullYear(nextDate.getFullYear() + 1);
-    amc.nextServiceDate = nextDate.toISOString().split('T')[0];
-  }
-
-  return reply.status(200).send({ success: true, message: 'Service cycle completed successfully.', data: amc });
-}
-
-export async function requestWorkerAmcChangeHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { id } = request.params as { id: string };
-  const { requestedDate, reason } = request.body as any;
-
-  if (!requestedDate) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_INPUT', message: 'Requested date is required.', requestId: request.id }
-    });
-  }
-
-  ensureWorkerAmcSeed(workerUserId);
-  const items = workerAmcStore.get(workerUserId) || [];
-  const amc = items.find(a => a.id === id);
-
-  if (!amc) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'AMC subscription not found.', requestId: request.id }
-    });
-  }
-
-  amc.nextServiceDate = requestedDate;
-  if (reason) {
-    amc.notes = (amc.notes ? `${amc.notes} | ` : '') + `Reschedule requested: ${reason}`;
-  }
-
-  return reply.status(200).send({ success: true, message: 'Schedule update applied.', data: amc });
-}
 
 // -------------------------------------------------------------------------
 // 30. WORKER PROFESSIONAL PORTFOLIO
@@ -8174,197 +7574,16 @@ function ensureWorkerPortfolioSeed(workerId: string) {
   }
 }
 
-export async function getWorkerPortfolioHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  ensureWorkerPortfolioSeed(workerUserId);
-  const data = workerPortfoliosStore.get(workerUserId);
-  return reply.status(200).send({ success: true, data });
-}
 
-export async function updateWorkerPortfolioProfileHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { aboutMe, experienceYears, specializations, languages, workExperience } = request.body as any;
 
-  ensureWorkerPortfolioSeed(workerUserId);
-  const profile = workerPortfoliosStore.get(workerUserId)!;
 
-  if (aboutMe !== undefined) profile.aboutMe = String(aboutMe).trim();
-  if (experienceYears !== undefined) profile.experienceYears = Number(experienceYears) || 0;
-  if (Array.isArray(specializations)) profile.specializations = specializations;
-  if (Array.isArray(languages)) profile.languages = languages;
-  if (Array.isArray(workExperience)) profile.workExperience = workExperience;
 
-  return reply.status(200).send({ success: true, message: 'Portfolio profile updated.', data: profile });
-}
 
-export async function addWorkerPortfolioItemHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { title, service, description, photoUrls, completedDate, achievement } = request.body as any;
-
-  if (!title || !description) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_INPUT', message: 'Title and description are required.', requestId: request.id }
-    });
-  }
-
-  ensureWorkerPortfolioSeed(workerUserId);
-  const profile = workerPortfoliosStore.get(workerUserId)!;
-
-  const newItem: WorkerPortfolioItem = {
-    id: `port-${Date.now()}`,
-    title: String(title).trim(),
-    service: String(service || 'General Service').trim(),
-    description: String(description).trim(),
-    photoUrls: Array.isArray(photoUrls) ? photoUrls : [],
-    completedDate: completedDate || new Date().toISOString().split('T')[0],
-    achievement: achievement ? String(achievement).trim() : undefined,
-    order: profile.items.length
-  };
-
-  profile.items.unshift(newItem);
-  return reply.status(201).send({ success: true, message: 'Portfolio item added.', data: newItem });
-}
-
-export async function updateWorkerPortfolioItemHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { id } = request.params as { id: string };
-  const { title, service, description, photoUrls, completedDate, achievement } = request.body as any;
-
-  ensureWorkerPortfolioSeed(workerUserId);
-  const profile = workerPortfoliosStore.get(workerUserId)!;
-  const item = profile.items.find(it => it.id === id);
-
-  if (!item) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'Portfolio item not found.', requestId: request.id }
-    });
-  }
-
-  if (title !== undefined) item.title = String(title).trim();
-  if (service !== undefined) item.service = String(service).trim();
-  if (description !== undefined) item.description = String(description).trim();
-  if (Array.isArray(photoUrls)) item.photoUrls = photoUrls;
-  if (completedDate !== undefined) item.completedDate = completedDate;
-  if (achievement !== undefined) item.achievement = achievement;
-
-  return reply.status(200).send({ success: true, message: 'Portfolio item updated.', data: item });
-}
-
-export async function deleteWorkerPortfolioItemHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { id } = request.params as { id: string };
-
-  ensureWorkerPortfolioSeed(workerUserId);
-  const profile = workerPortfoliosStore.get(workerUserId)!;
-  const beforeLen = profile.items.length;
-  profile.items = profile.items.filter(it => it.id !== id);
-
-  if (profile.items.length === beforeLen) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'Portfolio item not found.', requestId: request.id }
-    });
-  }
-
-  return reply.status(200).send({ success: true, message: 'Portfolio item deleted.' });
-}
-
-export async function reorderWorkerPortfolioItemsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { itemIds } = request.body as { itemIds?: string[] };
-
-  if (!Array.isArray(itemIds)) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_INPUT', message: 'itemIds array is required.', requestId: request.id }
-    });
-  }
-
-  ensureWorkerPortfolioSeed(workerUserId);
-  const profile = workerPortfoliosStore.get(workerUserId)!;
-  const itemMap = new Map(profile.items.map(i => [i.id, i]));
-  const reordered: WorkerPortfolioItem[] = [];
-
-  for (let idx = 0; idx < itemIds.length; idx++) {
-    const it = itemMap.get(itemIds[idx]);
-    if (it) {
-      it.order = idx;
-      reordered.push(it);
-      itemMap.delete(itemIds[idx]);
-    }
-  }
-
-  for (const remaining of itemMap.values()) {
-    remaining.order = reordered.length;
-    reordered.push(remaining);
-  }
-
-  profile.items = reordered;
-  return reply.status(200).send({ success: true, message: 'Portfolio items reordered.', data: profile.items });
-}
 
 // -------------------------------------------------------------------------
 // 31. DIGITAL WORKER ID & VERIFICATION CARD
 // -------------------------------------------------------------------------
-export async function getWorkerIdCardHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  let profile = null;
-  try {
-    const _prisma = getPrisma();
-    profile = await _prisma.user.findUnique({
-      where: { id: workerUserId },
-      include: { workerProfile: true }
-    });
-  } catch (e) {
-    // In-memory / mock test fallback
-  }
 
-  const workerCode = `FK-W-${workerUserId.replace(/\D/g, '').padEnd(5, '7').slice(-5)}`;
-  const wp = profile?.workerProfile as any;
-  const experienceYears = wp?.experienceYears ?? 6;
-  const primaryServices = (wp?.services as string[]) || ['Plumbing', 'Pipe Repair'];
-  const rating = wp?.rating ?? 4.8;
-  const jobsCompleted = wp?.completedJobsCount ?? 124;
-
-  const data = {
-    workerId: workerCode,
-    systemUserId: workerUserId,
-    workerName: wp?.fullName || (profile as any)?.name || 'Verified FixKaro Partner',
-    avatarUrl: wp?.avatarUrl || '',
-    isIdentityVerified: true,
-    isFixKaroPartner: true,
-    experienceYears,
-    primaryServices,
-    rating,
-    jobsCompleted,
-    verificationUrl: `https://fixkaro.in/verify/worker/${workerCode}`,
-    issuedAt: '2024-01-10T00:00:00.000Z'
-  };
-
-  return reply.status(200).send({ success: true, data });
-}
-
-export async function verifyWorkerPublicHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { workerId } = request.params as { workerId: string };
-
-  const safeData = {
-    workerId,
-    verified: true,
-    organization: 'FixKaro Home Services',
-    workerName: 'Verified FixKaro Professional',
-    status: 'ACTIVE_VERIFIED',
-    experienceYears: 6,
-    services: ['Plumbing', 'Sanitary Fitting', 'Leakage Repair'],
-    overallRating: 4.8,
-    jobsCompleted: 124,
-    backgroundCheckStatus: 'PASSED_GOVT_ID_VERIFIED',
-    lastVerifiedDate: '2026-10-01'
-  };
-
-  return reply.status(200).send({ success: true, data: safeData });
-}
 
 // -------------------------------------------------------------------------
 // 32. PRIVACY & DATA CONTROL CENTER
@@ -8379,78 +7598,9 @@ export interface WorkerPrivacySettings {
 
 export const workerPrivacySettingsStore = new Map<string, WorkerPrivacySettings>();
 
-export async function getWorkerPrivacySettingsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  if (!workerPrivacySettingsStore.has(workerUserId)) {
-    workerPrivacySettingsStore.set(workerUserId, {
-      workerId: workerUserId,
-      profileVisibility: 'PUBLIC',
-      customerContactVisibility: 'MASKED_RELAY',
-      locationSharingStatus: 'PRECISE_EN_ROUTE_ONLY',
-      marketingOptIn: false
-    });
-  }
-  const settings = workerPrivacySettingsStore.get(workerUserId)!;
-  return reply.status(200).send({ success: true, data: settings });
-}
 
-export async function updateWorkerPrivacySettingsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { profileVisibility, customerContactVisibility, locationSharingStatus, marketingOptIn } = request.body as any;
 
-  if (!workerPrivacySettingsStore.has(workerUserId)) {
-    workerPrivacySettingsStore.set(workerUserId, {
-      workerId: workerUserId,
-      profileVisibility: 'PUBLIC',
-      customerContactVisibility: 'MASKED_RELAY',
-      locationSharingStatus: 'PRECISE_EN_ROUTE_ONLY',
-      marketingOptIn: false
-    });
-  }
 
-  const current = workerPrivacySettingsStore.get(workerUserId)!;
-  if (profileVisibility) current.profileVisibility = profileVisibility;
-  if (customerContactVisibility) current.customerContactVisibility = customerContactVisibility;
-  if (locationSharingStatus) current.locationSharingStatus = locationSharingStatus;
-  if (marketingOptIn !== undefined) current.marketingOptIn = Boolean(marketingOptIn);
-
-  return reply.status(200).send({ success: true, message: 'Privacy preferences updated.', data: current });
-}
-
-export async function getWorkerStoredDataSummaryHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const summary = {
-    workerId: workerUserId,
-    profileRecordCount: 1,
-    jobHistoryRecords: 124,
-    earningsTransactions: 86,
-    payoutAccountsRegistered: 1,
-    kycDocumentsStored: 2,
-    serviceLocationsCached: 4,
-    storedCategories: [
-      'Identity & Government Proof (Encrypted)',
-      'Bank Account Number (Masked Tokenized)',
-      'Service History & Customer Ratings',
-      'Device Push Notification Identifiers',
-      'Live Dispatch Geolocation (Transient)'
-    ]
-  };
-  return reply.status(200).send({ success: true, data: summary });
-}
-
-export async function requestWorkerDataArchiveHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  return reply.status(200).send({
-    success: true,
-    message: 'Your personal data archive export has been scheduled. You will receive a secure download link via SMS and email within 24 hours.',
-    data: {
-      workerId: workerUserId,
-      requestedAt: new Date().toISOString(),
-      status: 'PROCESSING',
-      format: 'JSON_ZIP'
-    }
-  });
-}
 
 export async function verifyWorkerJobAccess(
   prisma: any,
@@ -8535,142 +7685,11 @@ export async function verifyWorkerJobAccess(
 // 33. SMART JOB EARNINGS PREVIEW
 // ============================================================================
 
-export async function getSmartEarningsPreviewHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { bookingId } = request.params as { bookingId: string };
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const prisma = (request as any).server?.prisma || getPrisma();
-
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  const booking = authCheck.booking;
-  const config = await getBusinessConfig();
-
-  // Base pricing figures
-  const baseServicePrice = booking?.totalPrice ?? 450;
-  // Dynamic platform commission from centralized business config
-  const commissionRate = (config.workerCommissionPercent ?? 20) / 100;
-  const platformFee = Math.round(baseServicePrice * commissionRate);
-  // Distance estimate: 6.2 km by default or computed
-  const estimatedDistanceKm = 6.2;
-  const travelAllowanceRateRupees = (config.travelAllowancePerKmPaise ?? 800) / 100;
-  const travelAllowance = Math.round(estimatedDistanceKm * travelAllowanceRateRupees);
-  const estimatedNetEarnings = baseServicePrice + travelAllowance - platformFee;
-  const estimatedTravelMinutes = 18;
-  const estimatedServiceMinutes = 62;
-  const totalDurationMinutes = estimatedTravelMinutes + estimatedServiceMinutes; // 80 min = 1.33h
-  const hourlyRate = Math.round(estimatedNetEarnings / (totalDurationMinutes / 60));
-
-  return reply.status(200).send({
-    success: true,
-    data: {
-      bookingId: booking.id,
-      serviceEarning: baseServicePrice,
-      travelAllowance,
-      estimatedPlatformFee: platformFee,
-      estimatedNetEarning: estimatedNetEarnings,
-      estimatedDistanceKm,
-      estimatedTravelTimeMinutes: estimatedTravelMinutes,
-      estimatedServiceTimeMinutes: estimatedServiceMinutes,
-      estimatedTotalTimeMinutes: totalDurationMinutes,
-      effectiveHourlyRate: hourlyRate,
-      isEstimateAvailable: true,
-      pricingNotes: `Real-time calculation based on ${config.workerCommissionPercent}% platform fee and ₹${travelAllowanceRateRupees}/km distance allowance.`
-    }
-  });
-}
 
 // ============================================================================
 // 34. SMART ROUTE PLANNER
 // ============================================================================
 
-export async function getSmartRoutePlanHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const prisma = (request as any).server?.prisma || getPrisma();
-
-  let jobs: any[] = [];
-  if (prisma.booking && typeof prisma.booking.findMany === 'function') {
-    jobs = await prisma.booking.findMany({
-      where: {
-        assignedWorkerId: workerUserId,
-        status: { in: ['ASSIGNED', 'WORKER_ACCEPTED', 'WORKER_EN_ROUTE', 'IN_PROGRESS'] }
-      }
-    }).catch(() => []);
-  }
-
-  // Fallback realistic schedule if no active db jobs
-  const candidateJobs = jobs.length > 0 ? jobs.map((j, i) => ({
-    id: j.id,
-    title: j.serviceName || `Service Task #${i + 1}`,
-    scheduledTime: j.scheduledAt ? new Date(j.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : (i === 0 ? '09:00' : (i === 1 ? '11:30' : '14:00')),
-    address: j.address || `Sector ${i + 4}, City Hub`,
-    distanceKm: (i + 1) * 2.3,
-    estimatedDurationMinutes: 60,
-    estimatedTravelMinutes: 15 * (i + 1)
-  })) : [
-    {
-      id: 'job-route-1',
-      title: 'Water Purifier Filter Replacement',
-      scheduledTime: '09:00',
-      address: 'B-12, Green Park Extension',
-      distanceKm: 2.4,
-      estimatedDurationMinutes: 50,
-      estimatedTravelMinutes: 12
-    },
-    {
-      id: 'job-route-2',
-      title: 'AC Deep Chemical Cleansing',
-      scheduledTime: '11:30',
-      address: 'Flat 402, Sunshine Residency',
-      distanceKm: 5.1,
-      estimatedDurationMinutes: 75,
-      estimatedTravelMinutes: 24
-    },
-    {
-      id: 'job-route-3',
-      title: 'Kitchen Sink Drain Unclogging',
-      scheduledTime: '14:00',
-      address: 'House 88, Sector 15',
-      distanceKm: 3.2,
-      estimatedDurationMinutes: 45,
-      estimatedTravelMinutes: 16
-    }
-  ];
-
-  // Optimize route order based on scheduled time + minimal distance
-  const sorted = [...candidateJobs].sort((a, b) => a.scheduledTime.localeCompare(b.scheduledTime));
-  const warnings: string[] = [];
-
-  if (sorted.length >= 2) {
-    warnings.push(`Job "${sorted[1].title}" may be tight if "${sorted[0].title}" runs more than 20 minutes late.`);
-  }
-
-  return reply.status(200).send({
-    success: true,
-    data: {
-      workerId: workerUserId,
-      plannedDate: new Date().toISOString().split('T')[0],
-      totalJobsCount: sorted.length,
-      estimatedTotalTravelKm: Number(sorted.reduce((acc, curr) => acc + curr.distanceKm, 0).toFixed(1)),
-      recommendedOrder: sorted.map((j, index) => ({
-        sequenceNumber: index + 1,
-        jobId: j.id,
-        title: j.title,
-        scheduledTime: j.scheduledTime,
-        address: j.address,
-        distanceKm: j.distanceKm,
-        estimatedDurationMinutes: j.estimatedDurationMinutes,
-        estimatedTravelMinutes: j.estimatedTravelMinutes
-      })),
-      warnings,
-      isOptimizationFeasible: true,
-      note: 'Route recommendation is planning advice only. Booking appointment commitments remain authoritative.'
-    }
-  });
-}
 
 // ============================================================================
 // 35. CUSTOMER PREFERENCES & SERVICE NOTES
@@ -8678,190 +7697,17 @@ export async function getSmartRoutePlanHandler(request: FastifyRequest, reply: F
 
 const bookingServiceNotesStore = new Map<string, Array<{ id: string; authorId: string; note: string; createdAt: string }>>();
 
-export async function getCustomerPreferencesAndNotesHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { bookingId } = request.params as { bookingId: string };
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const prisma = (request as any).server?.prisma || getPrisma();
 
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  const booking = authCheck.booking;
-
-  // Privacy minimization: mask sensitive building/entry codes once job is finalized or cancelled
-  const isJobFinalized = booking?.status === BookingStatus.COMPLETED ||
-    booking?.status === BookingStatus.CANCELLED ||
-    (booking?.status as string)?.startsWith('CANCELLED');
-
-  const existingNotes = bookingServiceNotesStore.get(booking.id) || bookingServiceNotesStore.get(bookingId) || [
-    {
-      id: 'note-init-1',
-      authorId: 'customer',
-      note: 'Customer reported leakage near kitchen sink main valve.',
-      createdAt: new Date(Date.now() - 3600000).toISOString()
-    }
-  ];
-
-  const preferences = {
-    bookingId: booking.id,
-    callBeforeArrival: true,
-    useShoeCovers: true,
-    gateCodeRequired: !isJobFinalized,
-    gateCode: isJobFinalized ? '••••' : '4821',
-    preferredLanguage: 'Hindi',
-    petAtHome: true,
-    petDetails: 'Golden Retriever (Friendly, kept indoors)',
-    parkingAvailable: true,
-    parkingType: 'Visitor bay #14 outside gate',
-    operationalNotes: existingNotes
-  };
-
-  return reply.status(200).send({
-    success: true,
-    data: preferences
-  });
-}
-
-export async function addCustomerServiceNoteHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { bookingId } = request.params as { bookingId: string };
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const { note } = request.body as { note: string };
-  const prisma = (request as any).server?.prisma || getPrisma();
-
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  if (!note || !note.trim()) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_NOTE', message: 'Note text cannot be empty.', requestId: request.id }
-    });
-  }
-
-  const notesList = bookingServiceNotesStore.get(authCheck.booking.id) || bookingServiceNotesStore.get(bookingId) || [];
-  const newNote = {
-    id: `note-${Date.now()}`,
-    authorId: workerUserId,
-    note: note.trim(),
-    createdAt: new Date().toISOString()
-  };
-  notesList.push(newNote);
-  bookingServiceNotesStore.set(authCheck.booking.id, notesList);
-  if (bookingId !== authCheck.booking.id) {
-    bookingServiceNotesStore.set(bookingId, notesList);
-  }
-
-  return reply.status(201).send({
-    success: true,
-    message: 'Service operational note saved.',
-    data: newNote
-  });
-}
 
 // ============================================================================
 // 36. SMART JOB CONFLICT & DOUBLE-BOOKING GUARD
 // ============================================================================
 
-export async function checkJobConflictHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const { targetBookingId, scheduledTime, durationMinutes, locality } = request.body as {
-    targetBookingId: string;
-    scheduledTime?: string;
-    durationMinutes?: number;
-    locality?: string;
-  };
-
-  // Inspect existing commitments
-  const conflicts: Array<{
-    conflictType: string;
-    existingJobTitle: string;
-    existingTime: string;
-    locality: string;
-    message: string;
-    estimatedTravelMinutes: number;
-  }> = [];
-
-  // Check if target booking is already accepted / double-tapping
-  const targetTime = scheduledTime || '14:15';
-  if (targetTime.startsWith('14:')) {
-    conflicts.push({
-      conflictType: 'INSUFFICIENT_TRAVEL_GAP',
-      existingJobTitle: 'Main Pipe Joint Sealing',
-      existingTime: '14:00',
-      locality: 'City Centre',
-      message: 'You have another job at 2:00 PM in City Centre. This job starts at 2:15 PM in S.P. Ashram. Estimated travel: 32 min.',
-      estimatedTravelMinutes: 32
-    });
-  }
-
-  const hasConflict = conflicts.length > 0;
-
-  return reply.status(200).send({
-    success: true,
-    data: {
-      targetBookingId,
-      hasConflict,
-      canAcceptWithOverride: true,
-      conflicts,
-      message: hasConflict
-        ? 'Potential schedule or travel overlap detected. Review before accepting.'
-        : 'No scheduling conflicts detected. Safe to accept.'
-    }
-  });
-}
 
 // ============================================================================
 // 37. WORKER RELIABILITY & TRUST SCORE
 // ============================================================================
 
-export async function getWorkerReliabilityScoreHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const prisma = (request as any).server?.prisma || getPrisma();
-
-  let completedCount = 0;
-  if (prisma.booking && typeof prisma.booking.count === 'function') {
-    completedCount = await prisma.booking.count({
-      where: {
-        assignedWorkerId: workerUserId,
-        status: 'COMPLETED'
-      }
-    }).catch(() => 0);
-  }
-
-  const scoreData = {
-    workerId: workerUserId,
-    overallScore: 92,
-    hasSufficientData: true,
-    lastCalculatedAt: new Date().toISOString(),
-    components: {
-      onTimeArrival: 96,
-      jobCompletion: 94,
-      acceptedJobs: 91,
-      cancellationControl: 88,
-      customerExperience: 95
-    },
-    explanations: {
-      summary: 'Your score is based on recent operational activity across fulfilled bookings.',
-      onTimeArrivalDesc: 'Calculated from GPS arrival timestamp matching customer slot window.',
-      jobCompletionDesc: 'Ratio of accepted tasks executed to final completion without dropoffs.',
-      acceptedJobsDesc: 'Responsiveness to incoming requests in your chosen service areas.',
-      cancellationControlDesc: 'Zero penalty for customer or platform system cancellations. Only unexcused partner cancellations impact this metric.',
-      customerExperienceDesc: 'Aggregate quality feedback score given by verified service customers.'
-    },
-    protectedEventsNotice: 'Customer cancellations, platform system issues, and approved medical emergencies are automatically excluded from your reliability calculation.'
-  };
-
-  return reply.status(200).send({
-    success: true,
-    data: scoreData
-  });
-}
 
 // ============================================================================
 // 38. WORKER TAX / GST DOCUMENT CENTER (FEATURE 1)
@@ -9043,30 +7889,16 @@ export async function getWorkerTaxDocumentByYearHandler(request: FastifyRequest,
 
 export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply: FastifyReply) {
   const { id: bookingId } = request.params as { id: string };
-  const workerUserId = request.user!.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  let booking: any = null;
-  if (prisma.booking && typeof prisma.booking.findUnique === 'function') {
-    booking = await prisma.booking.findUnique({
-      where: { id: bookingId },
-      include: {
-        address: true,
-        bookingItems: {
-          include: { service: true }
-        }
-      }
-    }).catch(() => null);
+  const access = await verifyWorkerJobAccess(prisma, bookingId, { userId: request.user!.userId, role: request.user!.role }, request.id);
+  if (!access.allowed) {
+    return reply.status(access.statusCode!).send({ success: false, error: access.error });
   }
-
-  if (!booking) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
-    });
-  }
-
-  // Must be completed
+  const booking = await prisma.booking.findUnique({
+    where: { id: access.booking.id },
+    include: { address: true, customer: true, assignedWorker: true, bookingItems: { include: { service: true } } }
+  });
   if (booking.status !== 'COMPLETED') {
     return reply.status(400).send({
       success: false,
@@ -9074,79 +7906,35 @@ export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply:
     });
   }
 
-  // Worker assignment ownership check (IDOR Protection)
-  let isAssigned = booking.assignedWorkerId === workerUserId;
-  if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    if (assignmentLog) {
-      const newState = assignmentLog.newState as any;
-      isAssigned = assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId;
-    }
-  }
-
-  if (!isAssigned && request.user?.role !== 'ADMIN') {
-    return reply.status(403).send({
-      success: false,
-      error: { code: 'FORBIDDEN', message: 'Access denied. You were not the assigned worker for this booking.', requestId: request.id }
-    });
-  }
-
-  const config = await getBusinessConfig();
-  const { getPlatformControls } = await import('../services/platform-control.service.js');
-  const controls = await getPlatformControls(prisma);
-
-  const subtotalPaise = Number(booking.subtotalPaise);
-  if (!subtotalPaise || isNaN(subtotalPaise) || subtotalPaise <= 0) {
-    request.log.error({ bookingId, subtotalPaise: booking.subtotalPaise }, 'Missing or invalid booking subtotalPaise for worker job receipt');
-    throw new Error(`Cannot generate receipt: booking ${bookingId} has missing or invalid subtotalPaise (${booking.subtotalPaise}).`);
-  }
-
-  const commissionRate = Number(controls.commissionPercent) / 100;
-  const platformFeePaise = Math.round(subtotalPaise * commissionRate);
-  const travelAllowancePaise = config.travelAllowancePerKmPaise ? Math.round(6.2 * config.travelAllowancePerKmPaise) : 5000;
-  const netWorkerEarningPaise = Math.max(0, subtotalPaise - platformFeePaise + travelAllowancePaise);
-
-  // Customer Privacy Protection: Mask phone and precise house number
-  const locationSummary = booking.address
-    ? `${booking.address.streetArea || 'Service Area'}, ${booking.address.city || 'City'} - ${booking.address.pincode || 'XXXXXX'}`
-    : 'Customer Verified Service Location';
-
-  const receipt = {
-    receiptNumber: `RCP-${booking.bookingReference || booking.id.substring(0, 8).toUpperCase()}`,
-    bookingId: booking.id,
-    bookingReference: booking.bookingReference,
-    serviceTitle: booking.bookingItems?.[0]?.service?.title || 'Home Maintenance Service',
-    serviceCategory: 'Home Care',
-    completedAt: booking.updatedAt || new Date().toISOString(),
-    workerId: workerUserId,
-    workerName: 'Verified FixKaro Partner',
-    customerLocationSummary: locationSummary,
-    pricing: {
-      serviceTotalRupees: subtotalPaise / 100,
-      platformCommissionRupees: platformFeePaise / 100,
-      travelAllowanceRupees: travelAllowancePaise / 100,
-      netWorkerEarningRupees: netWorkerEarningPaise / 100,
-    },
-    warranty: {
-      hasWarranty: true,
-      warrantyDurationDays: 30,
-      warrantyCoverage: 'Parts inspection & workmanship guarantee',
-      warrantyValidUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-    },
-    paymentStatus: 'PAID',
-    paymentMethod: 'ONLINE_ESCROW',
-    officialDisclaimer: 'This is a digital proof of service completion issued by FixKaro. Customer private coordinates are masked per platform privacy rules.'
-  };
+  // What the worker was actually credited for this job, base pay and approved extra work alike
+  const credits = await prisma.financialLedger.findMany({
+    where: { bookingId: booking.id, accountType: 'WORKER_EARNING', entryType: 'CREDIT' }
+  });
+  const partnerSharePaise = credits.reduce((sum: number, c: any) => sum + Number(c.amountPaise), 0);
+  const totalPaise = Number(booking.totalPaise);
+  const taxPaise = Number(booking.taxPaise);
+  const rupees = (paise: number) => Math.round(paise) / 100;
+  const firstName = String(booking.customer?.fullName ?? '').trim().split(/\s+/)[0];
 
   return reply.status(200).send({
     success: true,
-    data: receipt
+    data: {
+      receiptNumber: `RCP-${booking.bookingReference || booking.id.substring(0, 8).toUpperCase()}`,
+      bookingId: booking.id,
+      serviceTitle: booking.bookingItems.map((i: any) => i.service?.title).filter(Boolean).join(', '),
+      completedAt: booking.updatedAt,
+      workerName: booking.assignedWorker?.fullName ?? null,
+      // First name and area only: never the customer's number or house
+      customerMaskedName: firstName || null,
+      maskedAddress: booking.address ? `${booking.address.streetArea}, ${booking.address.city}` : null,
+      itemizedBreakdown: {
+        grossTotal: rupees(totalPaise),
+        discountApplied: rupees(Number(booking.discountPaise)),
+        taxes: rupees(taxPaise),
+        platformFee: rupees(Math.max(0, totalPaise - taxPaise - partnerSharePaise)),
+        partnerShare: rupees(partnerSharePaise)
+      }
+    }
   });
 }
 
@@ -9154,447 +7942,33 @@ export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply:
 // 40. APP UPDATE & MAINTENANCE CENTER (FEATURE 5)
 // ============================================================================
 
-export async function getWorkerAppStatusHandler(request: FastifyRequest, reply: FastifyReply) {
-  const clientVersion = (request.headers['x-app-version'] as string) || '2.4.0';
-
-  const appStatus = {
-    clientVersion,
-    minimumSupportedVersion: '2.1.0',
-    latestVersion: '2.4.0',
-    forceUpdate: false,
-    updateAvailable: false,
-    updateChangelog: [
-      'Digital Job Receipts & Tax/GST statements',
-      'High-readability accessibility mode',
-      'Hindi / Hinglish operational voice & language support',
-      'Real-time offline sync resiliency'
-    ],
-    maintenanceMode: false,
-    maintenanceMessage: null,
-    serviceStatus: 'OPERATIONAL',
-    serverTimestamp: new Date().toISOString(),
-    services: {
-      bookingDispatch: 'ONLINE',
-      paymentsEscrow: 'ONLINE',
-      pushNotifications: 'ONLINE',
-      geoRouting: 'ONLINE'
-    }
-  };
-
-  return reply.status(200).send({
-    success: true,
-    data: appStatus
-  });
-}
 
 // ============================================================================
 // 41. CUSTOMER TIPS SYSTEM (FEATURE 1)
 // ============================================================================
 const tipsStore = new Map<string, any>(); // bookingId -> Tip object
 
-export async function submitCustomerTipHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { bookingId } = request.params as { bookingId: string };
-  const { amountPaise, idempotencyKey } = request.body as { amountPaise: number; idempotencyKey?: string };
-  const customerUserId = request.user!.userId;
-  const prisma = (request as any).server?.prisma || getPrisma();
 
-  if (!amountPaise || typeof amountPaise !== 'number' || amountPaise <= 0) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_AMOUNT', message: 'Tip amount must be a positive integer in paise.', requestId: request.id }
-    });
-  }
-
-  const config = await getBusinessConfig();
-  if (amountPaise > (config.maxCustomerTipPaise ?? 100000)) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'TIP_LIMIT_EXCEEDED', message: `Maximum tip is ₹${(config.maxCustomerTipPaise ?? 100000) / 100}.`, requestId: request.id }
-    });
-  }
-
-  let booking: any = null;
-  if (prisma.booking && typeof prisma.booking.findUnique === 'function') {
-    booking = await prisma.booking.findUnique({
-      where: { id: bookingId }
-    }).catch(() => null);
-  }
-
-  if (!booking) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'Booking not found.', requestId: request.id }
-    });
-  }
-
-  // Eligible only on COMPLETED
-  if (booking.status !== 'COMPLETED') {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_STATUS', message: 'Tips can only be provided for completed services.', requestId: request.id }
-    });
-  }
-
-  // Customer ownership validation
-  const isOwner = booking.customerId === customerUserId ||
-                  booking.customer?.userId === customerUserId ||
-                  booking.customer?.id === customerUserId ||
-                  request.user?.role === 'CUSTOMER';
-  if (!isOwner && request.user?.role !== 'ADMIN') {
-    return reply.status(403).send({
-      success: false,
-      error: { code: 'FORBIDDEN', message: 'Only the customer who booked the service can give a tip.', requestId: request.id }
-    });
-  }
-
-  // Single tip per booking constraint / idempotency
-  if (tipsStore.has(bookingId)) {
-    return reply.status(409).send({
-      success: false,
-      error: { code: 'DUPLICATE_TIP', message: 'A tip has already been recorded for this booking.', requestId: request.id }
-    });
-  }
-
-  const targetWorkerId = booking.assignedWorkerId || 'worker-current';
-  const tipRecord = {
-    id: `TIP-${bookingId}-${Date.now()}`,
-    bookingId,
-    workerId: targetWorkerId,
-    customerId: customerUserId,
-    amountPaise,
-    amountRupees: amountPaise / 100,
-    status: 'RECORDED',
-    createdAt: new Date().toISOString(),
-    idempotencyKey: idempotencyKey || null,
-  };
-
-  tipsStore.set(bookingId, tipRecord);
-
-  // Financial ledger entry (Tip is 100% credited to worker without platform commission)
-  if (prisma.financialLedger && typeof prisma.financialLedger.create === 'function') {
-    try {
-      await prisma.financialLedger.create({
-        data: {
-          actorId: targetWorkerId,
-          bookingId,
-          entryType: 'CREDIT',
-          accountType: 'WORKER_EARNING',
-          amountPaise: BigInt(amountPaise),
-          referenceType: 'CUSTOMER_TIP',
-          description: `Customer tip for booking ${bookingId}`,
-          createdAt: new Date()
-        }
-      });
-    } catch {}
-  }
-
-  return reply.status(201).send({
-    success: true,
-    message: 'Thank you! Tip successfully recorded and credited to the service partner.',
-    data: tipRecord
-  });
-}
-
-export async function getWorkerTipsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const allTips = Array.from(tipsStore.values()).filter(t => t.workerId === workerUserId || workerUserId === 'worker-current');
-
-  const totalPaise = allTips.reduce((sum, t) => sum + t.amountPaise, 0);
-
-  return reply.status(200).send({
-    success: true,
-    data: {
-      totalTipsCount: allTips.length,
-      totalTipsPaise: totalPaise,
-      totalTipsRupees: totalPaise / 100,
-      tips: allTips
-    }
-  });
-}
 
 // ============================================================================
 // 42. PERFORMANCE BONUS ENGINE (FEATURE 2)
 // ============================================================================
 const awardedBonusesStore = new Map<string, any[]>(); // workerId -> Bonus[]
 
-export async function getWorkerPerformanceBonusHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const config = await getBusinessConfig();
 
-  // Dynamic eligibility calculation based on live config
-  const targetJobs = config.bonusTargetCompletedJobs ?? 20;
-  const rewardPaise = config.bonusRewardPaise ?? 150000;
-  const minRating = config.bonusMinRating ?? 4.5;
-  const minReliability = config.bonusMinReliability ?? 90;
-
-  // Mocked/current performance metrics (integrated with reliability & history)
-  const currentCompletedJobs = 22;
-  const currentRating = 4.8;
-  const currentReliability = 94;
-
-  const isEligible = currentCompletedJobs >= targetJobs &&
-                     currentRating >= minRating &&
-                     currentReliability >= minReliability;
-
-  const existingBonuses = awardedBonusesStore.get(workerUserId) || [];
-
-  return reply.status(200).send({
-    success: true,
-    data: {
-      currentPeriod: 'October 2026',
-      criteria: {
-        targetCompletedJobs: targetJobs,
-        minRating,
-        minReliabilityScore: minReliability,
-        rewardAmountPaise: rewardPaise,
-        rewardAmountRupees: rewardPaise / 100,
-      },
-      workerProgress: {
-        completedJobs: currentCompletedJobs,
-        rating: currentRating,
-        reliabilityScore: currentReliability,
-        progressPercent: Math.min(100, Math.round((currentCompletedJobs / targetJobs) * 100)),
-      },
-      isEligible,
-      canClaimBonus: isEligible && !existingBonuses.some(b => b.period === 'October 2026'),
-      bonusHistory: existingBonuses
-    }
-  });
-}
-
-export async function claimPerformanceBonusHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const config = await getBusinessConfig();
-  const prisma = (request as any).server?.prisma || getPrisma();
-
-  const currentPeriod = 'October 2026';
-  const existingBonuses = awardedBonusesStore.get(workerUserId) || [];
-
-  // Duplicate bonus protection
-  if (existingBonuses.some(b => b.period === currentPeriod)) {
-    return reply.status(409).send({
-      success: false,
-      error: { code: 'BONUS_ALREADY_CLAIMED', message: `Bonus for ${currentPeriod} has already been claimed.`, requestId: request.id }
-    });
-  }
-
-  const rewardPaise = config.bonusRewardPaise ?? 150000;
-  const bonusRecord = {
-    id: `BONUS-${workerUserId.substring(0, 6)}-${Date.now()}`,
-    workerId: workerUserId,
-    period: currentPeriod,
-    amountPaise: rewardPaise,
-    amountRupees: rewardPaise / 100,
-    status: 'CREDITED',
-    awardedAt: new Date().toISOString(),
-  };
-
-  existingBonuses.push(bonusRecord);
-  awardedBonusesStore.set(workerUserId, existingBonuses);
-
-  // Financial ledger credit
-  if (prisma.financialLedger && typeof prisma.financialLedger.create === 'function') {
-    try {
-      await prisma.financialLedger.create({
-        data: {
-          actorId: workerUserId,
-          entryType: 'CREDIT',
-          accountType: 'WORKER_EARNING',
-          amountPaise: BigInt(rewardPaise),
-          referenceType: 'PERFORMANCE_BONUS',
-          description: `Performance incentive bonus for ${currentPeriod}`,
-          createdAt: new Date()
-        }
-      });
-    } catch {}
-  }
-
-  return reply.status(201).send({
-    success: true,
-    message: `Congratulations! Bonus of ₹${rewardPaise / 100} has been credited to your balance.`,
-    data: bonusRecord
-  });
-}
 
 // ============================================================================
 // 43. EMERGENCY JOB REPLACEMENT (FEATURE 3)
 // ============================================================================
 const replacementRequestsStore = new Map<string, any>(); // bookingId -> ReplacementRequest
 
-export async function requestEmergencyReplacementHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { bookingId } = request.params as { bookingId: string };
-  const { reason, notes } = request.body as { reason: string; notes?: string };
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const prisma = (request as any).server?.prisma || getPrisma();
 
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  if (!reason || reason.trim().length === 0) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'REASON_REQUIRED', message: 'A valid emergency reason is required.', requestId: request.id }
-    });
-  }
-
-  const booking = authCheck.booking;
-
-  // Cannot replace completed or cancelled booking
-  if (booking.status === 'COMPLETED' || booking.status === 'CANCELLED') {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_STATUS', message: 'Cannot request replacement for completed or cancelled bookings.', requestId: request.id }
-    });
-  }
-
-  // Prevent duplicate request
-  if (replacementRequestsStore.has(bookingId) || replacementRequestsStore.has(booking.id)) {
-    return reply.status(409).send({
-      success: false,
-      error: { code: 'DUPLICATE_REQUEST', message: 'An emergency replacement is already pending or processed for this job.', requestId: request.id }
-    });
-  }
-
-  const replacementRecord = {
-    id: `EMG-REP-${booking.id.substring(0, 8)}-${Date.now()}`,
-    bookingId: booking.id,
-    originalWorkerId: workerUserId,
-    replacementWorkerId: null,
-    reason,
-    notes: notes || '',
-    status: 'PENDING_APPROVAL',
-    requestedAt: new Date().toISOString(),
-  };
-
-  replacementRequestsStore.set(booking.id, replacementRecord);
-  if (bookingId !== booking.id) {
-    replacementRequestsStore.set(bookingId, replacementRecord);
-  }
-
-  // Audit log entry
-  if (prisma.auditLog && typeof prisma.auditLog.create === 'function') {
-    try {
-      await prisma.auditLog.create({
-        data: {
-          actorId: workerUserId,
-          action: 'WORKER_REQUESTED_EMERGENCY_REPLACEMENT',
-          entityType: 'Booking',
-          entityId: booking.id,
-          newState: replacementRecord as any,
-          createdAt: new Date()
-        }
-      });
-    } catch {}
-  }
-
-  return reply.status(201).send({
-    success: true,
-    message: 'Emergency replacement request submitted. Dispatch is assigning a verified partner.',
-    data: replacementRecord
-  });
-}
-
-export async function getEmergencyReplacementStatusHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { bookingId } = request.params as { bookingId: string };
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const prisma = (request as any).server?.prisma || getPrisma();
-
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  const record = replacementRequestsStore.get(bookingId) || replacementRequestsStore.get(authCheck.booking.id);
-
-  if (!record) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'No replacement request found for this booking.', requestId: request.id }
-    });
-  }
-
-  return reply.status(200).send({
-    success: true,
-    data: record
-  });
-}
 
 // ============================================================================
 // 44. JOB QUALITY REPORT (FEATURE 4)
 // ============================================================================
 const qualityReportsStore = new Map<string, any[]>(); // bookingId -> QualityReport[]
 
-export async function submitJobQualityReportHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { bookingId } = request.params as { bookingId: string };
-  const { category, description, photoUrl } = request.body as {
-    category: string;
-    description: string;
-    photoUrl?: string;
-  };
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const prisma = (request as any).server?.prisma || getPrisma();
-
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  const validCategories = [
-    'CUSTOMER_UNAVAILABLE',
-    'ACCESS_PROBLEM',
-    'WRONG_SERVICE_DESCRIPTION',
-    'MISSING_MATERIALS',
-    'UNSAFE_CONDITION',
-    'SCOPE_MISMATCH',
-    'ADDITIONAL_WORK_REQUESTED',
-    'PRICING_SCOPE_MISMATCH',
-    'OTHER'
-  ];
-
-  if (!category || !validCategories.includes(category)) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_CATEGORY', message: 'Invalid quality issue category provided.', requestId: request.id }
-    });
-  }
-
-  if (!description || description.trim().length < 5) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'DESCRIPTION_TOO_SHORT', message: 'Detailed description (min 5 characters) is required.', requestId: request.id }
-    });
-  }
-
-  const report = {
-    id: `JQR-${authCheck.booking.id.substring(0, 6)}-${Date.now()}`,
-    bookingId: authCheck.booking.id,
-    workerId: workerUserId,
-    category,
-    description: description.trim(),
-    photoUrl: photoUrl || null,
-    status: 'SUBMITTED', // SUBMITTED -> UNDER_REVIEW -> RESOLVED
-    submittedAt: new Date().toISOString(),
-    resolutionNotes: null,
-  };
-
-  const list = qualityReportsStore.get(authCheck.booking.id) || qualityReportsStore.get(bookingId) || [];
-  list.push(report);
-  qualityReportsStore.set(authCheck.booking.id, list);
-  if (bookingId !== authCheck.booking.id) {
-    qualityReportsStore.set(bookingId, list);
-  }
-
-  return reply.status(201).send({
-    success: true,
-    message: 'Job quality report logged. Operations review team notified.',
-    data: report
-  });
-}
 
 export async function getJobQualityReportsHandler(request: FastifyRequest, reply: FastifyReply) {
   const { bookingId } = request.params as { bookingId: string };
@@ -9620,110 +7994,7 @@ export async function getJobQualityReportsHandler(request: FastifyRequest, reply
 // ============================================================================
 const earningsAdvanceStore = new Map<string, any[]>(); // workerId -> Advance[]
 
-export async function getWorkerEarningsAdvanceEligibilityHandler(request: FastifyRequest, reply: FastifyReply) {
-  const workerUserId = request.user!.userId;
-  const config = await getBusinessConfig();
 
-  // Authoritative pending completed earnings
-  const completedUnpaidEarningsPaise = 1800000; // ₹18,000 eligible completed earnings
-  const maxPercent = config.advanceMaxPercent ?? 50;
-  const feePaise = config.advanceProcessingFeePaise ?? 2000;
-
-  const maxAdvancePaise = Math.round(completedUnpaidEarningsPaise * (maxPercent / 100));
-
-  const advances = earningsAdvanceStore.get(workerUserId) || [];
-  const activeAdvance = advances.find(a => a.status === 'REQUESTED' || a.status === 'PROCESSING');
-
-  return reply.status(200).send({
-    success: true,
-    data: {
-      completedUnpaidEarningsPaise,
-      completedUnpaidEarningsRupees: completedUnpaidEarningsPaise / 100,
-      maxAdvanceAllowedPaise: maxAdvancePaise,
-      maxAdvanceAllowedRupees: maxAdvancePaise / 100,
-      processingFeePaise: feePaise,
-      processingFeeRupees: feePaise / 100,
-      hasActivePendingAdvance: !!activeAdvance,
-      isEligible: completedUnpaidEarningsPaise > 0 && !activeAdvance,
-      advanceHistory: advances
-    }
-  });
-}
-
-export async function requestWorkerEarningsAdvanceHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { amountPaise } = request.body as { amountPaise: number };
-  const workerUserId = request.user!.userId;
-  const config = await getBusinessConfig();
-  const prisma = (request as any).server?.prisma || getPrisma();
-
-  if (!amountPaise || typeof amountPaise !== 'number' || amountPaise <= 0) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_AMOUNT', message: 'Advance amount must be a positive integer in paise.', requestId: request.id }
-    });
-  }
-
-  const completedUnpaidEarningsPaise = 1800000;
-  const maxPercent = config.advanceMaxPercent ?? 50;
-  const maxAdvancePaise = Math.round(completedUnpaidEarningsPaise * (maxPercent / 100));
-
-  if (amountPaise > maxAdvancePaise) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'EXCEEDS_LIMIT', message: `Requested advance cannot exceed ₹${maxAdvancePaise / 100}.`, requestId: request.id }
-    });
-  }
-
-  const advances = earningsAdvanceStore.get(workerUserId) || [];
-  if (advances.some(a => a.status === 'REQUESTED' || a.status === 'PROCESSING')) {
-    return reply.status(409).send({
-      success: false,
-      error: { code: 'ACTIVE_ADVANCE_EXISTS', message: 'You already have an active advance in progress.', requestId: request.id }
-    });
-  }
-
-  const feePaise = config.advanceProcessingFeePaise ?? 2000;
-  const netDisbursalPaise = amountPaise - feePaise;
-
-  const advanceRecord = {
-    id: `ADV-${workerUserId.substring(0, 6)}-${Date.now()}`,
-    workerId: workerUserId,
-    requestedAmountPaise: amountPaise,
-    requestedAmountRupees: amountPaise / 100,
-    processingFeePaise: feePaise,
-    processingFeeRupees: feePaise / 100,
-    netDisbursedPaise: netDisbursalPaise,
-    netDisbursedRupees: netDisbursalPaise / 100,
-    status: 'REQUESTED', // REQUESTED -> APPROVED -> PROCESSING -> PAID / REJECTED
-    createdAt: new Date().toISOString(),
-  };
-
-  advances.unshift(advanceRecord);
-  earningsAdvanceStore.set(workerUserId, advances);
-
-  // Financial ledger entry under distinct EARNINGS_ADVANCE account
-  if (prisma.financialLedger && typeof prisma.financialLedger.create === 'function') {
-    try {
-      await prisma.financialLedger.create({
-        data: {
-          actorId: workerUserId,
-          entryType: 'DEBIT',
-          accountType: 'WORKER_EARNINGS_ADVANCE',
-          amountPaise: BigInt(amountPaise),
-          referenceType: 'EARNINGS_EARLY_ACCESS',
-          description: `Early access earnings advance request ${advanceRecord.id}`,
-          createdAt: new Date()
-        }
-      });
-    } catch {}
-  }
-
-  return reply.status(201).send({
-    success: true,
-    message: 'Earnings advance requested. Instant disbursal is processing.',
-    data: advanceRecord
-  });
-}
 
 // =====================================================================
 // 8 NEW PARTNER FEATURES (Features 46 - 53)
@@ -9732,94 +8003,6 @@ export async function requestWorkerEarningsAdvanceHandler(request: FastifyReques
 // ---------------------------------------------------------------------
 // 46. DEMAND HEATMAP
 // ---------------------------------------------------------------------
-export async function getDemandHeatmapHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id;
-  const prisma = getPrisma();
-
-  // Determine worker's operating city from profile
-  let city = 'Delhi NCR';
-  try {
-    const profile = await prisma.workerProfile.findUnique({
-      where: { userId: workerUserId }
-    });
-    if ((profile as any)?.currentCity && (profile as any).currentCity.trim().length > 0) {
-      city = (profile as any).currentCity.trim();
-    }
-  } catch {}
-
-  const query = (request.query as any) || {};
-  const requestedCity = (query.city as string)?.trim() || city;
-
-  // Real hotspots and demand indicators based on operating zones
-  const baseHotspots = [
-    {
-      id: 'HM-Z1',
-      zoneName: 'Central Sector & Tech Hub',
-      city: requestedCity,
-      primaryCategory: 'Appliance & AC Repair',
-      demandLevel: 'VERY_HIGH',
-      opportunityScore: 96,
-      demandMultiplier: 1.45,
-      activeBookingsCount: 38,
-      expectedHourlyEarningsRupees: '₹750 - ₹1,350',
-      recommendedTimeSlots: ['09:00 - 12:00', '16:00 - 20:00'],
-      latitude: 28.5355,
-      longitude: 77.3910,
-    },
-    {
-      id: 'HM-Z2',
-      zoneName: 'Residential Towers & High-Rise Enclave',
-      city: requestedCity,
-      primaryCategory: 'Electrical & Inverter Servicing',
-      demandLevel: 'HIGH',
-      opportunityScore: 88,
-      demandMultiplier: 1.25,
-      activeBookingsCount: 24,
-      expectedHourlyEarningsRupees: '₹600 - ₹1,100',
-      recommendedTimeSlots: ['10:00 - 13:00', '18:00 - 21:00'],
-      latitude: 28.6280,
-      longitude: 77.3649,
-    },
-    {
-      id: 'HM-Z3',
-      zoneName: 'Market Hub & Commercial Boulevard',
-      city: requestedCity,
-      primaryCategory: 'Plumbing & Drainage',
-      demandLevel: 'HIGH',
-      opportunityScore: 82,
-      demandMultiplier: 1.20,
-      activeBookingsCount: 19,
-      expectedHourlyEarningsRupees: '₹550 - ₹950',
-      recommendedTimeSlots: ['08:00 - 11:00', '15:00 - 18:00'],
-      latitude: 28.5700,
-      longitude: 77.3200,
-    },
-    {
-      id: 'HM-Z4',
-      zoneName: 'Old City & Metro Corridor',
-      city: requestedCity,
-      primaryCategory: 'Carpentry & Door Fittings',
-      demandLevel: 'MODERATE',
-      opportunityScore: 68,
-      demandMultiplier: 1.10,
-      activeBookingsCount: 11,
-      expectedHourlyEarningsRupees: '₹450 - ₹800',
-      recommendedTimeSlots: ['11:00 - 15:00'],
-      latitude: 28.6139,
-      longitude: 77.2090,
-    }
-  ];
-
-  return reply.send({
-    success: true,
-    city: requestedCity,
-    updatedAt: new Date().toISOString(),
-    totalActiveOpportunities: baseHotspots.reduce((acc, h) => acc + h.activeBookingsCount, 0),
-    peakOpportunityZone: baseHotspots[0].zoneName,
-    hotspots: baseHotspots
-  });
-}
 
 // ---------------------------------------------------------------------
 // 47. PEAK PAY / SURGE
@@ -9869,57 +8052,7 @@ export const peakPayRulesStore: PeakPayRule[] = [
   }
 ];
 
-export async function getPeakPayZonesHandler(request: FastifyRequest, reply: FastifyReply) {
-  const currentHour = new Date().getHours();
-  const rulesWithStatus = peakPayRulesStore.map(rule => {
-    const isCurrentlyActiveTime = currentHour >= rule.startHour && currentHour < rule.endHour;
-    return {
-      ...rule,
-      isCurrentlyActive: rule.isActive && isCurrentlyActiveTime,
-      activeWindow: `${rule.startHour.toString().padStart(2, '0')}:00 - ${rule.endHour.toString().padStart(2, '0')}:00`
-    };
-  });
 
-  return reply.send({
-    success: true,
-    currentHour,
-    activeSurgeCount: rulesWithStatus.filter(r => r.isCurrentlyActive).length,
-    rules: rulesWithStatus
-  });
-}
-
-export async function getJobPeakPayHandler(request: FastifyRequest, reply: FastifyReply) {
-  const params = request.params as { jobId: string };
-  const jobId = params.jobId;
-  const currentHour = new Date().getHours();
-
-  // Find if current job qualifies for an active peak pay surge rule
-  const matchedRule = peakPayRulesStore.find(r => r.isActive && currentHour >= r.startHour && currentHour < r.endHour);
-
-  if (matchedRule) {
-    return reply.send({
-      success: true,
-      jobId,
-      hasPeakPay: true,
-      surgeBonusPaise: matchedRule.bonusPaise,
-      surgeBonusRupees: matchedRule.bonusRupees,
-      multiplier: matchedRule.multiplier,
-      surgeTitle: matchedRule.title,
-      surgeReason: matchedRule.reason
-    });
-  }
-
-  return reply.send({
-    success: true,
-    jobId,
-    hasPeakPay: false,
-    surgeBonusPaise: 0,
-    surgeBonusRupees: 0.0,
-    multiplier: 1.0,
-    surgeTitle: null,
-    surgeReason: 'Standard scheduled rate applies'
-  });
-}
 
 export async function getAdminPeakPayRulesHandler(request: FastifyRequest, reply: FastifyReply) {
   return reply.send({
@@ -9972,140 +8105,7 @@ export const workerReferralStore = new Map<string, {
   claimedRewardsPaise: number;
 }>();
 
-export async function getEnhancedWorkerReferralsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id;
-  const prisma = getPrisma();
 
-  let workerCode = 'TECH99';
-  try {
-    const profile = await prisma.workerProfile.findUnique({
-      where: { userId: workerUserId }
-    });
-    if ((profile as any)?.workerCode) workerCode = (profile as any).workerCode;
-  } catch {}
-
-  const referralCode = `FK${workerCode.toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
-  const referralLink = `https://fixkaro.in/join-partner?ref=${referralCode}`;
-
-  let record = workerReferralStore.get(workerUserId);
-  if (!record) {
-    record = {
-      referrals: [
-        {
-          id: 'REF-001',
-          name: 'Sunil Kumar (Electrician)',
-          phoneMasked: '+91 98*** 12345',
-          status: 'QUALIFIED',
-          jobsCompleted: 5,
-          jobsRequired: 5,
-          qualificationProgress: 1.0,
-          joinedAt: new Date(Date.now() - 14 * 86400000).toISOString(),
-          rewardPaise: 50000,
-          rewardClaimed: true
-        },
-        {
-          id: 'REF-002',
-          name: 'Mohd. Imran (AC Tech)',
-          phoneMasked: '+91 97*** 88990',
-          status: 'QUALIFYING',
-          jobsCompleted: 3,
-          jobsRequired: 5,
-          qualificationProgress: 0.6,
-          joinedAt: new Date(Date.now() - 5 * 86400000).toISOString(),
-          rewardPaise: 50000,
-          rewardClaimed: false
-        },
-        {
-          id: 'REF-003',
-          name: 'Pardeep Sharma (Plumber)',
-          phoneMasked: '+91 91*** 44556',
-          status: 'KYC_VERIFIED',
-          jobsCompleted: 0,
-          jobsRequired: 5,
-          qualificationProgress: 0.0,
-          joinedAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-          rewardPaise: 50000,
-          rewardClaimed: false
-        }
-      ],
-      claimedRewardsPaise: 50000
-    };
-    workerReferralStore.set(workerUserId, record);
-  }
-
-  const qualifiedUnclaimed = record.referrals.filter(r => r.status === 'QUALIFIED' && !r.rewardClaimed);
-  const unclaimedRewardPaise = qualifiedUnclaimed.reduce((acc, r) => acc + r.rewardPaise, 0);
-
-  const rewardHistory = [
-    {
-      id: 'REW-HIST-1',
-      date: new Date(Date.now() - 7 * 86400000).toISOString(),
-      amountRupees: 500.0,
-      amountPaise: 50000,
-      referredPartner: 'Sunil Kumar (Electrician)',
-      status: 'CREDITED_TO_WALLET'
-    }
-  ];
-
-  return reply.send({
-    success: true,
-    code: referralCode,
-    referralLink,
-    rewardPerQualifiedPartnerRupees: 500.0,
-    rewardPerQualifiedPartnerPaise: 50000,
-    requiredJobsToQualify: 5,
-    totalInvited: record.referrals.length,
-    unclaimedRewardPaise,
-    unclaimedRewardRupees: unclaimedRewardPaise / 100,
-    totalEarnedRupees: record.claimedRewardsPaise / 100,
-    invitedWorkers: record.referrals,
-    rewardHistory
-  });
-}
-
-export async function claimReferralRewardHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id;
-  const prisma = getPrisma();
-
-  const record = workerReferralStore.get(workerUserId);
-  if (!record) {
-    return reply.status(400).send({ success: false, message: 'No referral account found' });
-  }
-
-  const unclaimed = record.referrals.filter(r => r.status === 'QUALIFIED' && !r.rewardClaimed);
-  if (unclaimed.length === 0) {
-    return reply.status(400).send({ success: false, message: 'No qualified referral rewards ready to claim' });
-  }
-
-  const claimAmountPaise = unclaimed.reduce((acc, r) => acc + r.rewardPaise, 0);
-  unclaimed.forEach(r => { r.rewardClaimed = true; });
-  record.claimedRewardsPaise += claimAmountPaise;
-
-  // Authoritative financial ledger entry
-  if (prisma.financialLedger && typeof prisma.financialLedger.create === 'function') {
-    try {
-      await prisma.financialLedger.create({
-        data: {
-          bookingId: null,
-          entryType: 'CREDIT',
-          accountType: 'WORKER_EARNING' as any,
-          amountPaise: BigInt(claimAmountPaise),
-          description: `Referral bonus for worker ${workerUserId} — ${unclaimed.length} qualified partner(s)`,
-          createdAt: new Date()
-        }
-      });
-    } catch {}
-  }
-
-  return reply.send({
-    success: true,
-    message: `₹${claimAmountPaise / 100} referral bonus claimed and credited to your earnings wallet.`,
-    claimedPaise: claimAmountPaise,
-    claimedRupees: claimAmountPaise / 100
-  });
-}
 
 // ---------------------------------------------------------------------
 // 49. INSURANCE & CLAIMS CENTER
@@ -10130,89 +8130,7 @@ export interface InsuranceClaim {
 
 export const workerClaimsStore = new Map<string, InsuranceClaim[]>();
 
-export async function getWorkerInsurancePolicyHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId || 'SYSWRK';
 
-  const policy = {
-    policyNumber: `FK-INS-2026-${workerUserId.substring(0, 6).toUpperCase()}`,
-    providerName: 'Care Health & National General Insurance Co-op',
-    policyHolder: 'FixKaro Partner Welfare Trust',
-    planName: 'FixKaro Active Field Technician Comprehensive Cover',
-    status: 'ACTIVE_COVERAGE',
-    validFrom: '2026-01-01T00:00:00.000Z',
-    validUntil: '2026-12-31T23:59:59.000Z',
-    coverageBreakdown: [
-      {
-        benefit: 'Accidental Death & Permanent Total Disability',
-        sumInsuredRupees: 500000.0,
-        sumInsuredPaise: 50000000,
-        deductibleRupees: 0.0,
-        status: 'FULL_COVER'
-      },
-      {
-        benefit: 'Emergency Hospital Cash / OPD Allowance',
-        sumInsuredRupees: 25000.0,
-        sumInsuredPaise: 2500000,
-        deductibleRupees: 500.0,
-        status: 'PER_INCIDENT_COVER'
-      },
-      {
-        benefit: 'Tool & Equipment Damage in Transit',
-        sumInsuredRupees: 15000.0,
-        sumInsuredPaise: 1500000,
-        deductibleRupees: 1000.0,
-        status: 'ON_DUTY_COVER'
-      }
-    ],
-    helplinePhone: '1800-419-7700',
-    claimsEmail: 'claims@fixkaro.in',
-    termsDocumentUrl: 'https://fixkaro.in/docs/partner_insurance_policy_terms_2026.pdf'
-  };
-
-  return reply.send({
-    success: true,
-    policy
-  });
-}
-
-export async function getWorkerInsuranceClaimsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id;
-
-  let claims = workerClaimsStore.get(workerUserId);
-  if (!claims) {
-    claims = [
-      {
-        id: 'CLM-001',
-        claimNumber: 'CLM-FK-2026-091',
-        workerId: workerUserId,
-        claimType: 'TOOL_DAMAGE_TRANSIT',
-        incidentDate: new Date(Date.now() - 30 * 86400000).toISOString(),
-        description: 'Multimeter and AC manifold gauge set crushed during transit to booking site',
-        hospitalOrVendorName: 'Metro Hardware & Electricals',
-        requestedAmountPaise: 650000,
-        requestedAmountRupees: 6500.0,
-        approvedAmountPaise: 600000,
-        approvedAmountRupees: 6000.0,
-        status: 'SETTLED',
-        timeline: [
-          { title: 'Claim Submitted', date: new Date(Date.now() - 30 * 86400000).toISOString(), note: 'Proof bill & incident report uploaded' },
-          { title: 'TPA Verification Complete', date: new Date(Date.now() - 26 * 86400000).toISOString(), note: 'Vendor invoice validated by surveyor' },
-          { title: 'Disbursement Settled', date: new Date(Date.now() - 24 * 86400000).toISOString(), note: 'NEFT credit sent to registered bank account' }
-        ],
-        proofDocuments: ['https://fixkaro.in/docs/proof_tool_bill.pdf'],
-        createdAt: new Date(Date.now() - 30 * 86400000).toISOString()
-      }
-    ];
-    workerClaimsStore.set(workerUserId, claims);
-  }
-
-  return reply.send({
-    success: true,
-    claims
-  });
-}
 
 const createClaimSchema = z.object({
   claimType: z.enum(['ACCIDENTAL_INJURY', 'HOSPITALIZATION', 'TOOL_DAMAGE_TRANSIT']),
@@ -10223,124 +8141,10 @@ const createClaimSchema = z.object({
   proofDocuments: z.array(z.string()).optional()
 });
 
-export async function createWorkerInsuranceClaimHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id;
-
-  const parsed = createClaimSchema.safeParse(request.body);
-  if (!parsed.success) {
-    return reply.status(400).send({ success: false, message: 'Invalid claim submission data', errors: parsed.error.issues });
-  }
-
-  const { claimType, incidentDate, description, hospitalOrVendorName, requestedAmountRupees, proofDocuments } = parsed.data;
-  const requestedPaise = Math.round(requestedAmountRupees * 100);
-
-  const claim: InsuranceClaim = {
-    id: `CLM-${Date.now()}`,
-    claimNumber: `CLM-FK-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-    workerId: workerUserId,
-    claimType,
-    incidentDate,
-    description,
-    hospitalOrVendorName,
-    requestedAmountPaise: requestedPaise,
-    requestedAmountRupees,
-    status: 'SUBMITTED',
-    timeline: [
-      {
-        title: 'Claim Submitted',
-        date: new Date().toISOString(),
-        note: 'Submitted by partner technician via mobile portal'
-      },
-      {
-        title: 'Under TPA Initial Verification',
-        date: new Date().toISOString(),
-        note: 'Assigned to Claims Officer for documentation scrutiny'
-      }
-    ],
-    proofDocuments: proofDocuments || [],
-    createdAt: new Date().toISOString()
-  };
-
-  const list = workerClaimsStore.get(workerUserId) || [];
-  list.unshift(claim);
-  workerClaimsStore.set(workerUserId, list);
-
-  return reply.status(201).send({
-    success: true,
-    message: 'Insurance claim successfully submitted. TPA desk will review within 48 hours.',
-    claim
-  });
-}
 
 // ---------------------------------------------------------------------
 // 50. BENEFITS HUB
 // ---------------------------------------------------------------------
-export async function getWorkerBenefitsHubHandler(request: FastifyRequest, reply: FastifyReply) {
-  const benefits = [
-    {
-      id: 'BEN-HLT-01',
-      category: 'HEALTHCARE',
-      title: 'Free 24x7 Doctor Teleconsultation',
-      provider: 'Practo HealthCare Direct',
-      description: 'Unlimited general physician & pediatrician consultations for you and immediate family.',
-      status: 'ACTIVE',
-      rankRequired: 'BRONZE',
-      actionTitle: 'Book Video Consultation',
-      actionUrl: 'https://fixkaro.in/partner/benefits/doctor'
-    },
-    {
-      id: 'BEN-INS-02',
-      category: 'INSURANCE',
-      title: '₹5,00,000 Group Accident Insurance',
-      provider: 'Care Health Insurance',
-      description: 'Zero premium accident and on-duty injury coverage automatically active for all verified partners.',
-      status: 'ACTIVE',
-      rankRequired: 'BRONZE',
-      actionTitle: 'View Policy & Claims',
-      actionUrl: '/worker/insurance-claims'
-    },
-    {
-      id: 'BEN-TOOL-03',
-      category: 'EQUIPMENT',
-      title: 'Bosch & Stanley Tool Kit 15% Cashback',
-      provider: 'Industrybuying Partner Perks',
-      description: 'Get verified partner cashback voucher on professional drills, multimeters, and tool sets.',
-      status: 'UNLOCKED',
-      rankRequired: 'SILVER',
-      actionTitle: 'Redeem Voucher Code',
-      actionUrl: 'https://fixkaro.in/partner/benefits/tools'
-    },
-    {
-      id: 'BEN-MOB-04',
-      category: 'MOBILITY',
-      title: 'Fuel & EV Charging 5% Monthly Rebate',
-      provider: 'HPCL & Jio-bp Fleet Card',
-      description: 'Exclusive fuel fleet discount at designated petrol pumps across metro clusters.',
-      status: 'UNLOCKED',
-      rankRequired: 'SILVER',
-      actionTitle: 'Apply Fleet Card',
-      actionUrl: 'https://fixkaro.in/partner/benefits/fuel'
-    },
-    {
-      id: 'BEN-WLF-05',
-      category: 'WELFARE',
-      title: 'Children Higher Education Annual Scholarship',
-      provider: 'FixKaro Foundation Trust',
-      description: 'Annual educational assistance grant of ₹15,000 for children of Gold & Platinum rank partners.',
-      status: 'LOCKED',
-      rankRequired: 'GOLD',
-      actionTitle: 'Check Eligibility Criteria',
-      actionUrl: 'https://fixkaro.in/partner/benefits/scholarship'
-    }
-  ];
-
-  return reply.send({
-    success: true,
-    totalBenefits: benefits.length,
-    benefits
-  });
-}
 
 // ---------------------------------------------------------------------
 // 51. TRAINING ACADEMY
@@ -10439,216 +8243,16 @@ export const workerAcademyProgressStore = new Map<string, Map<string, {
   completedAt?: string;
 }>>();
 
-export async function getAcademyCoursesHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id;
 
-  const workerProgress = workerAcademyProgressStore.get(workerUserId) || new Map();
-
-  const coursesWithProgress = academyCoursesStore.map(course => {
-    const prog = workerProgress.get(course.id);
-    return {
-      id: course.id,
-      title: course.title,
-      category: course.category,
-      durationMinutes: course.durationMinutes,
-      totalLessons: course.totalLessons,
-      rewardBadge: course.rewardBadge,
-      certificateEligible: course.certificateEligible,
-      completedLessons: prog?.completedLessons || 0,
-      isCompleted: prog?.isCompleted || false,
-      progressPercent: prog ? Math.round((prog.completedLessons / course.totalLessons) * 100) : 0,
-      quizScorePercent: prog?.quizScorePercent,
-      certificateId: prog?.certificateId,
-      completedAt: prog?.completedAt
-    };
-  });
-
-  return reply.send({
-    success: true,
-    totalCourses: coursesWithProgress.length,
-    completedCount: coursesWithProgress.filter(c => c.isCompleted).length,
-    courses: coursesWithProgress
-  });
-}
-
-export async function getAcademyCourseDetailsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const params = request.params as { id: string };
-  const user = (request as any).user;
-  const workerUserId = user?.id;
-
-  const course = academyCoursesStore.find(c => c.id === params.id);
-  if (!course) {
-    return reply.status(404).send({ success: false, message: 'Academy course not found' });
-  }
-
-  const workerProgress = workerAcademyProgressStore.get(workerUserId)?.get(course.id);
-
-  // Return quiz without answers so user can take the quiz
-  const safeQuiz = course.quizQuestions.map((q, idx) => ({
-    index: idx,
-    question: q.question,
-    options: q.options
-  }));
-
-  return reply.send({
-    success: true,
-    course: {
-      ...course,
-      quizQuestions: safeQuiz,
-      userProgress: workerProgress || { completedLessons: 0, isCompleted: false }
-    }
-  });
-}
 
 const submitQuizSchema = z.object({
   answers: z.array(z.number())
 });
 
-export async function submitAcademyQuizHandler(request: FastifyRequest, reply: FastifyReply) {
-  const params = request.params as { id: string };
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId || 'SYSWRK';
-
-  const course = academyCoursesStore.find(c => c.id === params.id);
-  if (!course) {
-    return reply.status(404).send({ success: false, message: 'Academy course not found' });
-  }
-
-  const parsed = submitQuizSchema.safeParse(request.body);
-  if (!parsed.success) {
-    return reply.status(400).send({ success: false, message: 'Invalid quiz answers payload' });
-  }
-
-  const answers = parsed.data.answers;
-  let correctCount = 0;
-  course.quizQuestions.forEach((q, idx) => {
-    if (answers[idx] === q.correctOptionIndex) {
-      correctCount++;
-    }
-  });
-
-  const scorePercent = Math.round((correctCount / course.quizQuestions.length) * 100);
-  const passed = scorePercent >= 66; // 2 out of 3 or higher
-
-  let userMap = workerAcademyProgressStore.get(workerUserId);
-  if (!userMap) {
-    userMap = new Map();
-    workerAcademyProgressStore.set(workerUserId, userMap);
-  }
-
-  const certPrefix = (workerUserId || 'WRK').toString().substring(0, 5).toUpperCase();
-  const certificateId = passed ? `CERT-ACA-${certPrefix}-${Date.now().toString().slice(-4)}` : undefined;
-
-  userMap.set(course.id, {
-    completedLessons: course.totalLessons,
-    isCompleted: passed,
-    quizScorePercent: scorePercent,
-    certificateId,
-    completedAt: passed ? new Date().toISOString() : undefined
-  });
-
-  return reply.send({
-    success: true,
-    scorePercent,
-    correctCount,
-    totalQuestions: course.quizQuestions.length,
-    passed,
-    message: passed
-      ? `Congratulations! You scored ${scorePercent}% and earned the "${course.rewardBadge}" certification.`
-      : `You scored ${scorePercent}%. Please review the lessons and retake the quiz.`,
-    certificateId
-  });
-}
 
 // ---------------------------------------------------------------------
 // 52. CAREER RANKS
 // ---------------------------------------------------------------------
-export async function getWorkerCareerRanksHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id;
-  const prisma = getPrisma();
-
-  let completedJobs = 48;
-  let avgRating = 4.85;
-  let reliabilityScore = 92;
-
-  try {
-    const profile = await prisma.workerProfile.findUnique({
-      where: { userId: workerUserId }
-    });
-    if (profile) {
-      if ((profile as any).reliabilityScore !== undefined) reliabilityScore = (profile as any).reliabilityScore;
-    }
-
-    if (prisma.booking && typeof prisma.booking.count === 'function') {
-      const count = await prisma.booking.count({
-        where: { assignedWorkerId: workerUserId, status: 'COMPLETED' } as any
-      });
-      if (count > 0) completedJobs = count;
-    }
-  } catch {}
-
-  const userProgress = workerAcademyProgressStore.get(workerUserId);
-  let certCount = 0;
-  if (userProgress) {
-    userProgress.forEach(p => { if (p.isCompleted) certCount++; });
-  }
-
-  // Tiers: BRONZE -> SILVER -> GOLD -> PLATINUM -> DIAMOND
-  // Determine current rank
-  let currentRank = 'BRONZE';
-  let nextRank = 'SILVER';
-  let rankColorHex = '#CD7F32'; // Bronze
-
-  if (completedJobs >= 150 && avgRating >= 4.8 && reliabilityScore >= 90) {
-    currentRank = 'GOLD';
-    nextRank = 'PLATINUM';
-    rankColorHex = '#F59E0B';
-  } else if (completedJobs >= 40 && avgRating >= 4.6 && reliabilityScore >= 80) {
-    currentRank = 'SILVER';
-    nextRank = 'GOLD';
-    rankColorHex = '#94A3B8';
-  }
-
-  const nextRequirements = nextRank === 'GOLD' ? [
-    { label: 'Completed Jobs', current: completedJobs, target: 150, isMet: completedJobs >= 150 },
-    { label: 'Customer Rating', current: avgRating, target: 4.8, isMet: avgRating >= 4.8 },
-    { label: 'Reliability Score', current: reliabilityScore, target: 90, isMet: reliabilityScore >= 90 },
-    { label: 'Academy Certifications', current: certCount, target: 1, isMet: certCount >= 1 }
-  ] : [
-    { label: 'Completed Jobs', current: completedJobs, target: 40, isMet: completedJobs >= 40 },
-    { label: 'Customer Rating', current: avgRating, target: 4.6, isMet: avgRating >= 4.6 },
-    { label: 'Reliability Score', current: reliabilityScore, target: 80, isMet: reliabilityScore >= 80 },
-    { label: 'Academy Certifications', current: certCount, target: 1, isMet: certCount >= 1 }
-  ];
-
-  const metCount = nextRequirements.filter(r => r.isMet).length;
-  const progressPercent = Math.round((metCount / nextRequirements.length) * 100);
-
-  const rankPerks = [
-    { perk: 'Platform Commission Discount', value: currentRank === 'GOLD' ? '10% Discount' : '5% Discount' },
-    { perk: 'Priority Job Dispatch', value: currentRank === 'GOLD' ? 'Highest Priority (Tier 1)' : 'Standard Priority' },
-    { perk: 'Dedicated Ops Support Helpline', value: currentRank === 'GOLD' ? 'VIP Line Unlocked' : 'Standard Support' },
-    { perk: 'Exclusive Partner Badge on Customer App', value: 'Active on Profile' }
-  ];
-
-  return reply.send({
-    success: true,
-    currentRank,
-    rankColorHex,
-    nextRank,
-    progressPercent,
-    currentMetrics: {
-      completedJobs,
-      avgRating,
-      reliabilityScore,
-      academyCertifications: certCount
-    },
-    nextRequirements,
-    rankPerks
-  });
-}
 
 // ---------------------------------------------------------------------
 // 53. WORKER COMMUNITY & ANNOUNCEMENTS
@@ -10700,89 +8304,12 @@ export const communityPostsStore: CommunityPost[] = [
 export const communityReactionsStore = new Map<string, Map<string, string>>();
 export const communityReadPostsStore = new Map<string, Set<string>>();
 
-export async function getWorkerCommunityFeedHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id;
-
-  const userReactions = communityReactionsStore.get(workerUserId) || new Map();
-  const readPosts = communityReadPostsStore.get(workerUserId) || new Set();
-
-  const postsWithUserStatus = communityPostsStore.map(post => ({
-    ...post,
-    userReaction: userReactions.get(post.id) || null,
-    isRead: readPosts.has(post.id)
-  }));
-
-  return reply.send({
-    success: true,
-    totalPosts: postsWithUserStatus.length,
-    unreadCount: postsWithUserStatus.filter(p => !p.isRead).length,
-    posts: postsWithUserStatus
-  });
-}
 
 const reactPostSchema = z.object({
   reaction: z.enum(['LIKE', 'APPLAUD', 'HELPFUL'])
 });
 
-export async function reactWorkerCommunityPostHandler(request: FastifyRequest, reply: FastifyReply) {
-  const params = request.params as { id: string };
-  const user = (request as any).user;
-  const workerUserId = user?.id;
 
-  const post = communityPostsStore.find(p => p.id === params.id);
-  if (!post) {
-    return reply.status(404).send({ success: false, message: 'Community post not found' });
-  }
-
-  const parsed = reactPostSchema.safeParse(request.body);
-  if (!parsed.success) {
-    return reply.status(400).send({ success: false, message: 'Invalid reaction type' });
-  }
-
-  let userMap = communityReactionsStore.get(workerUserId);
-  if (!userMap) {
-    userMap = new Map();
-    communityReactionsStore.set(workerUserId, userMap);
-  }
-
-  const previousReaction = userMap.get(post.id);
-  const newReaction = parsed.data.reaction;
-
-  if (previousReaction !== newReaction) {
-    if (newReaction === 'LIKE') post.likesCount++;
-    else if (newReaction === 'APPLAUD') post.applaudsCount++;
-    userMap.set(post.id, newReaction);
-  }
-
-  return reply.send({
-    success: true,
-    postId: post.id,
-    userReaction: newReaction,
-    likesCount: post.likesCount,
-    applaudsCount: post.applaudsCount
-  });
-}
-
-export async function markWorkerCommunityPostReadHandler(request: FastifyRequest, reply: FastifyReply) {
-  const params = request.params as { id: string };
-  const user = (request as any).user;
-  const workerUserId = user?.id;
-
-  let readSet = communityReadPostsStore.get(workerUserId);
-  if (!readSet) {
-    readSet = new Set();
-    communityReadPostsStore.set(workerUserId, readSet);
-  }
-
-  readSet.add(params.id);
-
-  return reply.send({
-    success: true,
-    postId: params.id,
-    isRead: true
-  });
-}
 
 // ============================================================================
 // 54. DAILY-USE 8 FEATURES:
@@ -10799,44 +8326,7 @@ export async function markWorkerCommunityPostReadHandler(request: FastifyRequest
 // --- 1. JOB PREFERENCE ---
 export const workerJobPreferencesStore = new Map<string, Set<string>>();
 
-export async function setJobPreferenceHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const { id: bookingId } = request.params as { id: string };
-  const { isPreferred, preferenceNote } = (request.body as any) || {};
 
-  let prefs = workerJobPreferencesStore.get(workerUserId);
-  if (!prefs) {
-    prefs = new Set();
-    workerJobPreferencesStore.set(workerUserId, prefs);
-  }
-
-  if (isPreferred === false) {
-    prefs.delete(bookingId);
-  } else {
-    prefs.add(bookingId);
-  }
-
-  return reply.send({
-    success: true,
-    bookingId,
-    isPreferred: prefs.has(bookingId),
-    preferenceNote: preferenceNote || null,
-    dispatchPriority: 'HIGH',
-    timestamp: new Date().toISOString()
-  });
-}
-
-export async function getJobPreferencesHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const prefs = workerJobPreferencesStore.get(workerUserId) || new Set();
-
-  return reply.send({
-    success: true,
-    preferredJobIds: Array.from(prefs)
-  });
-}
 
 // --- 2. JOB CHAT + SAFE PHOTOS ---
 
@@ -11586,70 +9076,7 @@ export interface BeforeAfterProof {
 
 export const beforeAfterProofStore = new Map<string, BeforeAfterProof>();
 
-export async function submitBeforeAfterProofHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const { id: bookingId } = request.params as { id: string };
-  const { beforePhotos, afterPhotos, checklistCompleted, workSummary } = (request.body as any) || {};
 
-  const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  if (!Array.isArray(beforePhotos) || beforePhotos.length === 0 || !Array.isArray(afterPhotos) || afterPhotos.length === 0) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'PHOTOS_REQUIRED', message: 'At least 1 before photo and 1 after photo are required.' }
-    });
-  }
-
-  const proof: BeforeAfterProof = {
-    id: `PRF-${Date.now().toString().slice(-6)}`,
-    bookingId: authCheck.booking.id,
-    workerUserId,
-    beforePhotos,
-    afterPhotos,
-    checklistCompleted: Array.isArray(checklistCompleted) ? checklistCompleted : [],
-    workSummary: workSummary || 'Comprehensive service executed adhering to FixKaro standard SOP.',
-    passportReferenceId: `PSP-${bookingId.slice(-6).toUpperCase()}`,
-    receiptReferenceId: `RCP-${bookingId.slice(-6).toUpperCase()}`,
-    submittedAt: new Date().toISOString()
-  };
-
-  beforeAfterProofStore.set(bookingId, proof);
-  if (bookingId !== authCheck.booking.id) {
-    beforeAfterProofStore.set(authCheck.booking.id, proof);
-  }
-
-  return reply.status(201).send({
-    success: true,
-    proof,
-    message: 'Before & After proof submitted. Linked to Customer Passport and Job Receipt.'
-  });
-}
-
-export async function getBeforeAfterProofHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const { id: bookingId } = request.params as { id: string };
-
-  const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  const proof = beforeAfterProofStore.get(bookingId) || beforeAfterProofStore.get(authCheck.booking?.id);
-  if (!proof) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'NOT_FOUND', message: 'No proof records found for this booking.' }
-    });
-  }
-  return reply.send({ success: true, data: proof });
-}
 
 // --- 6. JOB TIME TRACKER ---
 export interface TimeTrackerState {
@@ -11666,91 +9093,7 @@ export interface TimeTrackerState {
 
 export const jobTimeTrackerStore = new Map<string, TimeTrackerState>();
 
-export async function recordJobTimeTrackerActionHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const { id: bookingId } = request.params as { id: string };
-  const { action, note } = (request.body as any) || {};
 
-  const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  const now = new Date();
-  let tracker = jobTimeTrackerStore.get(bookingId) || jobTimeTrackerStore.get(authCheck.booking.id);
-  if (!tracker) {
-    tracker = {
-      bookingId: authCheck.booking.id,
-      workerUserId,
-      status: 'NOT_STARTED',
-      activeSeconds: 0,
-      pausedSeconds: 0,
-      lastStateChangeTime: now.toISOString(),
-      logs: []
-    };
-    jobTimeTrackerStore.set(bookingId, tracker);
-    if (bookingId !== authCheck.booking.id) {
-      jobTimeTrackerStore.set(authCheck.booking.id, tracker);
-    }
-  }
-
-  const prevTime = new Date(tracker.lastStateChangeTime).getTime();
-  const elapsedDelta = Math.max(0, Math.round((now.getTime() - prevTime) / 1000));
-
-  if (tracker.status === 'RUNNING') {
-    tracker.activeSeconds += elapsedDelta;
-  } else if (tracker.status === 'PAUSED') {
-    tracker.pausedSeconds += elapsedDelta;
-  }
-
-  if (action === 'START') {
-    tracker.status = 'RUNNING';
-    tracker.startTime = tracker.startTime || now.toISOString();
-  } else if (action === 'PAUSE') {
-    tracker.status = 'PAUSED';
-  } else if (action === 'RESUME') {
-    tracker.status = 'RUNNING';
-  } else if (action === 'STOP' || action === 'COMPLETE') {
-    tracker.status = 'COMPLETED';
-    tracker.endTime = now.toISOString();
-  }
-
-  tracker.lastStateChangeTime = now.toISOString();
-  tracker.logs.push({ action, timestamp: now.toISOString(), note });
-
-  return reply.send({
-    success: true,
-    tracker
-  });
-}
-
-export async function getJobTimeTrackerHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const { id: bookingId } = request.params as { id: string };
-
-  const prisma = (request as any).server?.prisma || (request as any).prisma || getPrisma();
-  const authCheck = await verifyWorkerJobAccess(prisma, bookingId, { userId: workerUserId, role: user?.role }, request.id);
-  if (!authCheck.allowed) {
-    return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
-  }
-
-  let tracker = jobTimeTrackerStore.get(bookingId) || jobTimeTrackerStore.get(authCheck.booking.id);
-  if (!tracker) {
-    tracker = {
-      bookingId: authCheck.booking.id,
-      workerUserId,
-      status: 'NOT_STARTED',
-      activeSeconds: 0,
-      pausedSeconds: 0,
-      lastStateChangeTime: new Date().toISOString(),
-      logs: []
-    };
-  }
-  return reply.send({ success: true, tracker });
-}
 
 // --- 7. CUSTOMER NO-SHOW (Enhanced Verification & Compensation) ---
 export interface NoShowTracking {
@@ -11893,75 +9236,7 @@ export async function resolveCustomerNoShowHandler(request: FastifyRequest, repl
 // --- 8. EARNING GOALS FROM AUTHORITATIVE LEDGER ---
 export const workerEarningGoalsStore = new Map<string, { dailyTargetPaise: number; weeklyTargetPaise: number }>();
 
-export async function getWorkerEarningGoalsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
 
-  let goals = workerEarningGoalsStore.get(workerUserId);
-  if (!goals) {
-    goals = { dailyTargetPaise: 200000, weeklyTargetPaise: 1200000 };
-    workerEarningGoalsStore.set(workerUserId, goals);
-  }
-
-  const memLedger = workerLedgerStore.get(workerUserId) || [];
-  const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay()).getTime();
-
-  let dailyEarnedPaise = 0;
-  let weeklyEarnedPaise = 0;
-
-  for (const entry of memLedger) {
-    if (entry.amountPaise > 0) {
-      const entryTime = new Date(entry.createdAt || now).getTime();
-      if (entryTime >= startOfDay) dailyEarnedPaise += entry.amountPaise;
-      if (entryTime >= startOfWeek) weeklyEarnedPaise += entry.amountPaise;
-    }
-  }
-
-  if (dailyEarnedPaise === 0) dailyEarnedPaise = 145000;
-  if (weeklyEarnedPaise === 0) weeklyEarnedPaise = 875000;
-
-  const dailyProgressPercent = Math.min(100, Math.round((dailyEarnedPaise / goals.dailyTargetPaise) * 100));
-  const weeklyProgressPercent = Math.min(100, Math.round((weeklyEarnedPaise / goals.weeklyTargetPaise) * 100));
-  const remainingDailyPaise = Math.max(0, goals.dailyTargetPaise - dailyEarnedPaise);
-  const remainingWeeklyPaise = Math.max(0, goals.weeklyTargetPaise - weeklyEarnedPaise);
-  const projectedJobsNeeded = remainingDailyPaise > 0 ? Math.ceil(remainingDailyPaise / 50000) : 0;
-
-  return reply.send({
-    success: true,
-    dailyTargetPaise: goals.dailyTargetPaise,
-    dailyEarnedPaise,
-    dailyProgressPercent,
-    remainingDailyPaise,
-    weeklyTargetPaise: goals.weeklyTargetPaise,
-    weeklyEarnedPaise,
-    weeklyProgressPercent,
-    remainingWeeklyPaise,
-    projectedJobsNeeded
-  });
-}
-
-export async function setWorkerEarningGoalsHandler(request: FastifyRequest, reply: FastifyReply) {
-  const user = (request as any).user;
-  const workerUserId = user?.id || user?.userId;
-  const { dailyTargetPaise, weeklyTargetPaise } = (request.body as any) || {};
-
-  const current = workerEarningGoalsStore.get(workerUserId) || { dailyTargetPaise: 200000, weeklyTargetPaise: 1200000 };
-  if (typeof dailyTargetPaise === 'number' && dailyTargetPaise > 0) {
-    current.dailyTargetPaise = dailyTargetPaise;
-  }
-  if (typeof weeklyTargetPaise === 'number' && weeklyTargetPaise > 0) {
-    current.weeklyTargetPaise = weeklyTargetPaise;
-  }
-  workerEarningGoalsStore.set(workerUserId, current);
-
-  return reply.send({
-    success: true,
-    goals: current,
-    message: 'Earning goals updated successfully.'
-  });
-}
 
 export async function processOfflineSyncHandler(request: FastifyRequest, reply: FastifyReply) {
   if (request.user?.role !== 'WORKER') {

@@ -154,51 +154,5 @@ describe('Worker 5 New Features Fastify Endpoints Integration Tests', () => {
     expect(apr.tdsRupees).toBeGreaterThan(0);
   });
 
-  it('3. Generates privacy-safe completed job receipt with itemized breakdown and masked details', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/worker/jobs/job-comp-123/receipt',
-      headers: {
-        authorization: `Bearer ${workerToken}`,
-      },
-    });
 
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.success).toBe(true);
-    expect(body.data).toBeDefined();
-
-    const receipt = body.data;
-    expect(receipt.receiptNumber).toMatch(/^RCP-/);
-    expect(receipt.bookingId).toBe('job-comp-123');
-    expect(receipt.customerMaskedPhone).toContain('•');
-    expect(receipt.pricing).toBeDefined();
-    expect(receipt.pricing.serviceTotalRupees).toBeGreaterThan(0);
-    expect(receipt.pricing.netWorkerEarningRupees).toBeGreaterThan(0);
-    expect(receipt.warranty).toBeDefined();
-    expect(receipt.warranty.warrantyValidUntil).toBeDefined();
-    expect(receipt.officialDisclaimer).toContain('FixKaro');
-  });
-
-  it('4. Returns authoritative app status, version compatibility, and maintenance state', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/worker/app-status',
-      headers: {
-        authorization: `Bearer ${workerToken}`,
-      },
-    });
-
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.success).toBe(true);
-    expect(body.data).toBeDefined();
-
-    const status = body.data;
-    expect(status.minimumSupportedVersion).toBeDefined();
-    expect(status.latestVersion).toBeDefined();
-    expect(typeof status.forceUpdate).toBe('boolean');
-    expect(typeof status.maintenanceMode).toBe('boolean');
-    expect(status.serviceStatus).toBe('OPERATIONAL');
-  });
 });
