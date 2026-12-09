@@ -316,38 +316,45 @@ class _AdminServiceAreaViewState extends State<AdminServiceAreaView> with Single
             color: Color(0xFF111827),
             border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
           ),
-          child: Row(
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Multi-City Service Area Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Manage operating cities (${_cities.length}) and serviceable PIN code zones (${_areas.length} configured).',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
-                    ),
-                  ],
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Multi-City Service Area Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Manage operating cities (${_cities.length}) and serviceable PIN code zones (${_areas.length} configured).',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+                  ),
+                ],
               ),
-              OutlinedButton.icon(
-                onPressed: _openExpressFeeDialog,
-                icon: const Icon(Icons.bolt_rounded, size: 18, color: Color(0xFFD5B572)),
-                label: Text('Express Fee: ₹${(_expressFeePaise / 100).toStringAsFixed(0)}'),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: _openAddCityDialog,
-                icon: const Icon(Icons.location_city_rounded, size: 18),
-                label: const Text('Add Operating City'),
-              ),
-              const SizedBox(width: 10),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
-                onPressed: _openAddAreaDialog,
-                icon: const Icon(Icons.add_location_alt_rounded, size: 18),
-                label: const Text('Add PIN Code'),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _openExpressFeeDialog,
+                    icon: const Icon(Icons.bolt_rounded, size: 18, color: Color(0xFFD5B572)),
+                    label: Text('Express Fee: ₹${(_expressFeePaise / 100).toStringAsFixed(0)}'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _openAddCityDialog,
+                    icon: const Icon(Icons.location_city_rounded, size: 18),
+                    label: const Text('Add Operating City'),
+                  ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
+                    onPressed: _openAddAreaDialog,
+                    icon: const Icon(Icons.add_location_alt_rounded, size: 18),
+                    label: const Text('Add PIN Code'),
+                  ),
+                ],
               ),
             ],
           ),
