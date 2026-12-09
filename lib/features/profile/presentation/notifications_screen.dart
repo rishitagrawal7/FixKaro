@@ -132,8 +132,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       if (notifications.isEmpty) {
                         return FixKaroEmptyState(
                           title: tr('notifications.no_notifications_yet'),
-                          description:
-                              'You\'re all caught up! You will receive real-time location and service updates here.',
+                          description: tr('notifications.all_caught_up'),
                         );
                       }
 
@@ -278,9 +277,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   static String _formatTimeAgo(DateTime timestamp) {
     final diff = DateTime.now().difference(timestamp);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
+    if (diff.inMinutes < 1) return tr('notifications.just_now');
+    if (diff.inMinutes < 60) return tr('notifications.m_ago', {'n': diff.inMinutes});
+    if (diff.inHours < 24) return tr('notifications.h_ago', {'n': diff.inHours});
+    return tr('notifications.d_ago', {'n': diff.inDays});
   }
 }

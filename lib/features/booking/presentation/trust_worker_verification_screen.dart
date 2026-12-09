@@ -145,7 +145,7 @@ class _TrustWorkerVerificationScreenState
     }
 
     final data = _verificationData!;
-    final name = data['displayName'] ?? 'Verified Partner';
+    final name = data['displayName'] ?? tr('trust_worker_verification.verified_partner');
     final code = data['workerCode'] ?? 'FK-PRO';
     final tier = data['verificationTier'] ?? 'VERIFIED';
     final reliability = data['reliabilityScore'] ?? 0;
@@ -194,7 +194,7 @@ class _TrustWorkerVerificationScreenState
                       const Icon(Icons.check_circle, color: Colors.green, size: 16),
                       const SizedBox(width: 6),
                       Text(
-                        tier.toString().replaceAll('_', ' '),
+                        tier == 'VERIFIED' ? tr('trust_worker_verification.tier_verified') : tier.toString().replaceAll('_', ' '),
                         style: TextStyle(color: Colors.green.shade900, fontWeight: FontWeight.bold, fontSize: 11),
                       ),
                     ],

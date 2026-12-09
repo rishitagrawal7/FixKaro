@@ -8,6 +8,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class ReportIssueSheet extends StatefulWidget {
   final BookingModel booking;
@@ -45,6 +46,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
   String? _descriptionError;
   List<Map<String, dynamic>> _existingDisputes = [];
 
+  /// English names: sent to the server with the report.
   static const Map<String, String> _categories = {
     'SERVICE_QUALITY': 'Service Quality Issue',
     'WORK_NOT_COMPLETED': 'Work Not Completed',
@@ -53,6 +55,17 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
     'WORKER_CONDUCT': 'Professional Conduct Issue',
     'OTHER': 'Other Complaint',
   };
+
+  /// The same categories in the reader's language, for the screen.
+  static String _categoryLabel(String category) => switch (category) {
+        'SERVICE_QUALITY' => tr('report_issue.cat_quality'),
+        'WORK_NOT_COMPLETED' => tr('report_issue.cat_incomplete'),
+        'DAMAGE' => tr('report_issue.cat_damage'),
+        'BILLING' => tr('report_issue.cat_billing'),
+        'WORKER_CONDUCT' => tr('report_issue.cat_conduct'),
+        'OTHER' => tr('report_issue.cat_other'),
+        _ => category,
+      };
 
   @override
   void initState() {
@@ -99,7 +112,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
       final customDesc = _descriptionController.text.trim();
       if (customDesc.isEmpty) {
         setState(() {
-          _descriptionError = 'Please describe your issue.';
+          _descriptionError = tr('report_issue.describe_issue');
         });
         return;
       }
@@ -154,7 +167,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
       if (mounted) {
         setState(() {
           _isSubmitting = false;
-          _errorMessage = 'Failed to submit report. Please retry.';
+          _errorMessage = tr('report_issue.submit_failed');
         });
       }
     }
@@ -273,7 +286,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
   Widget _buildExistingDisputeView(Map<String, dynamic> dispute) {
     final status = dispute['status'] as String? ?? 'OPEN';
     final category = dispute['category'] as String? ?? '';
-    final subject = dispute['subject'] as String? ?? 'Dispute Ticket';
+    final subject = dispute['subject'] as String? ?? tr('report_issue.dispute_ticket');
     final description = dispute['description'] as String? ?? '';
     final ticketId = dispute['id'] as String? ?? '';
     final messages = (dispute['messages'] as List<dynamic>? ?? [])
@@ -300,7 +313,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    _categories[category] ?? category,
+                    _categoryLabel(category),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
@@ -308,7 +321,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
                     ),
                   ),
                   FixKaroStatusBadge(
-                    label: status,
+                    label: ticketStatusLabel(status),
                     color: isClosed
                         ? FixKaroDesignSystem.successGreen
                         : FixKaroDesignSystem.warningAmber,
@@ -373,7 +386,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        isSupport ? 'FixKaro Support' : 'You',
+                        isSupport ? tr('report_issue.fixkaro_support') : tr('report_issue.you'),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -465,7 +478,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
             items: _categories.entries.map((entry) {
               return DropdownMenuItem<String>(
                 value: entry.key,
-                child: Text(entry.value),
+                child: Text(_categoryLabel(entry.key)),
               );
             }).toList(),
             onChanged: (val) {
@@ -519,7 +532,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
                       ),
                     )
                   : const Icon(Icons.send_rounded, size: 18),
-              label: Text(_isSubmitting ? 'Submitting...' : 'Submit Report'),
+              label: Text(_isSubmitting ? tr('report_issue.submitting') : tr('report_issue.submit_report')),
             ),
           ),
         ],

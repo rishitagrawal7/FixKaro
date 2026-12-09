@@ -613,7 +613,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          isSaved ? 'Saved' : tr('web.cart.save_for_later'),
+                          isSaved ? tr('web.cart.saved') : tr('web.cart.save_for_later'),
                           style: TextStyle(
                             fontSize: 11,
                             color: isSaved ? FixKaroDesignSystem.brandOrange : const Color(0xFF64748B),

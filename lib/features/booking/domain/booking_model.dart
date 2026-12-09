@@ -50,6 +50,9 @@ extension BookingStatusX on BookingStatus {
     }
   }
 
+  /// Translated name for showing on screen. `displayName` stays English: it is stored and compared.
+  String get label => tr('booking_status_$name');
+
   bool get isTerminal {
     return this == BookingStatus.serviceCompleted ||
         this == BookingStatus.cancelled ||

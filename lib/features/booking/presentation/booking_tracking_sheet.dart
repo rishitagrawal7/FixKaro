@@ -97,7 +97,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
         _syncCountdownFromServer();
         _syncMapCamera();
       } else if (!silent) {
-        _errorMessage = 'Unable to load real-time tracking.';
+        _errorMessage = tr('booking_tracking.load_failed');
       }
     });
   }
@@ -157,7 +157,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
     final lastKnown = _trackingData?['lastKnownLocation'] as Map<String, dynamic>?;
     if (lastKnown != null) {
       final workerName =
-          (_trackingData?['worker'] as Map<String, dynamic>?)?['fullName'] as String? ?? 'Worker';
+          (_trackingData?['worker'] as Map<String, dynamic>?)?['fullName'] as String? ?? tr('booking_tracking.worker');
       markers.add(Marker(
         markerId: const MarkerId('worker_live_location'),
         position: LatLng(
@@ -188,7 +188,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
       final res = await _repo.reportWorkerNoShowOnBackend(widget.bookingId);
       if (mounted && res != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res['message'] ?? 'No-show recorded. Searching for another professional...')),
+          SnackBar(content: Text(tr('booking_tracking.no_show_recorded'))),
         );
         _loadTracking();
       }
@@ -265,7 +265,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
                   _loadTracking();
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(res['error']?['message'] ?? 'Review already submitted.')),
+                    SnackBar(content: Text(tr('booking_tracking.review_already'))),
                   );
                 }
               },
@@ -280,7 +280,8 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
   void _showDisputeModal() {
     String selectedCategory = 'SERVICE_QUALITY';
     final descController = TextEditingController();
-    final categories = {
+    // English names are sent to the server with the dispute; the dropdown shows them translated.
+    const categories = {
       'SERVICE_QUALITY': 'Service Quality Issue',
       'WORK_NOT_COMPLETED': 'Work Not Fully Completed',
       'DAMAGE': 'Property Damage',
@@ -288,6 +289,15 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
       'WORKER_CONDUCT': 'Professional Conduct',
       'OTHER': 'Other Complaint',
     };
+    String categoryLabel(String key) => switch (key) {
+          'SERVICE_QUALITY' => tr('booking_tracking.cat_quality'),
+          'WORK_NOT_COMPLETED' => tr('booking_tracking.cat_incomplete'),
+          'DAMAGE' => tr('booking_tracking.cat_damage'),
+          'BILLING' => tr('booking_tracking.cat_billing'),
+          'WORKER_CONDUCT' => tr('booking_tracking.cat_conduct'),
+          'OTHER' => tr('booking_tracking.cat_other'),
+          _ => key,
+        };
 
     showDialog(
       context: context,
@@ -304,7 +314,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
                 DropdownButtonFormField<String>(
                   initialValue: selectedCategory,
                   items: categories.entries.map((e) {
-                    return DropdownMenuItem(value: e.key, child: Text(e.value));
+                    return DropdownMenuItem(value: e.key, child: Text(categoryLabel(e.key)));
                   }).toList(),
                   onChanged: (val) {
                     if (val != null) {
@@ -524,13 +534,13 @@ class _StatusBadge extends StatelessWidget {
   final String progress;
 
   (String, Color) get _display {
-    if (status == 'COMPLETED') return ('Service Completed', Colors.green);
-    if (status == 'CANCELLED') return ('Booking Cancelled', Colors.red);
-    if (progress == 'READY_FOR_COMPLETION') return ('Worker Finished — Awaiting Your Confirmation', Colors.orange);
-    if (progress == 'IN_PROGRESS' || status == 'WORK_IN_PROGRESS') return ('Work In Progress', Colors.blue);
-    if (status == 'WORKER_EN_ROUTE') return ('Worker On The Way', const Color(0xFF7B5EA7));
-    if (status == 'ASSIGNED') return ('Worker Assigned', const Color(0xFF4A90D9));
-    return ('Booking Confirmed', Colors.teal);
+    if (status == 'COMPLETED') return (tr('booking_tracking.st_completed'), Colors.green);
+    if (status == 'CANCELLED') return (tr('booking_tracking.st_cancelled'), Colors.red);
+    if (progress == 'READY_FOR_COMPLETION') return (tr('booking_tracking.st_ready'), Colors.orange);
+    if (progress == 'IN_PROGRESS' || status == 'WORK_IN_PROGRESS') return (tr('booking_tracking.st_in_progress'), Colors.blue);
+    if (status == 'WORKER_EN_ROUTE') return (tr('booking_tracking.st_on_the_way'), const Color(0xFF7B5EA7));
+    if (status == 'ASSIGNED') return (tr('booking_tracking.st_assigned'), const Color(0xFF4A90D9));
+    return (tr('booking_tracking.st_confirmed'), Colors.teal);
   }
 
   @override
@@ -730,7 +740,7 @@ class _WorkerInfoTile extends StatelessWidget {
         child: Text((worker['fullName'] as String? ?? 'W')[0].toUpperCase(),
             style: const TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
       ),
-      title: Text(worker['fullName'] as String? ?? 'Service Professional',
+      title: Text(worker['fullName'] as String? ?? tr('booking_tracking.service_professional'),
           style: const TextStyle(fontWeight: FontWeight.bold)),
       subtitle: Row(children: [
         const Icon(Icons.star_rounded, size: 16, color: Colors.amber),
@@ -789,7 +799,7 @@ class _ActionButtons extends StatelessWidget {
               icon: isConfirming
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.check_circle_outline_rounded),
-              label: Text(isConfirming ? 'Confirming...' : 'Confirm Service Completed'),
+              label: Text(isConfirming ? tr('booking_tracking.confirming') : tr('booking_tracking.confirm_completed')),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.green,
                 foregroundColor: Colors.white,

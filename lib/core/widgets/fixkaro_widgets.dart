@@ -103,10 +103,10 @@ class FixKaroListSkeleton extends StatelessWidget {
 class FixKaroLoadingState extends StatelessWidget {
   const FixKaroLoadingState({
     super.key,
-    this.message = 'Preparing your experience',
+    this.message,
   });
 
-  final String message;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +120,7 @@ class FixKaroLoadingState extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2.5),
           ),
           const SizedBox(height: 12),
-          Text(message, style: Theme.of(context).textTheme.bodyMedium),
+          Text(message ?? tr('loading_state_message'), style: Theme.of(context).textTheme.bodyMedium),
         ],
       ),
     );
@@ -217,12 +217,12 @@ class FixKaroErrorState extends StatelessWidget {
     super.key,
     required this.message,
     this.onRetry,
-    this.title = 'Failed to Load Data',
+    this.title,
   });
 
   final String message;
   final VoidCallback? onRetry;
-  final String title;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
@@ -260,7 +260,7 @@ class FixKaroErrorState extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                title,
+                title ?? tr('error_state_title'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,

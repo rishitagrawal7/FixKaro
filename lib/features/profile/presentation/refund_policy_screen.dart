@@ -200,20 +200,20 @@ class RefundPolicyScreen extends StatelessWidget {
                     children: [
                       _buildTimelineRow(
                         context,
-                        method: 'UPI / Net Banking / Debit Card',
-                        timeline: '5 – 7 business days directly to source account',
+                        method: tr('refund_policy.m_upi'),
+                        timeline: tr('refund_policy.t_upi'),
                       ),
                       const Divider(height: 20),
                       _buildTimelineRow(
                         context,
-                        method: 'Credit Cards',
-                        timeline: '5 – 7 business days (reflected in next statement)',
+                        method: tr('refund_policy.m_credit'),
+                        timeline: tr('refund_policy.t_credit'),
                       ),
                       const Divider(height: 20),
                       _buildTimelineRow(
                         context,
-                        method: 'Cash On Delivery / Cash After Service',
-                        timeline: 'No prepayment charged; zero reversal needed',
+                        method: tr('refund_policy.m_cash'),
+                        timeline: tr('refund_policy.t_cash'),
                       ),
                     ],
                   ),

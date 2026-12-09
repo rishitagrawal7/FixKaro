@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../profile/data/notification_repository.dart';
 import 'location_state.dart';
+import '../../../core/services/localization_service.dart';
 import 'location_service_web_stub.dart'
     if (dart.library.js_interop) 'location_service_web.dart';
 
@@ -19,12 +20,11 @@ class FixKaroLocationServicePlatform {
       // 1. Check if device location services (GPS hardware) are enabled
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        const message =
-            'Location services (GPS) are disabled on your device. Please enable GPS in device settings.';
+        final message = tr('location_msg.gps_off');
         NotificationRepository.instance.emitEvent(
-          const LocationUnavailableEvent(reason: message),
+          LocationUnavailableEvent(reason: message),
         );
-        return const FixKaroLocationState(
+        return FixKaroLocationState(
           status: FixKaroLocationStatus.unavailable,
           source: FixKaroLocationSource.gps,
           message: message,
@@ -36,12 +36,11 @@ class FixKaroLocationServicePlatform {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          const message =
-              'Location permission was denied. Please grant permission to detect your address.';
+          final message = tr('location_msg.perm_denied');
           NotificationRepository.instance.emitEvent(
             const LocationPermissionDeniedEvent(),
           );
-          return const FixKaroLocationState(
+          return FixKaroLocationState(
             status: FixKaroLocationStatus.permissionDenied,
             source: FixKaroLocationSource.gps,
             message: message,
@@ -50,12 +49,11 @@ class FixKaroLocationServicePlatform {
       }
 
       if (permission == LocationPermission.deniedForever) {
-        const message =
-            'Location permission is permanently denied in app settings. Please enable location permissions in Settings.';
+        final message = tr('location_msg.perm_forever');
         NotificationRepository.instance.emitEvent(
           const LocationPermissionDeniedEvent(),
         );
-        return const FixKaroLocationState(
+        return FixKaroLocationState(
           status: FixKaroLocationStatus.permissionDenied,
           source: FixKaroLocationSource.gps,
           message: message,
@@ -76,14 +74,13 @@ class FixKaroLocationServicePlatform {
       return FixKaroLocationState(
         status: FixKaroLocationStatus.ready,
         source: FixKaroLocationSource.gps,
-        label: 'Current GPS Location',
+        label: tr('location_msg.current_gps'),
         latitude: lat,
         longitude: lng,
       );
     } on TimeoutException {
-      const message =
-          'GPS location detection timed out. Please try again or position the pin manually.';
-      return const FixKaroLocationState(
+      final message = tr('location_msg.gps_timeout');
+      return FixKaroLocationState(
         status: FixKaroLocationStatus.timeout,
         source: FixKaroLocationSource.gps,
         message: message,
@@ -107,16 +104,15 @@ class FixKaroLocationServicePlatform {
           eStr.contains('currently available on web browsers');
 
       if (isEnvironmentUnavailable) {
-        const unavailableMsg =
-            'Location detection is currently available on web browsers only in this build.';
-        return const FixKaroLocationState(
+        final unavailableMsg = tr('location_msg.web_only');
+        return FixKaroLocationState(
           status: FixKaroLocationStatus.unavailable,
           source: FixKaroLocationSource.gps,
           message: unavailableMsg,
         );
       }
 
-      final errMsg = 'Error detecting location: $e';
+      final errMsg = tr('location_msg.detect_error');
       return FixKaroLocationState(
         status: FixKaroLocationStatus.error,
         source: FixKaroLocationSource.gps,

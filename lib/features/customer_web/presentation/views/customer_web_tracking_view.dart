@@ -265,7 +265,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                 border: Border.all(color: _statusColor(status).withValues(alpha: 0.3)),
               ),
               child: Text(
-                status.displayName,
+                status.label,
                 style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: _statusColor(status)),
               ),
             ),
@@ -345,7 +345,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          status == TrackingStatusState.live ? tr('web.tracking.live_updated_s_ago', {'freshnessSecs': freshnessSecs}) : status.displayName,
+                          status == TrackingStatusState.live ? tr('web.tracking.live_updated_s_ago', {'freshnessSecs': freshnessSecs}) : status.label,
                           style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                         ),
                       ],
@@ -420,7 +420,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       case BookingStatus.cancelled:
         return tr('web.tracking.booking_cancelled');
       default:
-        return status.displayName;
+        return status.label;
     }
   }
 

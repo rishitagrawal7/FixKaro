@@ -9,6 +9,7 @@ import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
 import 'booking_summary_screen.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class SelectScheduleScreen extends StatefulWidget {
   const SelectScheduleScreen({
@@ -70,7 +71,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
       initialDate: now.add(const Duration(days: 1)),
       firstDate: now,
       lastDate: now.add(const Duration(days: 30)),
-      helpText: 'Select appointment date',
+      helpText: tr('select_schedule.pick_date'),
     );
     if (pickedDate == null || !mounted) return;
 
@@ -78,7 +79,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
     final pickedTime = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 10, minute: 0),
-      helpText: 'Select appointment time',
+      helpText: tr('select_schedule.pick_time'),
     );
     if (pickedTime == null || !mounted) return;
 
@@ -148,13 +149,13 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
     if (date.year == now.year &&
         date.month == now.month &&
         date.day == now.day) {
-      return 'Today';
+      return tr('select_schedule.today');
     }
     final tomorrow = now.add(const Duration(days: 1));
     if (date.year == tomorrow.year &&
         date.month == tomorrow.month &&
         date.day == tomorrow.day) {
-      return 'Tomorrow';
+      return tr('select_schedule.tomorrow');
     }
     final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return days[date.weekday - 1];
@@ -417,7 +418,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                         else if (validSlots.isEmpty)
                           FixKaroEmptyState(
                             title: tr('select_schedule.no_slots_left_for_today'),
-                            description: 'Please select a future date to view available time slots.',
+                            description: tr('select_schedule.future_date'),
                           )
                         else
                           Wrap(
@@ -475,8 +476,8 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                                 ),
                                 label: Text(
                                   _isCustomSlot
-                                      ? _selectedSlot!
-                                      : 'Choose Custom Time',
+                                      ? timeSlotLabel(_selectedSlot!)
+                                      : tr('select_schedule.choose_custom'),
                                 ),
                                 backgroundColor: _isCustomSlot
                                     ? FixKaroTheme.softFawn

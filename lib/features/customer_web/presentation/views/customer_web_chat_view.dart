@@ -186,7 +186,7 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
   @override
   Widget build(BuildContext context) {
     final isMobile = CustomerWebResponsiveContainer.isMobile(context);
-    final workerName = widget.booking?.assignedProfessional?.name ?? 'FixKaro Specialist';
+    final workerName = widget.booking?.assignedProfessional?.name ?? tr('fixkaro_specialist');
 
     return CustomerWebResponsiveContainer(
       padding: EdgeInsets.symmetric(

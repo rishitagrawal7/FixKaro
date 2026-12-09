@@ -99,8 +99,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
         body: Center(
           child: FixKaroEmptyState(
             title: tr('rewards_wallet.please_log_in'),
-            description:
-                'Log in to view your earned rewards, referral balance, and credits.',
+            description: tr('rewards_wallet.login_desc'),
           ),
         ),
       );
@@ -250,14 +249,14 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildStatColumn('Successful Referrals', '$completedCount'),
+              _buildStatColumn(tr('rewards_wallet.successful'), '$completedCount'),
               _buildStatColumn(
-                'Per Referral',
+                tr('rewards_wallet.per_referral'),
                 '₹${rewardPerReferralRupees.toStringAsFixed(0)}',
               ),
               _buildStatColumn(
-                'Status',
-                totalRewardRupees > 0 ? 'Active' : 'Get Started',
+                tr('rewards_wallet.status'),
+                totalRewardRupees > 0 ? tr('rewards_wallet.active') : tr('rewards_wallet.get_started'),
               ),
             ],
           ),
@@ -414,11 +413,11 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                           Text(
                             ref.referredName.isNotEmpty
                                 ? ref.referredName
-                                : 'Referred Friend',
+                                : tr('rewards_wallet.referred_friend'),
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           Text(
-                            isCompleted ? 'Service Completed' : 'Signed Up',
+                            isCompleted ? tr('rewards_wallet.service_completed') : tr('rewards_wallet.signed_up'),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -427,7 +426,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                     Text(
                       isCompleted
                           ? '+₹${rewardRupees.toStringAsFixed(0)}'
-                          : 'Pending',
+                          : tr('payment_status_pending'),
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: isCompleted
@@ -506,7 +505,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isPending ? 'Refund in progress' : 'Refund processed',
+                            isPending ? tr('rewards_wallet.refund_in_progress') : tr('rewards_wallet.refund_processed'),
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           if (bookingRef.toString().isNotEmpty)

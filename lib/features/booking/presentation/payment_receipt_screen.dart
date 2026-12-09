@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/booking_repository.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
+import '../domain/payment_model.dart';
 
 class PaymentReceiptScreen extends StatefulWidget {
   const PaymentReceiptScreen({
@@ -74,13 +76,13 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
       setState(() {
         _receipt = result;
         _isLoadingReceipt = false;
-        if (result == null) _receiptError = 'Receipt not yet available.';
+        if (result == null) _receiptError = tr('payment_receipt.not_available');
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isLoadingReceipt = false;
-        _receiptError = 'Unable to load receipt. Please check your connection and try again.';
+        _receiptError = tr('payment_receipt.load_failed');
       });
     }
   }
@@ -124,7 +126,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        status?.replaceAll('_', ' ') ?? 'Unknown',
+                        paymentRecordStatusLabel(status),
                         style: TextStyle(
                           color: statusColor,
                           fontWeight: FontWeight.bold,
@@ -146,16 +148,16 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
             _DetailCard(
               title: tr('payment_receipt.payment_information'),
               rows: [
-                _DetailRow('Amount', _formatAmount(p['amountPaise'])),
-                _DetailRow('Currency', p['currency'] as String? ?? 'INR'),
-                _DetailRow('Status', status?.replaceAll('_', ' ') ?? '—'),
-                _DetailRow('Date', _formatDate(p['createdAt'] as String?)),
+                _DetailRow(tr('payment_receipt.amount'), _formatAmount(p['amountPaise'])),
+                _DetailRow(tr('payment_receipt.currency'), p['currency'] as String? ?? 'INR'),
+                _DetailRow(tr('payment_receipt.status'), status == null ? '—' : paymentRecordStatusLabel(status)),
+                _DetailRow(tr('payment_receipt.date'), _formatDate(p['createdAt'] as String?)),
                 if (p['gatewayOrderId'] != null)
-                  _DetailRow('Gateway Order ID', p['gatewayOrderId'] as String),
+                  _DetailRow(tr('payment_receipt.gateway_order_id'), p['gatewayOrderId'] as String),
                 if (p['gatewayPaymentId'] != null)
-                  _DetailRow('Payment ID', p['gatewayPaymentId'] as String),
+                  _DetailRow(tr('payment_receipt.payment_id'), p['gatewayPaymentId'] as String),
                 if (p['bookingReference'] != null)
-                  _DetailRow('Booking Ref', '${p['bookingReference']}'),
+                  _DetailRow(tr('payment_receipt.booking_ref'), '${p['bookingReference']}'),
               ],
             ),
 
@@ -166,9 +168,9 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
                 rows: [
                   ...widget.refunds.map((r) => _DetailRow(
                         _formatDate(r['createdAt'] as String?),
-                        '${_formatAmount(r['amountPaise'])} — ${r['status'] ?? ''}',
+                        '${_formatAmount(r['amountPaise'])} — ${refundStatusLabel(r['status'] as String?)}',
                       )),
-                  _DetailRow('Total Refunded', _formatAmount(totalRefundedPaise)),
+                  _DetailRow(tr('payment_receipt.total_refunded'), _formatAmount(totalRefundedPaise)),
                 ],
               ),
             ],
@@ -207,21 +209,21 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
 
   List<_DetailRow> _receiptRows() {
     if (_isLoadingReceipt) {
-      return [const _DetailRow('Status', 'Loading receipt…')];
+      return [_DetailRow(tr('payment_receipt.status'), tr('payment_receipt.loading'))];
     }
     if (_receipt == null) {
       if (!_canViewReceipt) {
-        return [const _DetailRow('Status', 'Receipt unavailable for this payment status.')];
+        return [_DetailRow(tr('payment_receipt.status'), tr('payment_receipt.unavailable_for_status'))];
       }
-      return [const _DetailRow('Status', 'Not yet generated.')];
+      return [_DetailRow(tr('payment_receipt.status'), tr('payment_receipt.not_generated'))];
     }
     return [
-      _DetailRow('Receipt No.', _receipt!['receiptNumber'] as String? ?? '—'),
-      _DetailRow('Amount', _formatAmount(_receipt!['amountPaise'])),
-      _DetailRow('Currency', _receipt!['currency'] as String? ?? 'INR'),
-      _DetailRow('Payment Date', _formatDate(_receipt!['paymentDate'] as String?)),
+      _DetailRow(tr('payment_receipt.receipt_no'), _receipt!['receiptNumber'] as String? ?? '—'),
+      _DetailRow(tr('payment_receipt.amount'), _formatAmount(_receipt!['amountPaise'])),
+      _DetailRow(tr('payment_receipt.currency'), _receipt!['currency'] as String? ?? 'INR'),
+      _DetailRow(tr('payment_receipt.payment_date'), _formatDate(_receipt!['paymentDate'] as String?)),
       if (_receipt!['refundSummary'] != null)
-        _DetailRow('Refund Summary', _receipt!['refundSummary'] as String),
+        _DetailRow(tr('payment_receipt.refund_summary'), _receipt!['refundSummary'] as String),
     ];
   }
 }

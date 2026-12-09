@@ -10,6 +10,7 @@ import '../views/customer_web_booking_details_modal.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
 import '../../../../core/services/localization_service.dart';
+import '../../../../core/l10n/status_labels.dart';
 
 class CustomerWebMyBookingsView extends StatefulWidget {
   final ValueChanged<BookingModel>? onTrackBooking;
@@ -611,7 +612,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                             Icon(statusIcon, size: 12, color: statusColor),
                             const SizedBox(width: 4),
                             Text(
-                              statusEnum.displayName.toUpperCase(),
+                              statusEnum.label.toUpperCase(),
                               style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold),
                             ),
                           ],
@@ -637,7 +638,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                   children: [
                     _buildDetailItem(
                       Icons.calendar_today_rounded,
-                      '${booking.date.day}/${booking.date.month}/${booking.date.year} (${booking.timeSlot})',
+                      '${booking.date.day}/${booking.date.month}/${booking.date.year} (${timeSlotLabel(booking.timeSlot)})',
                     ),
                     const SizedBox(height: 6),
                     _buildDetailItem(
@@ -652,7 +653,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                     Expanded(
                       child: _buildDetailItem(
                         Icons.calendar_today_rounded,
-                        '${booking.date.day}/${booking.date.month}/${booking.date.year} (${booking.timeSlot})',
+                        '${booking.date.day}/${booking.date.month}/${booking.date.year} (${timeSlotLabel(booking.timeSlot)})',
                       ),
                     ),
                     const SizedBox(width: 12),

@@ -110,7 +110,7 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() {
           if (!silent) _isLoading = false;
           if (_messages.isEmpty) {
-            _errorMessage = 'Unable to connect to chat server. Tap to retry.';
+            _errorMessage = tr('chat.connect_failed');
           }
         });
       }
@@ -190,7 +190,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    pro?.name ?? 'FixKaro Specialist',
+                    pro?.name ?? tr('fixkaro_specialist'),
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -288,7 +288,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 padding: const EdgeInsets.all(24),
                                 child: FixKaroEmptyState(
                                   title: tr('chat.no_messages_yet'),
-                                  description: 'Coordinate entry gates, timing, or directions with ${pro?.name ?? 'your technician'} here.',
+                                  description: tr('chat.empty_desc', {'name': pro?.name ?? tr('chat.your_technician')}),
                                 ),
                               ),
                             )

@@ -15,16 +15,16 @@ class ServiceContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (service.inclusions.isNotEmpty) ...[
-            _title("What's included"),
+            _title(tr('service_content.included')),
             for (final item in service.inclusions)
               _line(Icons.check_circle_rounded, FixKaroDesignSystem.successGreen, item),
           ],
           if (service.exclusions.isNotEmpty) ...[
-            _title('Not included'),
+            _title(tr('service_content.not_included')),
             for (final item in service.exclusions) _line(Icons.cancel_outlined, FixKaroDesignSystem.errorRose, item),
           ],
           if (service.faqs.isNotEmpty) ...[
-            _title('Questions'),
+            _title(tr('service_content.questions')),
             for (final faq in service.faqs)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),

@@ -9,6 +9,7 @@ import '../../../customer/presentation/customer_invoice_view.dart';
 import '../../../../features/profile/data/notification_repository.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/localization_service.dart';
+import '../../../../core/l10n/status_labels.dart';
 
 class CustomerWebBookingDetailsModal extends StatefulWidget {
   final BookingModel booking;
@@ -138,6 +139,15 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       'Service fee higher than expected',
       'Other reason',
     ];
+    String reasonLabel(String r) => switch (r) {
+          'Change of plans / Want to reschedule' => tr('web.booking_details.reason_plans'),
+          'Booked by mistake' => tr('web.booking_details.reason_mistake'),
+          'Technician delayed / Slot inconvenient' => tr('web.booking_details.reason_delayed'),
+          'Found another repair alternative' => tr('web.booking_details.reason_alternative'),
+          'Service fee higher than expected' => tr('web.booking_details.reason_fee'),
+          'Other reason' => tr('web.booking_details.reason_other'),
+          _ => r,
+        };
     String selectedReason = reasons.first;
     final otherController = TextEditingController();
 
@@ -201,7 +211,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           value: selectedReason,
                           isExpanded: true,
                           style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
-                          items: reasons.map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
+                          items: reasons.map((r) => DropdownMenuItem(value: r, child: Text(reasonLabel(r)))).toList(),
                           onChanged: (val) {
                             if (val != null) setDlgState(() => selectedReason = val);
                           },
@@ -705,7 +715,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           border: Border.all(color: _getStatusColor(statusEnum).withValues(alpha: 0.3)),
                         ),
                         child: Text(
-                          statusEnum.displayName.toUpperCase(),
+                          statusEnum.label.toUpperCase(),
                           style: TextStyle(
                             color: _getStatusColor(statusEnum),
                             fontSize: 10,
@@ -913,7 +923,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                 const Icon(Icons.access_time_rounded, size: 16, color: FixKaroDesignSystem.brandNavy),
                                 const SizedBox(width: 8),
                                 Text(
-                                  _booking.timeSlot,
+                                  timeSlotLabel(_booking.timeSlot),
                                   style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w600),
                                 ),
                               ],
@@ -1307,6 +1317,15 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       'Wrong Service',
       'Other',
     ];
+    String issueLabel(String t) => switch (t) {
+          'Poor Quality' => tr('web.booking_details.issue_quality'),
+          'Technician Misconduct' => tr('web.booking_details.issue_misconduct'),
+          'Item Damaged' => tr('web.booking_details.issue_damaged'),
+          'Work Incomplete' => tr('web.booking_details.issue_incomplete'),
+          'Wrong Service' => tr('web.booking_details.issue_wrong'),
+          'Other' => tr('web.booking_details.issue_other'),
+          _ => t,
+        };
     String selectedIssue = issueTypes.first;
     final descController = TextEditingController();
     bool isSubmitting = false;
@@ -1361,7 +1380,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           value: selectedIssue,
                           isExpanded: true,
                           style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
-                          items: issueTypes.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+                          items: issueTypes.map((t) => DropdownMenuItem(value: t, child: Text(issueLabel(t)))).toList(),
                           onChanged: (val) {
                             if (val != null) setDlgState(() => selectedIssue = val);
                           },
@@ -1529,7 +1548,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       final seconds = diff.inSeconds % 60;
       if (hours > 24) {
         final days = diff.inDays;
-        countdownText = tr(days > 1 ? 'web.booking_details.visit_in_days' : 'web.booking_details.visit_in_day', {'days': days, 'timeSlot': _booking.timeSlot});
+        countdownText = tr(days > 1 ? 'web.booking_details.visit_in_days' : 'web.booking_details.visit_in_day', {'days': days, 'timeSlot': timeSlotLabel(_booking.timeSlot)});
       } else if (hours > 0) {
         countdownText = tr('web.booking_details.visit_in_h_m_s', {'hours': hours, 'minutes': minutes, 'seconds': seconds});
       } else {

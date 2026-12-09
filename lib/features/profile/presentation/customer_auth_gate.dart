@@ -8,6 +8,7 @@ import '../data/profile_repository.dart';
 
 import 'customer_login_screen.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/network/user_message.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DEV BYPASS — Only active in debug builds.
@@ -107,13 +108,13 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
   Future<void> _handleRequestOtp() async {
     final phone = _phoneController.text.trim();
     if (phone.isEmpty || phone.length < 10) {
-      setState(() => _errorMessage = 'Please enter a valid 10-digit mobile number.');
+      setState(() => _errorMessage = tr('customer_login.phone_invalid'));
       return;
     }
 
     if (_cooldownUntil != null && _cooldownUntil!.isAfter(DateTime.now())) {
       final rem = _cooldownUntil!.difference(DateTime.now()).inSeconds;
-      setState(() => _errorMessage = 'Please wait ${rem}s before requesting another OTP.');
+      setState(() => _errorMessage = tr('customer_login.wait_otp', {'seconds': rem}));
       return;
     }
 
@@ -137,7 +138,7 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = 'Failed to send OTP: $e';
+        _errorMessage = userMessage(e, fallbackKey: 'customer_login.failed_to_send_otp_please');
       });
     }
   }
@@ -147,7 +148,7 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
     final otp = _otpController.text.trim();
 
     if (otp.length != 6) {
-      setState(() => _errorMessage = 'Please enter the complete 6-digit OTP.');
+      setState(() => _errorMessage = tr('customer_login.otp_incomplete'));
       return;
     }
 
@@ -165,7 +166,7 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = 'Invalid OTP: $e';
+        _errorMessage = userMessage(e, fallbackKey: 'customer_login.invalid_otp_please_check_the');
       });
     }
   }
@@ -194,7 +195,7 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  _otpSent ? 'Enter Verification Code' : 'Login to Continue',
+                  _otpSent ? tr('customer_login.enter_code') : tr('customer_login.login_to_continue'),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 IconButton(
@@ -206,8 +207,8 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
             const SizedBox(height: 8),
             Text(
               _otpSent
-                  ? 'We have sent a 6-digit OTP to ${_phoneController.text.trim()}'
-                  : 'Please enter your phone number to secure and confirm your booking.',
+                  ? tr('customer_login.otp_sent_to', {'phone': _phoneController.text.trim()})
+                  : tr('customer_login.enter_phone'),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: FixKaroTheme.mutedText),
             ),
             const SizedBox(height: 20),
@@ -222,7 +223,7 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
                     ? TextButton(
                         onPressed: (_isSubmitting || _resendCooldown > 0) ? null : _handleRequestOtp,
                         child: Text(
-                          _resendCooldown > 0 ? 'Resend (${_resendCooldown}s)' : 'Resend',
+                          _resendCooldown > 0 ? tr('customer_login.resend_in', {'seconds': _resendCooldown}) : tr('customer_login.resend'),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       )
@@ -264,7 +265,7 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
                         width: 20,
                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                       )
-                    : Text(_otpSent ? 'Verify & Continue' : 'Send OTP'),
+                    : Text(_otpSent ? tr('customer_login.verify_continue') : tr('customer_login.send_otp')),
               ),
             ),
           ],

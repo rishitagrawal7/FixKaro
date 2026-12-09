@@ -151,7 +151,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
       setState(() {
         _pinResult = const PinCodeResult();
         _selectedLocality = null;
-        _pinError = cleanPin.length == 6 ? 'PIN code must contain 6 numeric digits' : null;
+        _pinError = cleanPin.length == 6 ? tr('address_form.pin_six_digits') : null;
         _isLoadingPin = false;
       });
       return;
@@ -205,11 +205,11 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
           }
         }
       } else if (result.status == PinCodeStatus.notFound) {
-        _pinError = result.errorMessage ?? 'No postal record found for PIN code.';
+        _pinError = result.errorMessage ?? tr('address_form.pin_not_found');
       } else if (result.status == PinCodeStatus.networkError) {
-        _pinError = result.errorMessage ?? 'Unable to connect to postal database.';
+        _pinError = result.errorMessage ?? tr('pin_lookup.no_connection');
       } else if (result.status == PinCodeStatus.invalidFormat) {
-        _pinError = 'PIN code must be exactly 6 numeric digits.';
+        _pinError = tr('pin_lookup.invalid_format');
       }
 
       if (result.status != PinCodeStatus.success && _pinError != null) {
@@ -249,7 +249,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
         if (result.streetArea != null && result.streetArea!.isNotEmpty && _streetController.text.isEmpty) {
           _streetController.text = result.streetArea!;
         }
-        _gpsMessage = 'Map pin set: ${result.latitude.toStringAsFixed(4)}, ${result.longitude.toStringAsFixed(4)}';
+        _gpsMessage = tr('address_form.map_pin_set', {'lat': result.latitude.toStringAsFixed(4), 'lng': result.longitude.toStringAsFixed(4)});
       });
     }
   }
@@ -257,7 +257,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
   Future<void> _useCurrentLocationGPS() async {
     setState(() {
       _isDetectingLocation = true;
-      _gpsMessage = 'Detecting current GPS location...';
+      _gpsMessage = tr('address_form.detecting_gps_long');
     });
 
     final detected = await _locationService.detectCurrentLocation();
@@ -275,7 +275,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
     if (detected.cityName != null && detected.cityName!.isNotEmpty) {
       setState(() {
         _cityController.text = detected.cityName!;
-        _gpsMessage = 'Location detected: ${detected.cityName} (${detected.latitude?.toStringAsFixed(4)}, ${detected.longitude?.toStringAsFixed(4)})';
+        _gpsMessage = tr('address_form.location_detected', {'city': detected.cityName, 'lat': detected.latitude?.toStringAsFixed(4), 'lng': detected.longitude?.toStringAsFixed(4)});
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -285,8 +285,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
       );
     } else {
       setState(() {
-        _gpsMessage = detected.message ??
-            'Unable to access location. You can enter a PIN code instead.';
+        _gpsMessage = detected.message ?? tr('address_form.location_unavailable');
       });
     }
   }
@@ -396,7 +395,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                 Row(
                   children: [
                     Text(
-                      isEditing ? 'Edit Address' : 'Add New Address',
+                      isEditing ? tr('address_form.edit_address') : tr('address_form.add_new_address'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const Spacer(),
@@ -428,8 +427,8 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                             )
                           : const Icon(Icons.my_location_rounded, size: 18),
                       label: Text(_isDetectingLocation
-                          ? 'Detecting GPS...'
-                          : 'Use Current GPS'),
+                          ? tr('address_form.detecting_gps')
+                          : tr('address_form.use_current_gps')),
                     ),
                     OutlinedButton.icon(
                       onPressed: _pickLocationOnMap,
@@ -478,7 +477,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                     ),
                     validator: (val) {
                       if (_selectedLabel == 'Other' && (val == null || val.trim().isEmpty)) {
-                        return 'Please specify a label for this address';
+                        return tr('address_form.label_required');
                       }
                       return null;
                     },
@@ -512,10 +511,10 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                   ),
                   validator: (val) {
                     if (val == null || val.trim().isEmpty) {
-                      return 'PIN code is required';
+                      return tr('address_form.pin_required');
                     }
                     if (val.trim().length != 6 || !PinCodeLookupService.isValidPinCode(val.trim())) {
-                      return 'Enter a valid 6-digit Indian PIN code';
+                      return tr('address_form.pin_invalid');
                     }
                     return null;
                   },
@@ -612,7 +611,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                           TextFormField(
                             controller: _cityController,
                             decoration: InputDecoration(hintText: tr('address_form.e_g_chennai')),
-                            validator: (val) => (val == null || val.trim().isEmpty) ? 'City is required' : null,
+                            validator: (val) => (val == null || val.trim().isEmpty) ? tr('address_form.city_required') : null,
                           ),
                         ],
                       ),
@@ -627,7 +626,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                           TextFormField(
                             controller: _stateController,
                             decoration: InputDecoration(hintText: tr('address_form.e_g_tamil_nadu')),
-                            validator: (val) => (val == null || val.trim().isEmpty) ? 'State is required' : null,
+                            validator: (val) => (val == null || val.trim().isEmpty) ? tr('address_form.state_required') : null,
                           ),
                         ],
                       ),
@@ -642,7 +641,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                 TextFormField(
                   controller: _houseController,
                   decoration: InputDecoration(hintText: tr('address_form.e_g_flat_402_block')),
-                  validator: (val) => (val == null || val.trim().isEmpty) ? 'House/Flat details required' : null,
+                  validator: (val) => (val == null || val.trim().isEmpty) ? tr('address_form.house_required') : null,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
 
@@ -660,7 +659,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                 TextFormField(
                   controller: _streetController,
                   decoration: InputDecoration(hintText: tr('address_form.e_g_nelson_mandela_marg')),
-                  validator: (val) => (val == null || val.trim().isEmpty) ? 'Street name required' : null,
+                  validator: (val) => (val == null || val.trim().isEmpty) ? tr('address_form.street_required') : null,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
 
@@ -669,7 +668,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                 TextFormField(
                   controller: _areaController,
                   decoration: InputDecoration(hintText: tr('address_form.e_g_vasant_kunj')),
-                  validator: (val) => (val == null || val.trim().isEmpty) ? 'Area/Locality required' : null,
+                  validator: (val) => (val == null || val.trim().isEmpty) ? tr('address_form.area_required') : null,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
 
@@ -696,10 +695,10 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                   decoration: InputDecoration(hintText: tr('address_form.e_g_9876543210')),
                   validator: (val) {
                     if (val == null || val.trim().isEmpty) {
-                      return 'Contact number required';
+                      return tr('address_form.contact_required');
                     }
                     if (val.trim().replaceAll(RegExp(r'\D'), '').length != 10) {
-                      return 'Enter a valid 10-digit mobile number';
+                      return tr('address_form.contact_invalid');
                     }
                     return null;
                   },
@@ -730,8 +729,8 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                           )
                         : const Icon(Icons.check_rounded),
                     label: Text(_isSaving
-                        ? 'Saving Address...'
-                        : (isEditing ? 'Update Address' : 'Save Address')),
+                        ? tr('address_form.saving_address')
+                        : (isEditing ? tr('address_form.update_address') : tr('address_form.save_address'))),
                   ),
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),

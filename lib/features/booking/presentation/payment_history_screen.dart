@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/booking_repository.dart';
 import 'payment_receipt_screen.dart';
 import '../../../core/services/localization_service.dart';
+import '../domain/payment_model.dart';
 
 class PaymentHistoryScreen extends StatefulWidget {
   const PaymentHistoryScreen({super.key});
@@ -37,7 +38,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Failed to load payment history.';
+        _error = tr('payment_history.load_failed');
         _isLoading = false;
       });
     }
@@ -79,23 +80,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     }
   }
 
-  String _statusLabel(String? status) {
-    switch (status?.toUpperCase()) {
-      case 'CAPTURED':
-        return 'Payment Captured';
-      case 'PENDING':
-      case 'CREATED':
-        return 'Payment Pending';
-      case 'FAILED':
-        return 'Payment Failed';
-      case 'REFUNDED':
-        return 'Refunded';
-      case 'PARTIALLY_REFUNDED':
-        return 'Partially Refunded';
-      default:
-        return status ?? 'Unknown';
-    }
-  }
+  String _statusLabel(String? status) => paymentRecordStatusLabel(status);
 
   String _formatAmount(dynamic amountPaise) {
     final paise = (amountPaise as num?)?.toInt() ?? 0;

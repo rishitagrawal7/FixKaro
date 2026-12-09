@@ -7,6 +7,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../customer/presentation/customer_invoice_view.dart';
 import '../domain/booking_model.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class BookingReceiptDialog extends StatelessWidget {
   const BookingReceiptDialog({
@@ -99,7 +100,7 @@ class BookingReceiptDialog extends StatelessWidget {
                       children: [
                         Text(tr('booking_receipt.date_time'), style: Theme.of(context).textTheme.bodySmall),
                         Text(
-                          tr('booking_receipt.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot}),
+                          tr('booking_receipt.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': timeSlotLabel(booking.timeSlot)}),
                           style: Theme.of(context).textTheme.labelLarge,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

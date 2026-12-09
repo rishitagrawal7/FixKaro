@@ -7,6 +7,7 @@ import '../domain/booking_model.dart';
 import 'active_booking_tracking_screen.dart';
 import 'booking_receipt_dialog.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class BookingConfirmationScreen extends StatelessWidget {
   const BookingConfirmationScreen({
@@ -96,7 +97,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                           icon: Icons.event_rounded,
                           title: tr('booking_confirmation.date_time'),
                           subtitle:
-                              tr('booking_confirmation.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot}),
+                              tr('booking_confirmation.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': timeSlotLabel(booking.timeSlot)}),
                         ),
                         const SizedBox(height: 12),
 

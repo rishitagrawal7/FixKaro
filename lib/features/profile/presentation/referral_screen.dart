@@ -40,7 +40,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
     if (_isApplying) return;
     final code = _applyController.text.trim();
     if (code.isEmpty) {
-      setState(() => _applyError = 'Please enter a referral code.');
+      setState(() => _applyError = tr('referral.code_needed'));
       return;
     }
     setState(() { _isApplying = true; _applyError = null; _applySuccess = false; });
@@ -109,18 +109,18 @@ class _ReferralScreenState extends State<ReferralScreen> {
                     const SizedBox(height: 16),
                     Text(
                       isNetworkErr
-                          ? 'Referral info unavailable offline'
+                          ? tr('referral.offline')
                           : isAuthErr
-                              ? 'Sign in to view your referral code'
-                              : 'Referral info temporarily unavailable',
+                              ? tr('referral.sign_in')
+                              : tr('referral.unavailable'),
                       style: Theme.of(context).textTheme.titleMedium,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
                     Text(
                       isNetworkErr
-                          ? 'Your referral code will appear here once the server is reachable.'
-                          : 'Please try again in a moment.',
+                          ? tr('referral.code_appears')
+                          : tr('referral.try_again'),
                       style: Theme.of(context).textTheme.bodyMedium,
                       textAlign: TextAlign.center,
                     ),
@@ -296,7 +296,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           color: r.status == 'COMPLETED' ? Colors.green : FixKaroTheme.mutedText,
                         ),
                         title: Text(r.referredName),
-                        subtitle: Text(r.status == 'COMPLETED' ? 'Completed · ₹${(r.rewardPaise / 100).toStringAsFixed(0)} earned' : 'Pending first booking'),
+                        subtitle: Text(r.status == 'COMPLETED' ? tr('referral.completed_earned', {'amount': (r.rewardPaise / 100).toStringAsFixed(0)}) : tr('referral.pending_first')),
                       )),
                 ],
 
@@ -336,7 +336,7 @@ class _CopyButtonState extends State<_CopyButton> {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      tooltip: _copied ? 'Copied!' : 'Copy code',
+      tooltip: _copied ? tr('referral.copied') : tr('referral.copy_code'),
       icon: Icon(_copied ? Icons.check_circle_rounded : Icons.copy_rounded, color: FixKaroTheme.softFawn),
       onPressed: _copy,
     );
@@ -346,11 +346,11 @@ class _CopyButtonState extends State<_CopyButton> {
 class _HowItWorksCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    const steps = [
-      (Icons.share_outlined, 'Share your code with a friend'),
-      (Icons.download_rounded, 'Friend downloads FixKaro and signs up'),
-      (Icons.check_circle_outline_rounded, 'Friend completes their first booking'),
-      (Icons.card_giftcard_outlined, 'Both of you receive a reward'),
+    final steps = [
+      (Icons.share_outlined, tr('referral.step_share')),
+      (Icons.download_rounded, tr('referral.step_signup')),
+      (Icons.check_circle_outline_rounded, tr('referral.step_booking')),
+      (Icons.card_giftcard_outlined, tr('referral.step_reward')),
     ];
     return Card(
       elevation: 0,

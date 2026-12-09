@@ -37,9 +37,9 @@ class _SafetySheetState extends State<SafetySheet> {
         '${ApiConfig.baseUrl}/api/v1/customer/sos',
         body: {'bookingId': widget.bookingId},
       ) as Map<String, dynamic>;
-      result = 'Our safety team has been alerted (${incident['incidentId']}).';
+      result = tr('safety_sheet.alerted', {'incidentId': incident['incidentId']});
     } catch (_) {
-      result = 'The alert could not be sent. Please call 112.';
+      result = tr('safety_sheet.not_sent');
     }
     if (!mounted) return;
     setState(() {

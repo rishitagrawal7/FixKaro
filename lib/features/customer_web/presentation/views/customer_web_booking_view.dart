@@ -25,6 +25,7 @@ import '../../../cart/data/cart_repository.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
 import '../../../../core/services/localization_service.dart';
+import '../../../../core/l10n/status_labels.dart';
 class CustomerWebBookingView extends StatefulWidget {
   final PopularService service;
   final List<CartItem>? cartItems;
@@ -571,7 +572,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               price: '₹${breakdown.totalAmount.toStringAsFixed(0)}',
               rating: _currentService.rating,
               duration: _selectedOption.contains('Express')
-                  ? '30-45 mins (Express Priority)'
+                  ? tr('web.booking.express_duration')
                   : _currentService.duration,
               description: _currentService.description,
               keywords: _currentService.keywords,
@@ -2425,7 +2426,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                             )
                           : const Icon(Icons.check_circle_outline, size: 15),
-                      label: Text(_isSubmitting ? 'Confirming...' : tr('web.booking.confirm_request_specialist')),
+                      label: Text(_isSubmitting ? tr('web.booking.confirming') : tr('web.booking.confirm_request_specialist')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: FixKaroDesignSystem.brandOrange,
                         foregroundColor: Colors.white,
@@ -2574,7 +2575,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                tr('web.booking.text_2', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot}),
+                                tr('web.booking.text_2', {'formattedDate': booking.formattedDate, 'timeSlot': timeSlotLabel(booking.timeSlot)}),
                                 textAlign: TextAlign.right,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600, fontSize: 12),

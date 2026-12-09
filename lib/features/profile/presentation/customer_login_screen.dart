@@ -94,13 +94,13 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
   Future<void> _handleRequestOtp() async {
     final phone = _phoneController.text.trim().replaceAll(RegExp(r'\D'), '');
     if (phone.length != 10) {
-      setState(() => _errorMessage = 'Please enter a valid 10-digit mobile number.');
+      setState(() => _errorMessage = tr('customer_login.phone_invalid'));
       return;
     }
 
     if (_cooldownUntil != null && _cooldownUntil!.isAfter(DateTime.now())) {
       final rem = _cooldownUntil!.difference(DateTime.now()).inSeconds;
-      setState(() => _errorMessage = 'Please wait ${rem}s before requesting another OTP.');
+      setState(() => _errorMessage = tr('customer_login.wait_otp', {'seconds': rem}));
       return;
     }
 
@@ -134,7 +134,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
     final otp = _otpController.text.trim();
 
     if (otp.length != 6) {
-      setState(() => _errorMessage = 'Please enter the complete 6-digit OTP.');
+      setState(() => _errorMessage = tr('customer_login.otp_incomplete'));
       return;
     }
 
@@ -163,7 +163,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
       backgroundColor: FixKaroDesignSystem.cardSurface,
       appBar: AppBar(
         title: Text(
-          _otpSent ? 'Enter Verification Code' : 'Customer Login',
+          _otpSent ? tr('customer_login.enter_code') : tr('customer_login.customer_login'),
           style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
         ),
         leading: IconButton(
@@ -187,8 +187,8 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
               ),
               Text(
                 _otpSent
-                    ? 'We have sent a 6-digit OTP to ${_phoneController.text.trim()}'
-                    : 'Please enter your phone number to secure and confirm your booking.',
+                    ? tr('customer_login.otp_sent_to', {'phone': _phoneController.text.trim()})
+                    : tr('customer_login.enter_phone'),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: FixKaroTheme.mutedText),
               ),
               const SizedBox(height: 24),
@@ -209,7 +209,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                       ? TextButton(
                           onPressed: (_isSubmitting || _resendCooldown > 0) ? null : _handleRequestOtp,
                           child: Text(
-                            _resendCooldown > 0 ? 'Resend (${_resendCooldown}s)' : 'Resend',
+                            _resendCooldown > 0 ? tr('customer_login.resend_in', {'seconds': _resendCooldown}) : tr('customer_login.resend'),
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         )
@@ -251,7 +251,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                           width: 20,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
-                      : Text(_otpSent ? 'Verify & Log In' : 'Send OTP'),
+                      : Text(_otpSent ? tr('customer_login.verify_login') : tr('customer_login.send_otp')),
                 ),
               ),
               if (!_otpSent) ...[

@@ -42,6 +42,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
   final _descriptionController = TextEditingController();
   String? _submittedClaimId;
 
+  /// English names kept for the claim sent to the server; the screen shows [_categoryLabel].
   final Map<String, String> _categories = {
     'WORK_QUALITY_DEFECT': 'Work Quality Issue / Incomplete Fix',
     'RECURRING_PROBLEM': 'Same Issue Reoccurred',
@@ -49,6 +50,15 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
     'WORKER_FOLLOWUP': 'Follow-Up Inspection Required',
     'OTHER': 'Other Quality Concern',
   };
+
+  String _categoryLabel(String category) => switch (category) {
+        'WORK_QUALITY_DEFECT' => tr('warranty_claim.cat_quality'),
+        'RECURRING_PROBLEM' => tr('warranty_claim.cat_recurring'),
+        'DAMAGED_PART' => tr('warranty_claim.cat_part'),
+        'WORKER_FOLLOWUP' => tr('warranty_claim.cat_followup'),
+        'OTHER' => tr('warranty_claim.cat_other'),
+        _ => category,
+      };
 
   @override
   void initState() {
@@ -72,7 +82,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
       setState(() {
         _isEligible = data['isEligible'] == true;
         _daysRemaining = (data['daysRemaining'] as num?)?.toInt() ?? 0;
-        _ineligibleReason = data['reason']?.toString() ?? 'This booking is not covered by warranty.';
+        _ineligibleReason = tr('warranty_claim.not_covered');
         _isLoading = false;
       });
     } catch (e) {
@@ -239,7 +249,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          _ineligibleReason ?? 'This booking is not eligible for warranty claim.',
+                          _ineligibleReason ?? tr('warranty_claim.not_eligible'),
                           style: const TextStyle(fontSize: 13),
                         ),
                       ),
@@ -290,7 +300,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                   items: _categories.entries.map((e) {
                     return DropdownMenuItem(
                       value: e.key,
-                      child: Text(e.value, style: const TextStyle(fontSize: 13.5)),
+                      child: Text(_categoryLabel(e.key), style: const TextStyle(fontSize: 13.5)),
                     );
                   }).toList(),
                   onChanged: (val) {

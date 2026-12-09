@@ -18,6 +18,7 @@ import '../../customer/presentation/customer_payment_status_view.dart';
 import '../../profile/data/profile_repository.dart';
 import '../../profile/presentation/customer_auth_gate.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 enum BookingFilterTab { all, upcoming, completed, cancelled }
 
@@ -137,8 +138,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                 errStr.contains('NetworkException') ||
                 errStr.contains('ECONNREFUSED');
             if (!isAuthError && !isConnectionError) {
-              _syncErrorMessage =
-                  'Failed to load bookings. Please check your connection and try again.';
+              _syncErrorMessage = tr('bookings_list.load_failed');
             }
             // For auth/connection errors: leave _syncErrorMessage null →
             // shows "No Bookings Found" empty state (clean, not an error).
@@ -216,7 +216,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                             children: [
                               const Icon(Icons.access_time_rounded, size: 14, color: FixKaroTheme.softFawn),
                               const SizedBox(width: 6),
-                              Text(booking.timeSlot, style: const TextStyle(fontSize: 13)),
+                              Text(timeSlotLabel(booking.timeSlot), style: const TextStyle(fontSize: 13)),
                             ],
                           ),
                           const SizedBox(height: 4),
@@ -312,11 +312,9 @@ class _BookingsListViewState extends State<BookingsListView> {
 
                                 final String refundMessage;
                                 if (refundStatus == 'PROCESSED') {
-                                  refundMessage =
-                                      'Booking cancelled. Refund of ₹${amountRupees.toStringAsFixed(0)} is being processed to your original payment method.';
+                                  refundMessage = tr('bookings_list.refund_processed', {'amount': amountRupees.toStringAsFixed(0)});
                                 } else {
-                                  refundMessage =
-                                      'Booking cancelled. Refund of ₹${amountRupees.toStringAsFixed(0)} has been initiated.';
+                                  refundMessage = tr('bookings_list.refund_initiated', {'amount': amountRupees.toStringAsFixed(0)});
                                 }
 
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -559,13 +557,13 @@ class _BookingsListViewState extends State<BookingsListView> {
   String _getEmptyStateTitle() {
     switch (_selectedTab) {
       case BookingFilterTab.upcoming:
-        return 'No Active / Upcoming Bookings';
+        return tr('bookings_list.empty_upcoming');
       case BookingFilterTab.completed:
-        return 'No Completed Bookings';
+        return tr('bookings_list.empty_completed');
       case BookingFilterTab.cancelled:
-        return 'No Cancelled Bookings';
+        return tr('bookings_list.empty_cancelled');
       case BookingFilterTab.all:
-        return 'No Bookings Found';
+        return tr('bookings_list.empty_all');
     }
   }
 
@@ -585,8 +583,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                   padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
                   child: FixKaroEmptyState(
                     title: tr('bookings_list.log_in_to_see_bookings'),
-                    description:
-                        'Sign in to view your booking history, track active services, and manage your appointments.',
+                    description: tr('bookings_list.login_desc'),
                     action: ElevatedButton.icon(
                       onPressed: () => ensureCustomerAuthenticated(context),
                       icon: const Icon(Icons.login_rounded),
@@ -707,8 +704,8 @@ class _BookingsListViewState extends State<BookingsListView> {
                                     child: FixKaroEmptyState(
                                       title: _getEmptyStateTitle(),
                                       description: bookings.isEmpty
-                                          ? 'You haven\'t booked any home services yet. Explore our top services and schedule standard doorstep care.'
-                                          : 'No bookings matched the selected filter.',
+                                          ? tr('bookings_list.no_bookings_yet')
+                                          : tr('bookings_list.no_filter_match'),
                                       action: widget.onExplorePressed != null
                                           ? ElevatedButton(
                                               onPressed: widget.onExplorePressed,
@@ -764,7 +761,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                           ),
                           const SizedBox(width: 8),
                           FixKaroStatusBadge(
-                            label: statusEnum.displayName,
+                            label: statusEnum.label,
                             color: statusColor,
                           ),
                         ],
@@ -794,7 +791,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  tr('bookings_list.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot}),
+                                  tr('bookings_list.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': timeSlotLabel(booking.timeSlot)}),
                                   style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                                 if (!booking.recipient.isForSelf)

@@ -92,8 +92,7 @@ class ProfileScreen extends StatelessWidget {
         padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
         child: FixKaroEmptyState(
           title: tr('profile.you_are_logged_out'),
-          description:
-              'Log in to view your profile, manage addresses, check bookings, and update preferences.',
+          description: tr('profile.logged_out_desc'),
           action: ElevatedButton.icon(
             onPressed: () {
               ensureCustomerAuthenticated(context);
@@ -245,8 +244,8 @@ class ProfileScreen extends StatelessWidget {
               icon: count > 0 ? Icons.favorite_rounded : Icons.favorite_border_rounded,
               title: tr('profile.saved_services'),
               subtitle: count == 0
-                  ? 'No saved services'
-                  : '$count saved ${count == 1 ? 'service' : 'services'}',
+                  ? tr('profile.no_saved')
+                  : (count == 1 ? tr('profile.saved_one') : tr('profile.saved_many', {'count': count})),
               onTap: () => _showSavedServicesModal(context),
             );
           },
@@ -300,11 +299,11 @@ class ProfileScreen extends StatelessWidget {
             return _ProfileTile(
               icon: Icons.notifications_none_rounded,
               title: unreadCount > 0
-                  ? 'Notifications ($unreadCount new)'
-                  : 'Notifications',
+                  ? tr('profile.notifications_new', {'count': unreadCount})
+                  : tr('notifications'),
               subtitle: profile.notificationsEnabled
-                  ? 'Push notifications enabled'
-                  : 'Push notifications disabled',
+                  ? tr('profile.push_on')
+                  : tr('profile.push_off'),
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const NotificationsScreen()),
@@ -689,8 +688,7 @@ class ProfileScreen extends StatelessWidget {
                     if (savedServices.isEmpty)
                       FixKaroEmptyState(
                         title: tr('profile.no_saved_services'),
-                        description:
-                            'Bookmark services on Home or Service details to easily find them later.',
+                        description: tr('profile.saved_hint'),
                         action: ElevatedButton(
                           onPressed: () {
                             Navigator.of(context).pop();
@@ -886,8 +884,7 @@ class ProfileScreen extends StatelessWidget {
                     if (addresses.isEmpty)
                       FixKaroEmptyState(
                         title: tr('profile.no_addresses_saved'),
-                        description:
-                            'Add your home or office address for fast checkout.',
+                        description: tr('profile.address_hint'),
                         action: ElevatedButton.icon(
                           onPressed: () async {
                             final res = await AddressFormSheet.show(context);
@@ -1242,20 +1239,20 @@ class ProfileScreen extends StatelessWidget {
   void _showFaqsModal(BuildContext context) {
     final faqs = [
       {
-        'q': 'How do I book a home service on FixKaro?',
-        'a': 'Select a service from the Home tab, review details, pick your address and date/time slot, and tap Confirm Booking.'
+        'q': tr('profile.faq1_q'),
+        'a': tr('profile.faq1_a')
       },
       {
-        'q': 'What if I need to reschedule my booking?',
-        'a': 'You can reschedule any active booking from the My Bookings tab up to 2 hours before your chosen slot.'
+        'q': tr('profile.faq2_q'),
+        'a': tr('profile.faq2_a')
       },
       {
-        'q': 'Are FixKaro service professionals background checked?',
-        'a': 'Yes! All technicians undergo identity verification, skills assessment, and police background verification.'
+        'q': tr('profile.faq3_q'),
+        'a': tr('profile.faq3_a')
       },
       {
-        'q': 'What is the 30-day FixKaro Guarantee?',
-        'a': 'If the issue recurs within 30 days of service, our technician will re-examine and fix it free of charge.'
+        'q': tr('profile.faq4_q'),
+        'a': tr('profile.faq4_a')
       },
     ];
 
@@ -1335,8 +1332,8 @@ class ProfileScreen extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   SupportConfig.is24x7
-                      ? 'Our support team is available 24x7.'
-                      : 'Support available ${SupportConfig.supportHours}.',
+                      ? tr('profile.support_24x7')
+                      : tr('profile.support_hours', {'hours': SupportConfig.supportHours}),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),

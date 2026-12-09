@@ -10,6 +10,7 @@ import '../../booking/domain/booking_model.dart';
 import '../../booking/presentation/report_issue_sheet.dart';
 import 'refund_policy_screen.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class CustomerSupportScreen extends StatelessWidget {
   const CustomerSupportScreen({super.key});
@@ -68,10 +69,10 @@ class CustomerSupportScreen extends StatelessWidget {
                     context,
                     title: tr('customer_support.booking_issues_rescheduling'),
                     items: [
-                      'How to reschedule a booking before worker arrival',
-                      'Changing service address after booking creation',
-                      'What to do if technician is running late',
-                      'Cancelling a booking and refund timelines'
+                      tr('customer_support.i_reschedule'),
+                      tr('customer_support.i_address'),
+                      tr('customer_support.i_late'),
+                      tr('customer_support.i_cancel_refund')
                     ],
                   ),
                 ),
@@ -87,10 +88,10 @@ class CustomerSupportScreen extends StatelessWidget {
                     context,
                     title: tr('customer_support.payment_refund_assistance'),
                     items: [
-                      'Payment debited but booking status shows unconfirmed',
-                      'Razorpay payment failure troubleshooting',
-                      'Refund status check for cancelled bookings',
-                      'Downloading invoice / receipt for tax records'
+                      tr('customer_support.i_debited'),
+                      tr('customer_support.i_razorpay'),
+                      tr('customer_support.i_refund_status'),
+                      tr('customer_support.i_invoice')
                     ],
                   ),
                 ),
@@ -106,9 +107,9 @@ class CustomerSupportScreen extends StatelessWidget {
                     context,
                     title: tr('customer_support.cancellation_policy_support'),
                     items: [
-                      'Cancelling is free until your professional is on the way',
-                      'After that, the fee is shown before you confirm',
-                      'Disputing an unexpected booking cancellation by worker'
+                      tr('customer_support.i_free_cancel'),
+                      tr('customer_support.i_fee_shown'),
+                      tr('customer_support.i_dispute')
                     ],
                   ),
                 ),
@@ -124,9 +125,9 @@ class CustomerSupportScreen extends StatelessWidget {
                     context,
                     title: tr('customer_support.30_day_service_warranty_guarantee'),
                     items: [
-                      'How to claim free rework within 30 days of service',
-                      'Coverage details for AC, plumbing, and electrical repairs',
-                      'Quality assurance & technician re-inspection process'
+                      tr('customer_support.i_rework'),
+                      tr('customer_support.i_coverage'),
+                      tr('customer_support.i_quality')
                     ],
                   ),
                 ),
@@ -158,7 +159,7 @@ class CustomerSupportScreen extends StatelessWidget {
                         ListTile(
                           leading: const Icon(Icons.phone_in_talk_rounded, color: FixKaroTheme.softFawn),
                           title: Text(SupportConfig.supportPhoneDisplay),
-                          subtitle: Text(SupportConfig.is24x7 ? '24x7 Customer Support' : 'Customer Support (${SupportConfig.supportHours})'),
+                          subtitle: Text(SupportConfig.is24x7 ? tr('customer_support.support_24x7') : tr('customer_support.support_hours', {'hours': SupportConfig.supportHours})),
                           trailing: const Icon(Icons.call, size: 20),
                           onTap: () => SupportService.launchCall(),
                         ),
@@ -349,7 +350,7 @@ class CustomerSupportScreen extends StatelessWidget {
                           ),
                           title: Text(booking.service.name),
                           subtitle: Text(
-                            tr('customer_support.id_status', {'id': booking.id, 'formattedDate': booking.formattedDate, 'statusEnum': booking.statusEnum.displayName}),
+                            tr('customer_support.id_status', {'id': booking.id, 'formattedDate': booking.formattedDate, 'statusEnum': booking.statusEnum.label}),
                             style: const TextStyle(fontSize: 12),
                           ),
                           trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
@@ -430,7 +431,7 @@ class CustomerSupportScreen extends StatelessWidget {
           itemBuilder: (context, index) {
             final ticket = tickets[index] as Map<String, dynamic>;
             final status = (ticket['status'] as String? ?? 'OPEN').toUpperCase();
-            final subject = ticket['subject'] as String? ?? 'Support Request';
+            final subject = ticket['subject'] as String? ?? tr('customer_support.support_request');
             final category = ticket['category'] as String? ?? 'GENERAL';
             final description = ticket['description'] as String? ?? '';
             final adminReply = ticket['resolutionNotes'] as String? ?? ticket['adminReply'] as String?;
@@ -470,7 +471,7 @@ class CustomerSupportScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          status,
+                          ticketStatusLabel(status),
                           style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: badgeColor),
                         ),
                       ),
@@ -478,7 +479,7 @@ class CustomerSupportScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    tr('customer_support.category', {'category': category, 'ticket': ticket['bookingId'] != null ? tr('customer_support.ticket_booking', {'id': ticket['bookingId']}) : ""}),
+                    tr('customer_support.category', {'category': category == 'GENERAL' ? tr('customer_support.cat_general') : category, 'ticket': ticket['bookingId'] != null ? tr('customer_support.ticket_booking', {'id': ticket['bookingId']}) : ""}),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroTheme.mutedText),
                   ),
                   if (description.isNotEmpty) ...[
