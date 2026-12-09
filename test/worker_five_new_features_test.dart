@@ -105,7 +105,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Tax & GST Document Center'), findsOneWidget);
-      expect(find.textContaining('Gross Contract Value'), findsOneWidget);
+      expect(find.textContaining('Total job value'), findsOneWidget);
       expect(find.textContaining('Net Paid Out to Partner'), findsOneWidget);
       expect(find.textContaining('Download Form 26AS/TDS'), findsOneWidget);
     });
