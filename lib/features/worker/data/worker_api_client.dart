@@ -1052,11 +1052,6 @@ class WorkerApiClient {
   // 5 COMPLETELY NEW OPERATIONAL FEATURES
   // =========================================================================
 
-  Future<Map<String, dynamic>> verifyWorkerPublic(String workerId) async {
-    final response = await _get(ApiConfig.verifyWorkerPublic(workerId));
-    return (response['data'] as Map<String, dynamic>?) ?? {};
-  }
-
   // 38. Worker Tax / GST Document Center
   Future<Map<String, dynamic>> fetchTaxDocuments() async {
     final response = await _get(ApiConfig.workerTaxDocuments);

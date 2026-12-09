@@ -203,7 +203,6 @@ class ApiConfig {
 
 
   // 4. Digital Worker ID & Verification Card
-  static String verifyWorkerPublic(String workerId) => '$baseUrl/api/v1/verify/worker/$workerId';
 
 
   // Next 5 Differentiating Features
