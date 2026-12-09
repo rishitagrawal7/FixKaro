@@ -5,6 +5,8 @@ import 'app.dart' show FixKaroApp;
 import 'firebase_options.dart';
 import 'l10n/app_localizations.dart';
 import 'features/worker/presentation/worker_main_navigation.dart';
+import 'features/worker/presentation/worker_login_screen.dart';
+import 'features/worker/data/worker_repository.dart';
 import 'features/worker/presentation/worker_maintenance_screen.dart';
 import 'core/theme/fixkaro_theme.dart';
 
@@ -93,7 +95,10 @@ class WorkerApp extends StatelessWidget {
           },
         );
       },
-      home: const WorkerMainNavigation(),
+      // Workers must sign in: the app does nothing useful without their account
+      home: WorkerRepository.instance.isLoggedInNotifier.value
+          ? const WorkerMainNavigation()
+          : const WorkerLoginScreen(),
     );
       },
     );

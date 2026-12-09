@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../core/config/startup_auth_config.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../l10n/app_localizations.dart';
@@ -33,9 +32,26 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
   @override
   void initState() {
     super.initState();
-    if (ENABLE_STARTUP_AUTH_PROMPT) {
+    _repository.isLoggedInNotifier.addListener(_onSessionChanged);
+    if (_repository.isLoggedInNotifier.value) {
+      _repository.refreshProfileFromBackend();
       _repository.refreshTasksFromBackend();
     }
+  }
+
+  @override
+  void dispose() {
+    _repository.isLoggedInNotifier.removeListener(_onSessionChanged);
+    super.dispose();
+  }
+
+  /// Signed out or the session expired: back to sign-in
+  void _onSessionChanged() {
+    if (_repository.isLoggedInNotifier.value || !mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const WorkerLoginScreen()),
+      (_) => false,
+    );
   }
 
   void _onTabSelected(int index) {
@@ -45,13 +61,8 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
     }
   }
 
-  Future<void> _handleLogout() async {
-    await _repository.logout();
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const WorkerLoginScreen()),
-    );
-  }
+  // Signing out flips isLoggedInNotifier, and _onSessionChanged opens sign-in
+  Future<void> _handleLogout() => _repository.logout();
 
   void _showSosDialog(BuildContext context) {
     showModalBottomSheet(
