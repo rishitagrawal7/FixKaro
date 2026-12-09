@@ -47,7 +47,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     super.initState();
     _syncLocationTracking();
     _repository.tasksNotifier.addListener(_syncLocationTracking);
-    _loadServerChecklist();
+    _loadDetails();
+  }
+
+  /// The full job from the server (customer's notes, payment), then its checklist once it is this worker's.
+  Future<void> _loadDetails() async {
+    final task = await _repository.fetchJobDetailsFromBackend(widget.taskId);
+    if (mounted && task != null && task.status != WorkerTaskStatus.pending) await _loadServerChecklist();
   }
 
   Future<void> _loadServerChecklist() async {

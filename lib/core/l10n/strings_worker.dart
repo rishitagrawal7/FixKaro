@@ -4,6 +4,15 @@
 
 const workerStrings = <String, Map<String, String>>{
   'en': {
+    'worker.activity.jobs_count': 'Jobs ({count})',
+    'worker.activity.payouts_count': 'Payouts ({count})',
+    'worker.tax.gross_value': 'Total job value',
+    'worker.tax.platform_fee': 'Platform fee deducted',
+    'worker.tax.tds': 'TDS deducted (Sec 194C, 1%)',
+    'worker.job_receipt.discount': 'Discount',
+    'worker.job_receipt.customer_bill': 'Customer bill',
+    'worker.job_receipt.taxes': 'Taxes',
+    'worker.job_receipt.commission': 'FixKaro commission',
     'worker.profile.field_phone': 'Phone',
     'worker.profile.field_email': 'Email',
     'worker.profile.field_address': 'Address',
@@ -836,6 +845,15 @@ const workerStrings = <String, Map<String, String>>{
     'worker.task_details.customer_notes': 'Customer\'s notes',
   },
   'hi': {
+    'worker.activity.jobs_count': 'काम ({count})',
+    'worker.activity.payouts_count': 'भुगतान ({count})',
+    'worker.tax.gross_value': 'कुल काम की रकम',
+    'worker.tax.platform_fee': 'कटा प्लेटफ़ॉर्म शुल्क',
+    'worker.tax.tds': 'कटा TDS (धारा 194C, 1%)',
+    'worker.job_receipt.discount': 'छूट',
+    'worker.job_receipt.customer_bill': 'ग्राहक का बिल',
+    'worker.job_receipt.taxes': 'टैक्स',
+    'worker.job_receipt.commission': 'FixKaro कमीशन',
     'worker.profile.field_phone': 'फ़ोन',
     'worker.profile.field_email': 'ईमेल',
     'worker.profile.field_address': 'पता',

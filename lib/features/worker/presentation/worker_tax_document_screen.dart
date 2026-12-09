@@ -224,9 +224,9 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
                   ],
                 ),
                 const Divider(color: Colors.white24, height: 24),
-                _buildStatRow('Gross Contract Value', '₹${currentYearSummary['grossServiceEarnings'] ?? 0}'),
-                _buildStatRow('Platform Fee Deducted', '- ₹${currentYearSummary['platformFeeDeducted'] ?? 0}'),
-                _buildStatRow('TDS Deducted (Sec 194C @ 1%)', '- ₹${currentYearSummary['tdsDeducted'] ?? 0}'),
+                _buildStatRow(tr('worker.tax.gross_value'), '₹${currentYearSummary['grossServiceEarnings'] ?? 0}'),
+                _buildStatRow(tr('worker.tax.platform_fee'), '- ₹${currentYearSummary['platformFeeDeducted'] ?? 0}'),
+                _buildStatRow(tr('worker.tax.tds'), '- ₹${currentYearSummary['tdsDeducted'] ?? 0}'),
                 const Divider(color: Colors.white24, height: 24),
                 _buildStatRow(
                   tr('worker.tax_document.net_paid_out_to'),

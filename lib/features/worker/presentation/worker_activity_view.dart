@@ -167,12 +167,12 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
                       _buildFilterChip(tr('worker.activity.all_events_allitems', {'allItems': allItems.length}), ActivityFilter.all),
                       const SizedBox(width: 8),
                       _buildFilterChip(
-                        'Jobs (${allItems.where((i) => i.type == ActivityFilter.jobs).length})',
+                        tr('worker.activity.jobs_count', {'count': allItems.where((i) => i.type == ActivityFilter.jobs).length}),
                         ActivityFilter.jobs,
                       ),
                       const SizedBox(width: 8),
                       _buildFilterChip(
-                        'Payouts (${allItems.where((i) => i.type == ActivityFilter.payouts).length})',
+                        tr('worker.activity.payouts_count', {'count': allItems.where((i) => i.type == ActivityFilter.payouts).length}),
                         ActivityFilter.payouts,
                       ),
                     ],

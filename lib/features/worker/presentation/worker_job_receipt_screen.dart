@@ -197,15 +197,15 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
                 ),
                 const SizedBox(height: 8),
                 if ((breakdown['discountApplied'] ?? 0) > 0)
-                  _buildItemRow('Discount Applied', '- ₹${breakdown['discountApplied']}'),
+                  _buildItemRow(tr('worker.job_receipt.discount'), '- ${_rupees(breakdown['discountApplied'])}'),
                 const Divider(height: 20),
-                _buildItemRow('Gross Customer Bill', '₹${breakdown['grossTotal'] ?? 0}', isBold: true),
-                _buildItemRow('Taxes', '- ₹${breakdown['taxes'] ?? 0}'),
-                _buildItemRow('Platform Commission', '- ₹${breakdown['platformFee'] ?? 0}', color: Colors.red.shade700),
+                _buildItemRow(tr('worker.job_receipt.customer_bill'), _rupees(breakdown['grossTotal']), isBold: true),
+                _buildItemRow(tr('worker.job_receipt.taxes'), '- ${_rupees(breakdown['taxes'])}'),
+                _buildItemRow(tr('worker.job_receipt.commission'), '- ${_rupees(breakdown['platformFee'])}', color: Colors.red.shade700),
                 const Divider(height: 20),
                 _buildItemRow(
                   tr('worker.job_receipt.partner_net_payable'),
-                  '₹${breakdown['partnerShare'] ?? 0}',
+                  _rupees(breakdown['partnerShare']),
                   isBold: true,
                   color: Colors.green.shade800,
                   fontSize: 16,
@@ -231,6 +231,8 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
       ),
     );
   }
+
+  static String _rupees(Object? value) => '₹${((value as num?) ?? 0).toStringAsFixed(2)}';
 
   Widget _buildItemRow(String title, String amount, {bool isBold = false, Color? color, double fontSize = 13}) {
     return Padding(
