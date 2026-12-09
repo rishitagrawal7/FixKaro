@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../domain/booking_model.dart';
+import '../../../core/services/localization_service.dart';
 
 /// The professional's before and after photos. Shows nothing when there are none.
 class JobPhotosCard extends StatelessWidget {
@@ -50,7 +51,7 @@ class JobPhotosCard extends StatelessWidget {
                         fit: BoxFit.cover,
                         // The web may show, but not read, another site's image
                         webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-                        semanticLabel: '$title photo',
+                        semanticLabel: tr('job_photos.photo', {'title': title}),
                         errorBuilder: (_, _, _) => const SizedBox(
                           width: 96,
                           height: 96,

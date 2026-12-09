@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerJobReceiptScreen extends StatefulWidget {
   final String bookingId;
@@ -49,7 +50,7 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Digital Service Receipt'),
+        title: Text(tr('worker.job_receipt.digital_service_receipt')),
       ),
       body: _buildBody(),
     );
@@ -69,9 +70,9 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
             children: [
               const Icon(Icons.error_outline, size: 48, color: Colors.red),
               const SizedBox(height: 12),
-              Text('Failed to load receipt: $_error'),
+              Text(tr('worker.job_receipt.failed_to_load_receipt', {'error': _error})),
               const SizedBox(height: 16),
-              ElevatedButton(onPressed: _loadReceipt, child: const Text('Retry')),
+              ElevatedButton(onPressed: _loadReceipt, child: Text(tr('worker.common.retry'))),
             ],
           ),
         ),
@@ -116,8 +117,8 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'FIXKARO',
+                        Text(
+                          tr('worker.job_receipt.fixkaro'),
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w900,
@@ -144,7 +145,7 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
                           Icon(Icons.verified, size: 16, color: Colors.green.shade700),
                           const SizedBox(width: 4),
                           Text(
-                            'COMPLETED',
+                            tr('worker.job_receipt.completed'),
                             style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green.shade700),
                           ),
                         ],
@@ -155,9 +156,9 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
                 const Divider(height: 32),
 
                 // Job & Worker Info
-                _buildInfoRow('Service Provided', serviceTitle.toString()),
-                _buildInfoRow('Partner In Charge', workerName.toString()),
-                _buildInfoRow('Completion Time', completedAt.toString().split('T').first),
+                _buildInfoRow(tr('worker.job_receipt.service_provided'), serviceTitle.toString()),
+                _buildInfoRow(tr('worker.job_receipt.partner_in_charge'), workerName.toString()),
+                _buildInfoRow(tr('worker.job_receipt.completion_time'), completedAt.toString().split('T').first),
                 const SizedBox(height: 8),
 
                 // Masked Customer & Privacy Zone
@@ -176,22 +177,22 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
                           Icon(Icons.security, size: 14, color: Colors.blueGrey.shade700),
                           const SizedBox(width: 6),
                           Text(
-                            'Customer Privacy Protected',
+                            tr('worker.job_receipt.customer_privacy_protected'),
                             style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blueGrey.shade700),
                           ),
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text('Customer: $customerMasked', style: const TextStyle(fontSize: 12)),
-                      Text('Location: $maskedAddress', style: const TextStyle(fontSize: 12)),
+                      Text(tr('worker.job_receipt.customer_customermasked', {'customerMasked': customerMasked}), style: const TextStyle(fontSize: 12)),
+                      Text(tr('worker.job_receipt.location_maskedaddress', {'maskedAddress': maskedAddress}), style: const TextStyle(fontSize: 12)),
                     ],
                   ),
                 ),
                 const Divider(height: 32),
 
                 // Itemized Breakdown
-                const Text(
-                  'Itemized Statement',
+                Text(
+                  tr('worker.job_receipt.itemized_statement'),
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 const SizedBox(height: 8),
@@ -203,7 +204,7 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
                 _buildItemRow('Platform Commission', '- ₹${breakdown['platformFee'] ?? 0}', color: Colors.red.shade700),
                 const Divider(height: 20),
                 _buildItemRow(
-                  'Partner Net Payable',
+                  tr('worker.job_receipt.partner_net_payable'),
                   '₹${breakdown['partnerShare'] ?? 0}',
                   isBold: true,
                   color: Colors.green.shade800,

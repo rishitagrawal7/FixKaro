@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../data/home_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 /// What a service includes, what it does not, and its FAQs, as written by admin.
 class ServiceContent extends StatelessWidget {
@@ -29,8 +30,8 @@ class ServiceContent extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Text.rich(
                   TextSpan(children: [
-                    TextSpan(text: '${faq['question']}\n', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    TextSpan(text: '${faq['answer']}'),
+                    TextSpan(text: tr('service_content.fmt_faq', {'faq': faq['question']}), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    TextSpan(text: tr('service_content.fmt_faq_2', {'faq': faq['answer']})),
                   ]),
                   style: const TextStyle(fontSize: 13),
                 ),

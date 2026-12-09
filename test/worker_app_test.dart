@@ -203,6 +203,7 @@ void main() {
           'status': 'ASSIGNED',
           'scheduledStartTime': '2026-08-22T10:00:00.000Z',
           'totalAmountPaise': 45000,
+          'estimatedEarningsPaise': 36000,
           'address': {
             'houseFlat': 'Flat 101',
             'streetArea': 'Sector 15',
@@ -227,7 +228,8 @@ void main() {
         expect(task.status, equals(WorkerTaskStatus.accepted));
         expect(task.title, equals('Tap Replacement'));
         expect(task.category, equals('Plumbing'));
-        expect(task.estimatedEarnings, equals(450.0));
+        // The worker's share, not the customer's bill
+        expect(task.estimatedEarnings, equals(360.0));
         expect(task.city, equals('Noida'));
         expect(task.pincode, equals('201301'));
       });

@@ -8,6 +8,7 @@ import 'features/worker/presentation/worker_main_navigation.dart';
 import 'features/worker/presentation/worker_maintenance_screen.dart';
 import 'core/theme/fixkaro_theme.dart';
 
+import 'core/services/localization_service.dart';
 import 'core/services/storage_service.dart';
 import 'dart:ui' show PlatformDispatcher;
 import 'core/services/app_config_service.dart';
@@ -20,6 +21,8 @@ import 'features/worker/services/worker_language_voice_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await FixKaroStorageService.instance.init();
+  // Loads the saved language so the first frame already shows it
+  WorkerLanguageVoiceService.instance;
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     FirebaseCrashReporting.enable();
@@ -51,11 +54,13 @@ class WorkerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<WorkerLanguage>(
-      valueListenable: WorkerLanguageVoiceService.instance.currentLanguageNotifier,
-      builder: (context, lang, _) {
-        final locale = lang == WorkerLanguage.hindi ? const Locale('hi') : const Locale('en');
+    // One language setting for the whole app, like the customer app.
+    return ValueListenableBuilder<String>(
+      valueListenable: FixKaroLocalization.instance.currentLanguageNotifier,
+      builder: (context, language, _) {
+        final locale = Locale(FixKaroLocalization.instance.languageCode);
         return MaterialApp(
+          key: ValueKey(language),
           // Lets a tapped notification open the job
           navigatorKey: FixKaroApp.navigatorKey,
           debugShowCheckedModeBanner: false,

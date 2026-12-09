@@ -28,6 +28,7 @@ import 'views/customer_web_tracking_view.dart';
 import 'widgets/customer_web_bottom_nav.dart';
 import 'widgets/customer_web_navbar.dart';
 import 'widgets/customer_web_responsive_container.dart';
+import '../../../core/services/localization_service.dart';
 
 class CustomerWebShell extends StatefulWidget {
   final String? initialPath;
@@ -268,26 +269,26 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
     String title;
     switch (index) {
       case 1:
-        title = 'FixKaro - All Services & Repairs';
+        title = tr('web.shell.fixkaro_all_services_repairs');
         break;
       case 2:
-        title = 'FixKaro - My Bookings';
+        title = tr('web.shell.fixkaro_my_bookings');
         break;
       case 3:
-        title = 'FixKaro - Live Tracking';
+        title = tr('web.shell.fixkaro_live_tracking');
         break;
       case 4:
-        title = 'FixKaro - Support Chat';
+        title = tr('web.shell.fixkaro_support_chat');
         break;
       case 5:
-        title = 'FixKaro - Profile & Settings';
+        title = tr('web.shell.fixkaro_profile_settings');
         break;
       case -1:
-        title = 'FixKaro - 404 Page Not Found';
+        title = tr('web.shell.fixkaro_404_page_not_found');
         break;
       case 0:
       default:
-        title = 'FixKaro - Home Services at Your Doorstep';
+        title = tr('web.shell.fixkaro_home_services_at_your');
         break;
     }
     SystemChrome.setApplicationSwitcherDescription(
@@ -572,14 +573,14 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
               ),
             ),
             const Divider(color: FixKaroDesignSystem.cardBorder, height: 1),
-            _buildDrawerTile(Icons.home_filled, 'Home', 0),
-            _buildDrawerTile(Icons.grid_view_rounded, 'Service Catalog', 1),
-            _buildDrawerTile(Icons.receipt_long_rounded, 'My Bookings', 2),
-            _buildDrawerTile(Icons.chat_bubble_outline, 'Customer Chat', 4),
-            _buildDrawerTile(Icons.person_outline, 'Profile & Settings', 5),
+            _buildDrawerTile(Icons.home_filled, tr('home'), 0),
+            _buildDrawerTile(Icons.grid_view_rounded, tr('web.shell.service_catalog'), 1),
+            _buildDrawerTile(Icons.receipt_long_rounded, tr('web.shell.my_bookings'), 2),
+            _buildDrawerTile(Icons.chat_bubble_outline, tr('web.shell.customer_chat'), 4),
+            _buildDrawerTile(Icons.person_outline, tr('web.shell.profile_settings'), 5),
             ListTile(
               leading: const Icon(Icons.favorite_border_rounded, color: FixKaroTheme.mutedText),
-              title: const Text('Saved Services', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+              title: Text(tr('saved_services'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
               onTap: () {
                 Navigator.of(context).pop();
                 CustomerWebSavedServicesModal.show(context, onBookService: _startBooking);
@@ -587,7 +588,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
             ),
             ListTile(
               leading: const Icon(Icons.local_offer_outlined, color: FixKaroTheme.mutedText),
-              title: const Text('Offers & Coupons', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+              title: Text(tr('web.shell.offers_coupons'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
               onTap: () {
                 Navigator.of(context).pop();
                 CustomerWebOffersModal.show(context);
@@ -644,7 +645,7 @@ class _CustomerWeb404View extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '404 - Page Not Found',
+              tr('web.shell.404_page_not_found'),
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: FixKaroTheme.carbonBlack,
@@ -652,7 +653,7 @@ class _CustomerWeb404View extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'The page you are looking for does not exist or has been moved.',
+              tr('web.shell.the_page_you_are_looking'),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: FixKaroTheme.mutedText,
                   ),
@@ -662,7 +663,7 @@ class _CustomerWeb404View extends StatelessWidget {
             ElevatedButton.icon(
               onPressed: onGoHome,
               icon: const Icon(Icons.home_rounded, size: 18),
-              label: const Text('Back to Home'),
+              label: Text(tr('web.shell.back_to_home')),
               style: ElevatedButton.styleFrom(
                 backgroundColor: FixKaroTheme.carbonBlack,
                 foregroundColor: Colors.white,

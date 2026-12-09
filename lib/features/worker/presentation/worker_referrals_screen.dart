@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerReferralsScreen extends StatefulWidget {
   const WorkerReferralsScreen({super.key});
@@ -61,16 +62,16 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
       if (success) {
         _applyCodeController.clear();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Referral code applied successfully!'),
+          SnackBar(
+            content: Text(tr('worker.referrals.referral_code_applied_successfully')),
             backgroundColor: FixKaroDesignSystem.successGreen,
           ),
         );
         _loadReferralData();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Invalid referral code or already applied.'),
+          SnackBar(
+            content: Text(tr('worker.referrals.invalid_referral_code_or')),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );
@@ -78,7 +79,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Network error applying code.')),
+          SnackBar(content: Text(tr('worker.referrals.network_error_applying_code'))),
         );
       }
     } finally {
@@ -94,7 +95,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Partner Referral Program'),
+        title: Text(tr('worker.referrals.partner_referral_program')),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -110,13 +111,13 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                       children: [
                         const Icon(Icons.group_add_rounded, color: FixKaroTheme.softFawn, size: 40),
                         const SizedBox(height: 12),
-                        const Text(
-                          'Invite Partner Technicians',
+                        Text(
+                          tr('worker.referrals.invite_partner_technicians'),
                           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Share your referral code with skilled technicians. Earn ₹500 milestone bonus when they complete their first 5 jobs.',
+                        Text(
+                          tr('worker.referrals.share_your_referral_code'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
                         ),
@@ -134,7 +135,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('YOUR REFERRAL CODE', style: TextStyle(fontSize: 10, color: FixKaroTheme.mutedText, fontWeight: FontWeight.bold)),
+                                  Text(tr('worker.referrals.your_referral_code'), style: TextStyle(fontSize: 10, color: FixKaroTheme.mutedText, fontWeight: FontWeight.bold)),
                                   Text(
                                     _referralCode,
                                     style: const TextStyle(
@@ -148,12 +149,12 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                               ),
                                ElevatedButton.icon(
                                 icon: const Icon(Icons.copy_rounded, size: 16),
-                                label: const Text('Copy'),
+                                label: Text(tr('worker.referrals.copy')),
                                 onPressed: () {
                                   Clipboard.setData(ClipboardData(text: _referralCode));
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Referral code copied to clipboard!'),
+                                    SnackBar(
+                                      content: Text(tr('worker.referrals.referral_code_copied_to')),
                                       duration: Duration(seconds: 1),
                                     ),
                                   );
@@ -169,14 +170,14 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                             final link = 'https://fixkaro.in/join-partner?ref=$_referralCode';
                             Clipboard.setData(ClipboardData(text: link));
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Invite link copied! Share on WhatsApp or SMS.'),
+                              SnackBar(
+                                content: Text(tr('worker.referrals.invite_link_copied_share')),
                                 duration: Duration(seconds: 2),
                               ),
                             );
                           },
                           icon: const Icon(Icons.share_rounded, size: 16),
-                          label: const Text('Copy Invite Link to Share'),
+                          label: Text(tr('worker.referrals.copy_invite_link_to')),
                         ),
                       ],
                     ),
@@ -192,9 +193,9 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Total Referred', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                              Text(tr('worker.referrals.total_referred'), style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
                               const SizedBox(height: 4),
-                              Text('${referredList.length} Partners', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                              Text(tr('worker.referrals.referredlist_partners', {'referredList': referredList.length}), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                             ],
                           ),
                         ),
@@ -206,9 +207,9 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Referral Rewards', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
+                              Text(tr('worker.referrals.referral_rewards'), style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12)),
                               const SizedBox(height: 4),
-                              Text('₹$earnedRupees', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen)),
+                              Text(tr('worker.referrals.earnedrupees', {'earnedRupees': earnedRupees}), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen)),
                             ],
                           ),
                         ),
@@ -219,7 +220,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
 
                   // Apply Code Section
                   Text(
-                    'Have an Invite Code?',
+                    tr('worker.referrals.have_an_invite_code'),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
@@ -231,8 +232,8 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                           child: TextField(
                             controller: _applyCodeController,
                             textCapitalization: TextCapitalization.characters,
-                            decoration: const InputDecoration(
-                              hintText: 'Enter referral code',
+                            decoration: InputDecoration(
+                              hintText: tr('worker.referrals.enter_referral_code'),
                               contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                             ),
                           ),
@@ -242,7 +243,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                           onPressed: _isApplying ? null : _handleApplyCode,
                           child: _isApplying
                               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Text('Apply'),
+                              : Text(tr('worker.referrals.apply')),
                         ),
                       ],
                     ),
@@ -251,18 +252,18 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
 
                   // Referred Partners List with Qualification Progress
                   Text(
-                    'Referred Partners (${referredList.length})',
+                    tr('worker.referrals.referred_partners_referredlist', {'referredList': referredList.length}),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
 
                   if (referredList.isEmpty)
-                    const Center(
+                    Center(
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
                         child: FixKaroEmptyState(
-                          title: 'No referred partners yet',
-                          description: 'Share your referral code to invite colleagues and track their joining status here.',
+                          title: tr('worker.referrals.no_referred_partners_yet'),
+                          description: tr('worker.referrals.share_your_referral_code_2'),
                         ),
                       ),
                     )
@@ -294,7 +295,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(name.toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                                        Text('Status: $status', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                        Text(tr('worker.common.status_status', {'status': status}), style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
                                       ],
                                     ),
                                   ),
@@ -305,7 +306,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
-                                      isQualified ? 'QUALIFIED' : 'IN PROGRESS',
+                                      isQualified ? tr('worker.referrals.qualified') : tr('worker.referrals.in_progress'),
                                       style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
@@ -319,7 +320,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text('Qualification: $jobsCount / $jobsRequired jobs', style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                  Text(tr('worker.referrals.qualification_jobscount_jobsrequired_jobs', {'jobsCount': jobsCount, 'jobsRequired': jobsRequired}), style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
                                   Text(isQualified ? '₹500 Reward Unlocked' : '${jobsRequired - jobsCount} jobs left', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isQualified ? FixKaroDesignSystem.successGreen : FixKaroTheme.mutedText)),
                                 ],
                               ),
@@ -343,7 +344,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
 
                   // Reward History Breakdown
                   Text(
-                    'Reward History',
+                    tr('worker.referrals.reward_history'),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
@@ -361,16 +362,16 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                           children: [
                             const Icon(Icons.account_balance_wallet_rounded, color: FixKaroDesignSystem.successGreen, size: 20),
                             const SizedBox(width: 10),
-                            const Expanded(
+                            Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('Referral Milestone Credit', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                  Text('Credited directly to available balance', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                  Text(tr('worker.referrals.referral_milestone_credit'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                  Text(tr('worker.referrals.credited_directly_to_available'), style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
                                 ],
                               ),
                             ),
-                            Text('+₹$earnedRupees', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: FixKaroDesignSystem.successGreen)),
+                            Text(tr('worker.referrals.earnedrupees_2', {'earnedRupees': earnedRupees}), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: FixKaroDesignSystem.successGreen)),
                           ],
                         ),
                       ],

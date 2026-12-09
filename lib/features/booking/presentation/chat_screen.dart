@@ -6,6 +6,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
+import '../../../core/services/localization_service.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -150,8 +151,8 @@ class _ChatScreenState extends State<ChatScreen> {
           _scrollToBottom();
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Failed to deliver message. Please retry.'),
+            SnackBar(
+              content: Text(tr('chat.failed_to_deliver_message_please')),
               backgroundColor: FixKaroDesignSystem.errorRose,
             ),
           );
@@ -160,7 +161,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Network error sending message.')),
+          SnackBar(content: Text(tr('chat.network_error_sending_message'))),
         );
       }
     } finally {
@@ -194,7 +195,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    'Booking ${widget.booking.displayReference}',
+                    tr('chat.booking', {'displayReference': widget.booking.displayReference}),
                     style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
                   ),
                 ],
@@ -205,7 +206,7 @@ class _ChatScreenState extends State<ChatScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
+            tooltip: tr('chat.refresh'),
             onPressed: _isLoading ? null : () => _loadMessages(),
           ),
         ],
@@ -237,10 +238,10 @@ class _ChatScreenState extends State<ChatScreen> {
                         setState(() => _errorMessage = null);
                         _loadMessages();
                       },
-                      child: const Padding(
+                      child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         child: Text(
-                          'Retry',
+                          tr('chat.retry'),
                           style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -264,14 +265,14 @@ class _ChatScreenState extends State<ChatScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 FixKaroEmptyState(
-                                  title: 'Unable to load messages',
+                                  title: tr('chat.unable_to_load_messages'),
                                   description: _errorMessage!,
                                 ),
                                 const SizedBox(height: 16),
                                 ElevatedButton.icon(
                                   onPressed: () => _loadMessages(),
                                   icon: const Icon(Icons.refresh_rounded, size: 18),
-                                  label: const Text('Retry'),
+                                  label: Text(tr('chat.retry')),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: FixKaroTheme.carbonBlack,
                                     foregroundColor: Colors.white,
@@ -286,7 +287,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               child: Padding(
                                 padding: const EdgeInsets.all(24),
                                 child: FixKaroEmptyState(
-                                  title: 'No messages yet',
+                                  title: tr('chat.no_messages_yet'),
                                   description: 'Coordinate entry gates, timing, or directions with ${pro?.name ?? 'your technician'} here.',
                                 ),
                               ),
@@ -372,8 +373,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _textController,
-                      decoration: const InputDecoration(
-                        hintText: 'Type your message to technician...',
+                      decoration: InputDecoration(
+                        hintText: tr('chat.type_your_message_to_technician'),
                         border: InputBorder.none,
                       ),
                       onSubmitted: (_) => _sendMessage(),

@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class CashUpiEarningsScreen extends StatefulWidget {
   const CashUpiEarningsScreen({super.key});
@@ -41,31 +42,31 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
       _cash = (cashRes?['cashTransactions'] as List<dynamic>? ?? []).map((e) => e as Map<String, dynamic>).toList();
       _settlement = (cashRes?['settlementHistory'] as List<dynamic>? ?? []).map((e) => e as Map<String, dynamic>).toList();
       setState(() => _error = null);
-    } catch (_) { setState(() => _error = 'Failed to load cash/UPI data.'); }
+    } catch (_) { setState(() => _error = tr('worker.cash_upi_earnings.failed_to_load_cash')); }
     finally { setState(() => _loading = false); }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Cash vs UPI Earnings')),
+      appBar: AppBar(title: Text(tr('worker.cash_upi_earnings.cash_vs_upi_earnings'))),
       body: _loading ? const Center(child: CircularProgressIndicator())
-        : _error != null ? Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(_error!), ElevatedButton(onPressed: _load, child: const Text('Retry'))]))
+        : _error != null ? Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(_error!), ElevatedButton(onPressed: _load, child: Text(tr('worker.common.retry')))]))
         : SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // Summary cards
             Row(children: [
-              Expanded(child: _SummaryCard(title: 'Total UPI Received', value: '₹${_upiTotal/100}')),
+              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.total_upi_received'), value: '₹${_upiTotal/100}')),
               const SizedBox(width: 8),
-              Expanded(child: _SummaryCard(title: 'Total Cash Collected', value: '₹${_cashTotal/100}')),
+              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.total_cash_collected'), value: '₹${_cashTotal/100}')),
             ]),
             const SizedBox(height: 8),
             Row(children: [
-              Expanded(child: _SummaryCard(title: 'Cash Settled', value: '₹${_settled/100}', color: FixKaroDesignSystem.successGreen)),
+              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.cash_settled'), value: '₹${_settled/100}', color: FixKaroDesignSystem.successGreen)),
               const SizedBox(width: 8),
-              Expanded(child: _SummaryCard(title: 'Cash Pending', value: '₹${_pending/100}', color: FixKaroTheme.softFawn)),
+              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.cash_pending'), value: '₹${_pending/100}', color: FixKaroTheme.softFawn)),
             ]),
             const SizedBox(height: 8),
-            _SummaryCard(title: 'Total Outstanding', value: '₹${_outstanding/100}', color: FixKaroDesignSystem.errorRose),
+            _SummaryCard(title: tr('worker.cash_upi_earnings.total_outstanding'), value: '₹${_outstanding/100}', color: FixKaroDesignSystem.errorRose),
             if (WorkerRepository.instance.profileNotifier.value.cashLimit > 0 &&
                 WorkerRepository.instance.profileNotifier.value.cashInHand >=
                     WorkerRepository.instance.profileNotifier.value.cashLimit) ...[
@@ -77,8 +78,8 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.5)),
                 ),
-                child: const Text(
-                  'New jobs paused: Cash-in-hand limit reached. Please settle dues below to resume.',
+                child: Text(
+                  tr('worker.cash_upi_earnings.new_jobs_paused_cash'),
                   style: TextStyle(color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.w600, fontSize: 13),
                 ),
               ),
@@ -91,7 +92,7 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
                 showDialog(
                   context: context,
                   builder: (ctx) => AlertDialog(
-                    title: const Text('Show UPI QR'),
+                    title: Text(tr('worker.cash_upi_earnings.show_upi_qr')),
                     content: SizedBox(
                       width: 220,
                       height: 220,
@@ -104,13 +105,13 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
                       ),
                     ),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('worker.cash_upi_earnings.close'))),
                     ],
                   ),
                 );
               },
               icon: const Icon(Icons.qr_code_2_rounded),
-              label: const Text('Show UPI QR'),
+              label: Text(tr('worker.cash_upi_earnings.show_upi_qr')),
             ),
             const SizedBox(height: 12),
             Container(
@@ -120,20 +121,20 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: FixKaroDesignSystem.cardBorder),
               ),
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('How to Settle / भुगतान कैसे करें', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  Text(tr('worker.cash_upi_earnings.how_to_settle'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   SizedBox(height: 4),
-                  Text('1. Tap "Show UPI QR" and pay the outstanding dues via any UPI app.', style: TextStyle(fontSize: 12)),
-                  Text('2. Or deposit cash at your nearest FixKaro Partner Hub.', style: TextStyle(fontSize: 12)),
+                  Text(tr('worker.cash_upi_earnings.1_tap_show_upi'), style: TextStyle(fontSize: 12)),
+                  Text(tr('worker.cash_upi_earnings.2_or_deposit_cash'), style: TextStyle(fontSize: 12)),
                 ],
               ),
             ),
             const SizedBox(height: 16),
             // UPI Section
-            _SectionHeader(title: 'UPI / Digital Payments'),
-            _buildTable(headers: ['Booking','Service','Date','Amount','Status','Earning'], rows: _upi.map((t) => [
+            _SectionHeader(title: tr('worker.cash_upi_earnings.upi_digital_payments')),
+            _buildTable(headers: [tr('worker.cash_upi_earnings.booking'),tr('worker.cash_upi_earnings.service'),tr('worker.cash_upi_earnings.date'),'Amount',tr('worker.cash_upi_earnings.status'),'Earning'], rows: _upi.map((t) => [
               (t['bookingId'] ?? '-').toString(),
               (t['service'] ?? '-').toString(),
               (t['date'] ?? '-').toString(),
@@ -143,18 +144,18 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             ] as List<dynamic>).toList()),
             const SizedBox(height: 16),
             // CASH Section
-            _SectionHeader(title: 'Cash Collected — Settlement Pending'),
-            _buildTable(headers: ['Booking','Service','Date','Cash Collected','Commission','Net','Status'], rows: _cash.map((c) => [
+            _SectionHeader(title: tr('worker.cash_upi_earnings.cash_collected_settlement_pending')),
+            _buildTable(headers: [tr('worker.cash_upi_earnings.booking'),tr('worker.cash_upi_earnings.service'),tr('worker.cash_upi_earnings.date'),tr('worker.cash_upi_earnings.cash_collected'),tr('worker.earnings_dashboard.commission'),tr('worker.cash_upi_earnings.net'),tr('worker.cash_upi_earnings.status')], rows: _cash.map((c) => [
               c['bookingId']?.toString() ?? '-', c['service']?.toString() ?? '-', c['date']?.toString() ?? '-', '₹${(c['cashCollectedPaise']??0)/100}', '₹${(c['commissionPaise']??0)/100}', '₹${(c['netEarningPaise']??0)/100}', c['settlementStatus'] ?? 'PENDING'
             ]).toList()),
             const SizedBox(height: 16),
             // Settlement history
-            _SectionHeader(title: 'Settlement History'),
+            _SectionHeader(title: tr('worker.cash_upi_earnings.settlement_history')),
             if (_settlement.isEmpty)
-              const FixKaroEmptyState(title: 'No settlement records', description: 'Settlement history appears after cash is reconciled.')
+              FixKaroEmptyState(title: tr('worker.cash_upi_earnings.no_settlement_records'), description: tr('worker.cash_upi_earnings.settlement_empty'))
             else ..._settlement.map((s) => ListTile(
-              title: Text('₹${(s['amountPaise']??0)/100} — ${(s['method'] ?? 'BANK')}'.toString()),
-              subtitle: Text('${s['date'] ?? ''} • Ref: ${s['reference'] ?? '-'}'),
+              title: Text(tr('worker.cash_upi_earnings.settlement_title', {'amount': (s['amountPaise']??0)/100, 'method': (s['method'] ?? 'BANK')})),
+              subtitle: Text(tr('worker.cash_upi_earnings.settlement_ref', {'date': s['date'] ?? '', 'reference': s['reference'] ?? '-'})),
               trailing: Chip(label: Text(s['status'] ?? 'PENDING')),
             )),
           ])),

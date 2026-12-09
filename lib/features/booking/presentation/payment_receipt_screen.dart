@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/booking_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class PaymentReceiptScreen extends StatefulWidget {
   const PaymentReceiptScreen({
@@ -100,7 +101,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
     });
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Payment Details')),
+      appBar: AppBar(title: Text(tr('payment_receipt.payment_details'))),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -143,7 +144,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
             const SizedBox(height: 20),
 
             _DetailCard(
-              title: 'Payment Information',
+              title: tr('payment_receipt.payment_information'),
               rows: [
                 _DetailRow('Amount', _formatAmount(p['amountPaise'])),
                 _DetailRow('Currency', p['currency'] as String? ?? 'INR'),
@@ -161,7 +162,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
             if (widget.refunds.isNotEmpty) ...[
               const SizedBox(height: 16),
               _DetailCard(
-                title: 'Refunds (${widget.refunds.length})',
+                title: tr('payment_receipt.refunds', {'refunds': widget.refunds.length}),
                 rows: [
                   ...widget.refunds.map((r) => _DetailRow(
                         _formatDate(r['createdAt'] as String?),
@@ -176,7 +177,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
 
             // Receipt section
             _DetailCard(
-              title: 'Receipt / Invoice',
+              title: tr('payment_receipt.receipt_invoice'),
               rows: _receiptRows(),
             ),
 
@@ -195,7 +196,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _fetchReceipt,
                   icon: const Icon(Icons.receipt_outlined, size: 16),
-                  label: const Text('Generate Receipt'),
+                  label: Text(tr('payment_receipt.generate_receipt')),
                 ),
               ),
           ],

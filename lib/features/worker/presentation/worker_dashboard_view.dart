@@ -14,6 +14,7 @@ import 'worker_kyc_screen.dart';
 import 'worker_service_areas_screen.dart';
 import 'worker_task_details_screen.dart';
 import '../../../core/services/app_config_service.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerDashboardView extends StatelessWidget {
   const WorkerDashboardView({
@@ -154,8 +155,11 @@ class WorkerDashboardView extends StatelessWidget {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  'Cash ₹${profile.cashInHand.toStringAsFixed(0)} / ₹${profile.cashLimit.toStringAsFixed(0)} — '
-                                  '${WorkerLanguageVoiceService.instance.t(profile.cashInHand >= profile.cashLimit ? 'cash_limit_blocked' : 'cash_limit_warning')}',
+                                  tr('worker.dashboard.cash_status', {
+                                    'cash': profile.cashInHand.toStringAsFixed(0),
+                                    'limit': profile.cashLimit.toStringAsFixed(0),
+                                    'note': WorkerLanguageVoiceService.instance.t(profile.cashInHand >= profile.cashLimit ? 'cash_limit_blocked' : 'cash_limit_warning'),
+                                  }),
                                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                                 ),
                               ),
@@ -171,9 +175,9 @@ class WorkerDashboardView extends StatelessWidget {
 
                       _buildSectionHeader(
                         context,
-                        title: "Today's Schedule (${todaysJobs.length})",
+                        title: tr('worker.dashboard.today_s_schedule_todaysjobs', {'todaysJobs': todaysJobs.length}),
                         badgeColor: FixKaroTheme.softFawn,
-                        actionText: 'All Jobs',
+                        actionText: tr('worker.dashboard.all_jobs'),
                         onActionTap: () => onNavigateToTab(1),
                       ),
                       const SizedBox(height: 10),
@@ -194,8 +198,8 @@ class WorkerDashboardView extends StatelessWidget {
                               const SizedBox(height: 12),
                               Text(
                                 profile.isOnline
-                                    ? "You're Online & Active"
-                                    : "You're Currently Offline",
+                                    ? tr('worker.dashboard.you_re_online_active')
+                                    : tr('worker.dashboard.you_re_currently_offline'),
                                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -203,8 +207,8 @@ class WorkerDashboardView extends StatelessWidget {
                               const SizedBox(height: 6),
                               Text(
                                 profile.isOnline
-                                    ? "No new jobs right now. We'll notify you automatically when a matching customer request appears in your service areas."
-                                    : "Toggle online at the top of your screen to start receiving job matches in your service areas.",
+                                    ? tr('worker.dashboard.no_new_jobs_right')
+                                    : tr('worker.dashboard.toggle_online_at_the'),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   fontSize: 13,
@@ -219,12 +223,12 @@ class WorkerDashboardView extends StatelessWidget {
                                 children: [
                                   OutlinedButton.icon(
                                     icon: const Icon(Icons.refresh_rounded, size: 16),
-                                    label: const Text('Refresh Opportunities'),
+                                    label: Text(tr('worker.dashboard.refresh_opportunities')),
                                     onPressed: () {
                                       repository.refreshTasksFromBackend();
                                       ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Refreshed job dispatches.'),
+                                        SnackBar(
+                                          content: Text(tr('worker.dashboard.refreshed_job_dispatches')),
                                           duration: Duration(seconds: 1),
                                         ),
                                       );
@@ -232,7 +236,7 @@ class WorkerDashboardView extends StatelessWidget {
                                   ),
                                   ElevatedButton.icon(
                                     icon: const Icon(Icons.map_outlined, size: 16),
-                                    label: const Text('Service Areas'),
+                                    label: Text(tr('worker.common.service_areas')),
                                     onPressed: () {
                                       Navigator.of(context).push(
                                         MaterialPageRoute(
@@ -250,7 +254,7 @@ class WorkerDashboardView extends StatelessWidget {
 
                         if (pendingTasks.isNotEmpty) ...[
                           Text(
-                            'New Requests',
+                            tr('worker.dashboard.new_requests'),
                             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -264,7 +268,7 @@ class WorkerDashboardView extends StatelessWidget {
                         ],
                         if (activeTasks.isNotEmpty) ...[
                           Text(
-                            'In Progress',
+                            tr('worker.dashboard.in_progress'),
                             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -351,7 +355,7 @@ class WorkerDashboardView extends StatelessWidget {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        '${profile.rating} Rating (${profile.totalJobsCompleted} jobs)',
+                        tr('worker.dashboard.rating_rating_totaljobscompleted_jobs', {'rating': profile.rating, 'totalJobsCompleted': profile.totalJobsCompleted}),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
@@ -379,8 +383,8 @@ class WorkerDashboardView extends StatelessWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(val
-                            ? 'You are now ONLINE and ready for dispatches.'
-                            : 'You are now OFFLINE. New jobs will be paused.'),
+                            ? tr('worker.dashboard.you_are_now_online')
+                            : tr('worker.dashboard.you_are_now_offline')),
                         duration: const Duration(seconds: 2),
                       ),
                     );
@@ -388,7 +392,7 @@ class WorkerDashboardView extends StatelessWidget {
                 ),
               ),
               Text(
-                profile.isOnline ? 'Online (Ready)' : 'Offline',
+                profile.isOnline ? tr('worker.dashboard.online_ready') : tr('worker.dashboard.offline'),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -410,27 +414,27 @@ class WorkerDashboardView extends StatelessWidget {
 
     if (profile.selectedServices.isEmpty) {
       missingItems.add((
-        label: 'Select Services',
+        label: tr('worker.common.select_services'),
         icon: Icons.handyman_outlined,
         onTap: () => onNavigateToTab(2),
       ));
     }
     if (profile.currentCity.isEmpty || profile.address.isEmpty) {
       missingItems.add((
-        label: 'Add Address & City',
+        label: tr('worker.common.add_address_city'),
         icon: Icons.home_outlined,
         onTap: () => onNavigateToTab(2),
       ));
     }
     missingItems.add((
-      label: 'Service Areas',
+      label: tr('worker.common.service_areas'),
       icon: Icons.map_outlined,
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
       ),
     ));
     missingItems.add((
-      label: 'Complete KYC',
+      label: tr('worker.dashboard.complete_kyc'),
       icon: Icons.badge_outlined,
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
@@ -446,7 +450,7 @@ class WorkerDashboardView extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  'Profile Completion',
+                  tr('worker.common.profile_completion'),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -455,7 +459,7 @@ class WorkerDashboardView extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                '$percent%',
+                tr('worker.common.percent', {'percent': percent}),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: FixKaroTheme.softFawn,
@@ -474,8 +478,8 @@ class WorkerDashboardView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Complete pending items to increase job match eligibility:',
+          Text(
+            tr('worker.dashboard.complete_pending_items_to'),
             style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
           ),
           const SizedBox(height: 8),
@@ -511,13 +515,13 @@ class WorkerDashboardView extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '$pendingCount new dispatch request${pendingCount > 1 ? "s" : ""} waiting for your response.',
+              tr(pendingCount > 1 ? 'worker.dashboard.requests_waiting' : 'worker.dashboard.request_waiting', {'count': pendingCount}),
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.carbonBlack),
             ),
           ),
           TextButton(
             onPressed: onTap,
-            child: const Text('Review', style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.warningAmber)),
+            child: Text(tr('worker.dashboard.review'), style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.warningAmber)),
           ),
         ],
       ),
@@ -547,7 +551,7 @@ class WorkerDashboardView extends StatelessWidget {
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
-                        "Today's Progress",
+                        tr('worker.dashboard.today_s_progress'),
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -558,7 +562,7 @@ class WorkerDashboardView extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  '$completed of $total completed (${(progress * 100).toInt()}%)',
+                  tr('worker.dashboard.completed_of_total_completed', {'completed': completed, 'total': total, 'progress': (progress * 100).toInt()}),
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroTheme.mutedText),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -588,16 +592,16 @@ class WorkerDashboardView extends StatelessWidget {
     final String ctaLabel;
     final IconData ctaIcon;
     if (isWorking) {
-      ctaLabel = 'Resume Service & Checklist';
+      ctaLabel = tr('worker.dashboard.resume_service_checklist');
       ctaIcon = Icons.construction_rounded;
     } else if (isOnTheWay) {
-      ctaLabel = 'I Have Arrived (Enter OTP)';
+      ctaLabel = tr('worker.dashboard.i_have_arrived_enter');
       ctaIcon = Icons.pin_drop_rounded;
     } else if (isPending) {
-      ctaLabel = 'Review & Accept Dispatch';
+      ctaLabel = tr('worker.dashboard.review_accept_dispatch');
       ctaIcon = Icons.assignment_turned_in_rounded;
     } else {
-      ctaLabel = 'Start Transit (Navigate)';
+      ctaLabel = tr('worker.dashboard.start_transit_navigate');
       ctaIcon = Icons.navigation_rounded;
     }
 
@@ -629,10 +633,10 @@ class WorkerDashboardView extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   isWorking
-                      ? 'ACTIVE JOB IN PROGRESS'
+                      ? tr('worker.dashboard.active_job_in_progress')
                       : (isOnTheWay
-                          ? 'EN ROUTE TO CUSTOMER'
-                          : (isPending ? 'NEW DISPATCH REQUEST' : 'NEXT SCHEDULED SERVICE')),
+                          ? tr('worker.dashboard.en_route_to_customer')
+                          : (isPending ? tr('worker.dashboard.new_dispatch_request') : tr('worker.dashboard.next_scheduled_service'))),
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -642,7 +646,7 @@ class WorkerDashboardView extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  '₹${task.estimatedEarnings.toStringAsFixed(0)}',
+                  tr('worker.common.estimatedearnings', {'estimatedEarnings': task.estimatedEarnings.toStringAsFixed(0)}),
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -691,7 +695,7 @@ class WorkerDashboardView extends StatelessWidget {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        '${task.address}, ${task.city}',
+                        tr('worker.dashboard.address_city', {'address': task.address, 'city': task.city}),
                         style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -759,7 +763,7 @@ class WorkerDashboardView extends StatelessWidget {
               context,
               title: l10n?.todaysJobs ?? "Today's Jobs",
               value: '$todaysJobCount',
-              subtitle: '$pendingCount pending',
+              subtitle: tr('worker.dashboard.pendingcount_pending', {'pendingCount': pendingCount}),
               icon: Icons.work_outline_rounded,
               color: FixKaroTheme.softFawn,
             ),
@@ -767,7 +771,7 @@ class WorkerDashboardView extends StatelessWidget {
               context,
               title: l10n?.activeNow ?? 'Active Now',
               value: '$activeCount',
-              subtitle: 'In progress today',
+              subtitle: tr('worker.dashboard.in_progress_today'),
               icon: Icons.run_circle_outlined,
               color: const Color(0xFF3B82F6),
             ),
@@ -775,7 +779,7 @@ class WorkerDashboardView extends StatelessWidget {
               context,
               title: l10n?.cashInHand ?? 'Cash in Hand',
               value: '₹${profile.cashInHand.toStringAsFixed(0)}',
-              subtitle: '${l10n?.cashLimit ?? 'Limit'} ₹${profile.cashLimit.toStringAsFixed(0)}',
+              subtitle: tr('worker.dashboard.limit_amount', {'amount': profile.cashLimit.toStringAsFixed(0)}),
               icon: Icons.payments_outlined,
               color: profile.cashInHand >= profile.cashLimit
                   ? FixKaroDesignSystem.errorRose
@@ -794,7 +798,7 @@ class WorkerDashboardView extends StatelessWidget {
     if (lastUpdated != null) {
       final diffMin = DateTime.now().difference(lastUpdated).inMinutes;
       if (diffMin > 0) {
-        updatedLabel = 'Last updated: $diffMin min ago';
+        updatedLabel = tr('worker.dashboard.last_updated_diffmin_min', {'diffMin': diffMin});
       }
     }
     return ValueListenableBuilder<List<WorkerQueuedAction>>(
@@ -816,7 +820,7 @@ class WorkerDashboardView extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  '${l10n?.pendingSync ?? 'Pending sync'}: $pendingSync',
+                  tr('worker.dashboard.pending_sync_count', {'count': pendingSync}),
                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.orange.shade900),
                 ),
               ),
@@ -968,7 +972,7 @@ class WorkerDashboardView extends StatelessWidget {
                     color: task.status.color,
                   ),
                   Text(
-                    'Time: ${task.timeSlot}',
+                    tr('worker.dashboard.time_timeslot', {'timeSlot': task.timeSlot}),
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -1018,7 +1022,7 @@ class WorkerDashboardView extends StatelessWidget {
                     );
                   },
                   icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                  label: const Text('Open Workflow & Actions'),
+                  label: Text(tr('worker.dashboard.open_workflow_actions')),
                 ),
               ),
             ],
@@ -1145,7 +1149,7 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
                     ],
                   ),
                   Text(
-                    '₹${task.estimatedEarnings.toStringAsFixed(0)}',
+                    tr('worker.common.estimatedearnings', {'estimatedEarnings': task.estimatedEarnings.toStringAsFixed(0)}),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -1172,8 +1176,8 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
                     const SizedBox(width: 4),
                     Text(
                       _expired
-                          ? 'Acceptance window expired'
-                          : 'Accept within ${_formatRemaining()}',
+                          ? tr('worker.dashboard.acceptance_window_expired')
+                          : tr('worker.dashboard.accept_within_formatremaining', {'formatRemaining': _formatRemaining()}),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -1211,7 +1215,7 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      '${task.address}, ${task.city}',
+                      tr('worker.dashboard.address_city', {'address': task.address, 'city': task.city}),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
@@ -1230,8 +1234,8 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
                     color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
-                    'Job re-dispatched — acceptance window closed',
+                  child: Text(
+                    tr('worker.dashboard.job_re_dispatched_acceptance'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
@@ -1253,25 +1257,25 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
                           showDialog<void>(
                             context: context,
                             builder: (dialogCtx) => AlertDialog(
-                              title: Text('Reject ${task.taskNumber}?'),
-                              content: const Text('Are you sure you want to decline this job?'),
+                              title: Text(tr('worker.dashboard.reject_tasknumber', {'taskNumber': task.taskNumber})),
+                              content: Text(tr('worker.dashboard.are_you_sure_you')),
                               actions: [
                                 TextButton(
                                   onPressed: () => Navigator.of(dialogCtx).pop(),
-                                  child: const Text('Cancel'),
+                                  child: Text(tr('worker.common.cancel')),
                                 ),
                                 TextButton(
                                   onPressed: () {
                                     repository.rejectTask(task.id, 'Declined by worker');
                                     Navigator.of(dialogCtx).pop();
                                   },
-                                  child: const Text('Reject', style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+                                  child: Text(tr('worker.dashboard.reject'), style: TextStyle(color: FixKaroDesignSystem.errorRose)),
                                 ),
                               ],
                             ),
                           );
                         },
-                        child: const Text('Reject'),
+                        child: Text(tr('worker.dashboard.reject')),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -1289,15 +1293,15 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
                             SnackBar(
                               content: Text(
                                 ok
-                                    ? 'Accepted task ${task.taskNumber}!'
-                                    : (repository.lastAcceptError ?? 'This job was taken by another worker.'),
+                                    ? tr('worker.dashboard.accepted_task_tasknumber', {'taskNumber': task.taskNumber})
+                                    : (repository.lastAcceptError ?? tr('worker.dashboard.this_job_was_taken')),
                               ),
                               backgroundColor: ok ? null : FixKaroDesignSystem.errorRose,
                               duration: const Duration(seconds: 2),
                             ),
                           );
                         },
-                        child: const Text('Accept Job'),
+                        child: Text(tr('worker.dashboard.accept_job')),
                       ),
                     ),
                   ],

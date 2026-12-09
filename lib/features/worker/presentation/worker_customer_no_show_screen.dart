@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerCustomerNoShowScreen extends StatefulWidget {
   const WorkerCustomerNoShowScreen({
@@ -81,7 +82,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
       setState(() => _contactAttemptsCount++);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('$channel attempt recorded ($_contactAttemptsCount/2 required).'),
+          content: Text(tr('worker.customer_no_show.channel_attempt_recorded_contactattemptscount', {'channel': channel, 'contactAttemptsCount': _contactAttemptsCount})),
           backgroundColor: FixKaroDesignSystem.successGreen,
         ),
       );
@@ -108,8 +109,8 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
       if (!mounted) return;
       setState(() => _isResolving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Not accepted. Mark your arrival, wait 10 minutes and try the customer twice, then retry.'),
+        SnackBar(
+          content: Text(tr('worker.customer_no_show.not_accepted_mark_your')),
           backgroundColor: FixKaroDesignSystem.errorRose,
         ),
       );
@@ -122,7 +123,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Customer No-Show (#${widget.taskNumber})'),
+        title: Text(tr('worker.customer_no_show.customer_no_show_tasknumber', {'taskNumber': widget.taskNumber})),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -145,7 +146,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                         const SizedBox(height: 12),
                         Text(
                           _remainingWaitSeconds == 0
-                              ? 'WAITING PERIOD COMPLETE'
+                              ? tr('worker.customer_no_show.waiting_period_complete')
                               : '${(_remainingWaitSeconds ~/ 60).toString().padLeft(2, '0')}:${(_remainingWaitSeconds % 60).toString().padLeft(2, '0')}',
                           style: TextStyle(
                             fontSize: 28,
@@ -154,8 +155,8 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Mandatory 10-Minute Doorstep Waiting Window',
+                        Text(
+                          tr('worker.customer_no_show.mandatory_10_minute_doorstep'),
                           style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
                         ),
                       ],
@@ -171,7 +172,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                       children: [
                         Row(
                           children: [
-                            const Text('Mandatory Contact Attempts', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            Text(tr('worker.customer_no_show.mandatory_contact_attempts'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                             const Spacer(),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -180,7 +181,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
-                                '$_contactAttemptsCount/2 Logged',
+                                tr('worker.customer_no_show.contactattemptscount_2_logged', {'contactAttemptsCount': _contactAttemptsCount}),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
@@ -191,7 +192,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Text('Customer: ${widget.customerName}', style: const TextStyle(fontSize: 13, color: FixKaroTheme.mutedText)),
+                        Text(tr('worker.customer_no_show.customer_customername', {'customerName': widget.customerName}), style: const TextStyle(fontSize: 13, color: FixKaroTheme.mutedText)),
                         const SizedBox(height: 14),
                         Row(
                           children: [
@@ -199,7 +200,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                               child: OutlinedButton.icon(
                                 onPressed: () => _logContactAttempt('CALL'),
                                 icon: const Icon(Icons.phone_in_talk_rounded, size: 16),
-                                label: const Text('Log Phone Call'),
+                                label: Text(tr('worker.customer_no_show.log_phone_call')),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -207,7 +208,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                               child: OutlinedButton.icon(
                                 onPressed: () => _logContactAttempt('CHAT'),
                                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                                label: const Text('Log Chat Message'),
+                                label: Text(tr('worker.customer_no_show.log_chat_message')),
                               ),
                             ),
                           ],
@@ -225,7 +226,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                       borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
                       border: Border.all(color: FixKaroDesignSystem.cardBorder),
                     ),
-                    child: const Row(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(Icons.monetization_on_outlined, color: FixKaroDesignSystem.successGreen, size: 24),
@@ -234,10 +235,10 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('₹150 Guaranteed Visit Fee Compensation', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                              Text(tr('worker.customer_no_show.150_guaranteed_visit_fee'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                               SizedBox(height: 4),
                               Text(
-                                'If the customer does not open the door after the 10-minute timer and 2 verified contact attempts, the booking is cancelled and ₹150 is credited immediately to your ledger to cover fuel & transit time.',
+                                tr('worker.customer_no_show.if_the_customer_does'),
                                 style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText, height: 1.4),
                               ),
                             ],
@@ -255,12 +256,12 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                         color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen),
                           SizedBox(width: 8),
-                          Text('No-Show Resolved. ₹150 Credited to Ledger.', style: TextStyle(color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.bold)),
+                          Text(tr('worker.customer_no_show.no_show_resolved_150'), style: TextStyle(color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.bold)),
                         ],
                       ),
                     )
@@ -279,7 +280,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                       label: Text(
                         _isResolving
                             ? 'Processing...'
-                            : (canResolve ? 'Submit No-Show & Claim ₹150' : 'Waiting for Timer & 2 Attempts'),
+                            : (canResolve ? tr('worker.customer_no_show.submit_no_show_claim') : tr('worker.customer_no_show.waiting_for_timer_2')),
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                       ),
                     ),

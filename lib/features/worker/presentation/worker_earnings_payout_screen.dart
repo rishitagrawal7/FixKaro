@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerEarningsPayoutScreen extends StatefulWidget {
   const WorkerEarningsPayoutScreen({super.key});
@@ -68,7 +69,7 @@ class _WorkerEarningsPayoutScreenState
       _payoutHistory = await _repository.fetchPayouts();
       _paymentMethods = await _repository.fetchPaymentMethods();
     } catch (_) {
-      _errorMessage = 'Could not load financial data. Please try again.';
+      _errorMessage = tr('worker.earnings_payout.could_not_load_financial');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -81,8 +82,8 @@ class _WorkerEarningsPayoutScreenState
     final amountRupees = double.tryParse(_amountController.text.trim()) ?? 0;
     if (amountRupees <= 0 || amountRupees > _availableBalanceRupees) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Requested amount exceeds available balance.'),
+        SnackBar(
+          content: Text(tr('worker.earnings_payout.requested_amount_exceeds_available')),
           backgroundColor: FixKaroDesignSystem.errorRose,
         ),
       );
@@ -96,7 +97,7 @@ class _WorkerEarningsPayoutScreenState
         _amountController.clear();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Payout of ₹${amountRupees.toStringAsFixed(0)} requested successfully.'),
+            content: Text(tr('worker.earnings_payout.payout_of_amountrupees_requested', {'amountRupees': amountRupees.toStringAsFixed(0)})),
             backgroundColor: FixKaroDesignSystem.successGreen,
           ),
         );
@@ -104,7 +105,7 @@ class _WorkerEarningsPayoutScreenState
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_repository.lastPayoutError ?? 'Payout request failed.'),
+            content: Text(_repository.lastPayoutError ?? tr('worker.earnings_payout.payout_request_failed')),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );
@@ -112,8 +113,8 @@ class _WorkerEarningsPayoutScreenState
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Network error requesting payout. Please retry.'),
+          SnackBar(
+            content: Text(tr('worker.earnings_payout.network_error_requesting_payout')),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );
@@ -155,16 +156,16 @@ class _WorkerEarningsPayoutScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Add Payout Destination',
+                  tr('worker.earnings_payout.add_payout_destination'),
                   style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   initialValue: destinationType,
-                  decoration: const InputDecoration(labelText: 'Destination Type'),
-                  items: const [
-                    DropdownMenuItem(value: 'BANK_ACCOUNT', child: Text('Bank Account (Direct Transfer)')),
-                    DropdownMenuItem(value: 'UPI', child: Text('UPI ID (Instant VPA)')),
+                  decoration: InputDecoration(labelText: tr('worker.earnings_payout.destination_type')),
+                  items: [
+                    DropdownMenuItem(value: 'BANK_ACCOUNT', child: Text(tr('worker.earnings_payout.bank_account_direct_transfer'))),
+                    DropdownMenuItem(value: 'UPI', child: Text(tr('worker.earnings_payout.upi_id_instant_vpa'))),
                   ],
                   onChanged: (val) {
                     setSheetState(() {
@@ -177,35 +178,35 @@ class _WorkerEarningsPayoutScreenState
                 if (destinationType == 'UPI') ...[
                   TextField(
                     controller: upiController,
-                    decoration: const InputDecoration(
-                      labelText: 'UPI ID (Virtual Payment Address)',
-                      hintText: 'worker@okhdfcbank or 9876543210@paytm',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.earnings_payout.upi_id_virtual_payment'),
+                      hintText: tr('worker.earnings_payout.worker_okhdfcbank_or_9876543210'),
                     ),
                   ),
                 ] else ...[
                   TextField(
                     controller: holderNameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Account Holder Name',
-                      hintText: 'As registered with bank',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.earnings_payout.account_holder_name'),
+                      hintText: tr('worker.earnings_payout.as_registered_with_bank'),
                     ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: accNumberController,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Bank Account Number',
-                      hintText: '9 to 18 digits',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.earnings_payout.bank_account_number'),
+                      hintText: tr('worker.earnings_payout.9_to_18_digits'),
                     ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: ifscController,
                     textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'IFSC Code',
-                      hintText: '11 characters, e.g. HDFC0001234',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.earnings_payout.ifsc_code'),
+                      hintText: tr('worker.earnings_payout.11_characters_e_g'),
                     ),
                   ),
                 ],
@@ -219,7 +220,7 @@ class _WorkerEarningsPayoutScreenState
                 const SizedBox(height: 12),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Set as default payout destination'),
+                  title: Text(tr('worker.earnings_payout.set_as_default_payout')),
                   value: isDefault,
                   onChanged: (v) => setSheetState(() => isDefault = v ?? false),
                 ),
@@ -233,7 +234,7 @@ class _WorkerEarningsPayoutScreenState
                             if (destinationType == 'UPI') {
                               final upi = upiController.text.trim();
                               if (!RegExp(r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$').hasMatch(upi)) {
-                                setSheetState(() => formError = 'Please enter a valid UPI ID (e.g. name@bank).');
+                                setSheetState(() => formError = tr('worker.earnings_payout.please_enter_a_valid'));
                                 return;
                               }
                               setSheetState(() {
@@ -249,8 +250,8 @@ class _WorkerEarningsPayoutScreenState
                               if (ok) {
                                 Navigator.of(ctx).pop();
                                 ScaffoldMessenger.of(ctx).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('UPI destination registered successfully.'),
+                                  SnackBar(
+                                    content: Text(tr('worker.earnings_payout.upi_destination_registered_successfully')),
                                     backgroundColor: FixKaroDesignSystem.successGreen,
                                   ),
                                 );
@@ -258,7 +259,7 @@ class _WorkerEarningsPayoutScreenState
                               } else {
                                 setSheetState(() {
                                   isSubmitting = false;
-                                  formError = 'Failed to register UPI destination. Please retry.';
+                                  formError = tr('worker.earnings_payout.failed_to_register_upi');
                                 });
                               }
                             } else {
@@ -266,11 +267,11 @@ class _WorkerEarningsPayoutScreenState
                               final ifsc = ifscController.text.trim().toUpperCase();
                               final name = holderNameController.text.trim();
                               if (acc.length < 9 || acc.length > 18 || !RegExp(r'^\d+$').hasMatch(acc)) {
-                                setSheetState(() => formError = 'Account number must be 9 to 18 digits.');
+                                setSheetState(() => formError = tr('worker.earnings_payout.account_number_must_be'));
                                 return;
                               }
                               if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(ifsc)) {
-                                setSheetState(() => formError = 'Invalid IFSC code format (e.g. HDFC0001234).');
+                                setSheetState(() => formError = tr('worker.earnings_payout.invalid_ifsc_code_format'));
                                 return;
                               }
                               setSheetState(() {
@@ -288,8 +289,8 @@ class _WorkerEarningsPayoutScreenState
                               if (ok) {
                                 Navigator.of(ctx).pop();
                                 ScaffoldMessenger.of(ctx).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Bank account destination registered successfully.'),
+                                  SnackBar(
+                                    content: Text(tr('worker.earnings_payout.bank_account_destination_registered')),
                                     backgroundColor: FixKaroDesignSystem.successGreen,
                                   ),
                                 );
@@ -297,14 +298,14 @@ class _WorkerEarningsPayoutScreenState
                               } else {
                                 setSheetState(() {
                                   isSubmitting = false;
-                                  formError = 'Failed to register bank destination. Please retry.';
+                                  formError = tr('worker.earnings_payout.failed_to_register_bank');
                                 });
                               }
                             }
                           },
                     child: isSubmitting
                         ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Save Destination'),
+                        : Text(tr('worker.earnings_payout.save_destination')),
                   ),
                 ),
               ],
@@ -319,12 +320,12 @@ class _WorkerEarningsPayoutScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Earnings & Payouts'),
+        title: Text(tr('worker.earnings_payout.earnings_payouts')),
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
-            Tab(text: 'Statement & Balance'),
-            Tab(text: 'Payouts & Destinations'),
+          tabs: [
+            Tab(text: tr('worker.earnings_payout.statement_balance')),
+            Tab(text: tr('worker.earnings_payout.payouts_destinations')),
           ],
         ),
       ),
@@ -339,7 +340,7 @@ class _WorkerEarningsPayoutScreenState
                       const SizedBox(height: 12),
                       ElevatedButton(
                         onPressed: _loadFinancialData,
-                        child: const Text('Retry'),
+                        child: Text(tr('worker.common.retry')),
                       ),
                     ],
                   ),
@@ -365,13 +366,13 @@ class _WorkerEarningsPayoutScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Available Withdrawable Balance',
+                Text(
+                  tr('worker.earnings_payout.available_withdrawable_balance'),
                   style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '₹${_availableBalanceRupees.toStringAsFixed(0)}',
+                  tr('worker.earnings_payout.availablebalancerupees', {'availableBalanceRupees': _availableBalanceRupees.toStringAsFixed(0)}),
                   style: const TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
@@ -382,16 +383,16 @@ class _WorkerEarningsPayoutScreenState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Total Completed Earnings:'),
-                    Text('₹${_totalEarnedRupees.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(tr('worker.earnings_payout.total_completed_earnings')),
+                    Text(tr('worker.earnings_payout.totalearnedrupees', {'totalEarnedRupees': _totalEarnedRupees.toStringAsFixed(0)}), style: const TextStyle(fontWeight: FontWeight.bold)),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Total Payouts Settled:'),
-                    Text('₹${_totalWithdrawnRupees.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(tr('worker.earnings_payout.total_payouts_settled')),
+                    Text(tr('worker.earnings_payout.totalwithdrawnrupees', {'totalWithdrawnRupees': _totalWithdrawnRupees.toStringAsFixed(0)}), style: const TextStyle(fontWeight: FontWeight.bold)),
                   ],
                 ),
                 if (_pendingPayoutRupees > 0) ...[
@@ -399,8 +400,8 @@ class _WorkerEarningsPayoutScreenState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Pending In-Flight Payout:'),
-                      Text('₹${_pendingPayoutRupees.toStringAsFixed(0)}', style: const TextStyle(color: FixKaroDesignSystem.warningAmber, fontWeight: FontWeight.bold)),
+                      Text(tr('worker.earnings_payout.pending_in_flight_payout')),
+                      Text(tr('worker.earnings_payout.pendingpayoutrupees', {'pendingPayoutRupees': _pendingPayoutRupees.toStringAsFixed(0)}), style: const TextStyle(color: FixKaroDesignSystem.warningAmber, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ],
@@ -409,7 +410,7 @@ class _WorkerEarningsPayoutScreenState
           ),
           const SizedBox(height: 20),
           Text(
-            'Request Withdrawal',
+            tr('worker.earnings_payout.request_withdrawal'),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 10),
@@ -422,17 +423,17 @@ class _WorkerEarningsPayoutScreenState
                   TextFormField(
                     controller: _amountController,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Amount (₹)',
-                      hintText: 'Enter amount to withdraw',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.common.amount'),
+                      hintText: tr('worker.earnings_payout.enter_amount_to_withdraw'),
                       prefixText: '₹ ',
                     ),
                     validator: (val) {
-                      if (val == null || val.trim().isEmpty) return 'Please enter an amount';
+                      if (val == null || val.trim().isEmpty) return tr('worker.earnings_payout.please_enter_an_amount');
                       final amt = double.tryParse(val.trim());
-                      if (amt == null || amt <= 0) return 'Enter a valid amount';
+                      if (amt == null || amt <= 0) return tr('worker.earnings_payout.enter_a_valid_amount');
                       if (amt > _availableBalanceRupees) {
-                        return 'Amount exceeds available balance';
+                        return tr('worker.earnings_payout.amount_exceeds_available_balance');
                       }
                       return null;
                     },
@@ -446,7 +447,7 @@ class _WorkerEarningsPayoutScreenState
                           : _handlePayoutRequest,
                       child: _isRequestingPayout
                           ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Text('Confirm Payout Request'),
+                          : Text(tr('worker.earnings_payout.confirm_payout_request')),
                     ),
                   ),
                 ],
@@ -468,21 +469,21 @@ class _WorkerEarningsPayoutScreenState
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Payout Destinations',
+                tr('worker.earnings_payout.payout_destinations'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               TextButton.icon(
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Add New'),
+                label: Text(tr('worker.earnings_payout.add_new')),
                 onPressed: _showAddDestinationSheet,
               ),
             ],
           ),
           const SizedBox(height: 8),
           if (_paymentMethods.isEmpty)
-            const FixKaroEmptyState(
-              title: 'No payout destinations',
-              description: 'Add your Bank Account or UPI ID to receive payouts.',
+            FixKaroEmptyState(
+              title: tr('worker.earnings_payout.no_payout_destinations'),
+              description: tr('worker.earnings_payout.add_your_bank_account'),
             )
           else
             ..._paymentMethods.map(
@@ -496,21 +497,21 @@ class _WorkerEarningsPayoutScreenState
                   title: Text(m['type'] == 'UPI' ? 'UPI ID' : 'Bank Account'),
                   subtitle: Text(m['details'] != null ? '•••• ${m['details'].toString().padLeft(4).substring(m['details'].toString().length - 4)}' : 'Verified Destination'),
                   trailing: m['isDefault'] == true
-                      ? const Chip(label: Text('Default', style: TextStyle(fontSize: 10)))
+                      ? Chip(label: Text(tr('worker.earnings_payout.default'), style: TextStyle(fontSize: 10)))
                       : null,
                 ),
               ),
             ),
           const SizedBox(height: 20),
           Text(
-            'Payout Request History',
+            tr('worker.earnings_payout.payout_request_history'),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           if (_payoutHistory.isEmpty)
-            const FixKaroEmptyState(
-              title: 'No payout requests yet',
-              description: 'Your completed and pending payout transfers will be recorded here.',
+            FixKaroEmptyState(
+              title: tr('worker.earnings_payout.no_payout_requests_yet'),
+              description: tr('worker.earnings_payout.your_completed_and_pending'),
             )
           else
             ..._payoutHistory.map(
@@ -518,8 +519,8 @@ class _WorkerEarningsPayoutScreenState
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
                   leading: const Icon(Icons.payments_rounded, color: FixKaroDesignSystem.successGreen),
-                  title: Text('₹${((p['amountPaise'] ?? 0) / 100).toStringAsFixed(0)}'),
-                  subtitle: Text('Status: ${p['status'] ?? 'PROCESSING'}'),
+                  title: Text(tr('worker.common.rupees_amount', {'amount': ((p['amountPaise'] ?? 0) / 100).toStringAsFixed(0)})),
+                  subtitle: Text(tr('worker.common.status_status', {'status': p['status'] ?? 'PROCESSING'})),
                   trailing: Text(p['createdAt'] != null ? p['createdAt'].toString().split('T')[0] : ''),
                 ),
               ),

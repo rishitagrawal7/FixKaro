@@ -16,6 +16,7 @@ import 'warranty_claim_sheet.dart';
 import '../../customer/presentation/customer_payment_status_view.dart';
 import '../../profile/data/profile_repository.dart';
 import '../../profile/presentation/customer_auth_gate.dart';
+import '../../../core/services/localization_service.dart';
 
 enum BookingFilterTab { all, upcoming, completed, cancelled }
 
@@ -176,7 +177,7 @@ class _BookingsListViewState extends State<BookingsListView> {
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
             return AlertDialog(
-              title: const Text('Cancel this booking?'),
+              title: Text(tr('bookings_list.cancel_this_booking')),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -222,7 +223,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                             children: [
                               const Icon(Icons.confirmation_number_outlined, size: 14, color: FixKaroTheme.softFawn),
                               const SizedBox(width: 6),
-                              Text('Booking ${booking.displayReference}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                              Text(tr('bookings_list.booking', {'displayReference': booking.displayReference}), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
                             ],
                           ),
                         ],
@@ -232,13 +233,13 @@ class _BookingsListViewState extends State<BookingsListView> {
                     Text(booking.cancellationNotice, style: Theme.of(dialogContext).textTheme.bodySmall),
                     const SizedBox(height: 12),
                     FixKaroInputField(
-                      label: 'Cancellation Reason (Optional)',
-                      hintText: 'e.g. Schedule conflict, booked by mistake',
+                      label: tr('bookings_list.cancellation_reason_optional'),
+                      hintText: tr('bookings_list.e_g_schedule_conflict_booked'),
                       controller: reasonController,
                     ),
                     if (isCancelling) ...[
                       const SizedBox(height: 16),
-                      const Row(
+                      Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           SizedBox(
@@ -247,7 +248,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           ),
                           SizedBox(width: 10),
-                          Text('Processing cancellation…'),
+                          Text(tr('bookings_list.processing_cancellation')),
                         ],
                       ),
                     ],
@@ -259,7 +260,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                   onPressed: isCancelling
                       ? null
                       : () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Keep Booking'),
+                  child: Text(tr('bookings_list.keep_booking')),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -334,9 +335,9 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 );
                               } else {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
+                                  SnackBar(
                                     content: Text(
-                                        'Booking cancelled successfully.'),
+                                        tr('bookings_list.booking_cancelled_successfully')),
                                     backgroundColor:
                                         FixKaroDesignSystem.successGreen,
                                     duration: Duration(seconds: 3),
@@ -362,7 +363,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Cancellation failed: $e'),
+                                  content: Text(tr('bookings_list.cancellation_failed', {'e': e})),
                                   backgroundColor:
                                       FixKaroDesignSystem.errorRose,
                                 ),
@@ -377,7 +378,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('Confirm Cancellation'),
+                      : Text(tr('bookings_list.confirm_cancellation')),
                 ),
               ],
             );
@@ -410,16 +411,16 @@ class _BookingsListViewState extends State<BookingsListView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Reschedule Service',
+                      tr('bookings_list.reschedule_service'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Choose a new date and time slot for ${booking.service.name}.',
+                      tr('bookings_list.choose_a_new_date_and', {'service': booking.service.name}),
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 16),
-                    Text('Choose New Date', style: Theme.of(context).textTheme.labelLarge),
+                    Text(tr('bookings_list.choose_new_date'), style: Theme.of(context).textTheme.labelLarge),
                     const SizedBox(height: 8),
                     SizedBox(
                       height: 50,
@@ -432,7 +433,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                           final isSelected = date.day == selectedDate.day &&
                               date.month == selectedDate.month;
                           return ChoiceChip(
-                            label: Text('${date.day}/${date.month}'),
+                            label: Text(tr('bookings_list.fmt_day_month', {'day': date.day, 'month': date.month})),
                             selected: isSelected,
                             onSelected: (val) {
                               if (val) {
@@ -446,7 +447,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Text('Choose New Time Slot', style: Theme.of(context).textTheme.labelLarge),
+                    Text(tr('bookings_list.choose_new_time_slot'), style: Theme.of(context).textTheme.labelLarge),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -485,15 +486,15 @@ class _BookingsListViewState extends State<BookingsListView> {
                                   if (ok) {
                                     setState(() {});
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Booking rescheduled successfully!'),
+                                      SnackBar(
+                                        content: Text(tr('bookings_list.booking_rescheduled_successfully')),
                                         backgroundColor: FixKaroDesignSystem.successGreen,
                                       ),
                                     );
                                   } else {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Failed to reschedule booking. Please try another slot.'),
+                                      SnackBar(
+                                        content: Text(tr('bookings_list.failed_to_reschedule_booking_please')),
                                         backgroundColor: FixKaroDesignSystem.errorRose,
                                       ),
                                     );
@@ -512,7 +513,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                   Navigator.of(context).pop();
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
-                                      content: Text('Failed to reschedule booking: $e'),
+                                      content: Text(tr('bookings_list.failed_to_reschedule_booking', {'e': e})),
                                       backgroundColor: FixKaroDesignSystem.errorRose,
                                     ),
                                   );
@@ -528,7 +529,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 height: 18,
                                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                               )
-                            : const Text('Confirm New Schedule'),
+                            : Text(tr('bookings_list.confirm_new_schedule')),
                       ),
                     ),
                   ],
@@ -582,13 +583,13 @@ class _BookingsListViewState extends State<BookingsListView> {
                 child: Padding(
                   padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
                   child: FixKaroEmptyState(
-                    title: 'Log In to See Bookings',
+                    title: tr('bookings_list.log_in_to_see_bookings'),
                     description:
                         'Sign in to view your booking history, track active services, and manage your appointments.',
                     action: ElevatedButton.icon(
                       onPressed: () => ensureCustomerAuthenticated(context),
                       icon: const Icon(Icons.login_rounded),
-                      label: const Text('Log In'),
+                      label: Text(tr('bookings_list.log_in')),
                     ),
                   ),
                 ),
@@ -607,7 +608,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                 child: Row(
                   children: [
                     ChoiceChip(
-                      label: Text('All (${bookings.length})'),
+                      label: Text(tr('bookings_list.all', {'bookings': bookings.length})),
                       selected: _selectedTab == BookingFilterTab.all,
                       selectedColor: FixKaroTheme.softFawn,
                       onSelected: (val) {
@@ -617,7 +618,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                     const SizedBox(width: 8),
                     ChoiceChip(
                       label: Text(
-                        'Upcoming / Active (${bookings.where((b) => !b.statusEnum.isTerminal).length})',
+                        tr('bookings_list.upcoming_active', {'b': bookings.where((b) => !b.statusEnum.isTerminal).length}),
                       ),
                       selected: _selectedTab == BookingFilterTab.upcoming,
                       selectedColor: FixKaroTheme.softFawn,
@@ -628,7 +629,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                     const SizedBox(width: 8),
                     ChoiceChip(
                       label: Text(
-                        'Completed (${bookings.where((b) => b.statusEnum == BookingStatus.serviceCompleted).length})',
+                        tr('bookings_list.completed', {'b': bookings.where((b) => b.statusEnum == BookingStatus.serviceCompleted).length}),
                       ),
                       selected: _selectedTab == BookingFilterTab.completed,
                       selectedColor: FixKaroTheme.softFawn,
@@ -639,7 +640,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                     const SizedBox(width: 8),
                     ChoiceChip(
                       label: Text(
-                        'Cancelled (${bookings.where((b) => b.statusEnum == BookingStatus.cancelled || b.statusEnum == BookingStatus.failed).length})',
+                        tr('bookings_list.cancelled', {'b': bookings.where((b) => b.statusEnum == BookingStatus.cancelled || b.statusEnum == BookingStatus.failed).length}),
                       ),
                       selected: _selectedTab == BookingFilterTab.cancelled,
                       selectedColor: FixKaroTheme.softFawn,
@@ -662,8 +663,8 @@ class _BookingsListViewState extends State<BookingsListView> {
                   } catch (_) {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Could not refresh bookings. Displaying offline records.'),
+                        SnackBar(
+                          content: Text(tr('bookings_list.could_not_refresh_bookings_displaying')),
                           duration: Duration(seconds: 2),
                         ),
                       );
@@ -671,9 +672,9 @@ class _BookingsListViewState extends State<BookingsListView> {
                   }
                 },
                 child: _isInitialSyncing && bookings.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: FixKaroLoadingState(
-                          message: 'Loading your bookings...',
+                          message: tr('bookings_list.loading_your_bookings'),
                         ),
                       )
                     : _syncErrorMessage != null && bookings.isEmpty
@@ -684,12 +685,12 @@ class _BookingsListViewState extends State<BookingsListView> {
                               child: ConstrainedBox(
                                 constraints: const BoxConstraints(maxWidth: 600),
                                 child: FixKaroEmptyState(
-                                  title: 'Unable to Load Bookings',
+                                  title: tr('bookings_list.unable_to_load_bookings'),
                                   description: _syncErrorMessage!,
                                   action: ElevatedButton.icon(
                                     onPressed: _performInitialSync,
                                     icon: const Icon(Icons.refresh_rounded, size: 18),
-                                    label: const Text('Retry'),
+                                    label: Text(tr('bookings_list.retry')),
                                   ),
                                 ),
                               ),
@@ -710,7 +711,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                       action: widget.onExplorePressed != null
                                           ? ElevatedButton(
                                               onPressed: widget.onExplorePressed,
-                                              child: const Text('Explore Services'),
+                                              child: Text(tr('bookings_list.explore_services')),
                                             )
                                           : null,
                                     ),
@@ -792,12 +793,12 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${booking.formattedDate} • ${booking.timeSlot}',
+                                  tr('bookings_list.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot}),
                                   style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                                 if (!booking.recipient.isForSelf)
                                   Text(
-                                    'For: ${booking.recipient.displaySummary}',
+                                    tr('bookings_list.for', {'displaySummary': booking.recipient.displaySummary}),
                                     style: Theme.of(context).textTheme.bodySmall,
                                   ),
                               ],
@@ -816,14 +817,14 @@ class _BookingsListViewState extends State<BookingsListView> {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              '${booking.address.title} (${booking.address.city})',
+                              tr('bookings_list.fmt_title_city', {'title': booking.address.title, 'city': booking.address.city}),
                               style: Theme.of(context).textTheme.bodyMedium,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           Text(
-                            '₹${booking.totalPrice.toStringAsFixed(2)}',
+                            tr('bookings_list.fmt_amount_totalprice', {'totalPrice': booking.totalPrice.toStringAsFixed(2)}),
                             style: Theme.of(context)
                                 .textTheme
                                 .titleLarge
@@ -851,7 +852,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 );
                               },
                               icon: const Icon(Icons.my_location_rounded, size: 16),
-                              label: const Text('Track Booking'),
+                              label: Text(tr('bookings_list.track_booking')),
                             ),
                           if (isTerminal)
                             ElevatedButton.icon(
@@ -865,7 +866,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 );
                               },
                               icon: const Icon(Icons.replay_rounded, size: 16),
-                              label: const Text('Book Again'),
+                              label: Text(tr('bookings_list.book_again')),
                             ),
                           if (booking.paymentStatus == 'Payment Failed')
                             ElevatedButton.icon(
@@ -883,7 +884,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 );
                               },
                               icon: const Icon(Icons.payment_rounded, size: 16),
-                              label: const Text('Retry Payment'),
+                              label: Text(tr('bookings_list.retry_payment')),
                             ),
                           OutlinedButton.icon(
                             onPressed: () {
@@ -894,38 +895,38 @@ class _BookingsListViewState extends State<BookingsListView> {
                               );
                             },
                             icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                            label: const Text('Receipt'),
+                            label: Text(tr('bookings_list.receipt')),
                           ),
                           TextButton.icon(
                             onPressed: () =>
                                 ReportIssueSheet.show(context, booking),
                             icon: const Icon(Icons.report_problem_outlined,
                                 size: 16),
-                            label: const Text('Report Issue'),
+                            label: Text(tr('bookings_list.report_issue')),
                           ),
                           if (statusEnum == BookingStatus.serviceCompleted) ...[
                             OutlinedButton.icon(
                               onPressed: () => WarrantyClaimSheet.show(context, booking),
                               icon: const Icon(Icons.verified_outlined, size: 16, color: FixKaroDesignSystem.successGreen),
-                              label: const Text('Claim Warranty', style: TextStyle(color: FixKaroDesignSystem.successGreen)),
+                              label: Text(tr('bookings_list.claim_warranty'), style: TextStyle(color: FixKaroDesignSystem.successGreen)),
                             ),
                             if (booking.review != null)
                               Chip(
                                 avatar: const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
-                                label: Text('Rated ${booking.review!.rating}★'),
+                                label: Text(tr('bookings_list.rated', {'rating': booking.review!.rating})),
                               )
                             else
                               OutlinedButton.icon(
                                 onPressed: () => RatingReviewDialog.show(context, booking),
                                 icon: const Icon(Icons.star_outline_rounded, size: 16),
-                                label: const Text('Rate Service'),
+                                label: Text(tr('bookings_list.rate_service')),
                               ),
                           ] else ...[
                             if (!isTerminal)
                               TextButton(
                                 onPressed: () =>
                                     _showRescheduleModal(context, booking),
-                                child: const Text('Reschedule'),
+                                child: Text(tr('bookings_list.reschedule')),
                               ),
                             if (statusEnum.canBeCancelled)
                               OutlinedButton(
@@ -937,7 +938,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 ),
                                 onPressed: () =>
                                     _showCancelDialog(context, booking),
-                                child: const Text('Cancel'),
+                                child: Text(tr('bookings_list.cancel')),
                               ),
                           ],
                         ],

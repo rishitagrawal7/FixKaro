@@ -4,6 +4,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../booking/domain/booking_model.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/presentation/pay_online.dart';
+import '../../../core/services/localization_service.dart';
 
 class CustomerPaymentStatusView extends StatelessWidget {
   final BookingModel booking;
@@ -18,7 +19,7 @@ class CustomerPaymentStatusView extends StatelessWidget {
     final isPending = !isFailed && !isRefunded && !isSuccess;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Payment Status')),
+      appBar: AppBar(title: Text(tr('customer_payment_status.payment_status'))),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
@@ -73,14 +74,14 @@ class CustomerPaymentStatusView extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Amount: ₹${booking.totalPrice.toStringAsFixed(2)}',
+                    tr('customer_payment_status.amount', {'totalPrice': booking.totalPrice.toStringAsFixed(2)}),
                     style: Theme.of(context).textTheme.titleMedium,
                     textAlign: TextAlign.center,
                   ),
                   if (booking.paymentMethod.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Method: ${booking.paymentMethod}',
+                      tr('customer_payment_status.method', {'paymentMethod': booking.paymentMethod}),
                       style: const TextStyle(color: FixKaroTheme.mutedText),
                       textAlign: TextAlign.center,
                     ),
@@ -96,7 +97,7 @@ class CustomerPaymentStatusView extends StatelessWidget {
                         }
                       },
                       icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Retry Payment'),
+                      label: Text(tr('customer_payment_status.retry_payment')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: FixKaroTheme.softFawn,
                         foregroundColor: Colors.white,
@@ -108,7 +109,7 @@ class CustomerPaymentStatusView extends StatelessWidget {
                     OutlinedButton.icon(
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.arrow_back_rounded),
-                      label: const Text('Back to Booking'),
+                      label: Text(tr('customer_payment_status.back_to_booking')),
                     ),
                   ],
                 ],

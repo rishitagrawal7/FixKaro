@@ -5,6 +5,7 @@ import '../../../core/network/api_config.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../domain/booking_model.dart';
+import '../../../core/services/localization_service.dart';
 
 class WarrantyClaimSheet extends StatefulWidget {
   const WarrantyClaimSheet({
@@ -77,7 +78,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
       if (!mounted) return;
       setState(() {
         _isEligible = false;
-        _ineligibleReason = e is ApiException ? e.message : 'Could not check your warranty. Please try again.';
+        _ineligibleReason = e is ApiException ? e.message : tr('warranty_claim.could_not_check_your_warranty');
         _isLoading = false;
       });
     }
@@ -87,7 +88,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
     final desc = _descriptionController.text.trim();
     if (desc.length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please describe the issue in at least 10 characters.')),
+        SnackBar(content: Text(tr('warranty_claim.please_describe_the_issue_in'))),
       );
       return;
     }
@@ -113,7 +114,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: FixKaroDesignSystem.errorRose,
-          content: Text(e is ApiException ? e.message : 'Could not submit your claim. Please try again.'),
+          content: Text(e is ApiException ? e.message : tr('warranty_claim.could_not_submit_your_claim')),
         ),
       );
     }
@@ -154,11 +155,11 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '30-Day FixKaro Guarantee',
+                          tr('warranty_claim.30_day_fixkaro_guarantee'),
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         Text(
-                          'Claim Free Re-Inspection & Rework',
+                          tr('warranty_claim.claim_free_re_inspection_rework'),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -174,8 +175,8 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
 
               if (_isLoading) ...[
                 const SizedBox(height: 32),
-                const Center(
-                  child: FixKaroLoadingState(message: 'Checking warranty eligibility...'),
+                Center(
+                  child: FixKaroLoadingState(message: tr('warranty_claim.checking_warranty_eligibility')),
                 ),
                 const SizedBox(height: 32),
               ] else if (_submittedClaimId != null) ...[
@@ -193,7 +194,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                       const Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen, size: 48),
                       const SizedBox(height: 10),
                       Text(
-                        'Warranty Claim Registered!',
+                        tr('warranty_claim.warranty_claim_registered'),
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               color: FixKaroDesignSystem.successGreen,
                               fontWeight: FontWeight.bold,
@@ -201,12 +202,12 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Claim Reference: $_submittedClaimId',
+                        tr('warranty_claim.claim_reference', {'_submittedClaimId': _submittedClaimId}),
                         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'Our customer protection team has received your warranty claim. A certified technician will be assigned for a zero-cost rework visit.',
+                      Text(
+                        tr('warranty_claim.our_customer_protection_team_has'),
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 12.5),
                       ),
@@ -218,7 +219,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Done'),
+                    child: Text(tr('warranty_claim.done')),
                   ),
                 ),
               ] else if (!_isEligible) ...[
@@ -249,7 +250,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                   width: double.infinity,
                   child: OutlinedButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Close'),
+                    child: Text(tr('warranty_claim.close')),
                   ),
                 ),
               ] else ...[
@@ -270,7 +271,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Warranty Active: $_daysRemaining day(s) remaining for zero-cost rework.',
+                        tr('warranty_claim.warranty_active_day_s_remaining', {'_daysRemaining': _daysRemaining}),
                         style: const TextStyle(fontSize: 12, color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.w600),
                       ),
                     ],
@@ -278,7 +279,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                 ),
                 const SizedBox(height: 14),
 
-                Text('Issue Category', style: Theme.of(context).textTheme.labelLarge),
+                Text(tr('warranty_claim.issue_category'), style: Theme.of(context).textTheme.labelLarge),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   initialValue: _selectedCategory,
@@ -298,8 +299,8 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                 const SizedBox(height: 14),
 
                 FixKaroInputField(
-                  label: 'Describe the Problem',
-                  hintText: 'Explain the recurrence or quality defect in detail...',
+                  label: tr('warranty_claim.describe_the_problem'),
+                  hintText: tr('warranty_claim.explain_the_recurrence_or_quality'),
                   controller: _descriptionController,
                   keyboardType: TextInputType.multiline,
                 ),
@@ -315,7 +316,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
-                        : const Text('Submit Warranty Claim'),
+                        : Text(tr('warranty_claim.submit_warranty_claim')),
                   ),
                 ),
               ],

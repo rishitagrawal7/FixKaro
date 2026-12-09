@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/pdf_receipt_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../booking/domain/booking_model.dart';
+import '../../../core/services/localization_service.dart';
 
 class CustomerInvoiceView extends StatelessWidget {
   final BookingModel booking;
@@ -11,11 +12,11 @@ class CustomerInvoiceView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Receipt'),
+        title: Text(tr('customer_invoice.receipt')),
         actions: [
           IconButton(
             icon: const Icon(Icons.share_rounded),
-            tooltip: 'Download / Share Receipt PDF',
+            tooltip: tr('customer_invoice.download_share_receipt_pdf'),
             onPressed: () => PdfReceiptService.shareReceipt(context, booking),
           ),
         ],
@@ -24,7 +25,7 @@ class CustomerInvoiceView extends StatelessWidget {
         Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('FixKaro', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroTheme.softFawn)),
           const SizedBox(height: 4),
-          const Text('Receipt', style: TextStyle(fontSize: 14, color: FixKaroTheme.mutedText)),
+          Text(tr('customer_invoice.receipt'), style: TextStyle(fontSize: 14, color: FixKaroTheme.mutedText)),
           const Divider(height: 24),
           _item('Booking', booking.displayReference),
           _item('Service', booking.service.name),
@@ -38,7 +39,7 @@ class CustomerInvoiceView extends StatelessWidget {
           _item('Payment', booking.paymentMethod),
           _item('Status', booking.paymentStatus),
           const SizedBox(height: 12),
-          const Text('Thank you for choosing FixKaro.', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+          Text(tr('customer_invoice.thank_you_for_choosing_fixkaro'), style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
         ]))),
       ]),
     );

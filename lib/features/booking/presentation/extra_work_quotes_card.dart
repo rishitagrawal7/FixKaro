@@ -6,6 +6,7 @@ import '../../../core/network/api_config.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../domain/booking_model.dart';
 import 'pay_online.dart';
+import '../../../core/services/localization_service.dart';
 
 /// Lets the customer approve or reject extra work, and pay any balance it leaves.
 /// Shows nothing when there is no extra work. Reloads whenever [refresh] fires.
@@ -92,7 +93,7 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
       );
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text(e is ApiException ? e.message : 'Could not send your answer. Please try again.')),
+        SnackBar(content: Text(e is ApiException ? e.message : tr('extra_work_quotes.could_not_send_your_answer'))),
       );
     }
     await _load();
@@ -124,12 +125,12 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Extra work', style: theme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(tr('extra_work_quotes.extra_work'), style: theme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
             for (final quote in shown) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(child: Text('${quote['title'] ?? 'Extra work'}', style: theme.bodyMedium)),
+                  Expanded(child: Text(tr('extra_work_quotes.fmt_quote', {'quote': quote['title'] ?? tr('extra_work_quotes.extra_work')}), style: theme.bodyMedium)),
                   const SizedBox(width: 8),
                   Text(
                     _rupees(quote['totalAmountPaise']),
@@ -138,7 +139,7 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
                 ],
               ),
               if ('${quote['description'] ?? ''}'.isNotEmpty)
-                Text('${quote['description']}', style: theme.bodySmall),
+                Text(tr('extra_work_quotes.fmt_quote', {'quote': quote['description']}), style: theme.bodySmall),
               const SizedBox(height: 8),
               if (_pendingStatuses.contains(quote['status']))
                 Row(
@@ -146,28 +147,28 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
                     Expanded(
                       child: ElevatedButton(
                         onPressed: _isBusy ? null : () => _respond('${quote['id']}', 'APPROVE'),
-                        child: const Text('Approve'),
+                        child: Text(tr('extra_work_quotes.approve')),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: OutlinedButton(
                         onPressed: _isBusy ? null : () => _respond('${quote['id']}', 'REJECT'),
-                        child: const Text('Reject'),
+                        child: Text(tr('extra_work_quotes.reject')),
                       ),
                     ),
                   ],
                 )
               else
                 Text(
-                  'Approved',
+                  tr('extra_work_quotes.approved'),
                   style: theme.bodySmall?.copyWith(color: FixKaroDesignSystem.successGreen),
                 ),
             ],
             if (_amountDuePaise > 0) ...[
               const Divider(height: 24),
               Text(
-                'Balance due ${_rupees(_amountDuePaise)}. Pay online, or in cash to your professional.',
+                tr('extra_work_quotes.balance_due_pay_online_or', {'_amountDuePaise': _rupees(_amountDuePaise)}),
                 style: theme.bodySmall,
               ),
               const SizedBox(height: 8),
@@ -175,7 +176,7 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: _isBusy ? null : _payBalance,
-                  child: Text('Pay ${_rupees(_amountDuePaise)} online'),
+                  child: Text(tr('extra_work_quotes.pay_online', {'_amountDuePaise': _rupees(_amountDuePaise)})),
                 ),
               ),
             ],

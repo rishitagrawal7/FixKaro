@@ -5,6 +5,7 @@ import '../../../core/config/support_config.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/services/localization_service.dart';
 
 /// Emergency help during a job.
 Future<void> showSafetySheet(BuildContext context, {required String bookingId}) => showModalBottomSheet<void>(
@@ -54,24 +55,24 @@ class _SafetySheetState extends State<SafetySheet> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                title: Text('Safety', style: Theme.of(context).textTheme.titleLarge),
-                subtitle: const Text('If you are in danger, call 112 first.'),
+                title: Text(tr('safety.safety'), style: Theme.of(context).textTheme.titleLarge),
+                subtitle: Text(tr('safety.if_you_are_in_danger')),
               ),
               ListTile(
                 leading: const Icon(Icons.local_police_rounded, color: FixKaroDesignSystem.errorRose),
-                title: const Text('Call 112 (police and ambulance)'),
+                title: Text(tr('safety.call_112_police_and_ambulance')),
                 onTap: () => launchUrl(Uri(scheme: 'tel', path: '112')),
               ),
               ListTile(
                 leading: const Icon(Icons.sos_rounded, color: FixKaroDesignSystem.errorRose),
-                title: const Text('Alert the FixKaro safety team'),
+                title: Text(tr('safety.alert_the_fixkaro_safety_team')),
                 enabled: !_isSending,
                 onTap: _alert,
               ),
               if (SupportConfig.supportPhone.isNotEmpty)
-                const ListTile(
+                ListTile(
                   leading: Icon(Icons.support_agent_rounded),
-                  title: Text('Call FixKaro support'),
+                  title: Text(tr('safety.call_fixkaro_support')),
                   onTap: SupportService.launchCall,
                 ),
               if (_result != null)

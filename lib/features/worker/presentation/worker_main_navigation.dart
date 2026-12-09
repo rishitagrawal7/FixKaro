@@ -113,7 +113,7 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                         )
                       : const Icon(Icons.emergency_rounded, size: 20),
                   label: Text(
-                    _isSosSubmitting ? 'Sending Alert...' : 'TRIGGER EMERGENCY SOS',
+                    _isSosSubmitting ? tr('worker.main_navigation.sending_alert') : tr('worker.main_navigation.trigger_emergency_sos'),
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                   ),
                   onPressed: _isSosSubmitting
@@ -137,16 +137,16 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                           if (context.mounted) {
                             if (res != null) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('EMERGENCY ALERT SENT: Operations team notified with your location!'),
+                                SnackBar(
+                                  content: Text(tr('worker.main_navigation.emergency_alert_sent_operations')),
                                   backgroundColor: FixKaroDesignSystem.errorRose,
                                   duration: Duration(seconds: 6),
                                 ),
                               );
                             } else {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Failed to transmit SOS alert. Please retry or call emergency services directly.'),
+                                SnackBar(
+                                  content: Text(tr('worker.main_navigation.failed_to_transmit_sos')),
                                   backgroundColor: FixKaroDesignSystem.errorRose,
                                 ),
                               );
@@ -186,13 +186,13 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(success ? 'SOS Emergency marked resolved.' : 'Failed to resolve SOS.'),
+                    content: Text(success ? tr('worker.main_navigation.sos_emergency_marked_resolved') : tr('worker.main_navigation.failed_to_resolve_sos')),
                     backgroundColor: success ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
                   ),
                 );
               }
             },
-            child: const Text('Confirm Safe'),
+            child: Text(tr('worker.main_navigation.confirm_safe')),
           ),
         ],
       ),
@@ -237,7 +237,7 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                   builder: (context, activeSos, _) {
                     final isSosActive = activeSos != null;
                     return IconButton(
-                      tooltip: isSosActive ? 'SOS Active - Tap to Resolve' : 'Emergency SOS Alert',
+                      tooltip: isSosActive ? tr('worker.main_navigation.sos_active_tap_to') : tr('worker.task_details.emergency_sos_alert'),
                       icon: Container(
                         padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
@@ -303,7 +303,7 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                 builder: (context, notifs, _) {
                   final unreadCount = notifs.where((n) => !n.isRead).length;
                   return IconButton(
-                    tooltip: 'Partner Alerts',
+                    tooltip: tr('worker.main_navigation.partner_alerts'),
                     icon: Badge(
                       isLabelVisible: unreadCount > 0,
                       label: Text(
@@ -317,7 +317,7 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => Scaffold(
-                            appBar: AppBar(title: const Text('Partner Alerts')),
+                            appBar: AppBar(title: Text(tr('worker.main_navigation.partner_alerts'))),
                             body: const WorkerNotificationsView(),
                           ),
                         ),
@@ -381,7 +381,7 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '${telemetry.statusDisplay} — GPS needed for active job',
+                        tr('worker.main_navigation.statusdisplay_gps_needed_for', {'statusDisplay': telemetry.statusDisplay}),
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
                       ),
                     ),
@@ -392,7 +392,7 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                           builder: (_) => WorkerPermissionDialog(kind: kind),
                         );
                       },
-                      child: const Text('Fix / ठीक करें'),
+                      child: Text(tr('worker.main_navigation.fix')),
                     ),
                   ],
                 ),
@@ -429,7 +429,7 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                 final pending = queue.where((a) => a.syncStatus == WorkerSyncState.pendingSync).length;
                 return Badge(
                   isLabelVisible: pending > 0,
-                  label: Text('$pending'),
+                  label: Text(tr('worker.main_navigation.pending', {'pending': pending})),
                   child: const Icon(Icons.work_outline_rounded),
                 );
               },
@@ -440,7 +440,7 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                 final pending = queue.where((a) => a.syncStatus == WorkerSyncState.pendingSync).length;
                 return Badge(
                   isLabelVisible: pending > 0,
-                  label: Text('$pending'),
+                  label: Text(tr('worker.main_navigation.pending', {'pending': pending})),
                   child: const Icon(Icons.work_rounded),
                 );
               },

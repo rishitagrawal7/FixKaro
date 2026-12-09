@@ -5,6 +5,7 @@ import '../data/worker_repository.dart';
 import '../domain/worker_profile_model.dart';
 import 'worker_earnings_payout_screen.dart';
 import 'worker_tax_document_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 enum EarningsPeriod { today, week, month }
 
@@ -162,8 +163,8 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
       child: Row(
         children: [
           _buildPeriodButton('Today', EarningsPeriod.today),
-          _buildPeriodButton('This Week', EarningsPeriod.week),
-          _buildPeriodButton('This Month', EarningsPeriod.month),
+          _buildPeriodButton(tr('worker.earnings.this_week'), EarningsPeriod.week),
+          _buildPeriodButton(tr('worker.earnings.this_month'), EarningsPeriod.month),
         ],
       ),
     );
@@ -240,13 +241,13 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                   color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.verified_rounded, color: Colors.white, size: 14),
                     SizedBox(width: 4),
                     Text(
-                      'Verified Ledger',
+                      tr('worker.earnings.verified_ledger'),
                       style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                     ),
                   ],
@@ -256,7 +257,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           ),
           const SizedBox(height: 12),
           Text(
-            '₹${earned.toStringAsFixed(0)}',
+            tr('worker.earnings.earned', {'earned': earned.toStringAsFixed(0)}),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 34,
@@ -279,8 +280,8 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                   ),
                 ),
                 icon: const Icon(Icons.account_balance_wallet_rounded, size: 18),
-                label: const Text(
-                  'Withdraw Payout',
+                label: Text(
+                  tr('worker.earnings.withdraw_payout'),
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 onPressed: () {
@@ -299,11 +300,11 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
   String _periodTitle() {
     switch (_selectedPeriod) {
       case EarningsPeriod.today:
-        return "TODAY'S NET EARNED";
+        return tr('worker.earnings.today_s_net_earned');
       case EarningsPeriod.week:
-        return 'THIS WEEK NET EARNED';
+        return tr('worker.earnings.this_week_net_earned');
       case EarningsPeriod.month:
-        return 'THIS MONTH NET EARNED';
+        return tr('worker.earnings.this_month_net_earned');
     }
   }
 
@@ -312,7 +313,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
       children: [
         Expanded(
           child: _buildStatusCard(
-            title: 'Earned',
+            title: tr('worker.earnings.earned_2'),
             amount: earned,
             color: FixKaroDesignSystem.successGreen,
             icon: Icons.check_circle_outline_rounded,
@@ -321,7 +322,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
         const SizedBox(width: 8),
         Expanded(
           child: _buildStatusCard(
-            title: 'Pending',
+            title: tr('worker.earnings.pending'),
             amount: pending,
             color: FixKaroDesignSystem.warningAmber,
             icon: Icons.hourglass_top_rounded,
@@ -330,7 +331,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
         const SizedBox(width: 8),
         Expanded(
           child: _buildStatusCard(
-            title: 'Paid Out',
+            title: tr('worker.earnings.paid_out'),
             amount: paid,
             color: FixKaroDesignSystem.successGreen,
             icon: Icons.receipt_long_rounded,
@@ -375,7 +376,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              '₹${amount.toStringAsFixed(0)}',
+              tr('worker.earnings.amount', {'amount': amount.toStringAsFixed(0)}),
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color),
             ),
           ),
@@ -395,16 +396,16 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Financial Services',
+          Text(
+            tr('worker.earnings.financial_services'),
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
           ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: _buildActionTile(
-              title: 'Tax & GST Docs',
-              subtitle: 'Download statements',
+              title: tr('worker.earnings.tax_gst_docs'),
+              subtitle: tr('worker.earnings.download_statements'),
               icon: Icons.description_outlined,
               color: FixKaroDesignSystem.successGreen,
               onTap: () {
@@ -464,9 +465,9 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Flexible(
+              Flexible(
                 child: Text(
-                  'Recent Settlements',
+                  tr('worker.earnings.recent_settlements'),
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -477,7 +478,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                     MaterialPageRoute(builder: (_) => const WorkerEarningsPayoutScreen()),
                   );
                 },
-                child: const Text('View All', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                child: Text(tr('worker.earnings.view_all'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -490,7 +491,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                   children: [
                     Icon(Icons.receipt_outlined, size: 36, color: FixKaroTheme.mutedText.withValues(alpha: 0.5)),
                     const SizedBox(height: 8),
-                    const Text('No recent payouts yet.', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13)),
+                    Text(tr('worker.earnings.no_recent_payouts_yet'), style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13)),
                   ],
                 ),
               ),
@@ -517,14 +518,14 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Bank Payout', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                            Text(tr('worker.earnings.bank_payout'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                             Text(status, style: TextStyle(fontSize: 11, color: isProcessed ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.warningAmber)),
                           ],
                         ),
                       ],
                     ),
                     Text(
-                      '₹$amount',
+                      tr('worker.earnings.amount', {'amount': amount}),
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                   ],

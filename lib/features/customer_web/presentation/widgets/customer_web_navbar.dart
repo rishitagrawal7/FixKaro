@@ -16,6 +16,7 @@ import '../../../home/data/home_repository.dart';
 import '../../../home/data/location_state.dart';
 import '../views/customer_web_location_modal.dart';
 import 'customer_web_responsive_container.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebNavbar extends StatelessWidget {
   final int selectedIndex;
@@ -122,10 +123,10 @@ class CustomerWebNavbar extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _buildNavLink(context, title: 'Home', index: 0),
-                      _buildNavLink(context, title: 'Services', index: 1),
-                      _buildNavLink(context, title: 'My Bookings', index: 2),
-                      _buildNavLink(context, title: 'Chat', index: 4),
+                      _buildNavLink(context, title: tr('home'), index: 0),
+                      _buildNavLink(context, title: tr('web.navbar.services'), index: 1),
+                      _buildNavLink(context, title: tr('web.navbar.my_bookings'), index: 2),
+                      _buildNavLink(context, title: tr('web.navbar.chat'), index: 4),
                     ],
                   ),
                 ),
@@ -142,7 +143,7 @@ class CustomerWebNavbar extends StatelessWidget {
                     valueListenable: CustomerWebLocationNotifier.instance.locationNotifier,
                     builder: (ctx, loc, _) {
                       return Tooltip(
-                        message: loc.pincode == null ? 'Choose your location' : 'Service location: ${loc.displayName} (${loc.pincode})',
+                        message: loc.pincode == null ? tr('web.navbar.choose_your_location') : tr('web.navbar.service_location', {'displayName': loc.displayName, 'pincode': loc.pincode}),
                         child: InkWell(
                           onTap: () => CustomerWebLocationModal.show(context),
                           borderRadius: BorderRadius.circular(16),
@@ -164,7 +165,7 @@ class CustomerWebNavbar extends StatelessWidget {
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(maxWidth: 120),
                                   child: Text(
-                                    loc.cityName ?? 'Set location',
+                                    loc.cityName ?? tr('web.navbar.set_location'),
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 12,
@@ -192,7 +193,7 @@ class CustomerWebNavbar extends StatelessWidget {
                     final profile = ProfileRepository.instance.currentProfile;
                     final displayName = profile.name.isNotEmpty
                         ? profile.name
-                        : (profile.phone.isNotEmpty ? profile.phone : 'Customer');
+                        : (profile.phone.isNotEmpty ? profile.phone : tr('web.navbar.customer'));
 
                     return Row(
                       mainAxisSize: MainAxisSize.min,
@@ -208,7 +209,7 @@ class CustomerWebNavbar extends StatelessWidget {
                             children: [
                               IconButton(
                                 icon: const Icon(Icons.notifications_outlined, color: FixKaroTheme.carbonBlack, size: 22),
-                                tooltip: 'Notifications',
+                                tooltip: tr('notifications'),
                                 padding: isMobile ? EdgeInsets.zero : const EdgeInsets.all(8),
                                 constraints: isMobile
                                     ? const BoxConstraints(minWidth: 36, minHeight: 36)
@@ -263,7 +264,7 @@ class CustomerWebNavbar extends StatelessWidget {
                               id: auth?.id ?? prof.id,
                               phone: auth?.phone ?? prof.phone,
                               email: prof.email,
-                              name: prof.name.isNotEmpty ? prof.name : 'Administrator',
+                              name: prof.name.isNotEmpty ? prof.name : tr('web.navbar.administrator'),
                               role: auth?.role ?? 'ADMIN',
                               token: token,
                             );
@@ -291,7 +292,7 @@ class CustomerWebNavbar extends StatelessWidget {
                           ProfileRepository.instance.isLoggedInNotifier.value = false;
                           onItemSelected(0);
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Logged out of FixKaro Customer Web.')),
+                            SnackBar(content: Text(tr('web.navbar.logged_out_of_fixkaro_customer'))),
                           );
                         }
                       },
@@ -313,14 +314,14 @@ class CustomerWebNavbar extends StatelessWidget {
                             ),
                           ),
                           if (hasAdmin)
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'admin_mode',
                               child: Row(
                                 children: [
                                   Icon(Icons.admin_panel_settings_rounded, color: Color(0xFFD5B572), size: 18),
                                   SizedBox(width: 10),
                                   Text(
-                                    'Admin Mode',
+                                    tr('web.navbar.admin_mode'),
                                     style: TextStyle(
                                       color: Color(0xFF8C7132),
                                       fontWeight: FontWeight.bold,
@@ -329,54 +330,54 @@ class CustomerWebNavbar extends StatelessWidget {
                                 ],
                               ),
                             ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'saved',
                             child: Row(
                               children: [
                                 Icon(Icons.favorite_outline_rounded, color: FixKaroTheme.carbonBlack, size: 18),
                                 SizedBox(width: 10),
-                                Text('Saved Services', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                                Text(tr('saved_services'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
                               ],
                             ),
                           ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'offers',
                             child: Row(
                               children: [
                                 Icon(Icons.local_offer_outlined, color: FixKaroTheme.carbonBlack, size: 18),
                                 SizedBox(width: 10),
-                                Text('Offers & Deals', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                                Text(tr('web.navbar.offers_deals'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
                               ],
                             ),
                           ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'bookings',
                             child: Row(
                               children: [
                                 Icon(Icons.receipt_long_outlined, color: FixKaroTheme.carbonBlack, size: 18),
                                 SizedBox(width: 10),
-                                Text('My Bookings', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                                Text(tr('web.navbar.my_bookings'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
                               ],
                             ),
                           ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'support',
                             child: Row(
                               children: [
                                 Icon(Icons.headset_mic_outlined, color: FixKaroTheme.carbonBlack, size: 18),
                                 SizedBox(width: 10),
-                                Text('Help & Support', style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                                Text(tr('help_support'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
                               ],
                             ),
                           ),
                           const PopupMenuDivider(),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'logout',
                             child: Row(
                               children: [
                                 Icon(Icons.logout_rounded, color: FixKaroDesignSystem.errorRose, size: 18),
                                 SizedBox(width: 10),
-                                Text('Log Out', style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+                                Text(tr('web.navbar.log_out'), style: TextStyle(color: FixKaroDesignSystem.errorRose)),
                               ],
                             ),
                           ),

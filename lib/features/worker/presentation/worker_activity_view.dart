@@ -4,6 +4,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
 import 'worker_task_details_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 enum ActivityFilter { all, jobs, payouts }
 
@@ -85,7 +86,7 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
               WorkerActivityItem(
                 id: 'task_${task.id}',
                 title: task.title,
-                subtitle: 'Completed service for ${task.clientName} • ${task.city}',
+                subtitle: tr('worker.activity.completed_service_for_clientname', {'clientName': task.clientName, 'city': task.city}),
                 amountFormatted: '+₹${task.estimatedEarnings.toStringAsFixed(0)}',
                 isPositiveAmount: true,
                 timestamp: task.scheduledDate,
@@ -99,8 +100,8 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
             allItems.add(
               WorkerActivityItem(
                 id: 'task_cancel_${task.id}',
-                title: '${task.title} (Declined)',
-                subtitle: 'Declined service request',
+                title: tr('worker.activity.title_declined', {'title': task.title}),
+                subtitle: tr('worker.activity.declined_service_request'),
                 amountFormatted: null,
                 timestamp: task.scheduledDate,
                 icon: Icons.cancel_outlined,
@@ -122,8 +123,8 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
           allItems.add(
             WorkerActivityItem(
               id: 'payout_${p['id'] ?? date.millisecondsSinceEpoch}',
-              title: 'Bank Transfer Settlement',
-              subtitle: 'Status: $status • Sent to registered bank account',
+              title: tr('worker.activity.bank_transfer_settlement'),
+              subtitle: tr('worker.activity.status_status_sent_to', {'status': status}),
               amountFormatted: '-₹${amt.toStringAsFixed(0)}',
               isPositiveAmount: false,
               timestamp: date,
@@ -163,7 +164,7 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      _buildFilterChip('All Events (${allItems.length})', ActivityFilter.all),
+                      _buildFilterChip(tr('worker.activity.all_events_allitems', {'allItems': allItems.length}), ActivityFilter.all),
                       const SizedBox(width: 8),
                       _buildFilterChip(
                         'Jobs (${allItems.where((i) => i.type == ActivityFilter.jobs).length})',
@@ -297,13 +298,13 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
               color: FixKaroTheme.mutedText.withValues(alpha: 0.4),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'No Activity Yet',
+            Text(
+              tr('worker.activity.no_activity_yet'),
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Completed jobs, performance incentives, and payout settlements will appear here automatically.',
+            Text(
+              tr('worker.activity.completed_jobs_performance_incentives'),
               textAlign: TextAlign.center,
               style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13, height: 1.4),
             ),
@@ -316,7 +317,7 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Refresh Activity'),
+              label: Text(tr('worker.activity.refresh_activity')),
               onPressed: () {
                 _loadActivityData();
                 _repository.refreshTasksFromBackend();

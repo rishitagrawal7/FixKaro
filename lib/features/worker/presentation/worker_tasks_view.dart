@@ -8,6 +8,7 @@ import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
 import '../services/worker_language_voice_service.dart';
 import 'worker_task_details_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 enum TaskTabCategory { available, upcoming, active, completed }
 
@@ -114,7 +115,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                     if (kDebugMode) ...[
                       ActionChip(
                         avatar: const Icon(Icons.gps_fixed_rounded, size: 14, color: Color(0xFF6366F1)),
-                        label: const Text('New GPS Test Job', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF4F46E5))),
+                        label: Text(tr('worker.tasks.new_gps_test_job'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF4F46E5))),
                         backgroundColor: const Color(0xFFEEF2FF),
                         onPressed: () async {
                           final task = await repository.createGpsTestBooking();
@@ -122,7 +123,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                           if (task != null) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Test Job ${task.taskNumber} assigned!'),
+                                content: Text(tr('worker.tasks.test_job_tasknumber_assigned', {'taskNumber': task.taskNumber})),
                                 backgroundColor: FixKaroDesignSystem.successGreen,
                               ),
                             );
@@ -130,7 +131,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                             final err = repository.lastGpsTestBookingError ?? 'Ensure backend is running.';
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Failed to create test job: $err'),
+                                content: Text(tr('worker.tasks.failed_to_create_test', {'err': err})),
                                 duration: const Duration(seconds: 4),
                               ),
                             );
@@ -155,10 +156,10 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                 labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
                 tabs: [
-                  Tab(text: 'Available (${availableTasks.length})'),
-                  Tab(text: 'Upcoming (${upcomingTasks.length})'),
-                  Tab(text: 'Active (${activeTasks.length})'),
-                  Tab(text: 'Completed (${completedTasks.length})'),
+                  Tab(text: tr('worker.tasks.available_availabletasks', {'availableTasks': availableTasks.length})),
+                  Tab(text: tr('worker.tasks.upcoming_upcomingtasks', {'upcomingTasks': upcomingTasks.length})),
+                  Tab(text: tr('worker.tasks.active_activetasks', {'activeTasks': activeTasks.length})),
+                  Tab(text: tr('worker.tasks.completed_completedtasks', {'completedTasks': completedTasks.length})),
                 ],
               ),
             ),
@@ -172,33 +173,33 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                     context,
                     tasks: availableTasks,
                     category: TaskTabCategory.available,
-                    emptyTitle: 'No Available Jobs in Area',
+                    emptyTitle: tr('worker.tasks.no_available_jobs_in'),
                     emptySubtitle:
-                        'Keep your status Online. New dispatch orders in your serviceable PIN codes will appear here immediately.',
+                        tr('worker.tasks.keep_your_status_online'),
                   ),
                   _buildTaskList(
                     context,
                     tasks: upcomingTasks,
                     category: TaskTabCategory.upcoming,
-                    emptyTitle: 'No Scheduled Jobs',
+                    emptyTitle: tr('worker.tasks.no_scheduled_jobs'),
                     emptySubtitle:
-                        'Upcoming bookings accepted for later today or tomorrow will be listed here.',
+                        tr('worker.tasks.upcoming_bookings_accepted_for'),
                   ),
                   _buildTaskList(
                     context,
                     tasks: activeTasks,
                     category: TaskTabCategory.active,
-                    emptyTitle: 'No Active Service in Progress',
+                    emptyTitle: tr('worker.tasks.no_active_service_in'),
                     emptySubtitle:
-                        'Accept a job from Available to begin travelling or start on-site repair work.',
+                        tr('worker.tasks.accept_a_job_from'),
                   ),
                   _buildTaskList(
                     context,
                     tasks: completedTasks,
                     category: TaskTabCategory.completed,
-                    emptyTitle: 'No Completed Jobs Yet',
+                    emptyTitle: tr('worker.tasks.no_completed_jobs_yet'),
                     emptySubtitle:
-                        'Past fulfilled orders with receipts, customer ratings, and earnings statements will appear here.',
+                        tr('worker.tasks.past_fulfilled_orders_with'),
                   ),
                 ],
               ),
@@ -251,7 +252,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Refresh Jobs'),
+                label: Text(tr('worker.tasks.refresh_jobs')),
                 onPressed: () {
                   WorkerRepository.instance.refreshTasksFromBackend();
                 },
@@ -285,37 +286,37 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
 
     switch (task.status) {
       case WorkerTaskStatus.pending:
-        ctaLabel = 'Review & Accept Job';
+        ctaLabel = tr('worker.tasks.review_accept_job');
         ctaIcon = Icons.check_circle_rounded;
         ctaColor = FixKaroDesignSystem.successGreen;
         isCtaPrimary = true;
         break;
       case WorkerTaskStatus.accepted:
-        ctaLabel = 'Start Navigation';
+        ctaLabel = tr('worker.tasks.start_navigation');
         ctaIcon = Icons.navigation_rounded;
         ctaColor = const Color(0xFF8B5CF6);
         isCtaPrimary = true;
         break;
       case WorkerTaskStatus.onTheWay:
-        ctaLabel = 'I Have Arrived (Verify OTP)';
+        ctaLabel = tr('worker.tasks.i_have_arrived_verify');
         ctaIcon = Icons.location_on_rounded;
         ctaColor = const Color(0xFFEC4899);
         isCtaPrimary = true;
         break;
       case WorkerTaskStatus.inProgress:
-        ctaLabel = 'Resume Service & Checklist';
+        ctaLabel = tr('worker.dashboard.resume_service_checklist');
         ctaIcon = Icons.handyman_rounded;
         ctaColor = FixKaroDesignSystem.warningAmber;
         isCtaPrimary = true;
         break;
       case WorkerTaskStatus.completed:
-        ctaLabel = 'View Receipt & Details';
+        ctaLabel = tr('worker.tasks.view_receipt_details');
         ctaIcon = Icons.receipt_long_rounded;
         ctaColor = FixKaroDesignSystem.successGreen;
         isCtaPrimary = false;
         break;
       case WorkerTaskStatus.rejected:
-        ctaLabel = 'View Cancellation Details';
+        ctaLabel = tr('worker.tasks.view_cancellation_details');
         ctaIcon = Icons.info_outline_rounded;
         ctaColor = FixKaroTheme.mutedText;
         isCtaPrimary = false;
@@ -382,7 +383,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '₹${task.estimatedEarnings.toStringAsFixed(0)}',
+                        tr('worker.common.estimatedearnings', {'estimatedEarnings': task.estimatedEarnings.toStringAsFixed(0)}),
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -424,7 +425,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                       Padding(
                         padding: const EdgeInsets.only(left: 4),
                         child: Text(
-                          '+₹${(task.expressBonusPaise! / 100).toStringAsFixed(0)}',
+                          tr('worker.tasks.expressbonuspaise', {'expressBonusPaise': (task.expressBonusPaise! / 100).toStringAsFixed(0)}),
                           style: TextStyle(
                             color: Colors.orange.shade800,
                             fontSize: 12,
@@ -457,9 +458,10 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
               if (task.distanceKm != null || task.etaMinutes != null) ...[
                 const SizedBox(height: 4),
                 Text(
-                  '${task.distanceKm != null ? '${task.distanceKm!.toStringAsFixed(1)} km' : ''}'
-                  '${task.distanceKm != null && task.etaMinutes != null ? ' · ' : ''}'
-                  '${task.etaMinutes != null ? '~${task.etaMinutes} min' : ''}',
+                  [
+                    if (task.distanceKm != null) tr('worker.tasks.distance_km', {'km': task.distanceKm!.toStringAsFixed(1)}),
+                    if (task.etaMinutes != null) tr('worker.tasks.eta_minutes', {'minutes': task.etaMinutes}),
+                  ].join(' · '),
                   style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
                 ),
               ],

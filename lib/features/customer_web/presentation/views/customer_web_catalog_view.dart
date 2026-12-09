@@ -8,6 +8,7 @@ import '../../../../features/booking/domain/pricing_engine.dart';
 import '../widgets/dimensional_3d_card.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/service_appliance_graphic.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebCatalogView extends StatefulWidget {
   final String? initialCategory;
@@ -235,7 +236,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                           const Icon(Icons.star_rounded, color: FixKaroDesignSystem.brandGold, size: 18),
                           const SizedBox(width: 4),
                           Text(
-                            service.rating > 0 ? service.rating.toStringAsFixed(1) : 'New',
+                            service.rating > 0 ? service.rating.toStringAsFixed(1) : tr('web.catalog.new'),
                             style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(width: 12),
@@ -285,8 +286,8 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
               ),
             ],
             const SizedBox(height: 18),
-            const Text(
-              'Service Overview',
+            Text(
+              tr('web.catalog.service_overview'),
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
             ),
             const SizedBox(height: 6),
@@ -306,7 +307,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(Icons.verified_user_rounded, color: FixKaroDesignSystem.brandOrange, size: 20),
                   SizedBox(width: 10),
@@ -315,12 +316,12 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'FixKaro 30-Day Rework Guarantee',
+                          tr('web.catalog.fixkaro_30_day_rework_guarantee'),
                           style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 12),
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'Verified technicians, transparent billing, and zero surprise fees.',
+                          tr('web.catalog.verified_technicians_transparent_billing_and'),
                           style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                         ),
                       ],
@@ -340,7 +341,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Total Estimate', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                    Text(tr('web.catalog.total_estimate'), style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                     Text(
                       service.price,
                       style: const TextStyle(
@@ -357,7 +358,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                     widget.onBookService?.call(service);
                   },
                   icon: const Icon(Icons.flash_on_rounded, size: 18),
-                  label: const Text('Book This Service'),
+                  label: Text(tr('web.catalog.book_this_service')),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: FixKaroDesignSystem.brandNavy,
                     foregroundColor: Colors.white,
@@ -513,7 +514,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
                         elevation: 0,
                       ),
-                      child: const Text('Book', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                      child: Text(tr('web.catalog.book'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ),
@@ -562,9 +563,9 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                 Flexible(
                   child: Row(
                     children: [
-                      const Flexible(
+                      Flexible(
                         child: Text(
-                          'Service Catalog',
+                          tr('web.catalog.service_catalog'),
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 23,
@@ -582,7 +583,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          '${services.length} available',
+                          tr('web.catalog.available', {'servicesCount': services.length}),
                           style: const TextStyle(
                             color: FixKaroDesignSystem.brandNavy,
                             fontSize: 11,
@@ -618,12 +619,12 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                         fontWeight: FontWeight.w600,
                       ),
                       icon: const Icon(Icons.keyboard_arrow_down_rounded, color: FixKaroDesignSystem.brandNavy, size: 18),
-                      items: const [
-                        DropdownMenuItem(value: 'popularity', child: Text('Most Popular')),
-                        DropdownMenuItem(value: 'rating', child: Text('Highest Rated')),
-                        DropdownMenuItem(value: 'price_asc', child: Text('Price: Low to High')),
-                        DropdownMenuItem(value: 'price_desc', child: Text('Price: High to Low')),
-                        DropdownMenuItem(value: 'fastest', child: Text('Fastest Service')),
+                      items: [
+                        DropdownMenuItem(value: 'popularity', child: Text(tr('web.catalog.most_popular'))),
+                        DropdownMenuItem(value: 'rating', child: Text(tr('web.catalog.highest_rated'))),
+                        DropdownMenuItem(value: 'price_asc', child: Text(tr('web.catalog.price_low_to_high'))),
+                        DropdownMenuItem(value: 'price_desc', child: Text(tr('web.catalog.price_high_to_low'))),
+                        DropdownMenuItem(value: 'fastest', child: Text(tr('web.catalog.fastest_service'))),
                       ],
                       onChanged: (val) {
                         if (val != null) setState(() => _selectedSort = val);
@@ -641,7 +642,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
               style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w500, fontSize: 14),
               decoration: InputDecoration(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                hintText: 'Search by service name, keywords, or repairs...',
+                hintText: tr('web.catalog.search_by_service_name_keywords'),
                 hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
                 prefixIcon: const Icon(Icons.search_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                 suffixIcon: _searchQuery.isNotEmpty
@@ -678,8 +679,8 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    const Text(
-                      'Trending:',
+                    Text(
+                      tr('web.catalog.trending'),
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
                     ),
                     const SizedBox(width: 8),
@@ -766,22 +767,22 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  const Text('Filters:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
+                  Text(tr('web.catalog.filters'), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
                   const SizedBox(width: 8),
                   _filterChip(
-                    label: 'Under \u20b9500',
+                    label: tr('web.catalog.under_500'),
                     selected: _maxPrice == 500,
                     onSelected: (val) => setState(() => _maxPrice = val ? 500 : null),
                   ),
                   const SizedBox(width: 6),
                   _filterChip(
-                    label: 'Under \u20b91000',
+                    label: tr('web.catalog.under_1000'),
                     selected: _maxPrice == 1000,
                     onSelected: (val) => setState(() => _maxPrice = val ? 1000 : null),
                   ),
                   const SizedBox(width: 6),
                   _filterChip(
-                    label: '< 1 Hour',
+                    label: tr('web.catalog.1_hour'),
                     selected: _durationFilter == '< 60m',
                     onSelected: (val) => setState(() => _durationFilter = val ? '< 60m' : null),
                   ),
@@ -793,7 +794,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                         _durationFilter = null;
                       }),
                       icon: const Icon(Icons.clear_all_rounded, size: 13, color: FixKaroDesignSystem.errorRose),
-                      label: const Text('Reset', style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.bold)),
+                      label: Text(tr('web.catalog.reset'), style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ],
@@ -808,7 +809,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
               children: [
                 Text(
                   _selectedCategory == 'All Services'
-                      ? (_searchQuery.isNotEmpty ? 'Search Results' : 'All Repair Services')
+                      ? (_searchQuery.isNotEmpty ? tr('web.catalog.search_results') : tr('web.catalog.all_repair_services'))
                       : _selectedCategory,
                   style: const TextStyle(
                     fontSize: 16,
@@ -818,7 +819,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                   ),
                 ),
                 Text(
-                  '${services.length} ${services.length == 1 ? 'service' : 'services'}',
+                  tr(services.length == 1 ? 'web.catalog.service_count_one' : 'web.catalog.service_count_many', {'count': services.length}),
                   style: const TextStyle(color: Color(0xFF64748B), fontSize: 12, fontWeight: FontWeight.w500),
                 ),
               ],
@@ -834,13 +835,13 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                     children: [
                       Icon(Icons.search_off_rounded, size: 52, color: const Color(0xFF94A3B8).withValues(alpha: 0.6)),
                       const SizedBox(height: 14),
-                      const Text(
-                        'No services found matching your criteria',
+                      Text(
+                        tr('web.catalog.no_services_found_matching_your'),
                         style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 15, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Try resetting filters or searching for another repair type.',
+                      Text(
+                        tr('web.catalog.try_resetting_filters_or_searching'),
                         style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
                       ),
                       const SizedBox(height: 16),
@@ -855,7 +856,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                           });
                         },
                         icon: const Icon(Icons.refresh_rounded, size: 16),
-                        label: const Text('Show All Services'),
+                        label: Text(tr('web.catalog.show_all_services')),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: FixKaroDesignSystem.brandNavy,
                           foregroundColor: Colors.white,

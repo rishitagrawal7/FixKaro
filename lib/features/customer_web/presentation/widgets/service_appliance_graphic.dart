@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/widgets/fixkaro_service_image.dart';
 import '../../../home/data/home_repository.dart';
+import '../../../../core/services/localization_service.dart';
 
 enum ServiceGraphicType {
   ac,
@@ -646,8 +647,8 @@ class _GeyserPainter extends CustomPainter {
     );
 
     final textPainter = TextPainter(
-      text: const TextSpan(
-        text: '60°C',
+      text: TextSpan(
+        text: tr('web.service_appliance_graphic.60_c'),
         style: TextStyle(
           color: Color(0xFF22C55E),
           fontSize: 8.5,

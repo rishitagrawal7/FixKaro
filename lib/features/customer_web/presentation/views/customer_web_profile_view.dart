@@ -76,8 +76,8 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Edit Personal Info',
+                      Text(
+                        tr('web.profile.edit_personal_info'),
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                       ),
                       IconButton(
@@ -87,21 +87,21 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text('Full Name', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
+                  Text(tr('full_name'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: nameController,
                     style: const TextStyle(color: FixKaroDesignSystem.brandNavy),
-                    decoration: _dialogInputDecoration('Your full name'),
+                    decoration: _dialogInputDecoration(tr('web.profile.your_full_name')),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Email Address', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
+                  Text(tr('email_address'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: emailController,
                     keyboardType: TextInputType.emailAddress,
                     style: const TextStyle(color: FixKaroDesignSystem.brandNavy),
-                    decoration: _dialogInputDecoration('your@email.com'),
+                    decoration: _dialogInputDecoration(tr('web.profile.your_email_com')),
                   ),
                   const SizedBox(height: 20),
                   SizedBox(
@@ -133,7 +133,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                       ),
                       child: isSaving
                           ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.bold)),
+                          : Text(tr('save_changes'), style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],
@@ -149,11 +149,11 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Remove this address?'),
+        title: Text(tr('web.profile.remove_this_address')),
         content: Text(address.fullAddress),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep')),
-          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('web.profile.keep'))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(tr('web.profile.remove'))),
         ],
       ),
     );
@@ -164,7 +164,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
       setState(() {});
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not remove the address. Please try again.')),
+        SnackBar(content: Text(tr('web.profile.could_not_remove_the_address'))),
       );
     }
   }
@@ -173,16 +173,13 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete your account?'),
-        content: const Text(
-          'This deletes your account and personal details, and cannot be undone. '
-          'You cannot delete an account that has active bookings.',
-        ),
+        title: Text(tr('web.profile.delete_your_account')),
+        content: Text(tr('web.profile.delete_account_warning')),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep account')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('web.profile.keep_account'))),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Delete account', style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+            child: Text(tr('web.profile.delete_account'), style: TextStyle(color: FixKaroDesignSystem.errorRose)),
           ),
         ],
       ),
@@ -196,11 +193,11 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
 
   void _showPreferencesDialog(dynamic profile) {
     bool notifs = profile.notificationsEnabled;
-    String language = profile.preferredLanguage.isNotEmpty ? profile.preferredLanguage : 'English';
+    final languages = FixKaroLocalization.supportedLanguages;
+    String language = languages.contains(profile.preferredLanguage) ? profile.preferredLanguage : FixKaroLocalization.english;
     String city = profile.preferredLocation.isNotEmpty ? profile.preferredLocation : 'Gwalior';
     bool isSaving = false;
 
-    final languages = ['English', 'Hindi', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Bengali', 'Gujarati'];
     final cities = {city, 'Gwalior'}.toList();
 
     showDialog(
@@ -220,12 +217,12 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Preferences', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+                  Text(tr('preferences'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 20),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Push Notifications', style: TextStyle(fontSize: 14, color: FixKaroDesignSystem.brandNavy)),
+                      Text(tr('web.profile.push_notifications'), style: TextStyle(fontSize: 14, color: FixKaroDesignSystem.brandNavy)),
                       Switch(
                         value: notifs,
                         activeThumbColor: FixKaroDesignSystem.successGreen,
@@ -235,7 +232,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   ),
                   const Divider(color: FixKaroDesignSystem.cardBorder),
                   const SizedBox(height: 8),
-                  const Text('Preferred Language', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
+                  Text(tr('preferred_language'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -255,7 +252,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Service City', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
+                  Text(tr('web.profile.service_city'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroDesignSystem.brandNavy)),
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -306,7 +303,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                       ),
                       child: isSaving
                           ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Text('Save Preferences', style: TextStyle(fontWeight: FontWeight.bold)),
+                          : Text(tr('web.profile.save_preferences'), style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],
@@ -382,13 +379,13 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     child: const Icon(Icons.person_outline_rounded, color: FixKaroDesignSystem.brandNavy, size: 48),
                   ),
                   const SizedBox(height: 20),
-                  const Text(
-                    'Log In to Manage Your Account',
+                  Text(
+                    tr('web.profile.log_in_to_manage_your'),
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Save addresses, manage repair preferences, and view your account details.',
+                  Text(
+                    tr('web.profile.save_addresses_manage_repair_preferences'),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
                   ),
@@ -396,7 +393,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   ElevatedButton.icon(
                     onPressed: () => CustomerWebAuthModal.show(context),
                     icon: const Icon(Icons.login_rounded, size: 18),
-                    label: const Text('Log In Now', style: TextStyle(fontWeight: FontWeight.bold)),
+                    label: Text(tr('web.profile.log_in_now'), style: TextStyle(fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: FixKaroDesignSystem.brandOrange,
                       foregroundColor: Colors.white,
@@ -421,8 +418,8 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Customer Profile & Settings',
+                Text(
+                  tr('web.profile.customer_profile_settings'),
                 style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w900,
@@ -463,7 +460,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                profile.name.isNotEmpty ? profile.name : 'FixKaro Customer',
+                                profile.name.isNotEmpty ? profile.name : tr('web.profile.fixkaro_customer'),
                                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                               ),
                               const SizedBox(height: 4),
@@ -472,7 +469,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                                   Text(
                                     profile.phone.isNotEmpty
                                         ? (_isPhoneMasked ? _maskPhone(profile.phone) : profile.phone)
-                                        : 'Phone not set',
+                                        : tr('web.profile.phone_not_set'),
                                     style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600),
                                   ),
                                   if (profile.phone.isNotEmpty) ...[
@@ -494,7 +491,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                               ],
                               const SizedBox(height: 4),
                               Text(
-                                'Member since ${profile.memberSince.year}',
+                                tr('web.profile.member_since', {'year': profile.memberSince.year}),
                                 style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                               ),
                             ],
@@ -503,7 +500,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                         OutlinedButton.icon(
                           onPressed: () => _showEditProfileDialog(profile),
                           icon: const Icon(Icons.edit_rounded, size: 14),
-                          label: const Text('Edit'),
+                          label: Text(tr('edit')),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: FixKaroDesignSystem.brandNavy,
                             side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.4)),
@@ -525,13 +522,13 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                         children: [
                           Expanded(
                             child: _prefChip(Icons.notifications_outlined,
-                                profile.notificationsEnabled ? 'Notifs ON' : 'Notifs OFF',
+                                profile.notificationsEnabled ? tr('web.profile.notifs_on') : tr('web.profile.notifs_off'),
                                 profile.notificationsEnabled),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: _prefChip(Icons.language_rounded,
-                                profile.preferredLanguage.isNotEmpty ? profile.preferredLanguage : 'English', true),
+                                FixKaroLocalization.supportedLanguages.contains(profile.preferredLanguage) ? profile.preferredLanguage : FixKaroLocalization.english, true),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -542,7 +539,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                           TextButton(
                             onPressed: () => _showPreferencesDialog(profile),
                             style: TextButton.styleFrom(foregroundColor: FixKaroDesignSystem.brandOrange, padding: EdgeInsets.zero),
-                            child: const Text('Edit Prefs', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            child: Text(tr('web.profile.edit_prefs'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                           ),
                         ],
                       ),
@@ -556,14 +553,14 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Saved Addresses',
+                  Text(
+                    tr('saved_addresses'),
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                   ),
                   TextButton.icon(
                     onPressed: _showAddAddressDialog,
                     icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Add Address'),
+                    label: Text(tr('web.profile.add_address')),
                     style: TextButton.styleFrom(foregroundColor: FixKaroDesignSystem.brandOrange),
                   ),
                 ],
@@ -578,9 +575,9 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     border: Border.all(color: FixKaroDesignSystem.cardBorder),
                     boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 2),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Text(
-                      'No saved addresses yet. Add one for faster booking.',
+                      tr('web.profile.no_saved_addresses_yet_add'),
                       style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
                     ),
                   ),
@@ -617,12 +614,12 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.edit_outlined, color: FixKaroDesignSystem.brandNavy, size: 18),
-                          tooltip: 'Edit address',
+                          tooltip: tr('web.profile.edit_address'),
                           onPressed: () => _showEditAddressDialog(addr),
                         ),
                         IconButton(
                           icon: const Icon(Icons.delete_outline_rounded, color: FixKaroDesignSystem.errorRose, size: 18),
-                          tooltip: 'Remove address',
+                          tooltip: tr('web.profile.remove_address'),
                           onPressed: () => _removeAddress(addr),
                         ),
                       ],
@@ -632,7 +629,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
               const SizedBox(height: 28),
 
               // Account & Support Settings
-              const Text('Account & Support', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+              Text(tr('web.profile.account_support'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
               const SizedBox(height: 12),
               // Refer & Earn Tile
               ListTile(
@@ -645,8 +642,8 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   ),
                   child: const Icon(Icons.card_giftcard_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('Refer & Earn Rewards', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('Invite friends and earn rewards', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                title: Text(tr('web.profile.refer_earn_rewards'), style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
+                subtitle: Text(tr('web.profile.invite_friends_and_earn_rewards'), style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
                 trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
                 tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
@@ -667,11 +664,11 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   ),
                   child: const Icon(Icons.favorite_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('Saved Services', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
+                title: Text(tr('saved_services'), style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
                 subtitle: ValueListenableBuilder<Set<String>>(
                   valueListenable: SavedServicesRepository.instance.savedServiceIdsNotifier,
                   builder: (ctx, savedIds, _) => Text(
-                    '${savedIds.length} services bookmarked for later',
+                    tr('web.profile.services_bookmarked_for_later', {'savedIdsCount': savedIds.length}),
                     style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                   ),
                 ),
@@ -693,8 +690,8 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   ),
                   child: const Icon(Icons.notifications_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('Notifications', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('Live service updates & booking alerts', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                title: Text(tr('notifications'), style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
+                subtitle: Text(tr('web.profile.live_service_updates_booking_alerts'), style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
                 trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
                 tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
@@ -713,8 +710,8 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                   ),
                   child: const Icon(Icons.headset_mic_outlined, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
-                title: const Text('Help & Customer Support', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('FAQs, refunds and support tickets', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                title: Text(tr('web.profile.help_customer_support'), style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 14)),
+                subtitle: Text(tr('web.profile.faqs_refunds_and_support_tickets'), style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
                 trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B)),
                 tileColor: Colors.white,
                 shape: RoundedRectangleBorder(
@@ -730,7 +727,7 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
               Center(
                 child: TextButton(
                   onPressed: _confirmDeleteAccount,
-                  child: const Text('Delete my account', style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+                  child: Text(tr('web.profile.delete_my_account'), style: TextStyle(color: FixKaroDesignSystem.errorRose)),
                 ),
               ),
               const SizedBox(height: 8),
@@ -744,12 +741,12 @@ class _CustomerWebProfileViewState extends State<CustomerWebProfileView> {
                     _profileRepository.isLoggedInNotifier.value = false;
                     widget.onLoggedOut?.call();
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Logged out of FixKaro Customer Web.')),
+                      SnackBar(content: Text(tr('web.profile.logged_out_of_fixkaro_customer'))),
                     );
                   },
                   icon: const Icon(Icons.logout_rounded, color: FixKaroDesignSystem.errorRose),
-                  label: const Text(
-                    'Log Out',
+                  label: Text(
+                    tr('web.profile.log_out'),
                     style: TextStyle(color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.bold),
                   ),
                   style: OutlinedButton.styleFrom(

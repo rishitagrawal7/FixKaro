@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/core/network/api_client.dart';
@@ -104,8 +105,18 @@ void main() {
         ),
       );
       expect(find.textContaining('Location Permission Required'), findsOneWidget);
-      expect(find.textContaining('लोकेशन अनुमति ज़रूरी है'), findsOneWidget);
-      expect(find.textContaining('Open Settings / सेटिंग्स'), findsOneWidget);
+      expect(find.textContaining('Open Settings'), findsOneWidget);
+      // The same dialog in Hindi
+      FixKaroLocalization.instance.currentLanguageNotifier.value = FixKaroLocalization.hindi;
+      addTearDown(() => FixKaroLocalization.instance.currentLanguageNotifier.value = FixKaroLocalization.english);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: WorkerPermissionDialog(kind: WorkerPermissionKind.locationDeniedForever),
+          ),
+        ),
+      );
+      expect(find.textContaining('लोकेशन की अनुमति ज़रूरी है'), findsOneWidget);
     });
 
     test('H1/H10: WorkerErrorHelper maps raw ApiException to friendly EN/HI text', () {

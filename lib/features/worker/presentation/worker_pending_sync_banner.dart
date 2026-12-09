@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/worker_offline_sync_service.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerPendingSyncBanner extends StatelessWidget {
   const WorkerPendingSyncBanner({super.key});
@@ -44,7 +45,7 @@ class WorkerPendingSyncBanner extends StatelessWidget {
                   children: [
                     if (pending.isNotEmpty)
                       Text(
-                        'Pending Sync (${pending.length})',
+                        tr('worker.pending_sync_banner.pending_sync_pending', {'pending': pending.length}),
                         style: TextStyle(
                           color: textColor,
                           fontWeight: FontWeight.w700,
@@ -53,7 +54,7 @@ class WorkerPendingSyncBanner extends StatelessWidget {
                       ),
                     if (hasConflict)
                       Text(
-                        failed.first.errorMessage ?? 'Sync conflict detected.',
+                        failed.first.errorMessage ?? tr('worker.pending_sync_banner.sync_conflict_detected'),
                         style: TextStyle(
                           color: textColor,
                           fontWeight: FontWeight.w600,
@@ -71,7 +72,7 @@ class WorkerPendingSyncBanner extends StatelessWidget {
                   WorkerOfflineSyncService.instance.processQueue(ignoreBackoff: true);
                 },
                 child: Text(
-                  'Retry Now',
+                  tr('worker.pending_sync_banner.retry_now'),
                   style: TextStyle(
                     color: textColor,
                     fontWeight: FontWeight.w700,

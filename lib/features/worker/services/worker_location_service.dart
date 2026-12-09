@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/services/localization_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import '../data/worker_repository.dart';
@@ -50,25 +51,25 @@ class WorkerGpsTelemetry {
   String get statusDisplay {
     switch (status) {
       case WorkerGpsStatus.idle:
-        return 'GPS Standby';
+        return tr('worker.gps.standby');
       case WorkerGpsStatus.requestingPermission:
-        return 'Requesting Permission...';
+        return tr('worker.gps.requesting_permission');
       case WorkerGpsStatus.permissionDenied:
-        return 'Location Permission Denied';
+        return tr('worker.gps.permission_denied');
       case WorkerGpsStatus.permissionDeniedForever:
-        return 'Location Blocked (Open Settings)';
+        return tr('worker.gps.blocked');
       case WorkerGpsStatus.gpsDisabled:
-        return 'Device GPS Turned Off';
+        return tr('worker.gps.off');
       case WorkerGpsStatus.acquiring:
-        return 'Acquiring Satellite Lock...';
+        return tr('worker.gps.acquiring');
       case WorkerGpsStatus.active:
         return accuracy != null
-            ? 'Live GPS (±${accuracy!.toStringAsFixed(0)}m)'
-            : 'Live GPS Active';
+            ? tr('worker.gps.live_accuracy', {'meters': accuracy!.toStringAsFixed(0)})
+            : tr('worker.gps.live');
       case WorkerGpsStatus.networkOffline:
-        return 'Offline (Queued)';
+        return tr('worker.gps.offline_queued');
       case WorkerGpsStatus.error:
-        return errorMessage ?? 'GPS Hardware Error';
+        return errorMessage ?? tr('worker.gps.error');
     }
   }
 

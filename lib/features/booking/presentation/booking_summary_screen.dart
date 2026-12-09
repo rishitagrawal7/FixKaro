@@ -22,6 +22,7 @@ import '../../customer_web/presentation/views/customer_web_offers_modal.dart';
 
 import '../../profile/data/notification_repository.dart';
 import '../../profile/presentation/customer_auth_gate.dart';
+import '../../../core/services/localization_service.dart';
 
 class BookingSummaryScreen extends StatefulWidget {
   const BookingSummaryScreen({
@@ -183,7 +184,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
       if (request != _quoteRequests) return false;
       if (mounted) {
         setState(() => _quote = null);
-        _quoteError = e is ApiException ? e.message : 'Could not get the price. Please check your connection.';
+        _quoteError = e is ApiException ? e.message : tr('booking_summary.could_not_get_the_price');
       }
       return false;
     }
@@ -246,7 +247,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
           setState(() => _isSubmitting = false);
           if (answered) {
             scaffoldMessenger.showSnackBar(
-              SnackBar(content: Text('The final price is ₹${_breakdown.totalAmount.toStringAsFixed(2)}. Please confirm again.')),
+              SnackBar(content: Text(tr('booking_summary.the_final_price_is_please', {'totalAmount': _breakdown.totalAmount.toStringAsFixed(2)}))),
             );
           }
           return;
@@ -267,10 +268,9 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
           // Reset key so next attempt generates a fresh one.
           _bookingIdempotencyKey = null;
           scaffoldMessenger.showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Your address could not be saved to the server. '
-                'Please add a new address while connected to continue.',
+                tr('booking_summary.your_address_could_not_be'),
               ),
               backgroundColor: Colors.orange,
               duration: Duration(seconds: 5),
@@ -432,9 +432,9 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         _bookingIdempotencyKey = null;
         if (isDevBypass) {
           scaffoldMessenger.showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                  '⚠️ DEV MODE: Booking saved locally (backend unreachable). Start the server for real submission.'),
+                  tr('booking_summary.dev_mode_booking_saved_locally')),
               duration: Duration(seconds: 4),
               backgroundColor: Colors.orange,
             ),
@@ -515,11 +515,11 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
       canPop: !_isSubmitting,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Booking Summary'),
+          title: Text(tr('booking_summary.booking_summary')),
         ),
       body: SafeArea(
         child: _isSubmitting
-            ? const FixKaroLoadingState(message: 'Securing your booking...')
+            ? FixKaroLoadingState(message: tr('booking_summary.securing_your_booking'))
             : Column(
                 children: [
                   Expanded(
@@ -539,7 +539,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Selected Service',
+                                      tr('booking_summary.selected_service'),
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodyMedium,
@@ -583,7 +583,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Booking Recipient',
+                                        tr('booking_summary.booking_recipient'),
                                         style: Theme.of(context)
                                             .textTheme
                                             .titleLarge,
@@ -623,7 +623,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            'Service Address',
+                                            tr('booking_summary.service_address'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge,
@@ -632,7 +632,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                         TextButton(
                                           onPressed: () =>
                                               Navigator.of(context).pop(),
-                                          child: const Text('Change'),
+                                          child: Text(tr('booking_summary.change')),
                                         ),
                                       ],
                                     ),
@@ -675,7 +675,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            'Scheduled Date & Time',
+                                            tr('booking_summary.scheduled_date_time'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge,
@@ -684,7 +684,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                         TextButton(
                                           onPressed: () =>
                                               Navigator.of(context).pop(),
-                                          child: const Text('Change'),
+                                          child: Text(tr('booking_summary.change')),
                                         ),
                                       ],
                                     ),
@@ -698,7 +698,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                         const SizedBox(width: 8),
                                         Expanded(
                                           child: Text(
-                                            '${_formatDate(widget.date)} • ${widget.timeSlot}',
+                                            tr('booking_summary.fmt_date_timeslot', {'date': _formatDate(widget.date), 'timeSlot': widget.timeSlot}),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .labelLarge,
@@ -711,15 +711,15 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                         widget.instructions.houseNotes != null) ...[
                                       const Divider(height: 16),
                                       Text(
-                                        'Access Instructions:',
+                                        tr('booking_summary.access_instructions'),
                                         style: Theme.of(context).textTheme.labelMedium,
                                       ),
                                       if (widget.instructions.callBeforeArriving)
-                                        const Text('• Message before arriving'),
+                                        Text(tr('booking_summary.message_before_arriving')),
                                       if (widget.instructions.gateInstructions != null)
-                                        Text('• Gate: ${widget.instructions.gateInstructions}'),
+                                        Text(tr('booking_summary.gate', {'gateInstructions': widget.instructions.gateInstructions})),
                                       if (widget.instructions.houseNotes != null)
-                                        Text('• Notes: ${widget.instructions.houseNotes}'),
+                                        Text(tr('booking_summary.notes', {'houseNotes': widget.instructions.houseNotes})),
                                     ],
                                   ],
                                 ),
@@ -746,7 +746,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                             ),
                                             const SizedBox(width: 8),
                                             Text(
-                                              'Apply Coupon',
+                                              tr('booking_summary.apply_coupon'),
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .titleMedium
@@ -765,7 +765,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                             );
                                           },
                                           icon: const Icon(Icons.local_offer_outlined, size: 14),
-                                          label: const Text('View Offers'),
+                                          label: Text(tr('booking_summary.view_offers')),
                                           style: TextButton.styleFrom(
                                             foregroundColor: FixKaroTheme.softFawn,
                                             visualDensity: VisualDensity.compact,
@@ -799,7 +799,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                             const SizedBox(width: 8),
                                             Expanded(
                                               child: Text(
-                                                '${_appliedCoupon!.code} applied (-₹${_discountAmount.toStringAsFixed(0)})',
+                                                tr('booking_summary.applied', {'code': _appliedCoupon!.code, '_discountAmount': _discountAmount.toStringAsFixed(0)}),
                                                 style: const TextStyle(
                                                   color: FixKaroDesignSystem.successGreen,
                                                   fontWeight: FontWeight.bold,
@@ -812,7 +812,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                                 size: 18,
                                               ),
                                               onPressed: _removeCoupon,
-                                              tooltip: 'Remove Coupon',
+                                              tooltip: tr('booking_summary.remove_coupon'),
                                             ),
                                           ],
                                         ),
@@ -826,7 +826,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                               textCapitalization:
                                                   TextCapitalization.characters,
                                               decoration: InputDecoration(
-                                                hintText: 'Enter promo code',
+                                                hintText: tr('booking_summary.enter_promo_code'),
                                                 isDense: true,
                                                 contentPadding:
                                                     const EdgeInsets.symmetric(
@@ -861,7 +861,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                                       strokeWidth: 2,
                                                     ),
                                                   )
-                                                : const Text('Apply'),
+                                                : Text(tr('booking_summary.apply')),
                                           ),
                                         ],
                                       ),
@@ -902,7 +902,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                             ),
                                             const SizedBox(width: 8),
                                             Text(
-                                              'Payment Method',
+                                              tr('booking_summary.payment_method'),
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .titleMedium
@@ -966,7 +966,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Price Breakdown',
+                                      tr('booking_summary.price_breakdown'),
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleLarge,
@@ -982,8 +982,8 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                     if (_quote?.isExpressSupported ?? false)
                                       SwitchListTile(
                                         contentPadding: EdgeInsets.zero,
-                                        title: const Text('Express priority'),
-                                        subtitle: const Text('Faster dispatch for an extra fee'),
+                                        title: Text(tr('booking_summary.express_priority')),
+                                        subtitle: Text(tr('booking_summary.faster_dispatch_for_an_extra')),
                                         value: _isExpress,
                                         onChanged: (on) {
                                           setState(() => _isExpress = on);
@@ -993,19 +993,19 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                     const SizedBox(height: 12),
                                     if (breakdown.expressFee > 0) ...[
                                       _PriceRow(
-                                        label: 'Express fee',
+                                        label: tr('booking_summary.express_fee'),
                                         amount: '₹${breakdown.expressFee.toStringAsFixed(2)}',
                                       ),
                                       const SizedBox(height: 8),
                                     ],
                                     _PriceRow(
-                                      label: 'Base Service Rate',
+                                      label: tr('booking_summary.base_service_rate'),
                                       amount:
                                           '₹${breakdown.basePrice.toStringAsFixed(0)}',
                                     ),
                                     const SizedBox(height: 8),
                                     _PriceRow(
-                                      label: 'Taxes & GST',
+                                      label: tr('booking_summary.taxes_gst'),
                                       amount:
                                           '₹${breakdown.tax.toStringAsFixed(2)}',
                                     ),
@@ -1013,7 +1013,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                       const SizedBox(height: 8),
                                       _PriceRow(
                                         label:
-                                            'Promotional Discount (${_appliedCoupon?.code ?? "Coupon"})',
+                                            tr('booking_summary.promotional_discount', {'code': _appliedCoupon?.code ?? "Coupon"}),
                                         amount:
                                             '-₹${breakdown.discountAmount.toStringAsFixed(0)}',
                                         color: FixKaroDesignSystem.successGreen,
@@ -1024,7 +1024,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            'Total Amount Payable',
+                                            tr('booking_summary.total_amount_payable'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge,
@@ -1032,7 +1032,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                         ),
                                         const SizedBox(width: 8),
                                         Text(
-                                          '₹${breakdown.totalAmount.toStringAsFixed(2)}',
+                                          tr('booking_summary.fmt_amount_totalamount', {'totalAmount': breakdown.totalAmount.toStringAsFixed(2)}),
                                           style: Theme.of(context)
                                               .textTheme
                                               .headlineMedium
@@ -1080,7 +1080,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                               Icons.check_circle_outline_rounded,
                               size: 20,
                             ),
-                            label: const Text('Confirm Booking'),
+                            label: Text(tr('booking_summary.confirm_booking')),
                           ),
                         ),
                       ),

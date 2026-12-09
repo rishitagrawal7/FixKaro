@@ -15,6 +15,7 @@ import 'customer_web_location_modal.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../../../../core/widgets/fixkaro_service_image.dart';
 import '../../../../core/services/app_config_service.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebHomeView extends StatefulWidget {
   final ValueChanged<String>? onCategorySelected;
@@ -101,9 +102,9 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 children: [
                   _buildSectionHeader(
                     context: context,
-                    title: 'Explore Service Categories',
-                    subtitle: 'Choose what you need help with',
-                    actionLabel: 'View All',
+                    title: tr('web.home.explore_service_categories'),
+                    subtitle: tr('web.home.choose_what_you_need_help'),
+                    actionLabel: tr('web.home.view_all'),
                     onAction: widget.onBrowseAll,
                   ),
                   const SizedBox(height: 24),
@@ -132,9 +133,9 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 children: [
                   _buildSectionHeader(
                     context: context,
-                    title: 'Most Popular Home Repairs',
-                    subtitle: 'See the full price before you book',
-                    actionLabel: 'Explore Catalog',
+                    title: tr('web.home.most_popular_home_repairs'),
+                    subtitle: tr('web.home.see_the_full_price_before'),
+                    actionLabel: tr('web.home.explore_catalog'),
                     onAction: widget.onBrowseAll,
                   ),
                   const SizedBox(height: 28),
@@ -179,8 +180,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                       children: [
                         _buildHeroBadge(),
                         const SizedBox(height: 20),
-                        const Text(
-                          'Expert Home Repairs.\nDelivered On-Demand.',
+                        Text(
+                          tr('web.home.expert_home_repairs_delivered_on'),
                           style: TextStyle(
                             fontSize: 48,
                             fontWeight: FontWeight.w900,
@@ -190,8 +191,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        const Text(
-                          'Book trusted electricians, plumbers, appliance technicians, and carpenters in minutes with upfront pricing and transparent tracking.',
+                        Text(
+                          tr('web.home.book_trusted_electricians_plumbers_appliance'),
                           style: TextStyle(
                             fontSize: 16,
                             color: Color(0xFF4A5568),
@@ -230,7 +231,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                   _buildHeroBadge(),
                   const SizedBox(height: 18),
                   Text(
-                    'Expert Home Repairs.\nDelivered On-Demand.',
+                    tr('web.home.expert_home_repairs_delivered_on'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: isMobile ? 30 : 38,
@@ -243,8 +244,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                   const SizedBox(height: 14),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 580),
-                    child: const Text(
-                      'Book verified repair technicians with upfront pricing and live tracking.',
+                    child: Text(
+                      tr('web.home.book_verified_repair_technicians_with'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 14,
@@ -293,7 +294,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
           const SizedBox(width: 6),
           Flexible(
             child: Text(
-              'See the full price before you book',
+              tr('web.home.see_the_full_price_before'),
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.9),
@@ -336,7 +337,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    loc.pincode == null ? 'Choose your location' : 'Service Location: ${loc.displayName} (${loc.pincode})',
+                    loc.pincode == null ? tr('web.home.choose_your_location') : tr('web.home.service_location', {'displayName': loc.displayName, 'pincode': loc.pincode}),
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12,
@@ -346,8 +347,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Text(
-                  '• Change',
+                Text(
+                  tr('web.home.change'),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -384,7 +385,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 controller: _searchController,
                 style: const TextStyle(color: FixKaroDesignSystem.brandNavy),
                 decoration: InputDecoration(
-                  hintText: 'Search "Fan Repair", "Leak Fix", "AC Gas"...',
+                  hintText: tr('web.home.search_fan_repair_leak_fix'),
                   hintStyle: TextStyle(
                     color: const Color(0xFF64748B).withValues(alpha: 0.8),
                     fontSize: 14,
@@ -410,7 +411,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 ),
                 elevation: 0,
               ),
-              child: const Text('Search', style: TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(tr('web.home.search'), style: TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -479,7 +480,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 const Icon(Icons.star_rounded, color: FixKaroDesignSystem.warningAmber, size: 18),
                 const SizedBox(width: 4),
                 Text(
-                  service.rating > 0 ? service.rating.toStringAsFixed(1) : 'New',
+                  service.rating > 0 ? service.rating.toStringAsFixed(1) : tr('web.home.new'),
                   style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(width: 14),
@@ -495,8 +496,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
               ],
             ),
             const SizedBox(height: 20),
-            const Text(
-              'Service Overview',
+            Text(
+              tr('web.home.service_overview'),
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
             ),
             const SizedBox(height: 6),
@@ -516,7 +517,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Standard Estimate', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                    Text(tr('web.home.standard_estimate'), style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                     Text(
                       service.price,
                       style: const TextStyle(
@@ -537,7 +538,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                         widget.onServiceSelected?.call(service);
                       },
                       icon: const Icon(Icons.flash_on_rounded, size: 18),
-                      label: const Text('Book This Service'),
+                      label: Text(tr('web.home.book_this_service')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: FixKaroDesignSystem.brandNavy,
                         foregroundColor: Colors.white,
@@ -585,8 +586,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
 
   Widget _buildOffersBanner(BuildContext context, {required bool isMobile}) {
     final dynBanners = AppConfigService.instance.banners;
-    final bannerTitle = dynBanners.isNotEmpty ? (dynBanners.first['title']?.toString() ?? 'Exclusive Offers & Coupons Available') : 'Exclusive Offers & Coupons Available';
-    final bannerSub = dynBanners.isNotEmpty ? (dynBanners.first['subtitle']?.toString() ?? 'Save up to Flat ₹100-₹150 OFF on your bookings.') : 'Save up to Flat ₹100-₹150 OFF on your bookings.';
+    final bannerTitle = dynBanners.isNotEmpty ? (dynBanners.first['title']?.toString() ?? tr('web.home.exclusive_offers_coupons_available')) : tr('web.home.exclusive_offers_coupons_available');
+    final bannerSub = dynBanners.isNotEmpty ? (dynBanners.first['subtitle']?.toString() ?? tr('web.home.save_up_to_flat_100')) : tr('web.home.save_up_to_flat_100');
 
     return Container(
       margin: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 24, vertical: 16),
@@ -654,7 +655,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               elevation: 1.5,
             ),
-            child: const Text('View Deals', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            child: Text(tr('web.home.view_deals'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -678,7 +679,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
               autofocus: true,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                hintText: 'Search services...',
+                hintText: tr('web.home.search_services'),
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.clear),
@@ -691,8 +692,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
-              'Search results',
+            Text(
+              tr('web.home.search_results'),
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: FixKaroDesignSystem.brandNavy),
             ),
             const SizedBox(height: 20),
@@ -703,14 +704,14 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                     const SizedBox(height: 60),
                     const Icon(Icons.search_off_rounded, size: 56, color: Color(0xFF64748B)),
                     const SizedBox(height: 12),
-                    const Text('No services found', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    Text(tr('web.home.no_services_found'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 12),
                     OutlinedButton(
                       onPressed: () {
                         _searchController.clear();
                         setState(() {});
                       },
-                      child: const Text('Clear search'),
+                      child: Text(tr('web.home.clear_search')),
                     ),
                   ],
                 ),
@@ -1060,8 +1061,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Starting from',
+                                  Text(
+                                    tr('web.home.starting_from'),
                                     style: TextStyle(
                                         color: Color(0xFF64748B), fontSize: 10),
                                   ),
@@ -1091,7 +1092,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                                     borderRadius: BorderRadius.circular(10)),
                                 elevation: 0,
                               ),
-                              child: const Text('Book Now',
+                              child: Text(tr('book_now'),
                                   style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold)),
@@ -1137,13 +1138,13 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                               color: FixKaroDesignSystem.brandOrange,
                               borderRadius: BorderRadius.circular(20),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(Icons.bolt_rounded, color: Colors.white, size: 13),
                                 SizedBox(width: 3),
                                 Text(
-                                  '60-MIN EXPRESS',
+                                  tr('web.home.60_min_express'),
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
@@ -1159,8 +1160,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                               color: Colors.white.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Text(
-                              'Priority dispatch',
+                            child: Text(
+                              tr('web.home.priority_dispatch'),
                               style: TextStyle(
                                 color: FixKaroDesignSystem.brandGold,
                                 fontSize: 10.5,
@@ -1171,8 +1172,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      const Text(
-                        'Urgent Breakdown? Pro at Doorstep in 60 Mins',
+                      Text(
+                        tr('web.home.urgent_breakdown_pro_at_doorstep'),
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -1182,7 +1183,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Short circuit, pipe burst, water motor failure, or AC breakdown? Priority technician dispatched instantly.',
+                        tr('web.home.short_circuit_pipe_burst_water'),
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.white.withValues(alpha: 0.75),
@@ -1191,7 +1192,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '*Express dispatch in select serviceable zones; turnaround subject to specialist availability.',
+                        tr('web.home.express_dispatch_in_select_serviceable'),
                         style: TextStyle(
                           fontSize: 10.5,
                           color: Colors.white.withValues(alpha: 0.65),
@@ -1202,7 +1203,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                       ElevatedButton.icon(
                         onPressed: widget.onBrowseAll,
                         icon: const Icon(Icons.flash_on_rounded, size: 15),
-                        label: const Text('Book Express Repair', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                        label: Text(tr('web.home.book_express_repair'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: FixKaroDesignSystem.brandOrange,
                           foregroundColor: Colors.white,
@@ -1239,13 +1240,13 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                                     color: FixKaroDesignSystem.brandOrange,
                                     borderRadius: BorderRadius.circular(20),
                                   ),
-                                  child: const Row(
+                                  child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(Icons.bolt_rounded, color: Colors.white, size: 14),
                                       SizedBox(width: 4),
                                       Text(
-                                        '60-MIN EXPRESS DISPATCH',
+                                        tr('web.home.60_min_express_dispatch'),
                                         style: TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
@@ -1262,8 +1263,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                                     color: Colors.white.withValues(alpha: 0.1),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
-                                  child: const Text(
-                                    'Priority dispatch, where available',
+                                  child: Text(
+                                    tr('web.home.priority_dispatch_where_available'),
                                     style: TextStyle(
                                       color: FixKaroDesignSystem.brandGold,
                                       fontSize: 12,
@@ -1274,8 +1275,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                               ],
                             ),
                             const SizedBox(height: 8),
-                            const Text(
-                              'Urgent Breakdown? Pro at Your Doorstep in Under 60 Minutes',
+                            Text(
+                              tr('web.home.urgent_breakdown_pro_at_your'),
                               style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w800,
@@ -1285,7 +1286,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Short circuit, burst pipe, water pump malfunction, or AC failure? Priority background-verified technicians ready for rapid deployment.',
+                              tr('web.home.short_circuit_burst_pipe_water'),
                               style: TextStyle(
                                 fontSize: 13,
                                 color: Colors.white.withValues(alpha: 0.75),
@@ -1293,7 +1294,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '*Express dispatch in select serviceable zones; turnaround subject to specialist availability.',
+                              tr('web.home.express_dispatch_in_select_serviceable'),
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Colors.white.withValues(alpha: 0.65),
@@ -1307,7 +1308,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                       ElevatedButton.icon(
                         onPressed: widget.onBrowseAll,
                         icon: const Icon(Icons.flash_on_rounded, size: 18),
-                        label: const Text('Book Express Repair', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        label: Text(tr('web.home.book_express_repair'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: FixKaroDesignSystem.brandOrange,
                           foregroundColor: Colors.white,
@@ -1329,20 +1330,20 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
       {
         'step': '01',
         'icon': Icons.touch_app_rounded,
-        'title': 'Select Service & Slot',
-        'desc': 'Choose your service with transparent upfront pricing. Select a preferred date & time slot, or opt for 60-min express dispatch.',
+        'title': tr('web.home.select_service_slot'),
+        'desc': tr('web.home.choose_your_service_with_transparent'),
       },
       {
         'step': '02',
         'icon': Icons.engineering_rounded,
-        'title': 'Verified Specialist Arrives',
-        'desc': 'A background-checked, uniformed technician arrives with genuine parts, tools, and live GPS arrival tracking right to your door.',
+        'title': tr('web.home.verified_specialist_arrives'),
+        'desc': tr('web.home.a_background_checked_uniformed_technician'),
       },
       {
         'step': '03',
         'icon': Icons.verified_rounded,
-        'title': 'Pay Post-Work with Warranty',
-        'desc': 'Inspect the completed work, share your secret 4-digit completion PIN, pay securely via UPI/Card, and enjoy our 30-Day Guarantee.',
+        'title': tr('web.home.pay_post_work_with_warranty'),
+        'desc': tr('web.home.inspect_the_completed_work_share'),
       },
     ];
 
@@ -1359,8 +1360,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.2)),
               ),
-              child: const Text(
-                'SIMPLE 3-STEP PROCESS',
+              child: Text(
+                tr('web.home.simple_3_step_process'),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -1370,8 +1371,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'How FixKaro Works',
+            Text(
+              tr('web.home.how_fixkaro_works'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 28,
@@ -1381,8 +1382,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Stress-free home repairs executed by India\'s top certified technicians',
+            Text(
+              tr('web.home.stress_free_home_repairs_executed'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14.5,
@@ -1448,7 +1449,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'STEP ${step['step']}',
+                  tr('web.home.step', {'step': step['step']}),
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
@@ -1484,22 +1485,22 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
   }
 
   Widget _buildFaqSection(BuildContext context, {required bool isMobile, required bool isDesktop}) {
-    const faqs = [
+    final faqs = [
       {
-        'q': 'Is there a warranty?',
-        'a': 'Yes. If the same problem comes back within 30 days, request a free redo from My Bookings.',
+        'q': tr('web.home.is_there_a_warranty'),
+        'a': tr('web.home.yes_if_the_same_problem'),
       },
       {
-        'q': 'Are spare parts included?',
-        'a': 'The price covers the service described. If parts or extra work are needed, you get a price in the app and nothing is charged unless you approve it.',
+        'q': tr('web.home.are_spare_parts_included'),
+        'a': tr('web.home.the_price_covers_the_service'),
       },
       {
-        'q': 'Can I reschedule or cancel?',
-        'a': 'Yes, from My Bookings, free of charge until your professional is on the way. After that a cancellation fee applies, which you see before confirming.',
+        'q': tr('web.home.can_i_reschedule_or_cancel'),
+        'a': tr('web.home.yes_from_my_bookings_free'),
       },
       {
-        'q': 'How do I pay?',
-        'a': 'Online when you book, or in cash after the work is done.',
+        'q': tr('web.home.how_do_i_pay'),
+        'a': tr('web.home.online_when_you_book_or'),
       },
     ];
 
@@ -1516,8 +1517,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.15)),
               ),
-              child: const Text(
-                'FREQUENTLY ASKED QUESTIONS',
+              child: Text(
+                tr('web.home.frequently_asked_questions'),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -1527,8 +1528,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Got Questions? We\'ve Got Answers.',
+            Text(
+              tr('web.home.got_questions_we_ve_got'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 28,
@@ -1538,8 +1539,8 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Everything you need to know about our services, guarantees, and pricing',
+            Text(
+              tr('web.home.everything_you_need_to_know'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14.5,
@@ -1646,24 +1647,24 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
           children: [
             column('FixKaro', [
               Text(
-                'Home services at your doorstep, with the full price before you book.',
+                tr('web.home.home_services_at_your_doorstep'),
                 style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13, height: 1.5),
               ),
             ]),
-            column('Services', [
+            column(tr('web.home.services'), [
               for (final category in _homeRepository.getCategories().take(6))
                 _footerLink(category.name, () => widget.onCategorySelected?.call(category.name)),
             ]),
-            column('Help', [
+            column(tr('web.home.help'), [
               if (SupportConfig.supportPhone.isNotEmpty) _footerLink(SupportConfig.supportPhone, SupportService.launchCall),
               if (SupportConfig.supportEmail.isNotEmpty) _footerLink(SupportConfig.supportEmail, SupportService.launchEmail),
-              _footerLink('Help & support', () => CustomerWebSupportModal.show(context)),
+              _footerLink(tr('web.home.help_support'), () => CustomerWebSupportModal.show(context)),
             ]),
-            column('Legal', [
-              _footerLink('Terms & Conditions', () => showTerms(context)),
-              _footerLink('Privacy Policy', () => showPrivacyPolicy(context)),
+            column(tr('web.home.legal'), [
+              _footerLink(tr('web.home.terms_conditions'), () => showTerms(context)),
+              _footerLink(tr('web.home.privacy_policy'), () => showPrivacyPolicy(context)),
               _footerLink(
-                'Cancellation & Refund Policy',
+                tr('web.home.cancellation_refund_policy'),
                 () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RefundPolicyScreen())),
               ),
             ]),

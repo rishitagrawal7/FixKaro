@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/booking_repository.dart';
 import 'payment_receipt_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class PaymentHistoryScreen extends StatefulWidget {
   const PaymentHistoryScreen({super.key});
@@ -115,12 +116,12 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Payment History'),
+        title: Text(tr('payment_history.payment_history')),
         actions: [
           IconButton(
             onPressed: _loadHistory,
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
+            tooltip: tr('payment_history.refresh'),
           )
         ],
       ),
@@ -137,19 +138,19 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                         const SizedBox(height: 16),
                         Text(_error!, textAlign: TextAlign.center),
                         const SizedBox(height: 16),
-                        ElevatedButton(onPressed: _loadHistory, child: const Text('Retry')),
+                        ElevatedButton(onPressed: _loadHistory, child: Text(tr('payment_history.retry'))),
                       ],
                     ),
                   ),
                 )
               : _payments.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.receipt_long_outlined, size: 64, color: Colors.grey),
                           SizedBox(height: 16),
-                          Text('No payment history yet.', style: TextStyle(color: Colors.grey)),
+                          Text(tr('payment_history.no_payment_history_yet'), style: TextStyle(color: Colors.grey)),
                         ],
                       ),
                     )
@@ -221,7 +222,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                     const SizedBox(height: 8),
                                     if (p['gatewayOrderId'] != null)
                                       Text(
-                                        'Order: ${p['gatewayOrderId']}',
+                                        tr('payment_history.order', {'p': p['gatewayOrderId']}),
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall
@@ -230,7 +231,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                       ),
                                     if (p['bookingReference'] != null)
                                       Text(
-                                        'Booking: ${p['bookingReference']}',
+                                        tr('payment_history.booking', {'p': p['bookingReference']}),
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall
@@ -253,8 +254,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                           borderRadius: BorderRadius.circular(6),
                                         ),
                                         child: Text(
-                                          'Refunded: ${_formatAmount(totalRefundedPaise)} '
-                                          '(${refunds.length} refund${refunds.length > 1 ? "s" : ""})',
+                                          tr(refunds.length > 1 ? 'payment_history.refunded_refunds' : 'payment_history.refunded_refund', {'totalRefundedPaise': _formatAmount(totalRefundedPaise), 'refunds': refunds.length}),
                                           style: const TextStyle(
                                               color: Colors.indigo, fontSize: 12),
                                         ),
@@ -264,7 +264,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                     Align(
                                       alignment: Alignment.centerRight,
                                       child: Text(
-                                        'Tap for details & receipt',
+                                        tr('payment_history.tap_for_details_receipt'),
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall

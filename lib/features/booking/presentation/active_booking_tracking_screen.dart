@@ -17,6 +17,7 @@ import 'extra_work_quotes_card.dart';
 import 'job_photos_card.dart';
 import 'safety_sheet.dart';
 import 'pay_online.dart';
+import '../../../core/services/localization_service.dart';
 
 typedef BookingTrackingScreen = ActiveBookingTrackingScreen;
 
@@ -210,9 +211,9 @@ class _ActiveBookingTrackingScreenState
 
         if (booking == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Track Booking')),
-            body: const FixKaroEmptyState(
-              title: 'Booking Not Found',
+            appBar: AppBar(title: Text(tr('active_booking_tracking.track_booking'))),
+            body: FixKaroEmptyState(
+              title: tr('active_booking_tracking.booking_not_found'),
               description: 'The requested booking details could not be located.',
             ),
           );
@@ -236,10 +237,10 @@ class _ActiveBookingTrackingScreenState
 
         return Scaffold(
           appBar: AppBar(
-            title: Text('Booking ${booking.displayReference}'),
+            title: Text(tr('active_booking_tracking.booking', {'displayReference': booking.displayReference})),
             actions: [
               IconButton(
-                tooltip: 'Safety',
+                tooltip: tr('active_booking_tracking.safety'),
                 icon: const Icon(Icons.shield_outlined),
                 onPressed: () => showSafetySheet(context, bookingId: booking.id),
               ),
@@ -263,7 +264,7 @@ class _ActiveBookingTrackingScreenState
                               children: [
                                 Expanded(
                                   child: Text(
-                                    'Live Booking Status',
+                                    tr('active_booking_tracking.live_booking_status'),
                                     style: Theme.of(context).textTheme.titleLarge,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -314,7 +315,7 @@ class _ActiveBookingTrackingScreenState
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      'Payment Pending • भुगतान लंबित',
+                                      tr('active_booking_tracking.payment_pending'),
                                       style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                                     ),
                                   ),
@@ -322,7 +323,7 @@ class _ActiveBookingTrackingScreenState
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Payment for this booking is pending. Retry payment or cancel this booking.',
+                                tr('active_booking_tracking.payment_for_this_booking_is'),
                                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroTheme.mutedText),
                               ),
                               const SizedBox(height: 14),
@@ -337,13 +338,13 @@ class _ActiveBookingTrackingScreenState
                                           onPaymentSuccess: () {
                                             _bookingRepo.updateBookingStatus(booking.id, BookingStatus.confirmed);
                                             ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(content: Text('Payment completed successfully!')),
+                                              SnackBar(content: Text(tr('active_booking_tracking.payment_completed_successfully'))),
                                             );
                                           },
                                         );
                                       },
                                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                                      label: const Text('Retry Payment'),
+                                      label: Text(tr('active_booking_tracking.retry_payment')),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: FixKaroTheme.carbonBlack,
                                         foregroundColor: Colors.white,
@@ -358,12 +359,12 @@ class _ActiveBookingTrackingScreenState
                                         final confirmed = await showDialog<bool>(
                                           context: context,
                                           builder: (ctx) => AlertDialog(
-                                            title: const Text('Cancel Booking?'),
-                                            content: Text('Are you sure you want to cancel this booking? ${booking.cancellationNotice}'),
+                                            title: Text(tr('active_booking_tracking.cancel_booking')),
+                                            content: Text(tr('active_booking_tracking.are_you_sure_you_want', {'cancellationNotice': booking.cancellationNotice})),
                                             actions: [
                                               TextButton(
                                                 onPressed: () => Navigator.of(ctx).pop(false),
-                                                child: const Text('No'),
+                                                child: Text(tr('active_booking_tracking.no')),
                                               ),
                                               ElevatedButton(
                                                 onPressed: () => Navigator.of(ctx).pop(true),
@@ -371,7 +372,7 @@ class _ActiveBookingTrackingScreenState
                                                   backgroundColor: FixKaroDesignSystem.errorRose,
                                                   foregroundColor: Colors.white,
                                                 ),
-                                                child: const Text('Cancel'),
+                                                child: Text(tr('active_booking_tracking.cancel')),
                                               ),
                                             ],
                                           ),
@@ -380,13 +381,13 @@ class _ActiveBookingTrackingScreenState
                                           final cancelled = await _bookingRepo.cancelBookingWithBackend(booking.id, reason: 'Customer cancelled pending payment');
                                           if (!cancelled && context.mounted) {
                                             ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(content: Text('Could not cancel the booking. Please try again.')),
+                                              SnackBar(content: Text(tr('active_booking_tracking.could_not_cancel_the_booking'))),
                                             );
                                           }
                                         }
                                       },
                                       icon: const Icon(Icons.cancel_outlined, size: 18),
-                                      label: const Text('Cancel'),
+                                      label: Text(tr('active_booking_tracking.cancel')),
                                       style: OutlinedButton.styleFrom(
                                         foregroundColor: FixKaroDesignSystem.errorRose,
                                         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -420,7 +421,7 @@ class _ActiveBookingTrackingScreenState
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Security Verification Codes',
+                                    tr('active_booking_tracking.security_verification_codes'),
                                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -443,7 +444,7 @@ class _ActiveBookingTrackingScreenState
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              'Start Job OTP',
+                                              tr('active_booking_tracking.start_job_otp'),
                                               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                                                     color: FixKaroTheme.mutedText,
                                                   ),
@@ -460,7 +461,7 @@ class _ActiveBookingTrackingScreenState
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
-                                              'Share upon worker arrival',
+                                              tr('active_booking_tracking.share_upon_worker_arrival'),
                                               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                                     fontSize: 11,
                                                     color: FixKaroTheme.mutedText,
@@ -485,7 +486,7 @@ class _ActiveBookingTrackingScreenState
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              'Completion PIN',
+                                              tr('active_booking_tracking.completion_pin'),
                                               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                                                     color: FixKaroTheme.mutedText,
                                                   ),
@@ -502,7 +503,7 @@ class _ActiveBookingTrackingScreenState
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
-                                              'Share only after service completion',
+                                              tr('active_booking_tracking.share_only_after_service_completion'),
                                               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                                     fontSize: 11,
                                                     color: FixKaroTheme.mutedText,
@@ -544,7 +545,7 @@ class _ActiveBookingTrackingScreenState
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Live location',
+                                            tr('active_booking_tracking.live_location'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .labelMedium,
@@ -597,7 +598,7 @@ class _ActiveBookingTrackingScreenState
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Estimated Arrival (ETA)',
+                                            tr('active_booking_tracking.estimated_arrival_eta'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .labelMedium,
@@ -643,7 +644,7 @@ class _ActiveBookingTrackingScreenState
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Assigned Service Specialist',
+                                tr('active_booking_tracking.assigned_service_specialist'),
                                 style: Theme.of(context).textTheme.labelMedium,
                               ),
                               const SizedBox(height: 10),
@@ -699,7 +700,7 @@ class _ActiveBookingTrackingScreenState
                                               size: 16,
                                             ),
                                             Flexible(child: Text(
-                                              ' ${pro.rating.toStringAsFixed(1)} (${pro.completedJobs} jobs done)',
+                                              tr('active_booking_tracking.jobs_done', {'rating': pro.rating.toStringAsFixed(1), 'completedJobs': pro.completedJobs}),
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .bodySmall
@@ -727,7 +728,7 @@ class _ActiveBookingTrackingScreenState
                                         );
                                       },
                                       icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                                      label: const Text('In-App Chat'),
+                                      label: Text(tr('active_booking_tracking.in_app_chat')),
                                     ),
                                   ),
                                 ],
@@ -752,11 +753,11 @@ class _ActiveBookingTrackingScreenState
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Searching for Professional',
+                                      tr('active_booking_tracking.searching_for_professional'),
                                       style: Theme.of(context).textTheme.titleLarge,
                                     ),
                                     Text(
-                                      'Matching a background-verified specialist near ${booking.address.locality ?? booking.address.city}...',
+                                      tr('active_booking_tracking.matching_a_background_verified_specialist', {'locality': booking.address.locality ?? booking.address.city}),
                                       style: Theme.of(context).textTheme.bodyMedium,
                                     ),
                                   ],
@@ -810,7 +811,7 @@ class _ActiveBookingTrackingScreenState
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        'Post-Service Payment Due',
+                                        tr('active_booking_tracking.post_service_payment_due'),
                                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 16,
@@ -818,7 +819,7 @@ class _ActiveBookingTrackingScreenState
                                       ),
                                     ),
                                     Text(
-                                      '₹${booking.totalPrice.toStringAsFixed(2)}',
+                                      tr('active_booking_tracking.fmt_amount_totalprice', {'totalPrice': booking.totalPrice.toStringAsFixed(2)}),
                                       style: const TextStyle(
                                         fontSize: 20,
                                         fontWeight: FontWeight.w900,
@@ -829,7 +830,7 @@ class _ActiveBookingTrackingScreenState
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Your service has been completed by your technician. Please settle the payment below.',
+                                  tr('active_booking_tracking.your_service_has_been_completed'),
                                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                         color: FixKaroTheme.mutedText,
                                       ),
@@ -845,15 +846,15 @@ class _ActiveBookingTrackingScreenState
                                             booking,
                                             onPaymentSuccess: () {
                                               ScaffoldMessenger.of(context).showSnackBar(
-                                                const SnackBar(
-                                                  content: Text('Payment successful! Thank you.'),
+                                                SnackBar(
+                                                  content: Text(tr('active_booking_tracking.payment_successful_thank_you')),
                                                 ),
                                               );
                                             },
                                           );
                                         },
                                         icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                                        label: const Text('Pay Online'),
+                                        label: Text(tr('active_booking_tracking.pay_online')),
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: FixKaroTheme.carbonBlack,
                                           foregroundColor: Colors.white,
@@ -868,14 +869,14 @@ class _ActiveBookingTrackingScreenState
                                           final confirmed = await showDialog<bool>(
                                             context: context,
                                             builder: (ctx) => AlertDialog(
-                                              title: const Text('Confirm Cash Settlement'),
+                                              title: Text(tr('active_booking_tracking.confirm_cash_settlement')),
                                               content: Text(
-                                                'Confirm cash payment of ₹${booking.totalPrice.toStringAsFixed(2)} paid to ${booking.assignedProfessional?.name ?? "specialist"}?',
+                                                tr('active_booking_tracking.confirm_cash_payment_of_paid', {'totalPrice': booking.totalPrice.toStringAsFixed(2), 'assignedProfessional': booking.assignedProfessional?.name ?? tr('active_booking_tracking.specialist')}),
                                               ),
                                               actions: [
                                                 TextButton(
                                                   onPressed: () => Navigator.of(ctx).pop(false),
-                                                  child: const Text('Cancel'),
+                                                  child: Text(tr('active_booking_tracking.cancel')),
                                                 ),
                                                 ElevatedButton(
                                                   onPressed: () => Navigator.of(ctx).pop(true),
@@ -883,7 +884,7 @@ class _ActiveBookingTrackingScreenState
                                                     backgroundColor: FixKaroDesignSystem.successGreen,
                                                     foregroundColor: Colors.white,
                                                   ),
-                                                  child: const Text('Confirm Cash Paid'),
+                                                  child: Text(tr('active_booking_tracking.confirm_cash_paid')),
                                                 ),
                                               ],
                                             ),
@@ -898,15 +899,15 @@ class _ActiveBookingTrackingScreenState
                                             _bookingRepo.recordCashPaymentOnBackend(booking.id, booking.totalPrice);
                                             if (context.mounted) {
                                               ScaffoldMessenger.of(context).showSnackBar(
-                                                const SnackBar(
-                                                  content: Text('Cash payment recorded and settled. Thank you!'),
+                                                SnackBar(
+                                                  content: Text(tr('active_booking_tracking.cash_payment_recorded_and_settled')),
                                                 ),
                                               );
                                             }
                                           }
                                         },
                                         icon: const Icon(Icons.money_rounded, size: 18),
-                                        label: const Text('Paid in Cash'),
+                                        label: Text(tr('active_booking_tracking.paid_in_cash')),
                                         style: OutlinedButton.styleFrom(
                                           foregroundColor: FixKaroTheme.carbonBlack,
                                           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -936,14 +937,14 @@ class _ActiveBookingTrackingScreenState
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Payment Settled (${booking.paymentStatus})',
+                                        tr('active_booking_tracking.payment_settled', {'paymentStatus': booking.paymentStatus}),
                                         style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 15,
                                         ),
                                       ),
                                       Text(
-                                        '₹${booking.totalPrice.toStringAsFixed(2)} settled. Official tax invoice available.',
+                                        tr('active_booking_tracking.settled_official_tax_invoice_available', {'totalPrice': booking.totalPrice.toStringAsFixed(2)}),
                                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                               color: FixKaroTheme.mutedText,
                                             ),
@@ -957,7 +958,7 @@ class _ActiveBookingTrackingScreenState
                                     builder: (_) => BookingReceiptDialog(booking: booking),
                                   ),
                                   icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                                  label: const Text('Invoice'),
+                                  label: Text(tr('active_booking_tracking.invoice')),
                                 ),
                               ],
                             ),
@@ -972,15 +973,15 @@ class _ActiveBookingTrackingScreenState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Service Details Snapshot',
+                              tr('active_booking_tracking.service_details_snapshot'),
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 8),
-                            Text('Service: ${booking.service.name}'),
-                            Text('Recipient: ${booking.recipient.displaySummary}'),
-                            Text('Address: ${booking.address.fullAddress}'),
-                            Text('Date & Time: ${booking.formattedDate} • ${booking.timeSlot}'),
-                            Text('Total Amount: ₹${booking.totalPrice.toStringAsFixed(2)} (${booking.paymentMethod})'),
+                            Text(tr('active_booking_tracking.service', {'service': booking.service.name})),
+                            Text(tr('active_booking_tracking.recipient', {'displaySummary': booking.recipient.displaySummary})),
+                            Text(tr('active_booking_tracking.address', {'fullAddress': booking.address.fullAddress})),
+                            Text(tr('active_booking_tracking.date_time', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot})),
+                            Text(tr('active_booking_tracking.total_amount', {'totalPrice': booking.totalPrice.toStringAsFixed(2), 'paymentMethod': booking.paymentMethod})),
                           ],
                         ),
                       ),
@@ -1207,7 +1208,7 @@ class _ExceptionalStateBanner extends StatelessWidget {
                 border: Border.all(color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.4)),
               ),
               child: Text(
-                'Refund Status: $refundStatus${refundAmountPaise != null ? " (₹${(refundAmountPaise! / 100).toStringAsFixed(0)})" : ""}',
+                tr('active_booking_tracking.refund_status', {'refundStatus': refundStatus, 'refundAmountPaise': refundAmountPaise != null ? " (₹${(refundAmountPaise! / 100).toStringAsFixed(0)})" : ""}),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
@@ -1229,7 +1230,7 @@ class _ExceptionalStateBanner extends StatelessWidget {
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 10),
                       ),
-                      child: const Text('Reschedule'),
+                      child: Text(tr('active_booking_tracking.reschedule')),
                     ),
                   ),
                 if (onReschedule != null && onRebook != null)
@@ -1242,7 +1243,7 @@ class _ExceptionalStateBanner extends StatelessWidget {
                         foregroundColor: FixKaroTheme.carbonBlack,
                         padding: const EdgeInsets.symmetric(vertical: 10),
                       ),
-                      child: const Text('Rebook'),
+                      child: Text(tr('active_booking_tracking.rebook')),
                     ),
                   ),
               ],
@@ -1308,7 +1309,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
           markerId: const MarkerId('customer_service_location'),
           position: LatLng(widget.address.latitude!, widget.address.longitude!),
           infoWindow: InfoWindow(
-            title: 'Service Delivery Spot',
+            title: tr('active_booking_tracking.service_delivery_spot'),
             snippet: widget.address.street,
           ),
           icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
@@ -1323,7 +1324,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
           markerId: const MarkerId('specialist_live_location'),
           position: LatLng(widget.realLocation!.latitude, widget.realLocation!.longitude),
           infoWindow: InfoWindow(
-            title: '$proName (Live)',
+            title: tr('active_booking_tracking.live', {'proName': proName}),
             snippet: 'Acc: ±${widget.realLocation!.accuracy.toStringAsFixed(0)}m',
           ),
           icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
@@ -1364,7 +1365,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Map',
+                  tr('active_booking_tracking.map'),
                   style: Theme.of(context).textTheme.titleLarge,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1433,14 +1434,14 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Waiting for Specialist GPS Signal',
+                    tr('active_booking_tracking.waiting_for_specialist_gps_signal'),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Live map will activate automatically once the specialist is en route.',
+                    tr('active_booking_tracking.live_map_will_activate_automatically'),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: FixKaroTheme.mutedText,
                         ),
@@ -1456,7 +1457,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
             children: [
               Expanded(
                 child: Text(
-                  'Address: ${widget.address.fullAddress}',
+                  tr('active_booking_tracking.address', {'fullAddress': widget.address.fullAddress}),
                   style: Theme.of(context).textTheme.bodySmall,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1473,7 +1474,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
                   );
                 },
                 icon: const Icon(Icons.fullscreen_rounded, size: 16),
-                label: const Text('Full View'),
+                label: Text(tr('active_booking_tracking.full_view')),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   visualDensity: VisualDensity.compact,

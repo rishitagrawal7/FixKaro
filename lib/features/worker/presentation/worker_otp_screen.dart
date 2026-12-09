@@ -10,6 +10,7 @@ import '../data/worker_repository.dart';
 import '../domain/worker_validators.dart';
 import 'worker_main_navigation.dart';
 import 'worker_registration_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerOtpScreen extends StatefulWidget {
   const WorkerOtpScreen({super.key, required this.phone});
@@ -75,7 +76,7 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
 
       if (!success) {
         setState(() {
-          _errorMessage = 'Invalid OTP. Please try again.';
+          _errorMessage = tr('worker.otp.invalid_otp_please_try');
           _isLoading = false;
         });
         return;
@@ -96,7 +97,7 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Verification failed. Please try again.';
+          _errorMessage = tr('worker.otp.verification_failed_please_try');
           _isLoading = false;
         });
       }
@@ -118,8 +119,8 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
     setState(() => _isResending = false);
     _startResendTimer();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('OTP sent again to your mobile number.'),
+      SnackBar(
+        content: Text(tr('worker.otp.otp_sent_again_to')),
         duration: Duration(seconds: 2),
       ),
     );
@@ -131,7 +132,7 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Verify OTP'),
+        title: Text(tr('worker.otp.verify_otp')),
       ),
       body: SafeArea(
         child: Center(
@@ -151,7 +152,7 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Enter OTP',
+                      tr('worker.otp.enter_otp'),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
@@ -159,7 +160,7 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'We sent a 6-digit code to\n$formattedPhone',
+                      tr('worker.otp.we_sent_a_6', {'formattedPhone': formattedPhone}),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: FixKaroTheme.mutedText,
@@ -183,8 +184,8 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
                     ],
                     FixKaroInputField(
                       controller: _otpController,
-                      label: '6-Digit OTP',
-                      hintText: 'Enter OTP',
+                      label: tr('worker.otp.6_digit_otp'),
+                      hintText: tr('worker.otp.enter_otp'),
                       prefixIcon: Icons.pin_outlined,
                       keyboardType: TextInputType.number,
                       maxLength: 6,
@@ -196,7 +197,7 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          "Didn't receive OTP?",
+                          tr('worker.otp.didn_t_receive_otp'),
                           style: TextStyle(
                             color: FixKaroTheme.mutedText,
                             fontSize: 13,
@@ -213,8 +214,8 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
                                 )
                               : Text(
                                   _resendSeconds > 0
-                                      ? 'Resend in ${_resendSeconds}s'
-                                      : 'Resend OTP',
+                                      ? tr('worker.otp.resend_in_resendseconds_s', {'resendSeconds': _resendSeconds})
+                                      : tr('worker.otp.resend_otp'),
                                 ),
                         ),
                       ],
@@ -233,7 +234,7 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Text('Verify & Continue'),
+                            : Text(tr('worker.otp.verify_continue')),
                       ),
                     ),
                   ],

@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerEarningsDashboardScreen extends StatefulWidget {
   const WorkerEarningsDashboardScreen({super.key});
@@ -133,7 +134,7 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
         });
       }
     } catch (e) {
-      if (mounted) setState(() { _error = 'Failed to load earnings data.'; _isLoading = false; });
+      if (mounted) setState(() { _error = tr('worker.earnings_dashboard.failed_to_load_earnings'); _isLoading = false; });
     }
   }
 
@@ -142,11 +143,11 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
     final activeRange = _getDateRangeForPeriod(_selectedPeriod);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Earnings Dashboard'), actions: [
+      appBar: AppBar(title: Text(tr('worker.earnings_dashboard.earnings_dashboard')), actions: [
         IconButton(icon: const Icon(Icons.refresh), onPressed: _loadData),
       ]),
       body: _isLoading ? const Center(child: CircularProgressIndicator())
-        : _error != null ? Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(_error!), ElevatedButton(onPressed: _loadData, child: const Text('Retry'))]))
+        : _error != null ? Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(_error!), ElevatedButton(onPressed: _loadData, child: Text(tr('worker.common.retry')))]))
         : SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -179,14 +180,14 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
                     const Icon(Icons.date_range_rounded, size: 14, color: FixKaroTheme.mutedText),
                     const SizedBox(width: 4),
                     Text(
-                      '${_formatDate(activeRange.start)} - ${_formatDate(activeRange.end)}',
+                      tr('worker.earnings_dashboard.start_end', {'start': _formatDate(activeRange.start), 'end': _formatDate(activeRange.end)}),
                       style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText, fontWeight: FontWeight.w500),
                     ),
                     if (_selectedPeriod == 'Custom Date Range') ...[
                       const SizedBox(width: 8),
                       InkWell(
                         onTap: _selectCustomDateRange,
-                        child: const Text('Change', style: TextStyle(fontSize: 12, color: FixKaroTheme.softFawn, decoration: TextDecoration.underline)),
+                        child: Text(tr('worker.earnings_dashboard.change'), style: TextStyle(fontSize: 12, color: FixKaroTheme.softFawn, decoration: TextDecoration.underline)),
                       ),
                     ],
                   ],
@@ -195,42 +196,42 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
                 // Summary cards from real backend
                 if (_dashboard != null) ...[
                   Row(children: [
-                    Expanded(child: _SummaryCard(title: 'Gross Earnings', value: '₹${(_dashboard!['grossEarningsPaise'] ?? 0) / 100}')),
+                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.gross_earnings'), value: '₹${(_dashboard!['grossEarningsPaise'] ?? 0) / 100}')),
                     const SizedBox(width: 8),
-                    Expanded(child: _SummaryCard(title: 'Commission', value: '₹${(_dashboard!['commissionPaise'] ?? 0) / 100}')),
+                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.commission'), value: '₹${(_dashboard!['commissionPaise'] ?? 0) / 100}')),
                   ]),
                   const SizedBox(height: 8),
                   Row(children: [
-                    Expanded(child: _SummaryCard(title: 'Net Earnings', value: '₹${(_dashboard!['netEarningsPaise'] ?? 0) / 100}', color: FixKaroDesignSystem.successGreen)),
+                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.net_earnings'), value: '₹${(_dashboard!['netEarningsPaise'] ?? 0) / 100}', color: FixKaroDesignSystem.successGreen)),
                     const SizedBox(width: 8),
-                    Expanded(child: _SummaryCard(title: 'Payouts', value: '₹${(_dashboard!['totalPayoutsPaise'] ?? 0) / 100}')),
+                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.payouts'), value: '₹${(_dashboard!['totalPayoutsPaise'] ?? 0) / 100}')),
                   ]),
                 ],
                 const SizedBox(height: 16),
                 // Cash vs UPI breakdown
                 if (_dashboard != null && (_dashboard!['cashPaise'] != null || _dashboard!['upiPaise'] != null))
                   FixKaroSectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Payment Breakdown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text(tr('worker.earnings_dashboard.payment_breakdown'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     const SizedBox(height: 8),
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      const Text('Cash (POD)'),
-                      Text('₹${(_dashboard!['cashPaise'] ?? 0) / 100}'),
+                      Text(tr('worker.earnings_dashboard.cash_pod')),
+                      Text(tr('worker.common.rupees_amount', {'amount': (_dashboard!['cashPaise'] ?? 0) / 100})),
                     ]),
                     const SizedBox(height: 4),
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      const Text('UPI / Digital'),
-                      Text('₹${(_dashboard!['upiPaise'] ?? 0) / 100}'),
+                      Text(tr('worker.earnings_dashboard.upi_digital')),
+                      Text(tr('worker.common.rupees_amount', {'amount': (_dashboard!['upiPaise'] ?? 0) / 100})),
                     ]),
                   ])),
                 const SizedBox(height: 16),
-                Text('Transactions', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                Text(tr('worker.earnings_dashboard.transactions'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 if (_transactions.isEmpty)
-                  const FixKaroEmptyState(title: 'No transactions', description: 'Earnings transactions will appear here.')
+                  FixKaroEmptyState(title: tr('worker.earnings_dashboard.no_transactions'), description: 'Earnings transactions will appear here.')
                 else ..._transactions.take(20).map((t) => ListTile(
                   title: Text(t['bookingId']?.toString() ?? t['description'] ?? 'Transaction'),
-                  subtitle: Text('${t['date'] ?? t['createdAt']} • ${t['paymentMethod'] ?? ''}'),
-                  trailing: Text('₹${(t['amountPaise'] ?? 0) / 100}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text(tr('worker.common.pair_dot', {'a': t['date'] ?? t['createdAt'], 'b': t['paymentMethod'] ?? ''})),
+                  trailing: Text(tr('worker.common.rupees_amount', {'amount': (t['amountPaise'] ?? 0) / 100}), style: const TextStyle(fontWeight: FontWeight.bold)),
                 )),
               ],
             ),

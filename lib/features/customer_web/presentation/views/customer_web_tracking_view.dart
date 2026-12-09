@@ -15,6 +15,7 @@ import '../../../booking/presentation/job_photos_card.dart';
 import '../../../booking/presentation/safety_sheet.dart';
 import '../../../booking/presentation/pay_online.dart';
 import '../widgets/customer_web_responsive_container.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebTrackingView extends StatefulWidget {
   final BookingModel? initialBooking;
@@ -110,7 +111,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     try {
       await _bookingRepository.syncBookingsFromBackend();
     } catch (_) {
-      if (mounted) setState(() => _refreshError = 'Could not refresh status. Check your connection.');
+      if (mounted) setState(() => _refreshError = tr('web.tracking.could_not_refresh_status_check'));
     }
     if (mounted) setState(() => _isRefreshing = false);
   }
@@ -215,7 +216,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
 
   Widget _buildMapFrame(BookingModel booking, TrackingStatusState status, TrackingLocation? location) {
     final bool hasValidLocation = location != null && location.isValid;
-    final workerName = booking.assignedProfessional?.name ?? 'Specialist';
+    final workerName = booking.assignedProfessional?.name ?? tr('web.tracking.specialist');
 
     Widget mapContent;
     if (hasValidLocation && status != TrackingStatusState.offline && status != TrackingStatusState.unavailable) {
@@ -224,22 +225,22 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     } else if (status == TrackingStatusState.offline) {
       mapContent = _buildMapPlaceholder(
         icon: Icons.wifi_off_rounded,
-        label: '$workerName is currently offline',
-        sublabel: 'Location will resume when specialist is back online',
+        label: tr('web.tracking.is_currently_offline', {'workerName': workerName}),
+        sublabel: tr('web.tracking.location_will_resume_when_specialist'),
         color: FixKaroDesignSystem.warningAmber,
       );
     } else if (status == TrackingStatusState.connecting) {
       mapContent = _buildMapPlaceholder(
         icon: Icons.radar_rounded,
-        label: 'Connecting to live location...',
-        sublabel: 'Establishing GPS connection with your specialist',
+        label: tr('web.tracking.connecting_to_live_location'),
+        sublabel: tr('web.tracking.establishing_gps_connection_with_your'),
         color: FixKaroDesignSystem.brandNavy,
       );
     } else {
       mapContent = _buildMapPlaceholder(
         icon: Icons.location_off_rounded,
-        label: 'Live location not available',
-        sublabel: 'Specialist location will appear here once en route',
+        label: tr('web.tracking.live_location_not_available'),
+        sublabel: tr('web.tracking.specialist_location_will_appear_here'),
         color: const Color(0xFF64748B),
       );
     }
@@ -251,8 +252,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
           children: [
             const Icon(Icons.location_on_rounded, size: 15, color: FixKaroDesignSystem.brandNavy),
             const SizedBox(width: 5),
-            const Text(
-              'Live GPS Tracking',
+            Text(
+              tr('web.tracking.live_gps_tracking'),
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
             ),
             const SizedBox(width: 8),
@@ -344,7 +345,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          status == TrackingStatusState.live ? 'Live • Updated ${freshnessSecs}s ago' : status.displayName,
+                          status == TrackingStatusState.live ? tr('web.tracking.live_updated_s_ago', {'freshnessSecs': freshnessSecs}) : status.displayName,
                           style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                         ),
                       ],
@@ -361,7 +362,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
               mode: LaunchMode.externalApplication,
             ),
             icon: const Icon(Icons.map_outlined, size: 16),
-            label: const Text('Open in Google Maps'),
+            label: Text(tr('web.tracking.open_in_google_maps')),
           ),
         ],
       ),
@@ -402,22 +403,22 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     switch (status) {
       case BookingStatus.searchingForProfessional:
       case BookingStatus.reassigning:
-        return 'Matching Your Specialist...';
+        return tr('web.tracking.matching_your_specialist');
       case BookingStatus.professionalAssigned:
       case BookingStatus.professionalAccepted:
-        return 'Your Specialist is Assigned';
+        return tr('web.tracking.your_specialist_is_assigned');
       case BookingStatus.confirmed:
-        return 'Booking Confirmed';
+        return tr('booking_confirmed');
       case BookingStatus.onTheWay:
-        return 'Specialist is On The Way';
+        return tr('web.tracking.specialist_is_on_the_way');
       case BookingStatus.arrived:
-        return 'Specialist Arrived at Doorstep';
+        return tr('web.tracking.specialist_arrived_at_doorstep');
       case BookingStatus.serviceStarted:
-        return 'Repair In Progress';
+        return tr('web.tracking.repair_in_progress');
       case BookingStatus.serviceCompleted:
-        return 'Service Completed';
+        return tr('web.tracking.service_completed');
       case BookingStatus.cancelled:
-        return 'Booking Cancelled';
+        return tr('web.tracking.booking_cancelled');
       default:
         return status.displayName;
     }
@@ -427,16 +428,16 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     if (status == BookingStatus.onTheWay) {
       final eta = booking.assignedProfessional?.etaMinutes;
       return (eta != null && eta > 0)
-          ? 'Estimated arrival: ~$eta minutes'
-          : 'Your professional is on the way.';
+          ? tr('web.tracking.estimated_arrival_minutes', {'eta': eta})
+          : tr('web.tracking.your_professional_is_on_the');
     }
     if (status == BookingStatus.arrived) {
-      return 'Technician is waiting at your doorstep/gate.';
+      return tr('web.tracking.technician_is_waiting_at_your');
     }
     if (status == BookingStatus.serviceStarted) {
-      return 'Active diagnostic and service underway.';
+      return tr('web.tracking.active_diagnostic_and_service_underway');
     }
-    return 'Service address: ${booking.address.fullAddress}';
+    return tr('web.tracking.service_address', {'fullAddress': booking.address.fullAddress});
   }
 
   @override
@@ -459,13 +460,13 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                 child: const Icon(Icons.near_me_disabled_rounded, color: Color(0xFF64748B), size: 48),
               ),
               const SizedBox(height: 20),
-              const Text(
-                'No Active Service in Progress',
+              Text(
+                tr('web.tracking.no_active_service_in_progress'),
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'You do not have any live bookings currently en route or in progress.',
+              Text(
+                tr('web.tracking.you_do_not_have_any'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
               ),
@@ -473,7 +474,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
               ElevatedButton.icon(
                 onPressed: widget.onBackToBookings,
                 icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                label: const Text('View All Bookings'),
+                label: Text(tr('view_bookings')),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: FixKaroDesignSystem.brandNavy,
                   foregroundColor: Colors.white,
@@ -490,7 +491,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
 
     final booking = _activeBooking!;
     final statusEnum = BookingStatusX.fromString(booking.status);
-    final workerName = booking.assignedProfessional?.name ?? 'We are finding your professional';
+    final workerName = booking.assignedProfessional?.name ?? tr('web.tracking.we_are_finding_your_professional');
 
     return CustomerWebResponsiveContainer(
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
@@ -510,24 +511,24 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Live Service Tracking',
+                    Text(
+                      tr('web.tracking.live_service_tracking'),
                       style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: FixKaroDesignSystem.brandNavy),
                     ),
                     Text(
-                      'Booking ${booking.displayReference}',
+                      tr('web.tracking.booking', {'displayReference': booking.displayReference}),
                       style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.bold),
                     ),
                   ],
                 ),
               ),
               IconButton(
-                tooltip: 'Safety',
+                tooltip: tr('web.tracking.safety'),
                 icon: const Icon(Icons.shield_outlined),
                 onPressed: () => showSafetySheet(context, bookingId: booking.id),
               ),
               IconButton(
-                tooltip: 'Refresh Status',
+                tooltip: tr('web.tracking.refresh_status'),
                 onPressed: _isRefreshing ? null : _handleRefresh,
                 icon: _isRefreshing
                     ? const SizedBox(
@@ -662,7 +663,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                                 const Icon(Icons.person_outline, color: FixKaroDesignSystem.successGreen, size: 14),
                                 const SizedBox(width: 4),
                                 Text(
-                                  booking.assignedProfessional?.isVerified ?? false ? 'ID verified' : 'Professional',
+                                  booking.assignedProfessional?.isVerified ?? false ? tr('web.tracking.id_verified') : tr('web.tracking.professional'),
                                   style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                                 ),
                                 const SizedBox(width: 10),
@@ -683,7 +684,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                         OutlinedButton.icon(
                           onPressed: () => widget.onOpenChat?.call(booking),
                           icon: const Icon(Icons.chat_rounded, size: 16),
-                          label: const Text('Open Chat'),
+                          label: Text(tr('web.tracking.open_chat')),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: FixKaroDesignSystem.brandNavy,
                             side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
@@ -701,7 +702,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                     child: OutlinedButton.icon(
                       onPressed: () => widget.onOpenChat?.call(booking),
                       icon: const Icon(Icons.chat_rounded, size: 16),
-                      label: const Text('Chat with Specialist'),
+                      label: Text(tr('web.tracking.chat_with_specialist')),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: FixKaroDesignSystem.brandNavy,
                         side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
@@ -727,12 +728,12 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
                           children: [
                             Icon(Icons.verified_user_rounded, color: FixKaroDesignSystem.successGreen, size: 18),
                             SizedBox(width: 8),
                             Text(
-                              'Service Verification Codes',
+                              tr('web.tracking.service_verification_codes'),
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroDesignSystem.brandNavy),
                             ),
                           ],
@@ -751,8 +752,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'Start Service OTP',
+                                    Text(
+                                      tr('web.tracking.start_service_otp'),
                                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
                                     ),
                                     const SizedBox(height: 4),
@@ -766,8 +767,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                                       ),
                                     ),
                                     const SizedBox(height: 2),
-                                    const Text(
-                                      'Share with pro on arrival',
+                                    Text(
+                                      tr('web.tracking.share_with_pro_on_arrival'),
                                       style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
                                     ),
                                   ],
@@ -786,8 +787,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'Completion PIN',
+                                    Text(
+                                      tr('web.tracking.completion_pin'),
                                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
                                     ),
                                     const SizedBox(height: 4),
@@ -801,8 +802,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                                       ),
                                     ),
                                     const SizedBox(height: 2),
-                                    const Text(
-                                      'Share after work is done',
+                                    Text(
+                                      tr('web.tracking.share_after_work_is_done'),
                                       style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
                                     ),
                                   ],
@@ -834,13 +835,13 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             _activeBooking = _activeBooking?.copyWith(status: BookingStatus.serviceStarted.displayName);
                           });
                           messenger.showSnackBar(
-                            const SnackBar(content: Text('Service started! Specialist is now executing the repair.')),
+                            SnackBar(content: Text(tr('web.tracking.service_started_specialist_is_now'))),
                           );
                         },
                         icon: _isConfirming
                             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                             : const Icon(Icons.play_arrow_rounded, size: 18),
-                        label: const Text('Confirm Entry & Start Service'),
+                        label: Text(tr('web.tracking.confirm_entry_start_service')),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: FixKaroDesignSystem.successGreen,
                           foregroundColor: Colors.white,
@@ -860,14 +861,14 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             _activeBooking = _activeBooking?.copyWith(status: BookingStatus.serviceCompleted.displayName);
                           });
                           messenger.showSnackBar(
-                            const SnackBar(content: Text('Service marked completed! Thank you.')),
+                            SnackBar(content: Text(tr('web.tracking.service_marked_completed_thank_you'))),
                           );
                           widget.onRateBooking?.call(booking);
                         },
                         icon: _isConfirming
                             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                             : const Icon(Icons.check_circle_rounded, size: 18),
-                        label: const Text('Confirm Completion & Rate'),
+                        label: Text(tr('web.tracking.confirm_completion_rate')),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: FixKaroDesignSystem.brandNavy,
                           foregroundColor: Colors.white,
@@ -879,7 +880,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                     OutlinedButton.icon(
                       onPressed: () => CustomerWebBookingDetailsModal.show(context, booking: booking),
                       icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                      label: const Text('View Booking & Invoice Details'),
+                      label: Text(tr('web.tracking.view_booking_invoice_details')),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: FixKaroDesignSystem.brandNavy,
                         side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
@@ -899,7 +900,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             },
                           ),
                           icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
-                          label: Text('Pay ₹${booking.totalPrice.toStringAsFixed(2)} online'),
+                          label: Text(tr('web.tracking.pay_online', {'totalPrice': booking.totalPrice.toStringAsFixed(2)})),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: FixKaroDesignSystem.brandOrange,
                             foregroundColor: Colors.white,
@@ -912,14 +913,14 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             final confirmed = await showDialog<bool>(
                               context: context,
                               builder: (ctx) => AlertDialog(
-                                title: const Text('Confirm Cash Payment'),
-                                content: Text('Confirm cash payment of ₹${booking.totalPrice.toStringAsFixed(2)} paid to specialist?'),
+                                title: Text(tr('web.tracking.confirm_cash_payment')),
+                                content: Text(tr('web.tracking.confirm_cash_payment_of_paid', {'totalPrice': booking.totalPrice.toStringAsFixed(2)})),
                                 actions: [
-                                  TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+                                  TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('cancel'))),
                                   ElevatedButton(
                                     onPressed: () => Navigator.of(ctx).pop(true),
                                     style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.brandNavy, foregroundColor: Colors.white),
-                                    child: const Text('Confirm'),
+                                    child: Text(tr('web.tracking.confirm')),
                                   ),
                                 ],
                               ),
@@ -935,7 +936,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             }
                           },
                           icon: const Icon(Icons.money_rounded, size: 16),
-                          label: const Text('Settle with Cash'),
+                          label: Text(tr('web.tracking.settle_with_cash')),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: FixKaroDesignSystem.brandNavy,
                             side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
@@ -949,7 +950,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                           builder: (ctx) => BookingReceiptDialog(booking: booking),
                         ),
                         icon: const Icon(Icons.download_rounded, size: 16),
-                        label: const Text('View receipt'),
+                        label: Text(tr('web.tracking.view_receipt')),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: FixKaroDesignSystem.brandNavy,
                           foregroundColor: Colors.white,
@@ -961,7 +962,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                     OutlinedButton.icon(
                       onPressed: () => CustomerWebSupportModal.show(context),
                       icon: const Icon(Icons.support_agent_rounded, size: 16),
-                      label: const Text('FixKaro Help & Safety'),
+                      label: Text(tr('web.tracking.fixkaro_help_safety')),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF64748B),
                         side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -983,12 +984,12 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     final statusEnum = BookingStatusX.fromString(booking.status);
 
     final steps = [
-      {'title': 'Booking Placed', 'desc': 'Order confirmed on backend', 'done': true},
+      {'title': tr('web.tracking.booking_placed'), 'desc': tr('web.tracking.order_confirmed_on_backend'), 'done': true},
       {
-        'title': 'Specialist Assigned',
+        'title': tr('web.tracking.specialist_assigned'),
         'desc': booking.assignedProfessional != null
-            ? '${booking.assignedProfessional!.name} assigned'
-            : 'Matching specialist',
+            ? tr('web.tracking.assigned', {'name': booking.assignedProfessional!.name})
+            : tr('web.tracking.matching_specialist'),
         'done': booking.assignedProfessional != null ||
             statusEnum == BookingStatus.professionalAssigned ||
             statusEnum == BookingStatus.professionalAccepted ||
@@ -998,27 +999,27 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
             statusEnum == BookingStatus.serviceCompleted,
       },
       {
-        'title': 'On The Way',
-        'desc': 'Technician is en route to address',
+        'title': tr('web.tracking.on_the_way'),
+        'desc': tr('web.tracking.technician_is_en_route_to'),
         'done': statusEnum == BookingStatus.onTheWay ||
             statusEnum == BookingStatus.arrived ||
             statusEnum == BookingStatus.serviceStarted ||
             statusEnum == BookingStatus.serviceCompleted,
       },
       {
-        'title': 'Doorstep Arrival & Repair',
+        'title': tr('web.tracking.doorstep_arrival_repair'),
         'desc': statusEnum == BookingStatus.arrived
-            ? 'Specialist arrived at location'
+            ? tr('web.tracking.specialist_arrived_at_location')
             : (statusEnum == BookingStatus.serviceStarted
-                ? 'Diagnostic & active repair underway'
-                : 'Service execution'),
+                ? tr('web.tracking.diagnostic_active_repair_underway')
+                : tr('web.tracking.service_execution')),
         'done': statusEnum == BookingStatus.arrived ||
             statusEnum == BookingStatus.serviceStarted ||
             statusEnum == BookingStatus.serviceCompleted,
       },
       {
-        'title': 'Job Completed',
-        'desc': 'Quality check & invoice generated',
+        'title': tr('web.tracking.job_completed'),
+        'desc': tr('web.tracking.quality_check_invoice_generated'),
         'done': statusEnum == BookingStatus.serviceCompleted,
       },
     ];

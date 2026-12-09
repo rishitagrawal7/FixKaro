@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerMaterialRequestsScreen extends StatefulWidget {
   const WorkerMaterialRequestsScreen({
@@ -73,16 +74,16 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Request Material / Spare Part', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(tr('worker.material_requests.request_material_spare_part'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
                 ],
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: itemController,
-                decoration: const InputDecoration(
-                  labelText: 'Part / Material Name',
-                  hintText: 'e.g. Inverter AC PCB Capacitor 45uF',
+                decoration: InputDecoration(
+                  labelText: tr('worker.material_requests.part_material_name'),
+                  hintText: tr('worker.material_requests.e_g_inverter_ac'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -93,8 +94,8 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                     child: TextField(
                       controller: qtyController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Quantity',
+                      decoration: InputDecoration(
+                        labelText: tr('worker.material_requests.quantity'),
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -104,8 +105,8 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                     child: TextField(
                       controller: costController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Est. Cost (₹)',
+                      decoration: InputDecoration(
+                        labelText: tr('worker.material_requests.est_cost'),
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -115,9 +116,9 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
               const SizedBox(height: 12),
               TextField(
                 controller: justController,
-                decoration: const InputDecoration(
-                  labelText: 'Justification / Reason',
-                  hintText: 'e.g. Existing part burnt out during inspection',
+                decoration: InputDecoration(
+                  labelText: tr('worker.material_requests.justification_reason'),
+                  hintText: tr('worker.material_requests.e_g_existing_part'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -149,7 +150,7 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                     _loadRequests();
                   }
                 },
-                child: const Text('Submit Material Request', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(tr('worker.material_requests.submit_material_request'), style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -168,8 +169,8 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
     );
     if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Material marked PURCHASED. Verified Job Expense created.'),
+        SnackBar(
+          content: Text(tr('worker.material_requests.material_marked_purchased_verified')),
           backgroundColor: FixKaroDesignSystem.successGreen,
         ),
       );
@@ -181,7 +182,7 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Material Requests (#${widget.taskNumber})'),
+        title: Text(tr('worker.material_requests.material_requests_tasknumber', {'taskNumber': widget.taskNumber})),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
@@ -194,15 +195,15 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
         backgroundColor: FixKaroTheme.softFawn,
         foregroundColor: FixKaroTheme.carbonBlack,
         icon: const Icon(Icons.shopping_bag_rounded),
-        label: const Text('Request Part', style: TextStyle(fontWeight: FontWeight.bold)),
+        label: Text(tr('worker.material_requests.request_part'), style: TextStyle(fontWeight: FontWeight.bold)),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _requests.isEmpty
-              ? const Center(
+              ? Center(
                   child: FixKaroEmptyState(
-                    title: 'No material requests',
-                    description: 'Request spare parts or materials needed to complete this service call.',
+                    title: tr('worker.material_requests.no_material_requests'),
+                    description: tr('worker.material_requests.request_spare_parts_or'),
                   ),
                 )
               : ListView.builder(
@@ -257,7 +258,7 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                               ],
                             ),
                             const SizedBox(height: 8),
-                            Text('$itemName ($qty $unit)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                            Text(tr('worker.material_requests.itemname_qty_unit', {'itemName': itemName, 'qty': qty, 'unit': unit}), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                             const SizedBox(height: 4),
                             Text(r['justification'] ?? '', style: const TextStyle(fontSize: 13, color: FixKaroTheme.mutedText)),
                             const Divider(height: 20),
@@ -267,8 +268,8 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text('Estimated Cost', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
-                                    Text('₹$estRupees', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                                    Text(tr('worker.material_requests.estimated_cost'), style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                    Text(tr('worker.material_requests.estrupees', {'estRupees': estRupees}), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                                   ],
                                 ),
                                 if (status == 'APPROVED' || status == 'REQUESTED')
@@ -278,14 +279,14 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                                       foregroundColor: Colors.white,
                                     ),
                                     onPressed: () => _handleMarkPurchased(reqId, estPaise / 100),
-                                    child: const Text('Mark Purchased'),
+                                    child: Text(tr('worker.material_requests.mark_purchased')),
                                   )
                                 else if (status == 'PURCHASED')
-                                  const Row(
+                                  Row(
                                     children: [
                                       Icon(Icons.receipt_long_rounded, color: FixKaroDesignSystem.successGreen, size: 18),
                                       SizedBox(width: 4),
-                                      Text('Synced to Expenses', style: TextStyle(color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.bold, fontSize: 12)),
+                                      Text(tr('worker.material_requests.synced_to_expenses'), style: TextStyle(color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.bold, fontSize: 12)),
                                     ],
                                   )
                               ],

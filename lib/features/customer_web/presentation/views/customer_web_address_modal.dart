@@ -10,6 +10,7 @@ import '../../../home/data/pin_code_service.dart';
 import '../../../profile/data/notification_repository.dart';
 import 'customer_web_auth_modal.dart';
 import '../widgets/customer_web_responsive_container.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebAddressModal extends StatefulWidget {
   final UserAddress? addressToEdit;
@@ -179,7 +180,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
       } else {
         setState(() {
           _isLoadingPin = false;
-          _pinError = res.errorMessage ?? 'PIN Code is not serviceable yet.';
+          _pinError = res.errorMessage ?? tr('web.address.pin_code_is_not_serviceable');
           // Retain manually entered city, state, area!
         });
       }
@@ -200,12 +201,12 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
       builder: (ctx) => AlertDialog(
         backgroundColor: FixKaroDesignSystem.cardSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Address', style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-        content: Text('Are you sure you want to remove "${widget.addressToEdit!.title}" from your saved addresses?'),
+        title: Text(tr('web.address.delete_address'), style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+        content: Text(tr('web.address.are_you_sure_you_want', {'title': widget.addressToEdit!.title})),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+            child: Text(tr('cancel'), style: TextStyle(color: FixKaroTheme.mutedText)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -213,7 +214,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
               backgroundColor: FixKaroDesignSystem.errorRose,
               foregroundColor: Colors.white,
             ),
-            child: const Text('Delete'),
+            child: Text(tr('web.address.delete')),
           ),
         ],
       ),
@@ -235,7 +236,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
       if (!mounted) return;
       setState(() {
         _isDeleting = false;
-        _errorMessage = 'Failed to delete address. Please try again.';
+        _errorMessage = tr('web.address.failed_to_delete_address_please');
       });
     }
   }
@@ -249,7 +250,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
 
     final pin = _pincodeController.text.trim();
     if (pin.length != 6 || !RegExp(r'^\d{6}$').hasMatch(pin)) {
-      setState(() => _errorMessage = 'Please enter a valid 6-digit Indian PIN code.');
+      setState(() => _errorMessage = tr('web.address.please_enter_a_valid_6'));
       return;
     }
 
@@ -260,7 +261,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
     if (!isFlutterTest && !AuthRepository.instance.isAuthenticated) {
       final loggedIn = await CustomerWebAuthModal.show(context);
       if (loggedIn != true && !AuthRepository.instance.isAuthenticated) {
-        setState(() => _errorMessage = 'Please sign in with your mobile number to save your address.');
+        setState(() => _errorMessage = tr('web.address.please_sign_in_with_your'));
         return;
       }
     }
@@ -330,7 +331,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
       if (!mounted) return;
       setState(() {
         _isSaving = false;
-        _errorMessage = 'Failed to save address to server. Please check your network and retry.';
+        _errorMessage = tr('web.address.failed_to_save_address_to');
       });
     }
   }
@@ -393,7 +394,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        isEditing ? 'Edit Saved Address' : 'Add New Service Address',
+                        isEditing ? tr('web.address.edit_saved_address') : tr('web.address.add_new_service_address'),
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -402,8 +403,8 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
-                        'Where should our verified professional arrive?',
+                      Text(
+                        tr('web.address.where_should_our_verified_professional'),
                         style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                       ),
                     ],
@@ -442,7 +443,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
             ],
 
             // Label Selector (Home / Work / Other)
-            const Text('Address Label', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroTheme.carbonBlack)),
+            Text(tr('web.address.address_label'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroTheme.carbonBlack)),
             const SizedBox(height: 8),
             Row(
               children: _labelOptions.map((opt) {
@@ -476,11 +477,11 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
               const SizedBox(height: 10),
               TextFormField(
                 controller: _customLabelController,
-                decoration: _inputDeco('Custom Label', hintText: 'e.g. Vacation Home, Sister\'s Flat'),
+                decoration: _inputDeco(tr('web.address.custom_label'), hintText: tr('web.address.e_g_vacation_home_sister')),
                 style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
                 validator: (val) {
                   if (_selectedLabel == 'Other' && (val == null || val.trim().isEmpty)) {
-                    return 'Please enter a name for this address';
+                    return tr('web.address.please_enter_a_name_for');
                   }
                   return null;
                 },
@@ -496,11 +497,11 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                   flex: 5,
                   child: TextFormField(
                     controller: _houseController,
-                    decoration: _inputDeco('Flat / House No. *', hintText: 'e.g. 402, Block B'),
+                    decoration: _inputDeco(tr('web.address.flat_house_no'), hintText: tr('web.address.e_g_402_block_b')),
                     style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
-                        return 'Required';
+                        return tr('web.address.required');
                       }
                       return null;
                     },
@@ -511,7 +512,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                   flex: 6,
                   child: TextFormField(
                     controller: _buildingController,
-                    decoration: _inputDeco('Building / Society', hintText: 'e.g. Sunshine Heights'),
+                    decoration: _inputDeco(tr('web.address.building_society'), hintText: tr('web.address.e_g_sunshine_heights')),
                     style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
                   ),
                 ),
@@ -522,11 +523,11 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
             // Street Address
             TextFormField(
               controller: _streetController,
-              decoration: _inputDeco('Street / Road / Sector *', hintText: 'e.g. Main Ring Road, Sector 62'),
+              decoration: _inputDeco(tr('web.address.street_road_sector'), hintText: tr('web.address.e_g_main_ring_road')),
               style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
               validator: (val) {
                 if (val == null || val.trim().isEmpty) {
-                  return 'Please enter street name or sector';
+                  return tr('web.address.please_enter_street_name_or');
                 }
                 return null;
               },
@@ -540,11 +541,11 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                 Expanded(
                   child: TextFormField(
                     controller: _areaController,
-                    decoration: _inputDeco('Area / Locality *', hintText: 'e.g. Connaught Place, Indirapuram'),
+                    decoration: _inputDeco(tr('web.address.area_locality'), hintText: tr('web.address.e_g_connaught_place_indirapuram')),
                     style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
-                        return 'Required';
+                        return tr('web.address.required');
                       }
                       return null;
                     },
@@ -554,7 +555,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                 Expanded(
                   child: TextFormField(
                     controller: _landmarkController,
-                    decoration: _inputDeco('Landmark (Optional)', hintText: 'e.g. Near Metro Gate 2'),
+                    decoration: _inputDeco(tr('web.address.landmark_optional'), hintText: tr('web.address.e_g_near_metro_gate')),
                     style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
                   ),
                 ),
@@ -576,8 +577,8 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                       LengthLimitingTextInputFormatter(6),
                     ],
                     decoration: _inputDeco(
-                      'PIN Code *',
-                      hintText: '6 digits',
+                      tr('web.address.pin_code'),
+                      hintText: tr('web.address.6_digits'),
                       suffixIcon: _isLoadingPin
                           ? const Padding(
                               padding: EdgeInsets.all(12),
@@ -592,10 +593,10 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                     style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold),
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
-                        return 'Required';
+                        return tr('web.address.required');
                       }
                       if (!RegExp(r'^\d{6}$').hasMatch(val.trim())) {
-                        return '6 digits';
+                        return tr('web.address.6_digits');
                       }
                       return null;
                     },
@@ -606,11 +607,11 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                   flex: 4,
                   child: TextFormField(
                     controller: _cityController,
-                    decoration: _inputDeco('City *', hintText: 'e.g. Delhi'),
+                    decoration: _inputDeco(tr('web.address.city'), hintText: tr('web.address.e_g_delhi')),
                     style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
-                        return 'Required';
+                        return tr('web.address.required');
                       }
                       return null;
                     },
@@ -621,11 +622,11 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                   flex: 4,
                   child: TextFormField(
                     controller: _stateController,
-                    decoration: _inputDeco('State *', hintText: 'e.g. Delhi'),
+                    decoration: _inputDeco(tr('web.address.state'), hintText: tr('web.address.e_g_delhi')),
                     style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
-                        return 'Required';
+                        return tr('web.address.required');
                       }
                       return null;
                     },
@@ -651,8 +652,8 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                 LengthLimitingTextInputFormatter(10),
               ],
               decoration: _inputDeco(
-                'Alternate Contact Number (Optional)',
-                hintText: '10-digit mobile number for delivery/service updates',
+                tr('web.address.alternate_contact_number_optional'),
+                hintText: tr('web.address.10_digit_mobile_number_for'),
               ),
               style: const TextStyle(fontSize: 13, color: FixKaroTheme.carbonBlack),
             ),
@@ -662,12 +663,12 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
             CheckboxListTile(
               value: _isDefault,
               onChanged: (val) => setState(() => _isDefault = val ?? false),
-              title: const Text(
-                'Set as Default Service Address',
+              title: Text(
+                tr('web.address.set_as_default_service_address'),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: FixKaroTheme.carbonBlack),
               ),
-              subtitle: const Text(
-                'Pre-select this address for 1-click checkout',
+              subtitle: Text(
+                tr('web.address.pre_select_this_address_for'),
                 style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
               ),
               contentPadding: EdgeInsets.zero,
@@ -689,8 +690,8 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                             child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroDesignSystem.errorRose),
                           )
                         : const Icon(Icons.delete_outline_rounded, size: 18, color: FixKaroDesignSystem.errorRose),
-                    label: const Text(
-                      'Delete Address',
+                    label: Text(
+                      tr('web.address.delete_address'),
                       style: TextStyle(color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                   ),
@@ -698,7 +699,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                 const Spacer(),
                 TextButton(
                   onPressed: (_isSaving || _isDeleting) ? null : () => Navigator.of(context).pop(),
-                  child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 14)),
+                  child: Text(tr('cancel'), style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 14)),
                 ),
                 const SizedBox(width: 12),
                 ElevatedButton(
@@ -720,7 +721,7 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
                       : Text(
-                          isEditing ? 'Update Address' : 'Save Address',
+                          isEditing ? tr('web.address.update_address') : tr('save_address'),
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                         ),
                 ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/worker_accessibility_service.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerAccessibilityScreen extends StatelessWidget {
   const WorkerAccessibilityScreen({super.key});
@@ -11,18 +12,18 @@ class WorkerAccessibilityScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Worker Accessibility & Readability'),
+        title: Text(tr('worker.accessibility.worker_accessibility_readability')),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'On-The-Job Ergonomics & Readability',
+          Text(
+            tr('worker.accessibility.on_the_job_ergonomics'),
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Tailored settings for direct sunlight, gloved hands, or one-handed field operations.',
+          Text(
+            tr('worker.accessibility.tailored_settings_for_direct'),
             style: TextStyle(color: Colors.grey, fontSize: 13),
           ),
           const SizedBox(height: 16),
@@ -33,12 +34,12 @@ class WorkerAccessibilityScreen extends StatelessWidget {
             builder: (context, enabled, _) {
               return Card(
                 child: SwitchListTile(
-                  title: const Text(
-                    'High Readability & Contrast Mode',
+                  title: Text(
+                    tr('worker.accessibility.high_readability_contrast_mode'),
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text(
-                    'Increases font weight, text scale, and screen contrast for bright outdoors or dim areas.',
+                  subtitle: Text(
+                    tr('worker.accessibility.increases_font_weight_text'),
                   ),
                   value: enabled,
                   onChanged: (val) {
@@ -59,12 +60,12 @@ class WorkerAccessibilityScreen extends StatelessWidget {
             builder: (context, enabled, _) {
               return Card(
                 child: SwitchListTile(
-                  title: const Text(
-                    'Expanded Touch Targets (Glove-Friendly)',
+                  title: Text(
+                    tr('worker.accessibility.expanded_touch_targets_glove'),
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text(
-                    'Expands button hit-boxes to a minimum of 56px height to prevent missed taps while working.',
+                  subtitle: Text(
+                    tr('worker.accessibility.expands_button_hit_boxes'),
                   ),
                   value: enabled,
                   onChanged: (val) {
@@ -85,12 +86,12 @@ class WorkerAccessibilityScreen extends StatelessWidget {
             builder: (context, enabled, _) {
               return Card(
                 child: SwitchListTile(
-                  title: const Text(
-                    'Haptic Vibration on Actions',
+                  title: Text(
+                    tr('worker.accessibility.haptic_vibration_on_actions'),
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text(
-                    'Provides tactile vibration confirmation when accepting, starting, or completing jobs.',
+                  subtitle: Text(
+                    tr('worker.accessibility.provides_tactile_vibration_confirmation'),
                   ),
                   value: enabled,
                   onChanged: (val) {
@@ -109,12 +110,12 @@ class WorkerAccessibilityScreen extends StatelessWidget {
             builder: (context, enabled, _) {
               return Card(
                 child: SwitchListTile(
-                  title: const Text(
-                    'Simplified High-Focus Job View',
+                  title: Text(
+                    tr('worker.accessibility.simplified_high_focus_job'),
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text(
-                    'Shows only essential actions (Navigate, Call, Update Status) during active service execution.',
+                  subtitle: Text(
+                    tr('worker.accessibility.shows_only_essential_actions'),
                   ),
                   value: enabled,
                   onChanged: (val) {
@@ -130,8 +131,8 @@ class WorkerAccessibilityScreen extends StatelessWidget {
           const SizedBox(height: 24),
 
           // Interactive Target Preview
-          const Text(
-            'Live Button Size Preview',
+          Text(
+            tr('worker.accessibility.live_button_size_preview'),
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
@@ -165,15 +166,15 @@ class WorkerAccessibilityScreen extends StatelessWidget {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                'Tapped button with height ${service.minTouchHeight.toInt()}px!',
+                                tr('worker.accessibility.tapped_button_with_height', {'minTouchHeight': service.minTouchHeight.toInt()}),
                               ),
                             ),
                           );
                         },
                         child: Text(
                           largeTargets
-                              ? 'Large Target Button (56px Height)'
-                              : 'Standard Target Button (44px Height)',
+                              ? tr('worker.accessibility.large_target_button_56px')
+                              : tr('worker.accessibility.standard_target_button_44px'),
                           style: TextStyle(
                             fontSize: largeTargets ? 16 : 14,
                             fontWeight: FontWeight.bold,
@@ -184,8 +185,8 @@ class WorkerAccessibilityScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       largeTargets
-                          ? 'Glove-friendly mode active: Easy to tap with one hand or thumb.'
-                          : 'Standard compact button mode active.',
+                          ? tr('worker.accessibility.glove_friendly_mode_active')
+                          : tr('worker.accessibility.standard_compact_button_mode'),
                       style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ],

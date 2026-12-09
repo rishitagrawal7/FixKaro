@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerTaxDocumentScreen extends StatefulWidget {
   const WorkerTaxDocumentScreen({super.key});
@@ -67,11 +68,11 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tax & GST Document Center'),
+        title: Text(tr('worker.common.tax_gst_document_center')),
         elevation: 0,
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: tr('worker.tax_document.refresh'),
             icon: const Icon(Icons.refresh),
             onPressed: _loadData,
           )
@@ -95,11 +96,11 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
             children: [
               const Icon(Icons.error_outline, size: 48, color: Colors.red),
               const SizedBox(height: 12),
-              Text('Failed to load tax documents: $_error'),
+              Text(tr('worker.tax_document.failed_to_load_tax', {'error': _error})),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: _loadData,
-                child: const Text('Try Again'),
+                child: Text(tr('worker.tax_document.try_again')),
               )
             ],
           ),
@@ -115,7 +116,7 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
     final pan = _taxData?['panNumber'] ?? 'NOT LINKED';
     final workerName = _taxData?['workerName'] ?? 'Partner';
     final complianceNote = _taxData?['complianceNote'] ??
-        'TDS deducted under Section 194C at 1% for individual contractual partners.';
+        tr('worker.tax_document.tds_deducted_under_section');
 
     final Map<String, dynamic> currentYearSummary = years.firstWhere(
       (y) => y['financialYear'] == _selectedYear,
@@ -148,7 +149,7 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'PAN: $pan • Status: Verified TDS Partner',
+                        tr('worker.tax_document.pan_pan_status_verified', {'pan': pan}),
                         style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
                       ),
                     ],
@@ -164,8 +165,8 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Select Financial Year',
+            Text(
+              tr('worker.tax_document.select_financial_year'),
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
             DropdownButton<String>(
@@ -202,7 +203,7 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'FY ${_selectedYear ?? "2025-26"} Statement',
+                      tr('worker.tax_document.fy_selectedyear_statement', {'selectedYear': _selectedYear ?? "2025-26"}),
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -215,8 +216,8 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
                         color: Colors.green.shade700,
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Text(
-                        'AUDITED',
+                      child: Text(
+                        tr('worker.tax_document.audited'),
                         style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                       ),
                     )
@@ -228,13 +229,13 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
                 _buildStatRow('TDS Deducted (Sec 194C @ 1%)', '- ₹${currentYearSummary['tdsDeducted'] ?? 0}'),
                 const Divider(color: Colors.white24, height: 24),
                 _buildStatRow(
-                  'Net Paid Out to Partner',
+                  tr('worker.tax_document.net_paid_out_to'),
                   '₹${currentYearSummary['netPaidOut'] ?? 0}',
                   isHighlight: true,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Completed Jobs: ${currentYearSummary['completedJobsCount'] ?? 0}',
+                  tr('worker.tax_document.completed_jobs', {'count': currentYearSummary['completedJobsCount'] ?? 0}),
                   style: const TextStyle(color: Colors.white70, fontSize: 12),
                 )
               ],
@@ -249,12 +250,12 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
             Expanded(
               child: ElevatedButton.icon(
                 icon: const Icon(Icons.download),
-                label: const Text('Download Form 26AS/TDS'),
+                label: Text(tr('worker.tax_document.download_form_26as_tds')),
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
-                        'Authoritative tax statement for FY $_selectedYear generated and saved.',
+                        tr('worker.tax_document.authoritative_tax_statement_for', {'selectedYear': _selectedYear}),
                       ),
                     ),
                   );
@@ -263,11 +264,11 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
             ),
             const SizedBox(width: 8),
             IconButton(
-              tooltip: 'Share statement',
+              tooltip: tr('worker.tax_document.share_statement'),
               icon: const Icon(Icons.share),
               onPressed: () {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Tax statement ready for sharing.')),
+                  SnackBar(content: Text(tr('worker.tax_document.tax_statement_ready_for'))),
                 );
               },
             ),
@@ -276,8 +277,8 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
         const SizedBox(height: 16),
 
         // Monthly Breakdown
-        const Text(
-          'Monthly Earning & TDS Breakdown',
+        Text(
+          tr('worker.tax_document.monthly_earning_tds_breakdown'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 8),
@@ -316,9 +317,9 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
     final list = (_selectedYearDetails?['months'] as List?) ?? [];
     if (list.isEmpty) {
       return [
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(vertical: 12),
-          child: Text('No detailed month data available for this financial year.'),
+          child: Text(tr('worker.tax_document.no_detailed_month_data')),
         )
       ];
     }
@@ -332,16 +333,16 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
             m['month']?.toString() ?? 'Month',
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text('Jobs: ${m['jobs']} • TDS: ₹${m['tds']}'),
+          subtitle: Text(tr('worker.tax_document.month_jobs_tds', {'jobs': m['jobs'], 'tds': m['tds']})),
           trailing: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '₹${m['net']}',
+                tr('worker.common.rupees_amount', {'amount': m['net']}),
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.green),
               ),
-              const Text('Net Paid', style: TextStyle(fontSize: 11, color: Colors.grey)),
+              Text(tr('worker.tax_document.net_paid'), style: TextStyle(fontSize: 11, color: Colors.grey)),
             ],
           ),
         ),

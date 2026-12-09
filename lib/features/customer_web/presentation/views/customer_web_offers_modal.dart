@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../booking/data/coupon_repository.dart';
 import '../../../booking/domain/coupon_model.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
+import '../../../../core/services/localization_service.dart';
 
 class OfferCoupon {
   final String code;
@@ -16,7 +17,7 @@ class OfferCoupon {
   final bool isPersonalized;
   final String terms;
 
-  const OfferCoupon({
+  OfferCoupon({
     required this.code,
     required this.title,
     required this.description,
@@ -26,7 +27,7 @@ class OfferCoupon {
     required this.badgeColor,
     this.isExpiringSoon = false,
     this.isPersonalized = false,
-    this.terms = 'One coupon per booking.',
+    this.terms = '',
   });
 
   factory OfferCoupon.fromCoupon(CouponModel c) {
@@ -37,12 +38,12 @@ class OfferCoupon {
       code: c.code,
       title: c.title,
       description: c.description,
-      discountTag: c.type == CouponType.percentage ? '$value% OFF' : '₹$value OFF',
-      minOrder: c.minOrderAmount > 0 ? 'Min. order ₹${c.minOrderAmount.toStringAsFixed(0)}' : 'No minimum order',
-      expiry: c.hasExpiry ? 'Valid till ${c.expiryDate.day}/${c.expiryDate.month}/${c.expiryDate.year}' : 'No expiry date',
+      discountTag: c.type == CouponType.percentage ? tr('web.offers.off', {'value': value}) : tr('web.offers.off_2', {'value': value}),
+      minOrder: c.minOrderAmount > 0 ? tr('web.offers.min_order', {'minOrderAmount': c.minOrderAmount.toStringAsFixed(0)}) : tr('web.offers.no_minimum_order'),
+      expiry: c.hasExpiry ? tr('web.offers.valid_till', {'day': c.expiryDate.day, 'month': c.expiryDate.month, 'year': c.expiryDate.year}) : tr('web.offers.no_expiry_date'),
       badgeColor: FixKaroDesignSystem.successGreen,
       isExpiringSoon: c.hasExpiry && days <= 3,
-      terms: cap == null ? 'One coupon per booking.' : 'Up to ₹${cap.toStringAsFixed(0)} off. One coupon per booking.',
+      terms: cap == null ? tr('web.offers.one_coupon_per_booking') : tr('web.offers.up_to_off_one_coupon', {'cap': cap.toStringAsFixed(0)}),
     );
   }
 }
@@ -146,7 +147,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
     Clipboard.setData(ClipboardData(text: code));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Coupon code $code copied to clipboard!'),
+        content: Text(tr('web.offers.coupon_code_copied_to_clipboard', {'code': code})),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -187,7 +188,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Offers & Coupons Center',
+                            tr('web.offers.offers_coupons_center'),
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -195,8 +196,8 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const Text(
-                            'Apply promo codes for instant savings',
+                          Text(
+                            tr('web.offers.apply_promo_codes_for_instant'),
                             style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -219,7 +220,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
             controller: _searchController,
             style: TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
             decoration: InputDecoration(
-              hintText: 'Search promo code or offer...',
+              hintText: tr('web.offers.search_promo_code_or_offer'),
               hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
               prefixIcon: const Icon(Icons.search_rounded, size: 18, color: FixKaroDesignSystem.brandNavy),
               suffixIcon: _searchQuery.isNotEmpty
@@ -261,7 +262,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                     const Icon(Icons.search_off_rounded, size: 48, color: Color(0xFF64748B)),
                     const SizedBox(height: 8),
                     Text(
-                      'No matching offers found',
+                      tr('web.offers.no_matching_offers_found'),
                       style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                     ),
                   ],
@@ -328,12 +329,12 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                         color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.12),
                                         borderRadius: BorderRadius.circular(4),
                                       ),
-                                      child: const Row(
+                                      child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Icon(Icons.hourglass_bottom_rounded, size: 11, color: FixKaroDesignSystem.errorRose),
                                           SizedBox(width: 3),
-                                          Text('Expiring Soon', style: TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 10, fontWeight: FontWeight.bold)),
+                                          Text(tr('web.offers.expiring_soon'), style: TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 10, fontWeight: FontWeight.bold)),
                                         ],
                                       ),
                                     ),
@@ -344,7 +345,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                         color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.15),
                                         borderRadius: BorderRadius.circular(4),
                                       ),
-                                      child: const Text('For You', style: TextStyle(color: FixKaroDesignSystem.brandOrange, fontSize: 10, fontWeight: FontWeight.bold)),
+                                      child: Text(tr('web.offers.for_you'), style: TextStyle(color: FixKaroDesignSystem.brandOrange, fontSize: 10, fontWeight: FontWeight.bold)),
                                     ),
                                 ],
                               ),
@@ -376,7 +377,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                 const SizedBox(width: 4),
                                 IconButton(
                                   icon: const Icon(Icons.copy_rounded, size: 16, color: Color(0xFF64748B)),
-                                  tooltip: 'Copy Code',
+                                  tooltip: tr('web.offers.copy_code'),
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                                   onPressed: () => _copyCouponCode(context, coupon.code),
@@ -414,7 +415,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                 children: [
                                   Flexible(
                                     child: Text(
-                                      '${coupon.minOrder} • ${coupon.expiry}',
+                                      tr('web.offers.text', {'minOrder': coupon.minOrder, 'expiry': coupon.expiry}),
                                       style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -429,7 +430,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                       }
                                     }),
                                     child: Text(
-                                      isExpanded ? 'Hide T&C' : 'T&C',
+                                      isExpanded ? tr('web.offers.hide_t_c') : 'T&C',
                                       style: TextStyle(
                                         fontSize: 11,
                                         color: FixKaroDesignSystem.brandNavy,
@@ -456,7 +457,7 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                                 shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                                 visualDensity: VisualDensity.compact,
                               ),
-                              child: const Text('Apply', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                              child: Text(tr('web.offers.apply'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                             ),
                           ],
                         ),

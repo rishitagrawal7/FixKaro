@@ -98,7 +98,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     icon: const Icon(Icons.logout_rounded),
-                    label: const Text('Sign Out from Partner App'),
+                    label: Text(tr('worker.profile.sign_out_from_partner')),
                     onPressed: () => _confirmLogout(context, repository),
                   ),
                   const SizedBox(height: 12),
@@ -107,7 +107,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                       foregroundColor: FixKaroTheme.mutedText,
                     ),
                     icon: const Icon(Icons.delete_forever_outlined, size: 18),
-                    label: const Text('Request Account Deletion'),
+                    label: Text(tr('worker.profile.request_account_deletion')),
                     onPressed: () => _confirmAccountDeletion(context, repository),
                   ),
                   const SizedBox(height: 24),
@@ -192,8 +192,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               const SizedBox(width: 8),
               const Icon(Icons.verified_rounded, color: Color(0xFF3B82F6), size: 18),
               const SizedBox(width: 4),
-              const Text(
-                'Verified Specialist',
+              Text(
+                tr('worker.profile.verified_specialist'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -225,34 +225,34 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
 
     if (profile.selectedServices.isEmpty) {
       missingItems.add((
-        label: 'Select Services',
+        label: tr('worker.common.select_services'),
         icon: Icons.handyman_outlined,
         onTap: () => _showEditProfileSheet(context, profile, repository),
       ));
     }
     if (profile.currentCity.isEmpty || profile.address.isEmpty) {
       missingItems.add((
-        label: 'Add Address & City',
+        label: tr('worker.common.add_address_city'),
         icon: Icons.home_outlined,
         onTap: () => _showEditProfileSheet(context, profile, repository),
       ));
     }
     if (profile.avatarUrl.isEmpty) {
       missingItems.add((
-        label: 'Upload Photo',
+        label: tr('worker.profile.upload_photo'),
         icon: Icons.camera_alt_outlined,
         onTap: () => _showPhotoPicker(context, profile, repository),
       ));
     }
     missingItems.add((
-      label: 'Set Operating Areas',
+      label: tr('worker.profile.set_operating_areas'),
       icon: Icons.map_outlined,
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
       ),
     ));
     missingItems.add((
-      label: 'KYC Documents',
+      label: tr('worker.profile.kyc_documents'),
       icon: Icons.badge_outlined,
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
@@ -267,13 +267,13 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Profile Completion',
+                tr('worker.common.profile_completion'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
               Text(
-                '$percent%',
+                tr('worker.common.percent', {'percent': percent}),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: FixKaroTheme.softFawn,
@@ -292,8 +292,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             ),
           ),
           const SizedBox(height: 10),
-          const Text(
-            'Actionable steps to reach 100% verified status:',
+          Text(
+            tr('worker.profile.actionable_steps_to_reach'),
             style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
           ),
           const SizedBox(height: 8),
@@ -327,14 +327,14 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Contact Information',
+                tr('worker.profile.contact_information'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
               TextButton.icon(
                 icon: const Icon(Icons.edit_rounded, size: 14),
-                label: const Text('Edit'),
+                label: Text(tr('worker.profile.edit')),
                 onPressed: () => _showEditProfileSheet(context, profile, repository),
               ),
             ],
@@ -403,7 +403,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               Text(label,
                   style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
               Text(
-                isEmpty ? 'Not added' : value,
+                isEmpty ? tr('worker.profile.not_added') : value,
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -422,7 +422,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               minimumSize: const Size(0, 28),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text('Add', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            child: Text(tr('worker.profile.add'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
           ),
       ],
     );
@@ -492,13 +492,13 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCategoryHeader(context, title: 'Professional & Qualifications', icon: Icons.badge_rounded, color: const Color(0xFF3B82F6)),
+          _buildCategoryHeader(context, title: tr('worker.profile.professional_qualifications'), icon: Icons.badge_rounded, color: const Color(0xFF3B82F6)),
           _buildMenuTile(
             context,
             icon: Icons.handyman_outlined,
             iconColor: FixKaroTheme.softFawn,
-            title: 'Skills & Service Offerings',
-            subtitle: '${profile.selectedServices.length} registered service trades',
+            title: tr('worker.profile.skills_service_offerings'),
+            subtitle: tr('worker.profile.selectedservices_registered_service_trades', {'selectedServices': profile.selectedServices.length}),
             onTap: () => _showEditProfileSheet(context, profile, WorkerRepository.instance),
           ),
           const Divider(height: 1),
@@ -506,8 +506,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.verified_rounded,
             iconColor: const Color(0xFF0D9488),
-            title: 'Certificates',
-            subtitle: 'Trade licenses & government certifications',
+            title: tr('worker.profile.certificates'),
+            subtitle: tr('worker.profile.trade_licenses_government_certifications'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerCertificatesScreen()),
             ),
@@ -517,8 +517,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.insights_rounded,
             iconColor: const Color(0xFF0284C7),
-            title: 'Performance',
-            subtitle: 'KPI scorecard, acceptance & fulfillment stats',
+            title: tr('worker.profile.performance'),
+            subtitle: tr('worker.profile.kpi_scorecard_acceptance_fulfillment'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerPerformanceScreen()),
             ),
@@ -528,8 +528,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.badge_outlined,
             iconColor: const Color(0xFF10B981),
-            title: 'KYC Identity',
-            subtitle: profile.isRegistrationComplete ? 'Verified Partner (Aadhaar & PAN approved)' : 'Pending document approval',
+            title: tr('worker.profile.kyc_identity'),
+            subtitle: profile.isRegistrationComplete ? tr('worker.profile.verified_partner_aadhaar_pan') : tr('worker.profile.pending_document_approval'),
             trailing: profile.isRegistrationComplete
                 ? const Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen, size: 18)
                 : const Icon(Icons.chevron_right_rounded, size: 18, color: FixKaroTheme.mutedText),
@@ -542,8 +542,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.group_add_rounded,
             iconColor: const Color(0xFFF59E0B),
-            title: 'Refer & Earn Partner Rewards',
-            subtitle: 'Invite technicians and earn commission bonuses',
+            title: tr('worker.profile.refer_earn_partner_rewards'),
+            subtitle: tr('worker.profile.invite_technicians_and_earn'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerReferralsScreen()),
             ),
@@ -559,13 +559,13 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCategoryHeader(context, title: 'Field Operations & Tools', icon: Icons.build_circle_rounded, color: const Color(0xFF0284C7)),
+          _buildCategoryHeader(context, title: tr('worker.profile.field_operations_tools'), icon: Icons.build_circle_rounded, color: const Color(0xFF0284C7)),
           _buildMenuTile(
             context,
             icon: Icons.map_outlined,
             iconColor: const Color(0xFF10B981),
-            title: 'Service Areas',
-            subtitle: 'Operating cities, localities & serviceable pincodes',
+            title: tr('worker.common.service_areas'),
+            subtitle: tr('worker.profile.operating_cities_localities_serviceable'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
             ),
@@ -575,8 +575,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.calendar_month_rounded,
             iconColor: const Color(0xFFF59E0B),
-            title: 'Schedule',
-            subtitle: 'Manage working hours, calendar & days off',
+            title: tr('worker.profile.schedule'),
+            subtitle: tr('worker.profile.manage_working_hours_calendar'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerScheduleCalendarScreen()),
             ),
@@ -592,7 +592,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCategoryHeader(context, title: 'Finance & Ledger', icon: Icons.account_balance_wallet_rounded, color: FixKaroDesignSystem.successGreen),
+          _buildCategoryHeader(context, title: tr('worker.profile.finance_ledger'), icon: Icons.account_balance_wallet_rounded, color: FixKaroDesignSystem.successGreen),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: SizedBox(
@@ -604,7 +604,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: const Icon(Icons.account_balance_wallet_rounded, size: 18),
-                label: const Text('View Financial Statement & Request Payout', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                label: Text(tr('worker.profile.view_financial_statement_request'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const WorkerEarningsPayoutScreen()),
@@ -618,8 +618,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.receipt_long_rounded,
             iconColor: const Color(0xFF0D9488),
-            title: 'Tax & GST Document Center',
-            subtitle: 'Monthly statements, TDS certificates & GST receipts',
+            title: tr('worker.common.tax_gst_document_center'),
+            subtitle: tr('worker.profile.monthly_statements_tds_certificates'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerTaxDocumentScreen()),
             ),
@@ -629,8 +629,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.card_giftcard_rounded,
             iconColor: const Color(0xFFF59E0B),
-            title: 'Incentives',
-            subtitle: 'Milestone target bonuses & weekly incentives',
+            title: tr('worker.profile.incentives'),
+            subtitle: tr('worker.profile.milestone_target_bonuses_weekly'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerIncentivesScreen()),
             ),
@@ -646,7 +646,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCategoryHeader(context, title: 'Account & Device Settings', icon: Icons.tune_rounded, color: const Color(0xFF64748B)),
+          _buildCategoryHeader(context, title: tr('worker.profile.account_device_settings'), icon: Icons.tune_rounded, color: const Color(0xFF64748B)),
           ValueListenableBuilder<String>(
             valueListenable: FixKaroLocalization.instance.currentLanguageNotifier,
             builder: (context, currentLang, _) {
@@ -665,8 +665,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.record_voice_over_rounded,
             iconColor: const Color(0xFF3B82F6),
-            title: 'Language & Voice Recognition',
-            subtitle: 'Regional speech commands & voice assistant',
+            title: tr('worker.profile.language_voice_recognition'),
+            subtitle: tr('worker.profile.regional_speech_commands_voice'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerLanguageVoiceScreen()),
             ),
@@ -676,8 +676,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.accessibility_new_rounded,
             iconColor: const Color(0xFF0D9488),
-            title: 'Accessibility & Readability',
-            subtitle: 'High contrast, large fonts & outdoor brightness',
+            title: tr('worker.profile.accessibility_readability'),
+            subtitle: tr('worker.profile.high_contrast_large_fonts'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerAccessibilityScreen()),
             ),
@@ -687,8 +687,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.security_rounded,
             iconColor: FixKaroDesignSystem.warningAmber,
-            title: 'Active Devices & Security Sessions',
-            subtitle: 'Manage signed-in devices & terminate sessions',
+            title: tr('worker.profile.active_devices_security_sessions'),
+            subtitle: tr('worker.profile.manage_signed_in_devices'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerSecuritySessionsScreen()),
             ),
@@ -704,13 +704,13 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCategoryHeader(context, title: 'Support & Partner Safety', icon: Icons.health_and_safety_rounded, color: FixKaroDesignSystem.errorRose),
+          _buildCategoryHeader(context, title: tr('worker.profile.support_partner_safety'), icon: Icons.health_and_safety_rounded, color: FixKaroDesignSystem.errorRose),
           _buildMenuTile(
             context,
             icon: Icons.emergency_rounded,
             iconColor: FixKaroDesignSystem.errorRose,
-            title: 'Emergency SOS Protocol',
-            subtitle: 'Instant GPS transmission to dispatch emergency desk',
+            title: tr('worker.profile.emergency_sos_protocol'),
+            subtitle: tr('worker.profile.instant_gps_transmission_to'),
             onTap: () => _showSosInfoDialog(context),
           ),
           const Divider(height: 1),
@@ -718,8 +718,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.help_outline_rounded,
             iconColor: const Color(0xFF0284C7),
-            title: 'Support',
-            subtitle: 'Raise partner inquiry or contact operational care',
+            title: tr('worker.profile.support'),
+            subtitle: tr('worker.profile.raise_partner_inquiry_or'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerSupportScreen()),
             ),
@@ -729,8 +729,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             context,
             icon: Icons.star_outline_rounded,
             iconColor: const Color(0xFFF59E0B),
-            title: 'Ratings & Reviews',
-            subtitle: 'Customer reviews, ratings breakdown & feedback',
+            title: tr('worker.profile.ratings_reviews'),
+            subtitle: tr('worker.profile.customer_reviews_ratings_breakdown'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerReviewsScreen()),
             ),
@@ -744,18 +744,18 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
             Icon(Icons.emergency_rounded, color: FixKaroDesignSystem.errorRose),
             SizedBox(width: 8),
-            Text('Safety & Emergency SOS'),
+            Text(tr('worker.profile.safety_emergency_sos')),
           ],
         ),
-        content: const Text(
-          'In any unsafe situation on-site, tap the red SOS button at the top-right of your screen to transmit your GPS coordinates immediately to our operations command team.\n\nFor police, medical, or fire emergencies, dial 112 immediately.',
+        content: Text(
+          tr('worker.profile.in_any_unsafe_situation'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Understood')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('worker.profile.understood'))),
         ],
       ),
     );
@@ -802,7 +802,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                             ? const Icon(Icons.check_circle_rounded, color: FixKaroTheme.softFawn)
                             : null,
                         onTap: () {
-                          FixKaroLocalization.instance.setLanguage(lang);
+                          FixKaroLocalization.instance.setLanguage(lang, saveToProfile: false);
                           Navigator.of(ctx).pop();
                         },
                       );
@@ -851,7 +851,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Edit Profile',
+                  tr('worker.profile.edit_profile'),
                   style: Theme.of(bottomCtx)
                       .textTheme
                       .titleLarge
@@ -860,15 +860,15 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                 const SizedBox(height: 16),
                 FixKaroInputField(
                   controller: nameController,
-                  label: 'Full Name',
-                  hintText: 'Your legal name',
+                  label: tr('worker.common.full_name'),
+                  hintText: tr('worker.profile.your_legal_name'),
                   validator: WorkerValidators.validateName,
                 ),
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: phoneController,
-                  label: 'Mobile Number',
-                  hintText: '10-digit number',
+                  label: tr('worker.common.mobile_number'),
+                  hintText: tr('worker.common.10_digit_number'),
                   prefixText: '+91 ',
                   keyboardType: TextInputType.phone,
                   maxLength: 10,
@@ -877,35 +877,35 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: emailController,
-                  label: 'Email Address',
-                  hintText: 'name@example.com',
+                  label: tr('worker.common.email_address'),
+                  hintText: tr('worker.common.name_example_com'),
                   keyboardType: TextInputType.emailAddress,
                   validator: WorkerValidators.validateEmail,
                 ),
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: addressController,
-                  label: 'Address',
-                  hintText: 'House no., street, locality',
+                  label: tr('worker.common.address'),
+                  hintText: tr('worker.common.house_no_street_locality'),
                 ),
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: cityController,
-                  label: 'City',
-                  hintText: 'Service city',
+                  label: tr('worker.common.city'),
+                  hintText: tr('worker.profile.service_city'),
                 ),
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: pincodeController,
-                  label: 'Pincode',
-                  hintText: '6-digit pincode',
+                  label: tr('worker.common.pincode'),
+                  hintText: tr('worker.common.6_digit_pincode'),
                   keyboardType: TextInputType.number,
                   maxLength: 6,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Services',
+                  tr('worker.profile.services'),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -939,11 +939,11 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                     );
                     Navigator.of(bottomCtx).pop();
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Profile updated successfully!')),
+                      SnackBar(
+                          content: Text(tr('worker.profile.profile_updated_successfully'))),
                     );
                   },
-                  child: const Text('Save Changes'),
+                  child: Text(tr('worker.profile.save_changes')),
                 ),
               ],
             ),
@@ -958,21 +958,21 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('Request Account Deletion'),
+        title: Text(tr('worker.profile.request_account_deletion')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Account deletion is blocked if you have active jobs or unpaid payouts/cash balance.',
+            Text(
+              tr('worker.profile.account_deletion_is_blocked'),
               style: TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: reasonController,
-              decoration: const InputDecoration(
-                labelText: 'Reason (Optional)',
-                hintText: 'Tell us why you are leaving',
+              decoration: InputDecoration(
+                labelText: tr('worker.profile.reason_optional'),
+                hintText: tr('worker.profile.tell_us_why_you'),
               ),
             ),
           ],
@@ -980,7 +980,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('worker.common.cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
@@ -992,13 +992,13 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                 SnackBar(
                   content: Text(
                     res != null
-                        ? 'Account deletion request submitted for review.'
-                        : 'Could not submit deletion request. Ensure no active jobs or pending payouts exist.',
+                        ? tr('worker.profile.account_deletion_request_submitted')
+                        : tr('worker.profile.could_not_submit_deletion'),
                   ),
                 ),
               );
             },
-            child: const Text('Submit Request'),
+            child: Text(tr('worker.profile.submit_request')),
           ),
         ],
       ),
@@ -1009,14 +1009,14 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('Confirm Sign Out'),
-        content: const Text(
-          'You will be signed out from the Partner App. Any pending tasks will still be tracked by dispatch.',
+        title: Text(tr('worker.profile.confirm_sign_out')),
+        content: Text(
+          tr('worker.profile.you_will_be_signed'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('worker.common.cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -1028,7 +1028,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               await repository.logout();
               widget.onLogout();
             },
-            child: const Text('Sign Out'),
+            child: Text(tr('worker.profile.sign_out')),
           ),
         ],
       ),
@@ -1038,8 +1038,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
 
   void _showPhotoPicker(BuildContext context, WorkerProfile profile, WorkerRepository repository) {
     showModalBottomSheet(context: context, builder: (_) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      ListTile(leading: const Icon(Icons.camera_alt), title: const Text('Take Photo'), onTap: () => Navigator.pop(context)),
-      ListTile(leading: const Icon(Icons.photo_library), title: const Text('Choose from Gallery'), onTap: () => Navigator.pop(context)),
-      ListTile(leading: const Icon(Icons.delete), title: const Text('Remove Photo'), onTap: () => Navigator.pop(context)),
+      ListTile(leading: const Icon(Icons.camera_alt), title: Text(tr('worker.common.take_photo')), onTap: () => Navigator.pop(context)),
+      ListTile(leading: const Icon(Icons.photo_library), title: Text(tr('worker.common.choose_from_gallery')), onTap: () => Navigator.pop(context)),
+      ListTile(leading: const Icon(Icons.delete), title: Text(tr('worker.profile.remove_photo')), onTap: () => Navigator.pop(context)),
     ])));
   }

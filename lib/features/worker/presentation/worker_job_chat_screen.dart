@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerJobChatScreen extends StatefulWidget {
   const WorkerJobChatScreen({
@@ -88,8 +89,8 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Failed to send message. Please retry.'),
+            SnackBar(
+              content: Text(tr('worker.job_chat.failed_to_send_message')),
               backgroundColor: FixKaroDesignSystem.errorRose,
             ),
           );
@@ -98,8 +99,8 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Error sending message.'),
+          SnackBar(
+            content: Text(tr('worker.job_chat.error_sending_message')),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );
@@ -132,7 +133,7 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Share Photo with Customer', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text(tr('worker.job_chat.share_photo_with_customer'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             const SizedBox(height: 12),
             Container(
               height: 110,
@@ -141,13 +142,13 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: FixKaroDesignSystem.cardBorder),
               ),
-              child: const Center(
+              child: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(Icons.photo_camera_rounded, size: 36, color: FixKaroTheme.softFawn),
                     SizedBox(height: 4),
-                    Text('On-site appliance/inspection photo', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                    Text(tr('worker.job_chat.on_site_appliance_inspection'), style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
                   ],
                 ),
               ),
@@ -155,8 +156,8 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: captionCtrl,
-              decoration: const InputDecoration(
-                hintText: 'Add an optional note/caption...',
+              decoration: InputDecoration(
+                hintText: tr('worker.job_chat.add_an_optional_note'),
                 border: OutlineInputBorder(),
               ),
             ),
@@ -178,7 +179,7 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                 );
                 if (ok) _loadMessages();
               },
-              child: const Text('Send Photo Securely', style: TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(tr('worker.job_chat.send_photo_securely'), style: TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -194,7 +195,7 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.clientName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            Text('Job ${widget.taskNumber}', style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+            Text(tr('worker.job_chat.job_tasknumber', {'taskNumber': widget.taskNumber}), style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
           ],
         ),
       ),
@@ -205,13 +206,13 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               color: FixKaroDesignSystem.softSand,
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(Icons.security_rounded, size: 14, color: FixKaroDesignSystem.successGreen),
                   SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Safe Job Chat: Phone numbers and personal payment details are masked.',
+                      tr('worker.job_chat.safe_job_chat_phone'),
                       style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
                     ),
                   ),
@@ -223,8 +224,8 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
                 color: FixKaroTheme.mutedText.withValues(alpha: 0.1),
-                child: const Text(
-                  'This job is completed/closed. Messages are read-only.',
+                child: Text(
+                  tr('worker.job_chat.this_job_is_completed'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
                 ),
@@ -233,10 +234,10 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : _messages.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: FixKaroEmptyState(
-                            title: 'No messages yet',
-                            description: 'Coordinate service details or arrival instructions with the customer.',
+                            title: tr('worker.job_chat.no_messages_yet'),
+                            description: tr('worker.job_chat.coordinate_service_details_or'),
                           ),
                         )
                       : ListView.builder(
@@ -324,7 +325,7 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                         controller: _messageController,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: InputDecoration(
-                          hintText: 'Type a message to customer...',
+                          hintText: tr('worker.job_chat.type_a_message_to'),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(24),
                             borderSide: const BorderSide(color: FixKaroDesignSystem.cardBorder),

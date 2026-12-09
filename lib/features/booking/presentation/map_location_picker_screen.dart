@@ -7,6 +7,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../home/data/location_service.dart';
 import '../../home/data/location_state.dart';
+import '../../../core/services/localization_service.dart';
 
 class LocationPickResult {
   const LocationPickResult({
@@ -183,12 +184,12 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Set Service Location'),
+        title: Text(tr('map_location_picker.set_service_location')),
         actions: [
           IconButton(
             onPressed: _isDetecting ? null : _detectCurrentLocation,
             icon: const Icon(Icons.my_location_rounded),
-            tooltip: 'My Current Location',
+            tooltip: tr('map_location_picker.my_current_location'),
           ),
         ],
       ),
@@ -280,14 +281,14 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                   color: Colors.black.withValues(alpha: 0.75),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.touch_app_outlined, color: Colors.white, size: 16),
                     SizedBox(width: 6),
                     Flexible(
                       child: Text(
-                        'Drag map to position pin on your doorstep',
+                        tr('map_location_picker.drag_map_to_position_pin'),
                         style: TextStyle(color: Colors.white, fontSize: 12),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -323,7 +324,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                 _MapControlButton(
                   icon: Icons.navigation_rounded,
                   onTap: () => _onCoordinatesNudge(0.0005, 0),
-                  tooltip: 'Nudge North',
+                  tooltip: tr('map_location_picker.nudge_north'),
                 ),
               ],
             ),
@@ -404,7 +405,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Lat: ${_latitude.toStringAsFixed(5)}, Lon: ${_longitude.toStringAsFixed(5)}',
+                                tr('map_location_picker.lat_lon', {'_latitude': _latitude.toStringAsFixed(5), '_longitude': _longitude.toStringAsFixed(5)}),
                                 style: const TextStyle(fontSize: 11, color: Colors.grey),
                               ),
                             ],
@@ -420,7 +421,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                       child: ElevatedButton.icon(
                         onPressed: _confirmLocation,
                         icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                        label: const Text('Confirm Service Location'),
+                        label: Text(tr('map_location_picker.confirm_service_location')),
                       ),
                     ),
                   ],

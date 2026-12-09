@@ -57,8 +57,8 @@ void main() {
       await langService.setLanguage(WorkerLanguage.hindi);
       expect(langService.t('accept_job'), equals('काम स्वीकार करें'));
 
-      await langService.setLanguage(WorkerLanguage.hinglish);
-      expect(langService.t('accept_job'), equals('Job Accept Karo'));
+      // Only English and Hindi are offered
+      expect(WorkerLanguage.values, [WorkerLanguage.english, WorkerLanguage.hindi]);
 
       await langService.setLanguage(WorkerLanguage.english);
       expect(langService.t('accept_job'), equals('Accept Job'));

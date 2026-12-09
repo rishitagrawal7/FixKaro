@@ -11,6 +11,7 @@ import '../../../core/network/auth_repository.dart';
 import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
 import '../../../core/widgets/fixkaro_logo.dart';
+import '../../../core/services/localization_service.dart';
 
 /// Dedicated full-screen authentication screen for Customer OTP login.
 class CustomerLoginScreen extends StatefulWidget {
@@ -117,13 +118,13 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
       });
       _startCooldown();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('OTP sent successfully to your mobile number.')),
+        SnackBar(content: Text(tr('customer_login.otp_sent_successfully_to_your'))),
       );
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = e is ApiException ? e.message : 'Failed to send OTP. Please try again.';
+        _errorMessage = e is ApiException ? e.message : tr('customer_login.failed_to_send_otp_please');
       });
     }
   }
@@ -151,7 +152,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = e is ApiException ? e.message : 'Invalid OTP. Please check the code and try again.';
+        _errorMessage = e is ApiException ? e.message : tr('customer_login.invalid_otp_please_check_the');
       });
     }
   }
@@ -200,7 +201,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                   LengthLimitingTextInputFormatter(10),
                 ],
                 decoration: InputDecoration(
-                  labelText: 'Mobile Number',
+                  labelText: tr('customer_login.mobile_number'),
                   hintText: '98765 43210',
                   prefixText: '+91 ',
                   prefixIcon: const Icon(Icons.phone_outlined),
@@ -221,8 +222,8 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _otpController,
-                  decoration: const InputDecoration(
-                    labelText: '6-Digit OTP',
+                  decoration: InputDecoration(
+                    labelText: tr('customer_login.6_digit_otp'),
                     hintText: '123456',
                     prefixIcon: Icon(Icons.lock_outline_rounded),
                   ),
@@ -259,16 +260,16 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                   TextSpan(
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroTheme.mutedText),
                     children: [
-                      const TextSpan(text: 'By requesting OTP you agree to our '),
+                      TextSpan(text: tr('customer_login.by_requesting_otp_you_agree')),
                       TextSpan(
-                        text: 'Terms of Service',
+                        text: tr('customer_login.terms_of_service'),
                         style: const TextStyle(decoration: TextDecoration.underline),
                         recognizer: TapGestureRecognizer()
                           ..onTap = () => _openUrl('https://fixkaro.in/terms'),
                       ),
-                      const TextSpan(text: ' and '),
+                      TextSpan(text: tr('customer_login.and')),
                       TextSpan(
-                        text: 'Privacy Policy',
+                        text: tr('customer_login.privacy_policy'),
                         style: const TextStyle(decoration: TextDecoration.underline),
                         recognizer: TapGestureRecognizer()
                           ..onTap = () => _openUrl('https://fixkaro.in/privacy'),
@@ -293,8 +294,8 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(color: Colors.orange),
                   ),
-                  child: const Text(
-                    '⚠ DEV MODE — remove before release',
+                  child: Text(
+                    tr('customer_login.dev_mode_remove_before_release'),
                     style: TextStyle(
                       color: Colors.orange,
                       fontSize: 11,
@@ -312,7 +313,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                     ),
                     onPressed: _handleDevLogin,
                     icon: const Icon(Icons.developer_mode_rounded, size: 16),
-                    label: const Text('Dev Login (Debug Only)'),
+                    label: Text(tr('customer_login.dev_login_debug_only')),
                   ),
                 ),
               ],

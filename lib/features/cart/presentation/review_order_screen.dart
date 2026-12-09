@@ -17,6 +17,7 @@ import '../../booking/presentation/booking_confirmation_screen.dart';
 import '../../profile/presentation/customer_auth_gate.dart';
 import '../data/cart_repository.dart';
 import '../domain/cart_item.dart';
+import '../../../core/services/localization_service.dart';
 
 class ReviewOrderScreen extends StatefulWidget {
   const ReviewOrderScreen({
@@ -115,7 +116,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           _isServiceable = !notServiceable;
           _quoteError = notServiceable
               ? 'This address (PIN: ${widget.address.pincode}) is not currently serviceable. Please choose a different address.'
-              : (e is ApiException ? e.message : 'Unable to load pricing. Please try again.');
+              : (e is ApiException ? e.message : tr('review_order.unable_to_load_pricing_please'));
         });
       }
     }
@@ -327,7 +328,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Review Order'),
+        title: Text(tr('review_order.review_order')),
       ),
       body: SafeArea(
         child: Column(
@@ -357,7 +358,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Final Order Review',
+                                      tr('review_order.final_order_review'),
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleMedium
@@ -366,7 +367,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                           ),
                                     ),
                                     Text(
-                                      'Please double-check all details below before tapping Confirm & Book.',
+                                      tr('review_order.please_double_check_all_details'),
                                       style: Theme.of(context).textTheme.bodyMedium,
                                     ),
                                   ],
@@ -449,7 +450,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Services Summary (${widget.cartItems.length})',
+                                tr('review_order.services_summary', {'cartItems': widget.cartItems.length}),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 12),
@@ -470,7 +471,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                                   .titleMedium,
                                             ),
                                             Text(
-                                              'Qty: ${item.quantity}',
+                                              tr('review_order.qty', {'quantity': item.quantity}),
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .bodyMedium,
@@ -478,7 +479,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                             if (item.customNote != null &&
                                                 item.customNote!.isNotEmpty)
                                               Text(
-                                                'Note: ${item.customNote}',
+                                                tr('review_order.note', {'customNote': item.customNote}),
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .bodySmall,
@@ -487,7 +488,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                         ),
                                       ),
                                       Text(
-                                        '₹${item.itemTotal.toStringAsFixed(2)}',
+                                        tr('review_order.fmt_amount_itemtotal', {'itemTotal': item.itemTotal.toStringAsFixed(2)}),
                                         style: Theme.of(context)
                                             .textTheme
                                             .titleMedium
@@ -512,7 +513,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Fulfillment & Address',
+                                tr('review_order.fulfillment_address'),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 10),
@@ -555,7 +556,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                                   BorderRadius.circular(4),
                                             ),
                                             child: Text(
-                                              'Default',
+                                              tr('review_order.default'),
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .labelSmall
@@ -605,7 +606,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                       Padding(
                                         padding: const EdgeInsets.only(top: 2),
                                         child: Text(
-                                          'Landmark: ${widget.address.landmark}',
+                                          tr('review_order.landmark', {'landmark': widget.address.landmark}),
                                           style: Theme.of(context)
                                               .textTheme
                                               .bodySmall
@@ -623,7 +624,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                       size: 18, color: FixKaroTheme.softFawn),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Recipient:',
+                                    tr('review_order.recipient'),
                                     style: Theme.of(context).textTheme.labelLarge,
                                   ),
                                   const SizedBox(width: 6),
@@ -643,13 +644,13 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                       size: 18, color: FixKaroTheme.softFawn),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Schedule:',
+                                    tr('review_order.schedule'),
                                     style: Theme.of(context).textTheme.labelLarge,
                                   ),
                                   const SizedBox(width: 6),
                                    Expanded(
                                      child: Text(
-                                     '$formattedDate (${widget.timeSlot})',
+                                     tr('review_order.fmt_formatteddate_timeslot', {'formattedDate': formattedDate, 'timeSlot': widget.timeSlot}),
                                        style: Theme.of(context).textTheme.bodyMedium,
                                        overflow: TextOverflow.ellipsis,
                                      ),
@@ -670,7 +671,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
-                                    'Instructions: ${widget.instructions.gateInstructions ?? ''} ${widget.instructions.houseNotes ?? ''}',
+                                    tr('review_order.instructions', {'gateInstructions': widget.instructions.gateInstructions ?? '', 'houseNotes': widget.instructions.houseNotes ?? ''}),
                                     style: Theme.of(context).textTheme.bodySmall,
                                   ),
                                 ),
@@ -694,7 +695,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  'Multi-Service Dispatch: Specialized professionals will be assigned per service category.',
+                                  tr('review_order.multi_service_dispatch_specialized_professionals'),
                                   style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                               ),
@@ -711,7 +712,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Payment & Bill Details',
+                                tr('review_order.payment_bill_details'),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 12),
@@ -719,12 +720,12 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'Item Subtotal',
+                                      tr('review_order.item_subtotal'),
                                       style: Theme.of(context).textTheme.bodyMedium,
                                     ),
                                   ),
                                   Text(
-                                    '₹${displayedSubtotal.toStringAsFixed(2)}',
+                                    tr('review_order.fmt_amount_displayedsubtotal', {'displayedSubtotal': displayedSubtotal.toStringAsFixed(2)}),
                                     style: Theme.of(context).textTheme.bodyMedium,
                                   ),
                                 ],
@@ -734,12 +735,12 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'Taxes & GST',
+                                      tr('review_order.taxes_gst'),
                                       style: Theme.of(context).textTheme.bodyMedium,
                                     ),
                                   ),
                                   Text(
-                                    '₹${displayedTax.toStringAsFixed(2)}',
+                                    tr('review_order.fmt_amount_displayedtax', {'displayedTax': displayedTax.toStringAsFixed(2)}),
                                     style: Theme.of(context).textTheme.bodyMedium,
                                   ),
                                 ],
@@ -750,7 +751,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        'Coupon Discount',
+                                        tr('review_order.coupon_discount'),
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodyMedium
@@ -760,7 +761,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '-₹${widget.discountAmount.toStringAsFixed(2)}',
+                                      tr('review_order.fmt_amount_discountamount', {'discountAmount': widget.discountAmount.toStringAsFixed(2)}),
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodyMedium
@@ -777,7 +778,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'Total Payable',
+                                      tr('review_order.total_payable'),
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleLarge
@@ -787,7 +788,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '₹${displayedTotal.toStringAsFixed(2)}',
+                                    tr('review_order.fmt_amount_displayedtotal', {'displayedTotal': displayedTotal.toStringAsFixed(2)}),
                                     style: Theme.of(context)
                                         .textTheme
                                         .headlineMedium
@@ -825,7 +826,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Payment Method',
+                                            tr('review_order.payment_method'),
                                             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                                   color: FixKaroDesignSystem.mutedBrown,
                                                   fontWeight: FontWeight.w500,

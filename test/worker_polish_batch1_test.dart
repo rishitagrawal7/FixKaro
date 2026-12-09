@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/core/theme/fixkaro_theme.dart';
@@ -12,7 +13,9 @@ import 'package:fixkaro_app/features/worker/presentation/worker_earnings_view.da
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('WorkerPermissionDialog shows Hindi and English rationale for location, camera, notification', (tester) async {
+  testWidgets('WorkerPermissionDialog shows Hindi rationale for location, camera, notification', (tester) async {
+    FixKaroLocalization.instance.currentLanguageNotifier.value = FixKaroLocalization.hindi;
+    addTearDown(() => FixKaroLocalization.instance.currentLanguageNotifier.value = FixKaroLocalization.english);
     for (final kind in [
       WorkerPermissionKind.locationDenied,
       WorkerPermissionKind.cameraDenied,

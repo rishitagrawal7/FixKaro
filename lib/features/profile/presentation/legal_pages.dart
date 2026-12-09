@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/services/localization_service.dart';
 
 void showTerms(BuildContext context) => _show(
       context,
@@ -39,7 +40,7 @@ void _show(BuildContext context, String title, String text) {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Close'),
+                child: Text(tr('legal.close')),
               ),
             ),
           ],

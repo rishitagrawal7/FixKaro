@@ -23,6 +23,7 @@ import '../../../cart/domain/cart_item.dart';
 import '../../../cart/data/cart_repository.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
+import '../../../../core/services/localization_service.dart';
 class CustomerWebBookingView extends StatefulWidget {
   final PopularService service;
   final List<CartItem>? cartItems;
@@ -60,7 +61,9 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   final _recipientPhoneController = TextEditingController();
   final _customRelationshipController = TextEditingController();
   String _relationship = 'Parent';
-  final _titleController = TextEditingController(text: 'Home');
+  // Default saved-address label is stored as data, so it is not translated.
+  static const _defaultAddressTitle = 'Home';
+  final _titleController = TextEditingController(text: _defaultAddressTitle);
   final _flatController = TextEditingController();
   final _streetController = TextEditingController();
   final _areaController = TextEditingController();
@@ -179,7 +182,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             name: title,
             description: description,
             price: basePriceRupees != null ? '₹${basePriceRupees.round()}' : _currentService.price,
-            duration: durationMinutes != null ? '$durationMinutes mins' : _currentService.duration,
+            duration: durationMinutes != null ? tr('web.booking.mins', {'durationMinutes': durationMinutes}) : _currentService.duration,
           );
         });
       }
@@ -224,13 +227,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       initialDate: now.add(const Duration(days: 1)),
       firstDate: now,
       lastDate: now.add(const Duration(days: 30)),
-      helpText: 'Select preferred appointment date',
+      helpText: tr('web.booking.select_preferred_appointment_date'),
     );
     if (pickedDate == null || !mounted) return;
     final pickedTime = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 10, minute: 0),
-      helpText: 'Select preferred appointment time',
+      helpText: tr('web.booking.select_preferred_appointment_time'),
     );
     if (pickedTime == null || !mounted) return;
     final chosen = DateTime(
@@ -244,14 +247,14 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     if (chosen.isBefore(earliest)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Custom appointment must be scheduled at least 2 hours in advance.'),
+        SnackBar(
+          content: Text(tr('web.booking.custom_appointment_must_be_scheduled')),
         ),
       );
       return;
     }
     final formattedTime = pickedTime.format(context);
-    final label = 'Custom: ${chosen.day}/${chosen.month}, $formattedTime';
+    final label = tr('web.booking.custom', {'day': chosen.day, 'month': chosen.month, 'formattedTime': formattedTime});
     setState(() {
       _isCustomSlot = true;
       _customSlotDateTime = chosen;
@@ -305,14 +308,14 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           _isServiceable = isAvailable;
           _serviceabilityMessage = message ??
               (isAvailable
-                  ? 'FixKaro verified specialists operate in your area.'
-                  : 'Sorry, this pincode is currently outside our service area.');
+                  ? tr('web.booking.fixkaro_verified_specialists_operate_in')
+                  : tr('web.booking.sorry_this_pincode_is_currently'));
           _isCheckingServiceability = false;
         });
       } else {
         setState(() {
           _isServiceable = null;
-          _serviceabilityMessage = 'Could not check this PIN code. Please try again.';
+          _serviceabilityMessage = tr('web.booking.could_not_check_this_pin');
           _isCheckingServiceability = false;
         });
       }
@@ -320,7 +323,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       if (!mounted) return;
       setState(() {
         _isServiceable = null;
-        _serviceabilityMessage = 'Could not check this PIN code. Please try again.';
+        _serviceabilityMessage = tr('web.booking.could_not_check_this_pin');
         _isCheckingServiceability = false;
       });
     }
@@ -358,7 +361,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       if (mounted && request == _quoteRequests) {
         setState(() => _quoteError = e is ApiException
             ? e.message.replaceFirst('EXPRESS_NOT_SUPPORTED: ', '')
-            : 'Could not get the price. Please check your connection.');
+            : tr('web.booking.could_not_get_the_price'));
       }
       return false;
     } finally {
@@ -418,19 +421,19 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     final pincode = _pincodeController.text.trim();
     // Validate address fields — no silent fallbacks to demo data
     if (flat.isEmpty && street.isEmpty && _selectedAddress == null) {
-      setState(() => _errorMessage = 'Please enter your flat/house number and street address.');
+      setState(() => _errorMessage = tr('web.booking.please_enter_your_flat_house'));
       return;
     }
     if (city.isEmpty && _selectedAddress == null) {
-      setState(() => _errorMessage = 'Please enter your city.');
+      setState(() => _errorMessage = tr('web.booking.please_enter_your_city'));
       return;
     }
     if (pincode.isEmpty && _selectedAddress == null) {
-      setState(() => _errorMessage = 'Please enter your 6-digit pincode.');
+      setState(() => _errorMessage = tr('web.booking.please_enter_your_6_digit'));
       return;
     }
     if (pincode.isNotEmpty && !RegExp(r'^\d{6}$').hasMatch(pincode)) {
-      setState(() => _errorMessage = 'Pincode must be exactly 6 digits.');
+      setState(() => _errorMessage = tr('web.booking.pincode_must_be_exactly_6'));
       return;
     }
     if (!_isForSelf) {
@@ -438,15 +441,15 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       // Phone field only admits digits via formatters — just check length
       final phone = _recipientPhoneController.text.trim().replaceAll(RegExp(r'\D'), '');
       if (name.isEmpty) {
-        setState(() => _errorMessage = 'Please enter recipient full name.');
+        setState(() => _errorMessage = tr('web.booking.please_enter_recipient_full_name'));
         return;
       }
       if (phone.length < 10) {
-        setState(() => _errorMessage = 'Please enter a valid 10-digit phone number for recipient.');
+        setState(() => _errorMessage = tr('web.booking.please_enter_a_valid_10'));
         return;
       }
       if (_relationship == 'Other' && _customRelationshipController.text.trim().isEmpty) {
-        setState(() => _errorMessage = 'Please specify the custom relationship.');
+        setState(() => _errorMessage = tr('web.booking.please_specify_the_custom_relationship'));
         return;
       }
     }
@@ -467,7 +470,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       if (loginSuccess != true && !AuthRepository.instance.isAuthenticated) {
         setState(() {
           _isSubmitting = false;
-          _errorMessage = 'Please sign in with your mobile number to confirm your booking.';
+          _errorMessage = tr('web.booking.please_sign_in_with_your');
         });
         return;
       }
@@ -508,7 +511,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       } else {
         setState(() {
           _isSubmitting = false;
-          _errorMessage = 'Unable to save address to server. Please check your network connection and retry.';
+          _errorMessage = tr('web.booking.unable_to_save_address_to');
         });
         return;
       }
@@ -521,8 +524,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         setState(() {
           _isSubmitting = false;
           _errorMessage = answered
-              ? 'The final price is ₹${_computePayableAmount().toStringAsFixed(2)}. Please confirm again.'
-              : _quoteError ?? 'Could not get the price. Please try again.';
+              ? tr('web.booking.the_final_price_is_please', {'computePayableAmount': _computePayableAmount().toStringAsFixed(2)})
+              : _quoteError ?? tr('web.booking.could_not_get_the_price_2');
         });
         return;
       }
@@ -553,12 +556,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       final configuredService = (hasMultiCart && widget.cartItems!.length > 1)
           ? PopularService(
               id: _currentService.id,
-              name: '${_currentService.name} + ${widget.cartItems!.length - 1} more',
+              name: tr('web.booking.more', {'name': _currentService.name, 'cartItemsCount': widget.cartItems!.length - 1}),
               categoryId: _currentService.categoryId,
               price: '₹${breakdown.totalAmount.toStringAsFixed(0)}',
               rating: _currentService.rating,
               duration: _currentService.duration,
-              description: '${widget.cartItems!.length} services combined booking',
+              description: tr('web.booking.services_combined_booking', {'cartItemsCount': widget.cartItems!.length}),
               keywords: _currentService.keywords,
               tags: _currentService.tags,
             )
@@ -664,7 +667,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         if (!payResult.isSuccess) {
           _bookingRepository.updatePaymentStatus(
             confirmedBooking.id,
-            paymentStatus: 'Payment Failed',
+            paymentStatus: tr('web.booking.payment_failed'),
             paymentMethod: _selectedPaymentMethod.displayName,
           );
           NotificationRepository.instance.emitEvent(
@@ -675,7 +678,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             _isSubmitting = false;
             _unpaidBooking = confirmedBooking;
             _unpaidChoices = choices;
-            _errorMessage = payResult.message ?? 'Payment failed. You can retry or switch to Pay on Completion.';
+            _errorMessage = payResult.message ?? tr('web.booking.payment_failed_you_can_retry');
           });
           return;
         }
@@ -708,7 +711,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       });
     } catch (e) {
       if (!mounted) return;
-      String errorMsg = 'Booking creation failed. Please check your network connection and retry.';
+      String errorMsg = tr('web.booking.booking_creation_failed_please_check');
       if (e is ApiException) {
         errorMsg = e.message;
       } else if (e is Exception) {
@@ -750,15 +753,15 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         },
                   icon: const Icon(Icons.arrow_back, color: FixKaroDesignSystem.brandNavy),
                   splashRadius: 20,
-                  tooltip: _currentStep > 0 ? 'Previous Step' : 'Cancel Booking',
+                  tooltip: _currentStep > 0 ? tr('web.booking.previous_step') : tr('cancel_booking'),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Book a Repair',
+                      Text(
+                        tr('web.booking.book_a_repair'),
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w900,
@@ -787,13 +790,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       border: Border.all(color: FixKaroDesignSystem.cardBorder),
                       boxShadow: FixKaroDesignSystem.dimensionalShadow(elevation: 1),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.shield_outlined, color: FixKaroDesignSystem.successGreen, size: 14),
                         SizedBox(width: 5),
                         Text(
-                          '30-Day Warranty',
+                          tr('web.booking.30_day_warranty'),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -837,8 +840,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                               _errorMessage = null;
                             });
                           },
-                          child: const Text(
-                            'Pay on Completion',
+                          child: Text(
+                            tr('web.booking.pay_on_completion'),
                             style: TextStyle(
                               color: FixKaroDesignSystem.brandNavy,
                               fontWeight: FontWeight.bold,
@@ -848,8 +851,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         ),
                       TextButton(
                         onPressed: _handleConfirmBooking,
-                        child: const Text(
-                          'Retry',
+                        child: Text(
+                          tr('web.booking.retry'),
                           style: TextStyle(
                             color: FixKaroDesignSystem.brandOrange,
                             fontWeight: FontWeight.bold,
@@ -867,7 +870,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     );
   }
   Widget _buildStepperBar({required bool isMobile}) {
-    final steps = ['Service & Tier', 'Address', 'Schedule', 'Summary & Pay'];
+    final steps = [tr('web.booking.service_tier'), tr('web.booking.address'), tr('web.booking.schedule'), tr('web.booking.summary_pay')];
     return Row(
       children: List.generate(steps.length * 2 - 1, (i) {
         if (i.isOdd) {
@@ -976,8 +979,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               spacing: 12,
               runSpacing: 6,
               children: [
-                const Text(
-                  '1. Select Service Tier',
+                Text(
+                  tr('web.booking.1_select_service_tier'),
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -992,7 +995,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
                   ),
                   child: Text(
-                    'from ${_currentService.price}',
+                    tr('web.booking.from', {'price': _currentService.price}),
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -1015,20 +1018,20 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     if (_currentService.rating > 0)
                       _buildFeatureChip(Icons.star_rounded, '${_currentService.rating.toStringAsFixed(1)} ★'),
                     _buildFeatureChip(Icons.schedule, _currentService.duration),
-                    _buildFeatureChip(Icons.verified_user_outlined, 'FixKaro Verified'),
+                    _buildFeatureChip(Icons.verified_user_outlined, tr('web.booking.fixkaro_verified')),
                   ],
                 ),
                 const SizedBox(height: 16),
                 _buildOptionTile(
-                  title: 'Standard Service',
-                  subtitle: 'Regular scheduled repair during business hours with standard diagnostic.',
+                  title: tr('standard_service'),
+                  subtitle: tr('web.booking.regular_scheduled_repair_during_business'),
                   extraPrice: '+₹0',
                   value: 'Standard Service',
                 ),
                 const SizedBox(height: 10),
                 _buildOptionTile(
-                  title: 'Express Priority',
-                  subtitle: 'Priority dispatch, where available. The fee is shown before you confirm.',
+                  title: tr('web.booking.express_priority'),
+                  subtitle: tr('web.booking.priority_dispatch_where_available_the'),
                   extraPrice: '+₹${AppConfigService.instance.expressSurcharge.toStringAsFixed(0)}',
                   value: 'Express Service',
                 ),
@@ -1043,8 +1046,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text(
-                          'Quantity: ',
+                        Text(
+                          tr('web.booking.quantity'),
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -1052,7 +1055,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           ),
                         ),
                         Text(
-                          '₹${_computeUnitPrice().toStringAsFixed(0)} each',
+                          tr('web.booking.each', {'computeUnitPrice': _computeUnitPrice().toStringAsFixed(0)}),
                           style: const TextStyle(
                             fontSize: 12,
                             color: FixKaroDesignSystem.mutedBrown,
@@ -1085,7 +1088,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: Text(
-                              '$_quantity',
+                              tr('web.booking.text', {'quantity': _quantity}),
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
@@ -1124,8 +1127,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       _currentStep = 1;
                     }),
                     icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                    label: const Text(
-                      'Next: Choose Address',
+                    label: Text(
+                      tr('web.booking.next_choose_address'),
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
@@ -1167,15 +1170,15 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
           ),
           leading: const Icon(Icons.receipt_long_outlined, color: FixKaroDesignSystem.brandOrange, size: 20),
-          title: const Text(
-            'Service Rate Card & Pricing',
+          title: Text(
+            tr('web.booking.service_rate_card_pricing'),
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
           ),
           children: [
             const Divider(color: FixKaroDesignSystem.cardBorder, height: 12),
-            _rateRow('Service price', '₹${base.toStringAsFixed(0)}'),
-            _rateRow('GST (18%)', '₹${estimate.tax.toStringAsFixed(2)}'),
-            _rateRow('Express, if chosen', '+₹${AppConfigService.instance.expressSurcharge.toStringAsFixed(0)}'),
+            _rateRow(tr('web.booking.service_price'), '₹${base.toStringAsFixed(0)}'),
+            _rateRow(tr('web.booking.gst_18'), '₹${estimate.tax.toStringAsFixed(2)}'),
+            _rateRow(tr('web.booking.express_if_chosen'), '+₹${AppConfigService.instance.expressSurcharge.toStringAsFixed(0)}'),
             const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1184,13 +1187,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.25)),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(Icons.info_outline, size: 13, color: FixKaroDesignSystem.successGreen),
                   SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'You see the exact price before you confirm.',
+                      tr('web.booking.you_see_the_exact_price'),
                       style: TextStyle(fontSize: 10, color: FixKaroDesignSystem.successGreen),
                     ),
                   ),
@@ -1343,8 +1346,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             spacing: 10,
             runSpacing: 4,
             children: [
-              const Text(
-                '2. Service Address',
+              Text(
+                tr('web.booking.2_service_address'),
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -1358,8 +1361,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
                   border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3)),
                 ),
-                child: const Text(
-                  'Pincode auto-checks coverage',
+                child: Text(
+                  tr('web.booking.pincode_auto_checks_coverage'),
                   style: TextStyle(
                     fontSize: 10,
                     color: FixKaroDesignSystem.brandOrange,
@@ -1378,8 +1381,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Saved Addresses',
+                  Text(
+                    tr('saved_addresses'),
                     style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
@@ -1425,7 +1428,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                                     ),
                                     const SizedBox(width: 5),
                                     Text(
-                                      '${addr.title} · ${addr.area.isNotEmpty ? addr.area : addr.city}',
+                                      [addr.title, addr.area.isNotEmpty ? addr.area : addr.city].join(' · '),
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
@@ -1440,14 +1443,14 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                                           color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.15),
                                           borderRadius: BorderRadius.circular(4),
                                         ),
-                                        child: const Text(
-                                          'Default',
+                                        child: Text(
+                                          tr('web.booking.default'),
                                           style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen),
                                         ),
                                       ),
                                     ],
                                     PopupMenuButton<String>(
-                                      tooltip: 'Address options',
+                                      tooltip: tr('web.booking.address_options'),
                                       padding: EdgeInsets.zero,
                                       iconSize: 16,
                                       icon: Icon(
@@ -1465,34 +1468,34 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                                         }
                                       },
                                       itemBuilder: (ctx) => [
-                                        const PopupMenuItem(
+                                        PopupMenuItem(
                                           value: 'edit',
                                           child: Row(
                                             children: [
                                               Icon(Icons.edit_outlined, size: 16),
                                               SizedBox(width: 8),
-                                              Text('Edit Address', style: TextStyle(fontSize: 12)),
+                                              Text(tr('web.booking.edit_address'), style: TextStyle(fontSize: 12)),
                                             ],
                                           ),
                                         ),
                                         if (!addr.isDefault)
-                                          const PopupMenuItem(
+                                          PopupMenuItem(
                                             value: 'default',
                                             child: Row(
                                               children: [
                                                 Icon(Icons.star_border_rounded, size: 16),
                                                 SizedBox(width: 8),
-                                                Text('Set as Default', style: TextStyle(fontSize: 12)),
+                                                Text(tr('web.booking.set_as_default'), style: TextStyle(fontSize: 12)),
                                               ],
                                             ),
                                           ),
-                                        const PopupMenuItem(
+                                        PopupMenuItem(
                                           value: 'delete',
                                           child: Row(
                                             children: [
                                               Icon(Icons.delete_outline_rounded, size: 16, color: FixKaroDesignSystem.errorRose),
                                               SizedBox(width: 8),
-                                              Text('Delete Address', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.errorRose)),
+                                              Text(tr('web.booking.delete_address'), style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.errorRose)),
                                             ],
                                           ),
                                         ),
@@ -1514,12 +1517,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(color: FixKaroDesignSystem.cardBorder, style: BorderStyle.solid),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(Icons.add, size: 14, color: FixKaroTheme.softFawn),
                                 SizedBox(width: 4),
-                                Text('Add', style: TextStyle(fontSize: 12, color: FixKaroTheme.softFawn, fontWeight: FontWeight.bold)),
+                                Text(tr('add'), style: TextStyle(fontSize: 12, color: FixKaroTheme.softFawn, fontWeight: FontWeight.bold)),
                               ],
                             ),
                           ),
@@ -1532,20 +1535,20 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               );
             },
           ),
-          const Text('Flat / House / Building', style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(tr('web.booking.flat_house_building'), style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           TextField(
             controller: _flatController,
             style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
-            decoration: _inputDecoration('e.g. Flat 402, Lotus Heights'),
+            decoration: _inputDecoration(tr('web.booking.e_g_flat_402_lotus')),
           ),
           const SizedBox(height: 12),
-          const Text('Street / Area / Landmark', style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(tr('web.booking.street_area_landmark'), style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           TextField(
             controller: _streetController,
             style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
-            decoration: _inputDecoration('e.g. 12th Main, Indiranagar'),
+            decoration: _inputDecoration(tr('web.booking.e_g_12th_main_indiranagar')),
           ),
           const SizedBox(height: 12),
           Row(
@@ -1554,7 +1557,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('PIN Code', style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
+                    Text(tr('web.booking.pin_code'), style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     TextField(
                       controller: _pincodeController,
@@ -1566,7 +1569,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           _checkServiceability(
                             UserAddress(
                               id: 'temp',
-                              title: 'Service Location',
+                              title: tr('web.booking.service_location'),
                               street: _streetController.text.trim(),
                               area: _areaController.text.trim(),
                               city: _cityController.text.trim(),
@@ -1584,12 +1587,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('City', style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
+                    Text(tr('city'), style: TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     TextField(
                       controller: _cityController,
                       style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
-                      decoration: _inputDecoration('City'),
+                      decoration: _inputDecoration(tr('city')),
                     ),
                   ],
                 ),
@@ -1604,7 +1607,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 color: FixKaroDesignSystem.ivoryMist,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   SizedBox(
                     width: 12,
@@ -1612,7 +1615,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroDesignSystem.brandOrange),
                   ),
                   SizedBox(width: 8),
-                  Text('Verifying service eligibility in your area...', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                  Text(tr('web.booking.verifying_service_eligibility_in_your'), style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
                 ],
               ),
             ),
@@ -1663,8 +1666,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 activeColor: FixKaroDesignSystem.brandOrange,
               ),
-              const Expanded(
-                child: Text('Booking for family member or friend', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandNavy)),
+              Expanded(
+                child: Text(tr('web.booking.booking_for_family_member_or'), style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandNavy)),
               ),
             ],
           ),
@@ -1677,7 +1680,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   child: TextField(
                     controller: _recipientNameController,
                     style: const TextStyle(fontSize: 12),
-                    decoration: _inputDecoration('Recipient Name *'),
+                    decoration: _inputDecoration(tr('web.booking.recipient_name')),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1692,7 +1695,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       LengthLimitingTextInputFormatter(10),
                     ],
                     style: const TextStyle(fontSize: 12),
-                    decoration: _inputDecoration('Mobile Number (10 digits)'),
+                    decoration: _inputDecoration(tr('web.booking.mobile_number_10_digits')),
                   ),
                 ),
               ],
@@ -1702,7 +1705,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             DropdownButtonFormField<String>(
               initialValue: _relationship,
               isExpanded: true,
-              decoration: _inputDecoration('Relationship'),
+              decoration: _inputDecoration(tr('web.booking.relationship')),
               items: _relationshipOptions
                   .map((r) => DropdownMenuItem(value: r, child: Text(r, style: const TextStyle(fontSize: 12))))
                   .toList(),
@@ -1722,7 +1725,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               TextField(
                 controller: _customRelationshipController,
                 style: const TextStyle(fontSize: 12),
-                decoration: _inputDecoration('Specify Relationship (e.g. Brother)'),
+                decoration: _inputDecoration(tr('web.booking.specify_relationship_e_g_brother')),
               ),
             ],
           ],
@@ -1742,14 +1745,14 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                 ),
-                child: const Text('Back'),
+                child: Text(tr('web.booking.back')),
               ),
               ElevatedButton(
                 onPressed: _isServiceable == false
                     ? null
                     : () {
                         if (_flatController.text.trim().isEmpty && _streetController.text.trim().isEmpty && _selectedAddress == null) {
-                          setState(() => _errorMessage = 'Please provide complete service address details.');
+                          setState(() => _errorMessage = tr('web.booking.please_provide_complete_service_address'));
                           return;
                         }
                         setState(() {
@@ -1766,7 +1769,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   ),
                   elevation: 0,
                 ),
-                child: const Text('Next: Choose Date & Time', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(tr('web.booking.next_choose_date_time'), style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -1824,12 +1827,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       builder: (ctx) => AlertDialog(
         backgroundColor: FixKaroDesignSystem.cardSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Address', style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
-        content: Text('Are you sure you want to remove "${address.title}" from saved addresses?'),
+        title: Text(tr('web.booking.delete_address'), style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
+        content: Text(tr('web.booking.are_you_sure_you_want', {'title': address.title})),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: FixKaroTheme.mutedText)),
+            child: Text(tr('cancel'), style: TextStyle(color: FixKaroTheme.mutedText)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -1837,7 +1840,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               backgroundColor: FixKaroDesignSystem.errorRose,
               foregroundColor: Colors.white,
             ),
-            child: const Text('Delete'),
+            child: Text(tr('web.booking.delete')),
           ),
         ],
       ),
@@ -1896,8 +1899,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               spacing: 8,
               runSpacing: 4,
               children: [
-                const Text(
-                  '3. Select Date & Time Slot',
+                Text(
+                  tr('web.booking.3_select_date_time_slot'),
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -1908,8 +1911,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 TextButton.icon(
                   onPressed: _pickCustomTime,
                   icon: const Icon(Icons.edit_calendar_rounded, size: 15, color: FixKaroDesignSystem.brandGoldLight),
-                  label: const Text(
-                    'Custom Slot',
+                  label: Text(
+                    tr('web.booking.custom_slot'),
                     style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandGoldLight),
                   ),
                 ),
@@ -1922,7 +1925,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
           const SizedBox(height: 0), // anchor
-              const Text('Select Date', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600)),
+              Text(tr('select_date'), style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -1956,7 +1959,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       child: Column(
                         children: [
                           Text(
-                            ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.weekday % 7],
+                            [tr('web.booking.sun'), tr('web.booking.mon'), tr('web.booking.tue'), tr('web.booking.wed'), tr('web.booking.thu'), tr('web.booking.fri'), tr('web.booking.sat')][date.weekday % 7],
                             style: TextStyle(
                               color: isSelected ? Colors.white : FixKaroDesignSystem.mutedBrown,
                               fontSize: 11,
@@ -1976,7 +1979,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             ),
           ),
           const SizedBox(height: 18),
-              const Text('Select Time Slot', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600)),
+              Text(tr('select_time_slot'), style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           if (_isCustomSlot) ...[
             Container(
@@ -1992,7 +1995,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   const SizedBox(width: 8),
                   Text(_selectedTimeSlot, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                   const Spacer(),
-                  TextButton(onPressed: _pickCustomTime, child: const Text('Change', style: TextStyle(fontSize: 12))),
+                  TextButton(onPressed: _pickCustomTime, child: Text(tr('web.booking.change'), style: TextStyle(fontSize: 12))),
                 ],
               ),
             ),
@@ -2045,8 +2048,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       ),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 190),
-                        child: const Text(
-                          'Message me before arriving',
+                        child: Text(
+                          tr('web.booking.message_me_before_arriving'),
                           style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -2064,8 +2067,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       ),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 190),
-                        child: const Text(
-                          'Flexible timing',
+                        child: Text(
+                          tr('web.booking.flexible_timing'),
                           style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -2090,7 +2093,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                     ),
-                    child: const Text('Back'),
+                    child: Text(tr('web.booking.back')),
                   ),
                   ElevatedButton(
                     onPressed: () {
@@ -2109,7 +2112,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       ),
                       elevation: 0,
                     ),
-                    child: const Text('Next: Review Summary', style: TextStyle(fontWeight: FontWeight.bold)),
+                    child: Text(tr('web.booking.next_review_summary'), style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
@@ -2151,8 +2154,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 top: Radius.circular(FixKaroDesignSystem.radiusLg),
               ),
             ),
-            child: const Text(
-              '4. Booking Review & Quote',
+            child: Text(
+              tr('web.booking.4_booking_review_quote'),
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.bold,
@@ -2167,12 +2170,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildSummaryRow(
-                  'Service',
+                  tr('web.booking.service'),
                   (widget.cartItems != null && widget.cartItems!.length > 1)
-                      ? '${_currentService.name} + ${widget.cartItems!.length - 1} more'
+                      ? tr('web.booking.more', {'name': _currentService.name, 'cartItemsCount': widget.cartItems!.length - 1})
                       : _currentService.name,
                 ),
-                _buildSummaryRow('Tier', '$_selectedOption (Qty: $_quantity)'),
+                _buildSummaryRow(tr('web.booking.tier'), tr('web.booking.qty', {'selectedOption': _selectedOption, 'quantity': _quantity})),
                 if (_selectedOption.contains('Express')) ...[
                   const SizedBox(height: 4),
                   Container(
@@ -2183,13 +2186,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                       border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.25)),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.bolt_rounded, size: 14, color: FixKaroDesignSystem.brandOrange),
                         SizedBox(width: 5),
                         Text(
-                          'Express Priority Dispatch (subject to availability)',
+                          tr('web.booking.express_priority_dispatch_subject_to'),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -2200,8 +2203,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     ),
                   ),
                 ],
-                _buildSummaryRow('Schedule', '${_selectedDate.day}/${_selectedDate.month} • $_selectedTimeSlot'),
-                _buildSummaryRow('Address', displayAddress),
+                _buildSummaryRow(tr('web.booking.schedule'), '${_selectedDate.day}/${_selectedDate.month} • $_selectedTimeSlot'),
+                _buildSummaryRow(tr('web.booking.address'), displayAddress),
                 const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
                 // Promo / Coupon Code Section
                 Container(
@@ -2222,8 +2225,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                           decoration: InputDecoration(
                             hintText: _appliedCoupon != null
-                                ? 'Coupon applied: $_appliedCoupon'
-                                : 'Enter coupon',
+                                ? tr('web.booking.coupon_applied', {'appliedCoupon': _appliedCoupon})
+                                : tr('web.booking.enter_coupon'),
                             hintStyle: TextStyle(
                               color: _appliedCoupon != null
                                   ? FixKaroDesignSystem.successGreen
@@ -2240,7 +2243,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         IconButton(
                           icon: const Icon(Icons.close, size: 15, color: FixKaroDesignSystem.errorRose),
                           onPressed: _removeCoupon,
-                          tooltip: 'Remove Coupon',
+                          tooltip: tr('web.booking.remove_coupon'),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
                         )
@@ -2253,7 +2256,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           ),
                           child: _isValidatingCoupon
                               ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                              : Text(tr('web.booking.apply'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
                         ),
                     ],
                   ),
@@ -2275,13 +2278,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         },
                       );
                     },
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.percent_rounded, size: 11, color: FixKaroDesignSystem.brandOrange),
                         SizedBox(width: 3),
                         Text(
-                          'View Available Offers',
+                          tr('web.booking.view_available_offers'),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -2300,9 +2303,9 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text('Pay via:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+                    Text(tr('web.booking.pay_via'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                     ChoiceChip(
-                      label: const Text('Pay on Completion', style: TextStyle(fontSize: 11)),
+                      label: Text(tr('web.booking.pay_on_completion'), style: TextStyle(fontSize: 11)),
                       selected: _selectedPaymentMethod == PaymentMethodType.payOnCompletion,
                       onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.payOnCompletion),
                       selectedColor: FixKaroDesignSystem.brandGoldLight,
@@ -2314,7 +2317,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       selectedColor: FixKaroDesignSystem.brandGoldLight,
                     ),
                     ChoiceChip(
-                      label: const Text('Card', style: TextStyle(fontSize: 11)),
+                      label: Text(tr('web.booking.card'), style: TextStyle(fontSize: 11)),
                       selected: _selectedPaymentMethod == PaymentMethodType.creditDebitCard,
                       onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.creditDebitCard),
                       selectedColor: FixKaroDesignSystem.brandGoldLight,
@@ -2323,16 +2326,16 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                 ),
                 const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
                 // Price Breakdown
-                _buildSummaryRow('Base Service Price', '₹${breakdown.basePrice.toStringAsFixed(0)}'),
+                _buildSummaryRow(tr('web.booking.base_service_price'), '₹${breakdown.basePrice.toStringAsFixed(0)}'),
                 if (breakdown.expressFee > 0)
-                  _buildSummaryRow('Express fee', '₹${breakdown.expressFee.toStringAsFixed(2)}'),
+                  _buildSummaryRow(tr('web.booking.express_fee'), '₹${breakdown.expressFee.toStringAsFixed(2)}'),
                 if (breakdown.discountAmount > 0)
                   _buildSummaryRow(
-                    'Promo Discount (${breakdown.appliedCouponCode ?? "Coupon"})',
+                    tr('web.booking.promo_discount', {'code': breakdown.appliedCouponCode ?? tr('web.booking.coupon')}),
                     '-₹${breakdown.discountAmount.toStringAsFixed(0)}',
                     isDiscount: true,
                   ),
-                _buildSummaryRow('Taxes & GST', '₹${breakdown.tax.toStringAsFixed(2)}'),
+                _buildSummaryRow(tr('web.booking.taxes_gst'), '₹${breakdown.tax.toStringAsFixed(2)}'),
                 const SizedBox(height: 8),
                 if (_quoteError != null)
                   Row(
@@ -2345,7 +2348,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                           if (_isExpress) setState(() => _selectedOption = 'Standard Service');
                           _loadQuote();
                         },
-                        child: Text(_isExpress ? 'Use standard service' : 'Try again'),
+                        child: Text(_isExpress ? tr('web.booking.use_standard_service') : tr('web.booking.try_again')),
                       ),
                     ],
                   ),
@@ -2359,12 +2362,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                   ),
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Grand Total',
+                              tr('web.booking.grand_total'),
                               style: TextStyle(
                                 color: Colors.white70,
                                 fontSize: 12,
@@ -2372,7 +2375,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                               ),
                             ),
                             Text(
-                              'Including all taxes and fees',
+                              tr('web.booking.including_all_taxes_and_fees'),
                               style: TextStyle(
                                 color: Colors.white54,
                                 fontSize: 10,
@@ -2412,7 +2415,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                       ),
-                      child: const Text('Back'),
+                      child: Text(tr('web.booking.back')),
                     ),
                     ElevatedButton.icon(
                       onPressed: _isSubmitting || _isQuoting ? null : _handleConfirmBooking,
@@ -2423,7 +2426,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                             )
                           : const Icon(Icons.check_circle_outline, size: 15),
-                      label: Text(_isSubmitting ? 'Confirming...' : 'Confirm & Request Specialist'),
+                      label: Text(_isSubmitting ? 'Confirming...' : tr('web.booking.confirm_request_specialist')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: FixKaroDesignSystem.brandOrange,
                         foregroundColor: Colors.white,
@@ -2498,13 +2501,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     child: const Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen, size: 44),
                   ),
                   const SizedBox(height: 18),
-                  const Text(
-                    'Booking Confirmed!',
+                  Text(
+                    tr('web.booking.booking_confirmed'),
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: FixKaroDesignSystem.brandNavy),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Your service request has been received by our dispatch team.',
+                  Text(
+                    tr('web.booking.your_service_request_has_been'),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 13),
                   ),
@@ -2521,7 +2524,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Booking ID', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
+                            Text(tr('booking_id'), style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Row(
@@ -2538,7 +2541,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                                     onTap: () {
                                       Clipboard.setData(ClipboardData(text: booking.displayReference));
                                       ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Booking ID copied to clipboard!')),
+                                        SnackBar(content: Text(tr('web.booking.booking_id_copied_to_clipboard'))),
                                       );
                                     },
                                     child: const Icon(Icons.copy_rounded, size: 14, color: FixKaroDesignSystem.mutedBrown),
@@ -2552,7 +2555,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Service', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
+                            Text(tr('web.booking.service'), style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
@@ -2568,11 +2571,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Scheduled Slot', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
+                            Text(tr('web.booking.scheduled_slot'), style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                '${booking.formattedDate} • ${booking.timeSlot}',
+                                tr('web.booking.text_2', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot}),
                                 textAlign: TextAlign.right,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600, fontSize: 12),
@@ -2584,11 +2587,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Payment', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
+                            Text(tr('web.booking.payment'), style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                '₹${booking.totalPrice.toStringAsFixed(2)} (${booking.paymentMethod})',
+                                tr('web.booking.text_3', {'totalPrice': booking.totalPrice.toStringAsFixed(2), 'paymentMethod': booking.paymentMethod}),
                                 textAlign: TextAlign.right,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600, fontSize: 12),
@@ -2600,15 +2603,15 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Status', style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
+                            Text(tr('web.booking.status'), style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12)),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
                                 color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: const Text(
-                                'CONFIRMED',
+                              child: Text(
+                                tr('web.booking.confirmed'),
                                 style: TextStyle(color: FixKaroDesignSystem.warningAmber, fontSize: 10, fontWeight: FontWeight.bold),
                               ),
                             ),
@@ -2634,7 +2637,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         }
                       },
                       icon: const Icon(Icons.navigation_rounded, size: 18),
-                      label: const Text('Track Live Booking Status', style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(tr('web.booking.track_live_booking_status'), style: TextStyle(fontWeight: FontWeight.bold)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: FixKaroDesignSystem.brandOrange,
                         foregroundColor: Colors.white,
@@ -2652,7 +2655,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     child: OutlinedButton.icon(
                       onPressed: () => widget.onBookingConfirmed?.call(booking),
                       icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                      label: const Text('View in My Bookings'),
+                      label: Text(tr('web.booking.view_in_my_bookings')),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: FixKaroDesignSystem.brandNavy,
                         side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -2669,7 +2672,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       );
                     },
                     icon: const Icon(Icons.description_outlined, size: 15, color: FixKaroDesignSystem.brandOrange),
-                    label: const Text('View receipt', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandOrange, fontWeight: FontWeight.w600)),
+                    label: Text(tr('web.booking.view_receipt'), style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandOrange, fontWeight: FontWeight.w600)),
                   ),
                 ],
               ),
@@ -2695,20 +2698,20 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             children: [
               const Icon(Icons.verified_rounded, color: FixKaroDesignSystem.successGreen, size: 18),
               const SizedBox(width: 6),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'FixKaro Service Guarantee',
+                  tr('web.booking.fixkaro_service_guarantee'),
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          _guaranteeRow(Icons.replay_rounded, '30-Day Service Warranty', 'Same issue recurs within 30 days? We return at no extra cost.'),
+          _guaranteeRow(Icons.replay_rounded, tr('web.booking.30_day_service_warranty'), tr('web.booking.same_issue_recurs_within_30')),
           const SizedBox(height: 8),
-          _guaranteeRow(Icons.badge_outlined, 'FixKaro Verified Technician', 'Background-checked, trained professional.'),
+          _guaranteeRow(Icons.badge_outlined, tr('web.booking.fixkaro_verified_technician'), tr('web.booking.background_checked_trained_professional')),
           const SizedBox(height: 8),
-          _guaranteeRow(Icons.thumb_up_alt_outlined, 'Satisfaction Promise', 'Not satisfied? We make it right.'),
+          _guaranteeRow(Icons.thumb_up_alt_outlined, tr('web.booking.satisfaction_promise'), tr('web.booking.not_satisfied_we_make_it')),
         ],
       ),
     );

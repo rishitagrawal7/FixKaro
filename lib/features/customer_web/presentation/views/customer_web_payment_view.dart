@@ -8,6 +8,7 @@ import '../../../../features/booking/domain/payment_model.dart';
 import '../../../customer/presentation/customer_invoice_view.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebPaymentView extends StatefulWidget {
   final BookingModel booking;
@@ -40,11 +41,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   String get _phaseLabel {
     switch (_phase) {
       case 'processing':
-        return 'Connecting to payment gateway...';
+        return tr('web.payment.connecting_to_payment_gateway');
       case 'verifying':
-        return 'Verifying with server...';
+        return tr('web.payment.verifying_with_server');
       default:
-        return 'Pay Now';
+        return tr('web.payment.pay_now');
     }
   }
 
@@ -108,14 +109,14 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
         setState(() {
           _phase = 'failure';
           _errorMessage = result.message ??
-              'Payment verification was declined. Please check your account and retry.';
+              tr('web.payment.payment_verification_was_declined_please');
         });
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _phase = 'failure';
-        _errorMessage = 'Payment gateway encountered a network timeout. Please retry safely.';
+        _errorMessage = tr('web.payment.payment_gateway_encountered_a_network');
       });
     }
   }
@@ -167,7 +168,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                       ],
                       Expanded(
                         child: Text(
-                          _isPaid ? 'Payment Receipt' : 'Invoice & Checkout',
+                          _isPaid ? tr('web.payment.payment_receipt') : tr('web.payment.invoice_checkout'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -189,13 +190,13 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                               color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.35),
                             ),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(Icons.check_circle_rounded, size: 12, color: FixKaroDesignSystem.successGreen),
                               SizedBox(width: 4),
                               Text(
-                                'PAID',
+                                tr('web.payment.paid'),
                                 style: TextStyle(
                                   color: FixKaroDesignSystem.successGreen,
                                   fontWeight: FontWeight.bold,
@@ -222,14 +223,14 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildRow('Booking ID', widget.booking.displayReference, isCopyable: true),
+                        _buildRow(tr('booking_id'), widget.booking.displayReference, isCopyable: true),
                         const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
-                        _buildRow('Service', widget.booking.service.name, icon: Icons.build_circle_outlined),
+                        _buildRow(tr('web.payment.service'), widget.booking.service.name, icon: Icons.build_circle_outlined),
                         const SizedBox(height: 6),
-                        _buildRow('Address', widget.booking.address.fullAddress, icon: Icons.location_on_outlined),
+                        _buildRow(tr('web.payment.address'), widget.booking.address.fullAddress, icon: Icons.location_on_outlined),
                         if (_transactionId != null) ...[
                           const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
-                          _buildRow('Transaction ID', _transactionId!, icon: Icons.verified_rounded, isSuccessColor: true),
+                          _buildRow(tr('web.payment.transaction_id'), _transactionId!, icon: Icons.verified_rounded, isSuccessColor: true),
                         ],
                       ],
                     ),
@@ -238,11 +239,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
 
                   // ── Cost Breakdown ──────────────────────────────────
                   Row(
-                    children: const [
+                    children: [
                       Icon(Icons.receipt_long_rounded, size: 16, color: FixKaroDesignSystem.brandOrange),
                       SizedBox(width: 8),
                       Text(
-                        'Cost Breakdown',
+                        tr('web.payment.cost_breakdown'),
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -270,24 +271,24 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildPriceRow('Service Base Fee', '₹${base.toStringAsFixed(2)}'),
+                            _buildPriceRow(tr('web.payment.service_base_fee'), '₹${base.toStringAsFixed(2)}'),
                             if (discount > 0)
-                              _buildPriceRow('Discount Applied', '-₹${discount.toStringAsFixed(2)}', isDiscount: true),
+                              _buildPriceRow(tr('web.payment.discount_applied'), '-₹${discount.toStringAsFixed(2)}', isDiscount: true),
                             if (fee > 0)
-                              _buildPriceRow('Express fee', '₹${fee.toStringAsFixed(2)}'),
-                            _buildPriceRow('Taxes & GST', '₹${tax.toStringAsFixed(2)}'),
+                              _buildPriceRow(tr('web.payment.express_fee'), '₹${fee.toStringAsFixed(2)}'),
+                            _buildPriceRow(tr('web.payment.taxes_gst'), '₹${tax.toStringAsFixed(2)}'),
                             if (widget.booking.extraWork > 0)
-                              _buildPriceRow('Extra work', '₹${widget.booking.extraWork.toStringAsFixed(2)}'),
+                              _buildPriceRow(tr('web.payment.extra_work'), '₹${widget.booking.extraWork.toStringAsFixed(2)}'),
                             const Divider(color: FixKaroDesignSystem.cardBorder, height: 22),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Expanded(
+                                Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Total Amount',
+                                        tr('web.payment.total_amount'),
                                         style: TextStyle(
                                           color: FixKaroDesignSystem.brandNavy,
                                           fontSize: 15,
@@ -295,7 +296,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                                         ),
                                       ),
                                       Text(
-                                        'Inclusive of all applicable taxes',
+                                        tr('web.payment.inclusive_of_all_applicable_taxes'),
                                         style: TextStyle(
                                           color: FixKaroDesignSystem.mutedBrown,
                                           fontSize: 11,
@@ -312,7 +313,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                                     border: Border.all(color: FixKaroDesignSystem.cardBorder),
                                   ),
                                   child: Text(
-                                    '₹${total.toStringAsFixed(2)}',
+                                    tr('web.payment.text', {'total': total.toStringAsFixed(2)}),
                                     style: const TextStyle(
                                       color: FixKaroDesignSystem.brandNavy,
                                       fontSize: 19,
@@ -332,8 +333,8 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
 
                   // ── Payment Methods Selection (when not paid) ───────
                   if (!_isPaid) ...[
-                    const Text(
-                      'Select Payment Method',
+                    Text(
+                      tr('web.payment.select_payment_method'),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -347,15 +348,15 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                           _buildPaymentMethodCard(
                             index: 0,
                             icon: Icons.flash_on_rounded,
-                            title: 'Instant Gateway',
-                            subtitle: 'UPI, Card, NetBanking',
+                            title: tr('web.payment.instant_gateway'),
+                            subtitle: tr('web.payment.upi_card_netbanking'),
                           ),
                           const SizedBox(height: 8),
                           _buildPaymentMethodCard(
                             index: 1,
                             icon: Icons.qr_code_2_rounded,
-                            title: 'UPI QR',
-                            subtitle: 'Desktop / Any App',
+                            title: tr('web.payment.upi_qr'),
+                            subtitle: tr('web.payment.desktop_any_app'),
                           ),
                         ],
                       )
@@ -366,8 +367,8 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                             child: _buildPaymentMethodCard(
                               index: 0,
                               icon: Icons.flash_on_rounded,
-                              title: 'Instant Gateway',
-                              subtitle: 'UPI, Card, NetBanking',
+                              title: tr('web.payment.instant_gateway'),
+                              subtitle: tr('web.payment.upi_card_netbanking'),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -375,8 +376,8 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                             child: _buildPaymentMethodCard(
                               index: 1,
                               icon: Icons.qr_code_2_rounded,
-                              title: 'UPI QR',
-                              subtitle: 'Desktop / Any App',
+                              title: tr('web.payment.upi_qr'),
+                              subtitle: tr('web.payment.desktop_any_app'),
                             ),
                           ),
                         ],
@@ -420,7 +421,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                             _errorMessage = null;
                           }),
                           icon: const Icon(Icons.refresh_rounded, size: 16),
-                          label: const Text('Retry Payment', style: TextStyle(fontWeight: FontWeight.bold)),
+                          label: Text(tr('web.payment.retry_payment'), style: TextStyle(fontWeight: FontWeight.bold)),
                           style: TextButton.styleFrom(foregroundColor: FixKaroDesignSystem.errorRose),
                         ),
                       ),
@@ -445,7 +446,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                             : const Icon(Icons.lock_outline_rounded, size: 18),
                         label: Text(_isProcessing
                             ? _phaseLabel
-                            : 'Pay ₹${(widget.booking.totalPrice > 0 ? widget.booking.totalPrice : (widget.booking.basePrice + widget.booking.serviceFee + widget.booking.tax)).toStringAsFixed(2)}'),
+                            : tr('web.payment.pay_amount', {'amount': (widget.booking.totalPrice > 0 ? widget.booking.totalPrice : (widget.booking.basePrice + widget.booking.serviceFee + widget.booking.tax)).toStringAsFixed(2)})),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: FixKaroDesignSystem.brandOrange,
                           foregroundColor: Colors.white,
@@ -459,12 +460,12 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                     const SizedBox(height: 14),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
+                      children: [
                         Icon(Icons.shield_outlined, size: 14, color: FixKaroDesignSystem.successGreen),
                         SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'Secured with 256-bit SSL encryption. Verified payment processing.',
+                            tr('web.payment.secured_with_256_bit_ssl'),
                             textAlign: TextAlign.center,
                             style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 10),
                           ),
@@ -483,7 +484,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm)),
                           elevation: 2,
                         ),
-                        child: const Text('Back to My Bookings', style: TextStyle(fontWeight: FontWeight.bold)),
+                        child: Text(tr('web.payment.back_to_my_bookings'), style: TextStyle(fontWeight: FontWeight.bold)),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -498,8 +499,8 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                           );
                         },
                         icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                        label: const Text(
-                          'View receipt',
+                        label: Text(
+                          tr('web.payment.view_receipt'),
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,
                         ),
@@ -638,7 +639,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                     onTap: () {
                       Clipboard.setData(ClipboardData(text: value));
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Copied to clipboard!')),
+                        SnackBar(content: Text(tr('web.payment.copied_to_clipboard'))),
                       );
                     },
                     child: const Icon(Icons.copy_rounded, size: 12, color: FixKaroDesignSystem.mutedBrown),

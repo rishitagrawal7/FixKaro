@@ -47,7 +47,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Performance & Quality Scorecard'),
+        title: Text(tr('worker.performance.performance_quality_scorecard')),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -70,8 +70,8 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                         const SizedBox(height: 4),
                         Text(
                           totalCompletedJobs > 0
-                              ? 'Completed $totalCompletedJobs jobs with $completionRate% success across $totalAssignedJobs assigned orders.'
-                              : 'Ready for dispatches! Accept upcoming jobs to build your quality scorecard.',
+                              ? tr('worker.performance.completed_totalcompletedjobs_jobs_with', {'totalCompletedJobs': totalCompletedJobs, 'completionRate': completionRate, 'totalAssignedJobs': totalAssignedJobs})
+                              : tr('worker.performance.ready_for_dispatches_accept'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
                         ),
@@ -81,7 +81,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                   const SizedBox(height: 16),
 
                   Text(
-                    'Operational KPIs',
+                    tr('worker.performance.operational_kpis'),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
@@ -92,7 +92,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                         child: _buildKpiCard(
                           title: FixKaroLocalization.tr('worker_kpi_acceptance'),
                           value: '${acceptanceRate.toStringAsFixed(1)}%',
-                          subtitle: 'Target: >90%',
+                          subtitle: tr('worker.performance.target_90'),
                           icon: Icons.check_circle_outline_rounded,
                           color: FixKaroDesignSystem.successGreen,
                         ),
@@ -102,7 +102,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                         child: _buildKpiCard(
                           title: FixKaroLocalization.tr('worker_kpi_completion'),
                           value: '${completionRate.toStringAsFixed(1)}%',
-                          subtitle: 'Target: >95%',
+                          subtitle: tr('worker.performance.target_95'),
                           icon: Icons.task_alt_rounded,
                           color: FixKaroDesignSystem.successGreen,
                         ),
@@ -116,7 +116,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                         child: _buildKpiCard(
                           title: FixKaroLocalization.tr('worker_kpi_ontime'),
                           value: '${onTimeRate.toStringAsFixed(1)}%',
-                          subtitle: 'Target: >90%',
+                          subtitle: tr('worker.performance.target_90'),
                           icon: Icons.timer_outlined,
                           color: FixKaroTheme.softFawn,
                         ),
@@ -126,7 +126,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                         child: _buildKpiCard(
                           title: FixKaroLocalization.tr('worker_kpi_csat'),
                           value: '${averageRating.toStringAsFixed(1)} ★',
-                          subtitle: '$totalReviews Customer Reviews',
+                          subtitle: tr('worker.performance.totalreviews_customer_reviews', {'totalReviews': totalReviews}),
                           icon: Icons.sentiment_satisfied_alt_rounded,
                           color: FixKaroTheme.softFawn,
                         ),
@@ -136,7 +136,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                   const SizedBox(height: 20),
 
                   Text(
-                    'Reliability & Cancellations',
+                    tr('worker.performance.reliability_cancellations'),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
@@ -146,17 +146,17 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildCancellationRow('Total Orders Assigned', totalAssignedJobs),
+                        _buildCancellationRow(tr('worker.performance.total_orders_assigned'), totalAssignedJobs),
                         const Divider(height: 16),
-                        _buildCancellationRow('Completed Services', totalCompletedJobs),
+                        _buildCancellationRow(tr('worker.performance.completed_services'), totalCompletedJobs),
                         const Divider(height: 16),
-                        _buildCancellationRow('Cancelled / Declined Jobs', totalCancelledJobs),
+                        _buildCancellationRow(tr('worker.performance.cancelled_declined_jobs'), totalCancelledJobs),
                       ],
                     ),
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    'Rating Breakdown',
+                    tr('worker.performance.rating_breakdown'),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
@@ -172,7 +172,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Row(
                             children: [
-                              SizedBox(width: 34, child: Text('$stars ★', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                              SizedBox(width: 34, child: Text(tr('worker.performance.stars', {'stars': stars}), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
                               Expanded(
                                 child: LinearProgressIndicator(
                                   value: ratio,
@@ -182,7 +182,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              SizedBox(width: 28, child: Text('$count', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12))),
+                              SizedBox(width: 28, child: Text(tr('worker.common.count', {'count': count}), textAlign: TextAlign.right, style: const TextStyle(fontSize: 12))),
                             ],
                           ),
                         );
@@ -192,13 +192,13 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                   const SizedBox(height: 20),
                   FixKaroSectionCard(
                     padding: const EdgeInsets.all(16),
-                    child: const Column(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Warning & Penalty Policy', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        Text(tr('worker.performance.warning_penalty_policy'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         SizedBox(height: 6),
-                        Text('• Cancelling an accepted job < 2 hrs before start may incur a cancellation fee.', style: TextStyle(fontSize: 12)),
-                        Text('• Keep acceptance > 85% and rating >= 4.2 ★ to avoid dispatch cooldowns.', style: TextStyle(fontSize: 12)),
+                        Text(tr('worker.performance.cancelling_an_accepted_job'), style: TextStyle(fontSize: 12)),
+                        Text(tr('worker.performance.keep_acceptance_85_and'), style: TextStyle(fontSize: 12)),
                       ],
                     ),
                   ),
@@ -242,7 +242,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-        Text('$count', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        Text(tr('worker.common.count', {'count': count}), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
       ],
     );
   }

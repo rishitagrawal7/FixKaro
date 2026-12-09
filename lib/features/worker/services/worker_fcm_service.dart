@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../app.dart';
 import '../data/worker_repository.dart';
 import '../presentation/worker_task_details_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 enum WorkerNotificationTarget {
   jobDetails,
@@ -181,7 +182,7 @@ class WorkerFcmService {
           behavior: SnackBarBehavior.floating,
           action: route.jobId != null
               ? SnackBarAction(
-                  label: 'View',
+                  label: tr('worker.fcm_service.view'),
                   onPressed: () => navigateToJob(route.jobId!),
                 )
               : null,
