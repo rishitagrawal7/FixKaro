@@ -1,4 +1,5 @@
 export const EXPECTED_LOCAL_DEV_DB = 'fixkaro_test_b';
+export const ALLOWED_LOCAL_DEV_DBS = ['fixkaro_test_b', 'fixkaro_test_admin'];
 
 export interface SafeDevEnvOptions {
   allowedDbNames?: string[];
@@ -34,7 +35,7 @@ export function assertSafeLocalDevEnvironment(options?: SafeDevEnvOptions): {
     throw new Error('SAFETY GUARD: DATABASE_URL is not a valid PostgreSQL URL.');
   }
 
-  const allowed = (options?.allowedDbNames ?? [EXPECTED_LOCAL_DEV_DB]).map((d) =>
+  const allowed = (options?.allowedDbNames ?? ALLOWED_LOCAL_DEV_DBS).map((d) =>
     d.toLowerCase()
   );
   if (!allowed.includes(dbName)) {

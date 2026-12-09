@@ -2,7 +2,14 @@
 import 'package:fixkaro_app/core/network/api_client.dart';
 
 abstract class AdminBaseRepository {
+  static VoidCallback? onSessionExpired;
   final ApiClient apiClient = ApiClient();
+
+  void checkSessionExpiry(Object error) {
+    if (error is ApiException && error.statusCode == 401) {
+      onSessionExpired?.call();
+    }
+  }
 
   /// Standard unwrapping of ApiClient results:
   /// Extracts `List<Map<String, dynamic>>` whether returned directly or as `body['data']`.
@@ -67,6 +74,7 @@ abstract class AdminBaseRepository {
       final res = await apiClient.get(fullUrl);
       return unwrapList(res);
     } catch (e) {
+      checkSessionExpiry(e);
       debugPrint('AdminBaseRepository: fetchResourceList failed for $endpointUrl: $e');
       rethrow;
     }
@@ -83,6 +91,7 @@ abstract class AdminBaseRepository {
       if (map != null) return map;
       throw Exception('Invalid server response format');
     } catch (e) {
+      checkSessionExpiry(e);
       debugPrint('AdminBaseRepository: createResource failed for $endpointUrl: $e');
       rethrow;
     }
@@ -99,6 +108,7 @@ abstract class AdminBaseRepository {
       if (map != null) return map;
       throw Exception('Invalid server response format');
     } catch (e) {
+      checkSessionExpiry(e);
       debugPrint('AdminBaseRepository: updateResource failed for $endpointUrl: $e');
       rethrow;
     }

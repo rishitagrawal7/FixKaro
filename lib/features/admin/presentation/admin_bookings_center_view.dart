@@ -275,10 +275,17 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       dropdownColor: const Color(0xFF0F172A),
                       style: const TextStyle(color: Colors.white),
                       items: filtered
-                          .map((w) => DropdownMenuItem<String>(
-                                value: w['id']?.toString(),
-                                child: Text('${w['fullName'] ?? 'Worker'} (${w['tier'] ?? 'BRONZE'})'),
-                              ))
+                          .map((w) {
+                            final reason = w['reasonLabel']?.toString() ?? '';
+                            final suffix = reason.isNotEmpty ? ' — $reason' : '';
+                            return DropdownMenuItem<String>(
+                              value: w['id']?.toString(),
+                              child: Text(
+                                '${w['fullName'] ?? 'Worker'} (${w['tier'] ?? 'BRONZE'})$suffix',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          })
                           .toList(),
                       onChanged: (v) => setD(() => selectedWorkerId = v),
                     ),
@@ -519,157 +526,290 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
 
   void _showDetailDrawer(Map<String, dynamic> booking) {
     final noteCtrl = TextEditingController();
+    Map<String, dynamic> detail = Map<String, dynamic>.from(booking);
+    bool loadingDetail = true;
+    bool fetchedOnce = false;
+
     showDialog(
       context: context,
-      builder: (ctx) => DefaultTabController(
-        length: 9,
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF1E293B),
-          title: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Booking ${booking['bookingReference'] ?? booking['id'] ?? ''}',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  overflow: TextOverflow.ellipsis,
-                ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          if (!fetchedOnce) {
+            fetchedOnce = true;
+            final id = booking['id']?.toString() ?? '';
+            if (id.isNotEmpty) {
+              _repository.fetchBookingDetails(id).then((res) {
+                if (ctx.mounted) {
+                  setD(() {
+                    detail = {...booking, ...res};
+                    loadingDetail = false;
+                  });
+                }
+              }).catchError((_) {
+                if (ctx.mounted) setD(() => loadingDetail = false);
+              });
+            } else {
+              loadingDetail = false;
+            }
+          }
+
+          final timelines = (detail['timelineEntries'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+          final proofs = (detail['jobProofs'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+          final notes = (detail['internalNotes'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+          final audits = (detail['auditLogs'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+          final money = detail['moneyBreakdown'] as Map<String, dynamic>? ?? {};
+          final assignedWorker = detail['assignedWorker'] as Map<String, dynamic>?;
+
+          return DefaultTabController(
+            length: 9,
+            child: AlertDialog(
+              backgroundColor: const Color(0xFF1E293B),
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Booking ${detail['bookingReference'] ?? detail['id'] ?? ''}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (loadingDetail)
+                    const Padding(
+                      padding: EdgeInsets.only(right: 8),
+                      child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white70),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
               ),
-              IconButton(
-                icon: const Icon(Icons.close, color: Colors.white70),
-                onPressed: () => Navigator.pop(ctx),
-              ),
-            ],
-          ),
-          content: SizedBox(
-            width: MediaQuery.of(context).size.width > 760 ? 700 : MediaQuery.of(context).size.width * 0.85,
-            height: 460,
-            child: Column(
-              children: [
-                const TabBar(
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  labelColor: Color(0xFF38BDF8),
-                  unselectedLabelColor: Colors.white60,
-                  tabs: [
-                    Tab(text: 'Overview'),
-                    Tab(text: 'Timeline'),
-                    Tab(text: 'Money'),
-                    Tab(text: 'Customer'),
-                    Tab(text: 'Worker'),
-                    Tab(text: 'Chat'),
-                    Tab(text: 'Photos'),
-                    Tab(text: 'Notes'),
-                    Tab(text: 'Audit'),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      ListView(
+              content: SizedBox(
+                width: MediaQuery.of(context).size.width > 760 ? 700 : MediaQuery.of(context).size.width * 0.85,
+                height: 460,
+                child: Column(
+                  children: [
+                    const TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      labelColor: Color(0xFF38BDF8),
+                      unselectedLabelColor: Colors.white60,
+                      tabs: [
+                        Tab(text: 'Overview'),
+                        Tab(text: 'Timeline'),
+                        Tab(text: 'Money'),
+                        Tab(text: 'Customer'),
+                        Tab(text: 'Worker'),
+                        Tab(text: 'Chat'),
+                        Tab(text: 'Photos'),
+                        Tab(text: 'Notes'),
+                        Tab(text: 'Audit'),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: TabBarView(
                         children: [
-                          Text('Status: ${booking['status'] ?? 'CREATED'}', style: const TextStyle(color: Colors.white)),
-                          Text('Source: ${booking['source'] ?? 'APP'}', style: const TextStyle(color: Colors.white70)),
-                          Text('Scheduled: ${booking['scheduledStartTime'] ?? 'N/A'}', style: const TextStyle(color: Colors.white70)),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                          ListView(
                             children: [
-                              ElevatedButton(onPressed: () => _showReassignDialog(booking), child: const Text('Reassign')),
-                              ElevatedButton(
-                                onPressed: () => _showSimpleReasonAction(
-                                  booking,
-                                  title: 'Reschedule (+2h)',
-                                  onSubmit: (r) => _repository.rescheduleBooking(booking['id'].toString(), {
-                                    'newScheduledStartTime': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
-                                    'reason': r,
-                                  }),
-                                ),
-                                child: const Text('Reschedule'),
-                              ),
-                              ElevatedButton(onPressed: () => _showCancelDialog(booking), child: const Text('Cancel')),
-                              ElevatedButton(
-                                onPressed: () => _showSimpleReasonAction(
-                                  booking,
-                                  title: 'Mark Paid',
-                                  onSubmit: (r) => _repository.markPaid(booking['id'].toString(), r, 'paid_${booking['id']}_${DateTime.now().millisecondsSinceEpoch}'),
-                                ),
-                                child: const Text('Mark Paid'),
-                              ),
-                              ElevatedButton(
-                                onPressed: () => _showSimpleReasonAction(
-                                  booking,
-                                  title: 'Redo Job',
-                                  onSubmit: (r) => _repository.redoBooking(booking['id'].toString(), r),
-                                ),
-                                child: const Text('Redo Job'),
-                              ),
-                              ElevatedButton(
-                                onPressed: () => _showSimpleReasonAction(
-                                  booking,
-                                  title: 'Escalate to Dispute',
-                                  onSubmit: (r) => _repository.escalateBooking(booking['id'].toString(), r),
-                                ),
-                                child: const Text('Escalate'),
+                              Text('Status: ${detail['status'] ?? 'CREATED'}', style: const TextStyle(color: Colors.white)),
+                              Text('Source: ${detail['source'] ?? 'APP'}', style: const TextStyle(color: Colors.white70)),
+                              Text('Scheduled: ${detail['scheduledStartTime'] ?? 'N/A'}', style: const TextStyle(color: Colors.white70)),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ElevatedButton(onPressed: () => _showReassignDialog(detail), child: const Text('Reassign')),
+                                  ElevatedButton(
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Reschedule (+2h)',
+                                      onSubmit: (r) => _repository.rescheduleBooking(detail['id'].toString(), {
+                                        'newScheduledStartTime': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
+                                        'reason': r,
+                                      }),
+                                    ),
+                                    child: const Text('Reschedule'),
+                                  ),
+                                  ElevatedButton(onPressed: () => _showCancelDialog(detail), child: const Text('Cancel')),
+                                  ElevatedButton(
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Mark Paid',
+                                      onSubmit: (r) => _repository.markPaid(detail['id'].toString(), r, 'paid_${detail['id']}_${DateTime.now().millisecondsSinceEpoch}'),
+                                    ),
+                                    child: const Text('Mark Paid'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Redo Job',
+                                      onSubmit: (r) => _repository.redoBooking(detail['id'].toString(), r),
+                                    ),
+                                    child: const Text('Redo Job'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Escalate to Dispute',
+                                      onSubmit: (r) => _repository.escalateBooking(detail['id'].toString(), r),
+                                    ),
+                                    child: const Text('Escalate'),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                      const Center(child: Text('Status timeline with actor attribution', style: TextStyle(color: Colors.white70))),
-                      ListView(
-                        children: [
-                          Text('Subtotal: Rs ${booking['subtotalRupees'] ?? 0}', style: const TextStyle(color: Colors.white)),
-                          Text('Discount: Rs ${booking['discountRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
-                          Text('GST / Tax: Rs ${booking['taxRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
-                          Text('Total Paid: Rs ${booking['totalRupees'] ?? 0}', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                      ListView(
-                        children: [
-                          Text('Customer: ${(booking['customer'] as Map?)?['fullName'] ?? 'Customer'}', style: const TextStyle(color: Colors.white)),
-                          Text('Address: ${(booking['address'] as Map?)?['city'] ?? ''} ${(booking['address'] as Map?)?['pincode'] ?? ''}', style: const TextStyle(color: Colors.white70)),
-                        ],
-                      ),
-                      ListView(
-                        children: [
-                          Text('Worker ID: ${booking['workerId'] ?? 'Unassigned'}', style: const TextStyle(color: Colors.white)),
-                        ],
-                      ),
-                      const Center(child: Text('Read-only chat moderation log', style: TextStyle(color: Colors.white70))),
-                      const Center(child: Text('Job start & completion proof photos', style: TextStyle(color: Colors.white70))),
-                      Column(
-                        children: [
-                          TextField(
-                            controller: noteCtrl,
-                            style: const TextStyle(color: Colors.white),
-                            decoration: const InputDecoration(labelText: 'Internal Note', labelStyle: TextStyle(color: Colors.white70)),
+                          timelines.isEmpty
+                              ? const Center(child: Text('No status timeline entries yet.', style: TextStyle(color: Colors.white60)))
+                              : ListView.builder(
+                                  itemCount: timelines.length,
+                                  itemBuilder: (_, i) {
+                                    final t = timelines[i];
+                                    return ListTile(
+                                      dense: true,
+                                      leading: const Icon(Icons.timeline, color: Color(0xFF38BDF8), size: 18),
+                                      title: Text('${t['status'] ?? t['event'] ?? 'Update'}', style: const TextStyle(color: Colors.white)),
+                                      subtitle: Text('${t['notes'] ?? ''} • ${t['createdAt'] ?? ''}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                                    );
+                                  },
+                                ),
+                          ListView(
+                            children: [
+                              Text('Subtotal: Rs ${money['subtotalRupees'] ?? detail['subtotalRupees'] ?? 0}', style: const TextStyle(color: Colors.white)),
+                              Text('Discount: Rs ${money['discountRupees'] ?? detail['discountRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
+                              Text('GST / Tax: Rs ${money['taxRupees'] ?? detail['taxRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
+                              Text('Total Paid: Rs ${money['totalRupees'] ?? detail['totalRupees'] ?? 0}', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ElevatedButton.icon(
+                                    icon: const Icon(Icons.undo, size: 16),
+                                    label: const Text('Refund / Cancel'),
+                                    onPressed: () {
+                                      Navigator.pop(ctx);
+                                      _showCancelDialog(detail);
+                                    },
+                                  ),
+                                  OutlinedButton.icon(
+                                    icon: const Icon(Icons.price_change, size: 16),
+                                    label: const Text('Price Adjust / Credit'),
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Credit / Price Adjust',
+                                      onSubmit: (r) => _repository.adjustPrice(detail['id'].toString(), {
+                                        'newTotalPaise': ((detail['totalPaise'] as num?)?.toInt() ?? 0),
+                                        'reason': r,
+                                      }),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 8),
-                          ElevatedButton(
-                            onPressed: () async {
-                              if (noteCtrl.text.trim().isEmpty) return;
-                              try {
-                                await _repository.addNote(booking['id'].toString(), noteCtrl.text.trim());
-                                noteCtrl.clear();
-                                _toast('Note added');
-                              } catch (e) {
-                                _toast('Error: $e', isError: true);
-                              }
-                            },
-                            child: const Text('Save Internal Note'),
+                          ListView(
+                            children: [
+                              Text('Customer: ${(detail['customer'] as Map?)?['fullName'] ?? 'Customer'}', style: const TextStyle(color: Colors.white)),
+                              Text('Address: ${(detail['address'] as Map?)?['houseFlat'] ?? ''} ${(detail['address'] as Map?)?['streetArea'] ?? ''} ${(detail['address'] as Map?)?['city'] ?? ''} ${(detail['address'] as Map?)?['pincode'] ?? ''}', style: const TextStyle(color: Colors.white70)),
+                            ],
                           ),
+                          ListView(
+                            children: [
+                              Text('Worker: ${assignedWorker?['fullName'] ?? detail['workerId'] ?? 'Unassigned'}', style: const TextStyle(color: Colors.white)),
+                              if (assignedWorker != null)
+                                Text('Tier: ${assignedWorker['tier'] ?? 'BRONZE'} • Rating: ${assignedWorker['ratingAvg'] ?? 0}', style: const TextStyle(color: Colors.white70)),
+                            ],
+                          ),
+                          const Center(child: Text('Read-only chat moderation log', style: TextStyle(color: Colors.white70))),
+                          proofs.isEmpty
+                              ? const Center(child: Text('No job start/completion proof photos uploaded yet.', style: TextStyle(color: Colors.white60)))
+                              : ListView.builder(
+                                  itemCount: proofs.length,
+                                  itemBuilder: (_, i) {
+                                    final p = proofs[i];
+                                    return ListTile(
+                                      leading: const Icon(Icons.photo_camera, color: Colors.amberAccent),
+                                      title: Text('${p['proofType'] ?? 'PHOTO'}', style: const TextStyle(color: Colors.white)),
+                                      subtitle: Text('${p['fileUrl'] ?? ''}', style: const TextStyle(color: Colors.white60, fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                    );
+                                  },
+                                ),
+                          Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: noteCtrl,
+                                      style: const TextStyle(color: Colors.white),
+                                      decoration: const InputDecoration(labelText: 'Internal Note', labelStyle: TextStyle(color: Colors.white70)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  ElevatedButton(
+                                    onPressed: () async {
+                                      final txt = noteCtrl.text.trim();
+                                      if (txt.isEmpty) return;
+                                      try {
+                                        final created = await _repository.addNote(detail['id'].toString(), txt);
+                                        noteCtrl.clear();
+                                        if (ctx.mounted) {
+                                          setD(() {
+                                            detail['internalNotes'] = [created, ...notes];
+                                          });
+                                        }
+                                        _toast('Note added');
+                                      } catch (e) {
+                                        _toast('Error: $e', isError: true);
+                                      }
+                                    },
+                                    child: const Text('Save'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Expanded(
+                                child: notes.isEmpty
+                                    ? const Center(child: Text('No internal notes yet.', style: TextStyle(color: Colors.white60)))
+                                    : ListView.builder(
+                                        itemCount: notes.length,
+                                        itemBuilder: (_, i) {
+                                          final n = notes[i];
+                                          return ListTile(
+                                            dense: true,
+                                            title: Text('${n['note'] ?? ''}', style: const TextStyle(color: Colors.white)),
+                                            subtitle: Text('${n['createdAt'] ?? ''}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                                          );
+                                        },
+                                      ),
+                              ),
+                            ],
+                          ),
+                          audits.isEmpty
+                              ? const Center(child: Text('No audit log entries yet.', style: TextStyle(color: Colors.white60)))
+                              : ListView.builder(
+                                  itemCount: audits.length,
+                                  itemBuilder: (_, i) {
+                                    final a = audits[i];
+                                    return ListTile(
+                                      dense: true,
+                                      title: Text('${a['action'] ?? 'ACTION'}', style: const TextStyle(color: Colors.white)),
+                                      subtitle: Text('Actor: ${a['actorId'] ?? 'system'} • ${a['createdAt'] ?? ''}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                                    );
+                                  },
+                                ),
                         ],
                       ),
-                      const Center(child: Text('Audit trail (actor name, old/new values)', style: TextStyle(color: Colors.white70))),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
