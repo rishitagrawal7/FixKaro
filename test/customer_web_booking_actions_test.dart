@@ -36,4 +36,16 @@ void main() {
       expect(find.text(tr('web.booking_details.doorstep_verification_pin')), code ? findsOneWidget : findsNothing);
     });
   }
+
+  testWidgets('the cancel dialog states the fee rule and the booking reference, readable by screen readers', (tester) async {
+    final handle = tester.ensureSemantics();
+    await show(tester, 'CONFIRMED');
+    await tester.tap(find.text(tr('cancel_booking')).last);
+    await tester.pumpAndSettle();
+    final booking = withStatus('CONFIRMED');
+    expect(find.bySemanticsLabel(RegExp(RegExp.escape(booking.cancellationNotice))), findsOneWidget);
+    expect(find.textContaining(booking.bookingReference!), findsWidgets);
+    expect(find.textContaining(booking.id), findsNothing);
+    handle.dispose();
+  });
 }

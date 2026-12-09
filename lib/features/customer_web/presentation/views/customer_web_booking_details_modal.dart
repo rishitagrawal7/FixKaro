@@ -190,7 +190,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      tr('web.booking_details.are_you_sure_you_want', {'bookingId': _booking.id}),
+                      tr('web.booking_details.are_you_sure_you_want', {'bookingId': _booking.bookingReference ?? _booking.id}),
                       style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.4),
                     ),
                     const SizedBox(height: 16),
@@ -242,8 +242,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                     const SizedBox(height: 16),
                     Text(_booking.cancellationNotice, style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         TextButton(
                           onPressed: _isCancelling ? null : () => Navigator.of(dialogCtx).pop(),
@@ -424,7 +426,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      tr('web.booking_details.choose_a_convenient_date_and', {'bookingId': _booking.id}),
+                      tr('web.booking_details.choose_a_convenient_date_and', {'bookingId': _booking.bookingReference ?? _booking.id}),
                       style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.4),
                     ),
                     const SizedBox(height: 16),
