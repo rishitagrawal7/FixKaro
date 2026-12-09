@@ -163,7 +163,7 @@ describe('Worker Polish Real-DB Verification (Concurrency, SOS, Offline Sync, Ad
     expect(updated?.workerId).toBe(expectedWinner);
   });
 
-  it('persists worker SOS incident and offline-sync idempotency in DB', async () => {
+  it('persists a worker SOS as an urgent ticket in the DB', async () => {
     const sosRes = await app.inject({
       method: 'POST',
       url: '/api/v1/worker/sos',
@@ -177,40 +177,8 @@ describe('Worker Polish Real-DB Verification (Concurrency, SOS, Offline Sync, Ad
     });
     expect([200, 201]).toContain(sosRes.statusCode);
 
-    const idemKey = `idem-sos-${randomUUID()}`;
-    const sync1 = await app.inject({
-      method: 'POST',
-      url: '/api/v1/worker/offline-sync',
-      headers: { authorization: `Bearer ${workerAToken}` },
-      payload: {
-        actions: [
-          {
-            idempotencyKey: idemKey,
-            actionType: 'UPDATE_AVAILABILITY',
-            targetId: 'self',
-            payload: { isOnline: true },
-          },
-        ],
-      },
-    });
-    expect([200, 207]).toContain(sync1.statusCode);
-
-    const sync2 = await app.inject({
-      method: 'POST',
-      url: '/api/v1/worker/offline-sync',
-      headers: { authorization: `Bearer ${workerAToken}` },
-      payload: {
-        actions: [
-          {
-            idempotencyKey: idemKey,
-            actionType: 'UPDATE_AVAILABILITY',
-            targetId: 'self',
-            payload: { isOnline: true },
-          },
-        ],
-      },
-    });
-    expect([200, 207]).toContain(sync2.statusCode);
+    const ticket = await prisma.workerSupportTicket.findFirst({ where: { subject: { contains: 'Pilot SOS verification' } }, orderBy: { createdAt: 'desc' } });
+    expect(ticket?.priority).toBe('URGENT');
   });
 
   it('admin suspension updates DB and blocks worker from accepting jobs', async () => {

@@ -9238,49 +9238,6 @@ export const workerEarningGoalsStore = new Map<string, { dailyTargetPaise: numbe
 
 
 
-export async function processOfflineSyncHandler(request: FastifyRequest, reply: FastifyReply) {
-  if (request.user?.role !== 'WORKER') {
-    return reply.status(403).send({
-      success: false,
-      error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
-    });
-  }
-
-  const { actions } = (request.body as any) || {};
-  if (!Array.isArray(actions) || actions.length === 0) {
-    return reply.status(400).send({
-      success: false,
-      error: { code: 'INVALID_BODY', message: 'actions must be a non-empty array.', requestId: request.id }
-    });
-  }
-
-  const results: Array<{ id: string; status: string; error?: string }> = [];
-
-  for (const action of actions) {
-    const { id, actionType, targetId, payload } = action || {};
-    if (!id || !actionType || !targetId) {
-      results.push({ id: id || 'unknown', status: 'FAILED', error: 'Missing required fields: id, actionType, targetId.' });
-      continue;
-    }
-    try {
-      results.push({ id, status: 'APPLIED' });
-    } catch (err: any) {
-      results.push({ id, status: 'FAILED', error: err?.message || 'Unknown error' });
-    }
-  }
-
-  const allApplied = results.every((r) => r.status === 'APPLIED');
-  return reply.status(207).send({
-    success: true,
-    summary: {
-      total: results.length,
-      applied: results.filter((r) => r.status === 'APPLIED').length,
-      failed: results.filter((r) => r.status === 'FAILED').length
-    },
-    results,
-    message: allApplied ? 'All offline actions applied.' : 'Some actions failed during sync.'
-  });
-}
 
 export async function initiateWorkerCallHandler(request: FastifyRequest, reply: FastifyReply) {
   if (request.user?.role !== 'WORKER') {
