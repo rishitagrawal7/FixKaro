@@ -3,6 +3,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { getEnv } from '../config/env.js';
+
+/** Where local development keeps uploads when Firebase Storage is not configured. */
+export const DEV_UPLOADS_DIR = path.resolve(os.tmpdir(), 'fixkaro-dev-uploads');
 import { getGoogleAccessToken, getServiceAccount } from './google-auth.service.js';
 
 export class StorageNotConfiguredError extends Error {}
@@ -22,7 +25,7 @@ export async function storeFile(objectPath: string, bytes: Buffer, contentType: 
       throw new StorageNotConfiguredError('Firebase Storage is not configured');
     }
     const safeRel = objectPath.replace(/^\/+/, '');
-    const target = path.resolve(os.tmpdir(), 'fixkaro-dev-uploads', safeRel);
+    const target = path.resolve(DEV_UPLOADS_DIR, safeRel);
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, bytes);
     return `http://127.0.0.1:${env.PORT}/dev/uploads/${safeRel}`;

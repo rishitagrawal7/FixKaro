@@ -35,7 +35,7 @@ import { setCustomerFavoritesPrismaClient } from './controllers/customer-favorit
 import { customerSupportRoutes } from './routes/customer-support.routes.js';
 import { setCustomerSupportPrismaClient } from './controllers/customer-support.controller.js';
 import { logUnexpectedError } from './services/observability.service.js';
-import { devOtpRoutes } from './routes/dev.routes.js';
+import { devOtpRoutes, devUploadRoutes } from './routes/dev.routes.js';
 import { checkOperationalGate, isFeatureEnabled } from './services/feature-flag.service.js';
 import { matchAdminModuleFlag } from './config/admin-module-flags.js';
 
@@ -309,6 +309,9 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
   // This conditional is evaluated at buildApp() time — the routes are never registered in production.
   if (env.NODE_ENV !== 'production') {
     app.register(devOtpRoutes);
+  }
+  if (env.NODE_ENV === 'development') {
+    app.register(devUploadRoutes);
   }
 
   const registeredRoutes: Array<{ method: string; url: string }> = [];
