@@ -4,6 +4,12 @@
 
 const workerStrings = <String, Map<String, String>>{
   'en': {
+    'worker.profile.field_phone': 'Phone',
+    'worker.profile.field_email': 'Email',
+    'worker.profile.field_address': 'Address',
+    'worker.profile.field_city': 'City',
+    'worker.profile.field_pincode': 'Pincode',
+    'worker.task_details.view_receipt': 'View receipt',
     'worker.task_details.could_not_reach_server': 'Could not reach FixKaro. Check your internet and try again.',
     'worker.task_details.confirm_completion_photos': 'Confirm completion ({count} photos)',
     'worker.gps.standby': 'GPS standby',
@@ -830,6 +836,12 @@ const workerStrings = <String, Map<String, String>>{
     'worker.task_details.customer_notes': 'Customer\'s notes',
   },
   'hi': {
+    'worker.profile.field_phone': 'फ़ोन',
+    'worker.profile.field_email': 'ईमेल',
+    'worker.profile.field_address': 'पता',
+    'worker.profile.field_city': 'शहर',
+    'worker.profile.field_pincode': 'पिनकोड',
+    'worker.task_details.view_receipt': 'रसीद देखें',
     'worker.task_details.could_not_reach_server': 'FixKaro से संपर्क नहीं हो पाया। इंटरनेट जांचें और फिर से कोशिश करें।',
     'worker.task_details.confirm_completion_photos': 'काम पूरा करें ({count} फ़ोटो)',
     'worker.gps.standby': 'GPS तैयार',

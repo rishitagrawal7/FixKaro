@@ -347,7 +347,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           _buildInfoRow(
             context,
             Icons.phone_rounded,
-            'Phone',
+            tr('worker.profile.field_phone'),
             profile.phone,
             onAdd: () => _showEditProfileSheet(context, profile, repository),
           ),
@@ -355,7 +355,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           _buildInfoRow(
             context,
             Icons.email_rounded,
-            'Email',
+            tr('worker.profile.field_email'),
             profile.email,
             onAdd: () => _showEditProfileSheet(context, profile, repository),
           ),
@@ -363,7 +363,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           _buildInfoRow(
             context,
             Icons.location_on_outlined,
-            'Address',
+            tr('worker.profile.field_address'),
             profile.address,
             onAdd: () => _showEditProfileSheet(context, profile, repository),
           ),
@@ -371,7 +371,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           _buildInfoRow(
             context,
             Icons.location_city_rounded,
-            'City',
+            tr('worker.profile.field_city'),
             profile.currentCity,
             onAdd: () => _showEditProfileSheet(context, profile, repository),
           ),
@@ -379,7 +379,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           _buildInfoRow(
             context,
             Icons.pin_drop_outlined,
-            'Pincode',
+            tr('worker.profile.field_pincode'),
             profile.pincode,
             onAdd: () => _showEditProfileSheet(context, profile, repository),
           ),

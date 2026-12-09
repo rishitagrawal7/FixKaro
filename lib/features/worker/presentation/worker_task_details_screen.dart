@@ -12,6 +12,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
+import 'worker_job_receipt_screen.dart';
 import 'worker_job_chat_screen.dart';
 import 'worker_extra_work_quotes_screen.dart';
 import 'worker_material_requests_screen.dart';
@@ -1216,6 +1217,14 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 if (task.status == WorkerTaskStatus.completed) ...[
                   _buildWorkflowButtons(context, task),
                   const SizedBox(height: 8),
+                  TextButton.icon(
+                    key: const Key('view_receipt_button'),
+                    icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                    label: Text(tr('worker.task_details.view_receipt')),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => WorkerJobReceiptScreen(bookingId: task.id)),
+                    ),
+                  ),
                 ],
                 Row(
               mainAxisAlignment: MainAxisAlignment.center,
