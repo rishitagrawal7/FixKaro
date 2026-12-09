@@ -801,17 +801,24 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
+                    // A report goes to support; it never takes the worker off the job
                     final notes = notesController.text.trim();
-                    _repository.rejectTask(
-                      task.id,
-                      '[FIELD ISSUE: $selectedIssue] ${notes.isNotEmpty ? notes : 'Reported by technician'}',
+                    final messenger = ScaffoldMessenger.of(context);
+                    final ticket = await _repository.createSupportTicket(
+                      category: 'JOB_ISSUE',
+                      priority: 'HIGH',
+                      bookingId: task.id,
+                      subject: 'Field issue: $selectedIssue (${task.taskNumber})',
+                      description: notes.isNotEmpty ? notes : selectedIssue,
                     );
-                    Navigator.of(bottomCtx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    if (bottomCtx.mounted) Navigator.of(bottomCtx).pop();
+                    messenger.showSnackBar(
                       SnackBar(
-                        content: Text(tr('worker.task_details.issue_reported_for_task', {'taskNumber': task.taskNumber})),
-                        backgroundColor: FixKaroDesignSystem.warningAmber,
+                        content: Text(ticket != null
+                            ? tr('worker.task_details.issue_reported_for_task', {'taskNumber': task.taskNumber})
+                            : tr('worker.task_details.could_not_reach_server')),
+                        backgroundColor: ticket != null ? FixKaroDesignSystem.warningAmber : FixKaroDesignSystem.errorRose,
                       ),
                     );
                   },
@@ -1292,7 +1299,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                           } else {
                             messenger.showSnackBar(
                               SnackBar(
-                                content: Text(_repository.lastAcceptError ?? 'This job was taken by another worker.'),
+                                content: Text(_repository.lastAcceptError ?? tr('worker.task_details.could_not_reach_server')),
                                 backgroundColor: FixKaroDesignSystem.errorRose,
                               ),
                             );
@@ -1674,10 +1681,19 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         setSheetState(() => isSubmitting = true);
                         try {
                           final reason = reasonController.text.trim();
-                          await _repository.rejectTask(
+                          final declined = await _repository.rejectTask(
                             task.id,
                             reason.isNotEmpty ? reason : 'Declined by specialist',
                           );
+                          if (!declined) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                content: Text(_repository.lastActionError ?? tr('worker.task_details.could_not_reach_server')),
+                                backgroundColor: FixKaroDesignSystem.errorRose,
+                              ));
+                            }
+                            return;
+                          }
                           if (bottomCtx.mounted) {
                             Navigator.of(bottomCtx).pop();
                           }

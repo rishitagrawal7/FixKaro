@@ -4,6 +4,7 @@
 
 const workerStrings = <String, Map<String, String>>{
   'en': {
+    'worker.task_details.could_not_reach_server': 'Could not reach FixKaro. Check your internet and try again.',
     'worker.task_details.confirm_completion_photos': 'Confirm completion ({count} photos)',
     'worker.gps.standby': 'GPS standby',
     'worker.gps.requesting_permission': 'Asking for location permission...',
@@ -831,6 +832,7 @@ const workerStrings = <String, Map<String, String>>{
     'worker.task_details.customer_notes': 'Customer\'s notes',
   },
   'hi': {
+    'worker.task_details.could_not_reach_server': 'FixKaro से संपर्क नहीं हो पाया। इंटरनेट जांचें और फिर से कोशिश करें।',
     'worker.task_details.confirm_completion_photos': 'काम पूरा करें ({count} फ़ोटो)',
     'worker.gps.standby': 'GPS तैयार',
     'worker.gps.requesting_permission': 'लोकेशन की अनुमति मांगी जा रही है...',

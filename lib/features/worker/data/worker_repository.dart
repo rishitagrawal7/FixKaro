@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/services/localization_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -28,10 +29,13 @@ class WorkerRepository {
 
   static final WorkerRepository instance = WorkerRepository._internal();
 
+  /// A separate repository talking to [apiClient], for tests.
+  @visibleForTesting
+  factory WorkerRepository.withApi(WorkerApiClient apiClient) => WorkerRepository._internal(apiClient: apiClient);
+
   static const String _keyProfile = 'worker_profile_data';
   static const String _keyRegistered = 'worker_registration_complete';
   static const String _keyPendingPhone = 'worker_pending_phone';
-  static const String _mockOtp = '123456';
 
   late final WorkerApiClient _api;
   WorkerApiClient get api => _api;
@@ -44,6 +48,9 @@ class WorkerRepository {
 
   final Set<String> _inFlightActions = <String>{};
   String? lastAcceptError;
+
+  /// Why the last decline or cancel did not go through; null when it did.
+  String? lastActionError;
 
   Future<void> purgeOfflineData() async {
     await WorkerOfflineSyncService.instance.purgeAll();
@@ -109,26 +116,12 @@ class WorkerRepository {
     await _storage.setJson(_keyProfile, profile.toJson());
   }
 
-  bool _canUseMockFallback(ApiException error) {
-    if (kReleaseMode) return false;
-    final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-    if (isFlutterTest && error.statusCode == 400) {
-      // In Flutter test harness without custom MockClient, TestWidgetsFlutterBinding forces HTTP 400.
-      return true;
-    }
-    // On real device/emulator, 400 is an authoritative rejection from the server.
-    // Only genuine network failures (offline 0 or timeout 408) use fallback.
-    return error.statusCode == 0 || error.statusCode == 408;
-  }
-
   /// The server answered and said no (wrong code, job reassigned, server error).
   /// Only a lost connection or timeout may be queued and shown as done.
   bool _isServerRefusal(Object error) =>
       error is ApiException &&
       error.statusCode != 0 &&
-      error.statusCode != 408 &&
-      !_canUseMockFallback(error);
+      error.statusCode != 408;
 
   String _deriveWorkerCode(String id) {
     final digits = id.replaceAll(RegExp(r'\D'), '').padLeft(4, '0');
@@ -149,11 +142,6 @@ class WorkerRepository {
       await _storage.setString(_keyPendingPhone, formatted);
       return true;
     } on ApiException catch (e) {
-      if (_canUseMockFallback(e)) {
-        await Future.delayed(const Duration(milliseconds: 400));
-        await _storage.setString(_keyPendingPhone, formatted);
-        return true;
-      }
       debugPrint('WorkerRepository: requestOtp failed: $e');
       return false;
     }
@@ -203,39 +191,9 @@ class WorkerRepository {
 
       return true;
     } on ApiException catch (e) {
-      if (_canUseMockFallback(e)) {
-        return _verifyOtpMock(formatted: formatted, otp: otp.trim());
-      }
       debugPrint('WorkerRepository: verifyOtp failed: $e');
       return false;
     }
-  }
-
-  Future<bool> _verifyOtpMock({
-    required String formatted,
-    required String otp,
-  }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-    if (otp != _mockOtp) return false;
-
-    await _storage.setString(WorkerApiClient.keyAccessToken, 'wrk_mock_session_token');
-    await _storage.setString(WorkerApiClient.keyUserId, 'wrk-mock-${formatted.replaceAll(RegExp(r'\D'), '').substring(2)}');
-    isLoggedInNotifier.value = true;
-
-    if (isRegistered) {
-      _loadProfileFromStorage();
-      if (profileNotifier.value.phone.isEmpty) {
-        await _persistProfile(
-          profileNotifier.value.copyWith(phone: formatted),
-        );
-      }
-    } else {
-      await _persistProfile(
-        profileNotifier.value.copyWith(phone: formatted),
-      );
-    }
-
-    return true;
   }
 
   Future<void> refreshProfileFromBackend() async {
@@ -597,16 +555,9 @@ class WorkerRepository {
     }
     lastGpsTestBookingError = null;
 
-    // In dev mode, if the worker is not authenticated yet, perform development auto-login
-    if (!isLoggedInNotifier.value || _api.accessToken == null || _api.accessToken!.isEmpty) {
-      try {
-        debugPrint('WorkerRepository: Logging in dev test worker before creating test booking...');
-        const testPhone = '+919876543210';
-        await requestOtp(testPhone);
-        await verifyOtp(phone: testPhone, otp: '123456');
-      } catch (e) {
-        debugPrint('WorkerRepository: Dev test worker login attempt failed: $e');
-      }
+    if (!isLoggedInNotifier.value) {
+      lastGpsTestBookingError = 'Sign in first';
+      return null;
     }
 
     try {
@@ -713,14 +664,13 @@ class WorkerRepository {
       if (isLoggedInNotifier.value) {
         try {
           await _api.acceptJob(taskId);
-        } on ApiException catch (e) {
-          if (e.statusCode == 409 || e.statusCode == 403) {
-            lastAcceptError = e.message;
-            return false;
-          }
-          debugPrint('WorkerRepository: acceptTask API failed: $e');
         } catch (e) {
+          // Only the server can give a job: never show it as accepted when it has not
           debugPrint('WorkerRepository: acceptTask API failed: $e');
+          lastAcceptError = e is ApiException && (e.statusCode == 409 || e.statusCode == 403)
+              ? e.message
+              : tr('worker.task_details.could_not_reach_server');
+          return false;
         }
       }
 
@@ -763,12 +713,18 @@ class WorkerRepository {
 
   Future<bool> rejectTask(String taskId, String reason) async {
     final now = DateTime.now();
+    lastActionError = null;
 
-    if (isLoggedInNotifier.value) {
+    // An open offer is only hidden on this phone; a job already given to this worker goes back
+    // to dispatch, which only the server can do
+    final isOpenOffer = getTaskById(taskId)?.status == WorkerTaskStatus.pending;
+    if (!isOpenOffer && isLoggedInNotifier.value) {
       try {
         await _api.declineJob(taskId);
       } catch (e) {
         debugPrint('WorkerRepository: declineJob API failed: $e');
+        lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
+        return false;
       }
     }
 
@@ -803,10 +759,13 @@ class WorkerRepository {
     final now = DateTime.now();
 
     if (isLoggedInNotifier.value) {
+      lastActionError = null;
       try {
         await _api.cancelJob(taskId, reason: reason);
       } catch (e) {
         debugPrint('WorkerRepository: cancelJob API failed: $e');
+        lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
+        return false;
       }
     }
 
