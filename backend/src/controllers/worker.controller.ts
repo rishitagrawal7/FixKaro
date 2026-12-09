@@ -9320,8 +9320,9 @@ export async function initiateWorkerCallHandler(request: FastifyRequest, reply: 
       error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id }
     });
   }
-  // No telephony provider yet, and real numbers are never shared: in-app chat is the only channel
-  return reply.status(501).send({
+  // No telephony provider yet, and real numbers are never shared: in-app chat is the only channel.
+  // A 4xx: the feature is switched off, not broken
+  return reply.status(403).send({
     success: false,
     error: { code: 'CALLING_NOT_AVAILABLE', message: 'Calling is not available yet. Please use in-app chat.', requestId: request.id }
   });
