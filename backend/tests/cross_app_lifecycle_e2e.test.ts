@@ -84,6 +84,7 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
       data: {
         userId: workerUser.id,
         fullName: 'Lifecycle Worker',
+        city: 'New Delhi',
         verificationStatus: 'PENDING',
         isOnline: false,
       },

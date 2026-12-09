@@ -130,6 +130,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       status: 'WORK_IN_PROGRESS',
       customerId: uuid('resilience_cust'),
       assignedWorkerId: workerUserId,
+      workerId: workerProfileId,
       totalPaise: 50000,
     });
 
@@ -331,6 +332,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       status: 'WORKER_ARRIVED',
       customerId: uuid('resilience_cust_ns'),
       assignedWorkerId: workerUserId,
+      workerId: workerProfileId,
       totalPaise: 30000,
     });
 

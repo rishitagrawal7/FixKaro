@@ -186,7 +186,7 @@ describe('What the customer app receives', () => {
       expect((await app.inject({ method: 'GET', url, headers: worker })).body).not.toContain(phone(1).slice(3));
     }
     const calling = await app.inject({ method: 'POST', url: `/api/v1/worker/jobs/${bookingId}/call-initiate`, headers: worker });
-    expect(calling.statusCode).toBe(501);
+    expect(calling.statusCode).toBe(403);
     expect(calling.json().error.code).toBe('CALLING_NOT_AVAILABLE');
   });
 

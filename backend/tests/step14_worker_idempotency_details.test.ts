@@ -36,7 +36,7 @@ describe('Phase 4 Batches 9 & 10: Idempotency & Job Detail Execution Data Integr
     workerUserId = workerUser.id;
     const workerProf = await prisma.workerProfile.create({
       data: {
-        userId: workerUserId, fullName: 'Idempotent Worker', verificationStatus: VerificationStatus.VERIFIED,
+        userId: workerUserId, fullName: 'Idempotent Worker',  city: 'Noida', verificationStatus: VerificationStatus.VERIFIED,
         isOnline: true, accountStatus: 'ACTIVE', ratingAvg: 4.9, totalJobs: 15,
       },
     });
@@ -49,7 +49,7 @@ describe('Phase 4 Batches 9 & 10: Idempotency & Job Detail Execution Data Integr
     worker2UserId = worker2User.id;
     const worker2Prof = await prisma.workerProfile.create({
       data: {
-        userId: worker2UserId, fullName: 'Idempotent Worker 2', verificationStatus: VerificationStatus.VERIFIED,
+        userId: worker2UserId, fullName: 'Idempotent Worker 2',  city: 'Noida', verificationStatus: VerificationStatus.VERIFIED,
         isOnline: true, accountStatus: 'ACTIVE',
         ratingAvg: 4.9, totalJobs: 15,
       },

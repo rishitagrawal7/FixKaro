@@ -58,7 +58,7 @@ void main() {
 
     expect(find.text('Ramesh Sharma'), findsOneWidget);
     expect(find.text('No messages yet'), findsOneWidget);
-    expect(find.text('Please call when you arrive'), findsOneWidget);
+    expect(find.text('Please message when you arrive'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     tester.view.resetPhysicalSize();

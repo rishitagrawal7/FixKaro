@@ -31,6 +31,7 @@ describe('Batch 3: Job offer completeness (B2 decline stats, C1 overlap check)',
       data: {
         userId: workerUser.id,
         fullName: 'Batch3 Worker',
+        city: 'Indore',
         verificationStatus: 'VERIFIED',
         isOnline: true,
       },

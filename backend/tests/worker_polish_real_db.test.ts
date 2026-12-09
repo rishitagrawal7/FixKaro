@@ -56,6 +56,7 @@ describe('Worker Polish Real-DB Verification (Concurrency, SOS, Offline Sync, Ad
       data: {
         userId: workerAUser.id,
         fullName: 'Worker Alpha',
+        city: 'Gwalior',
         isOnline: true,
         verificationStatus: VerificationStatus.VERIFIED,
       },
@@ -64,6 +65,7 @@ describe('Worker Polish Real-DB Verification (Concurrency, SOS, Offline Sync, Ad
       data: {
         userId: workerBUser.id,
         fullName: 'Worker Beta',
+        city: 'Gwalior',
         isOnline: true,
         verificationStatus: VerificationStatus.VERIFIED,
       },

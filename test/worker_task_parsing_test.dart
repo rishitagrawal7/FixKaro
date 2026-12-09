@@ -16,7 +16,7 @@ void main() {
     final t = WorkerTask.fromBackendJson(_data('jobs_eligible'));
     expect(t.estimatedEarnings, 528.8);
     expect(t.city, 'Gwalior');
-    expect(t.pincode, '850088');
+    expect(t.pincode, (_data('jobs_eligible')['area'] as Map)['pincode']);
     expect(t.address, 'Phool Bagh');
     expect(t.clientName, 'Customer');
   });

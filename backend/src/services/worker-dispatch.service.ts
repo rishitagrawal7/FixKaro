@@ -415,6 +415,15 @@ export async function reassignBookingToNextCandidate(
           'Auto-reassignment: No additional eligible candidates available'
         );
         await tx.booking.update({ where: { id: bookingId }, data: { workerId: null, ...CLEARED_JOB_CODES } });
+        // Records that the offer was taken back, so the earlier assignment record grants nothing
+        await tx.auditLog.create({
+          data: {
+            action: 'DISPATCH_OFFER_RELEASED',
+            entityType: 'Booking',
+            entityId: bookingId,
+            newState: { previousWorkerProfileId: booking.workerId ?? null, status: BookingStatus.ASSIGNING_WORKER }
+          }
+        });
         return updated;
       });
       if (released) {

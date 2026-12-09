@@ -56,5 +56,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const Key('confirm_cash_button')), findsOneWidget);
     expect(find.textContaining('Settled'), findsNothing);
+    expect(find.byKey(const Key('view_receipt_button')), findsOneWidget);
   });
 }

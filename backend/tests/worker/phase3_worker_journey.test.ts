@@ -29,7 +29,7 @@ describe('P1: End-to-End Worker Journey (Real DB)', () => {
     });
     workerUserId = wUser.id;
     const wp = await prisma.workerProfile.create({
-      data: { userId: wUser.id, fullName: 'Journey Worker', verificationStatus: 'PENDING' },
+      data: { userId: wUser.id, fullName: 'Journey Worker', verificationStatus: 'PENDING', city: 'Noida' },
     });
     workerProfileId = wp.id;
     workerToken = signJwt({ userId: wUser.id, role: 'WORKER' }, getEnv().JWT_SECRET);

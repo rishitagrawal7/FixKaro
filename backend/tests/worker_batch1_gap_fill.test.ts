@@ -76,6 +76,7 @@ describe('Worker Batch 1 Gap-Fill: KYC Acceptance Gate, Cash Hold Limit, Custome
         workerProfile: {
           create: {
             fullName: 'Batch 1 Worker',
+            city: 'Bengaluru',
             isOnline: true,
             verificationStatus: VerificationStatus.PENDING
           }

@@ -675,12 +675,17 @@ class WorkerRepository {
     }
   }
 
-  Future<bool> acceptTask(String taskId) async {
+  final Map<String, Future<bool>> _acceptsInFlight = {};
+
+  /// A second tap while the first is still going gets the first one's answer.
+  Future<bool> acceptTask(String taskId) =>
+      _acceptsInFlight[taskId] ??= _acceptTask(taskId).whenComplete(() {
+        _acceptsInFlight.remove(taskId);
+      });
+
+  Future<bool> _acceptTask(String taskId) async {
     final lockKey = 'accept_$taskId';
-    if (!_inFlightActions.add(lockKey)) {
-      debugPrint('WorkerRepository: duplicate acceptTask in flight for $taskId');
-      return true;
-    }
+    _inFlightActions.add(lockKey);
     lastAcceptError = null;
     try {
       final now = DateTime.now();

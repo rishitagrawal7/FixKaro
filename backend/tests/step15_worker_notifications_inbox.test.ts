@@ -1724,10 +1724,13 @@ describe('Job-Scoped Worker <-> Customer Communication', () => {
       { id: unrelatedWorkerUserId, phone: '+919766666666', role: 'WORKER' }
     );
 
+    mockPrisma.workerProfiles.push({ id: 'chat-wprof1-id', userId: workerUserId, fullName: 'Chat Worker', verificationStatus: 'VERIFIED' });
+
     mockPrisma._bookings.push({
       id: bookingId,
       customerId: customerUserId,
       assignedWorkerId: workerUserId,
+      workerId: 'chat-wprof1-id',
       status: 'IN_PROGRESS'
     });
 
@@ -1777,6 +1780,7 @@ describe('Job-Scoped Worker <-> Customer Communication', () => {
       id: cancelledBookingId,
       customerId: customerUserId,
       assignedWorkerId: workerUserId,
+      workerId: 'chat-wprof1-id',
       status: 'CANCELLED'
     });
 

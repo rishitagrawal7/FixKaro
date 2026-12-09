@@ -684,6 +684,10 @@ class WorkerApiClient {
           )
           .timeout(ApiConfig.requestTimeout);
 
+      // Only the server saying no ends the session; a server error or timeout keeps the worker signed in
+      if (response.statusCode != 200 && response.statusCode != 401 && response.statusCode != 403) {
+        return false;
+      }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body) as Map<String, dynamic>;
         if (decoded['success'] == true && decoded['data'] != null) {
@@ -698,7 +702,9 @@ class WorkerApiClient {
         }
       }
     } catch (e) {
+      // No connection: try again on the next request
       debugPrint('WorkerApiClient: refresh failed: $e');
+      return false;
     }
 
     await clearAuthSession();
