@@ -1207,6 +1207,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.customerLifecycleAutomation:
       case AdminNavSection.customerCrm:
       case AdminNavSection.customerWalletLedger:
+      case AdminNavSection.attendance:
       case AdminNavSection.workerRecruitment:
       case AdminNavSection.workerTraining:
       case AdminNavSection.workerIncentives:

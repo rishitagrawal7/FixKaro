@@ -322,11 +322,12 @@ void main() {
     await tester.pump();
 
     expect(find.text('Workers Hub'), findsOneWidget);
+    expect(find.text('Worker 360'), findsOneWidget);
     expect(find.text('Profiles'), findsOneWidget);
     expect(find.text('KYC Review'), findsOneWidget);
-    expect(find.text('Training'), findsOneWidget);
-    expect(find.text('Shifts & Attendance'), findsOneWidget);
-    expect(find.text('Incentives'), findsOneWidget);
+    expect(find.text('Training'), findsNothing);
+    expect(find.text('Shifts & Attendance'), findsNothing);
+    expect(find.text('Incentives'), findsNothing);
   });
 
   testWidgets('AdminCustomersHubView renders consolidation tabs and header', (tester) async {
