@@ -2172,6 +2172,7 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
     orderBy: { updatedAt: 'desc' },
     take: 200,
     include: {
+      customer: true,
       address: true,
       bookingItems: {
         include: {
@@ -2213,6 +2214,7 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
             scheduledStartTime: booking.scheduledStartTime,
             scheduledEndTime: booking.scheduledEndTime,
             totalAmountPaise: Number(booking.totalPaise),
+            clientName: firstNameOf(booking.customer?.fullName),
             estimatedEarningsPaise: estimateWorkerEarningPaise(booking.subtotalPaise, earningRule),
             cancellationReason: booking.cancellationReason || null,
             address: booking.address ? {

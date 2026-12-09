@@ -1,11 +1,11 @@
 {
   "success": true,
   "data": {
-    "id": "af683bbf-50cc-46c9-bd06-07ba742ba7e6",
-    "bookingReference": "FXK-2026-840810",
+    "id": "1c598129-34c6-4a0f-a22f-1dbbc2bf1d64",
+    "bookingReference": "FXK-2026-913086",
     "status": "ASSIGNED",
-    "scheduledStartTime": "2026-12-10T07:41:31.050Z",
-    "scheduledEndTime": "2026-12-10T09:41:31.050Z",
+    "scheduledStartTime": "2026-12-10T14:08:01.645Z",
+    "scheduledEndTime": "2026-12-10T16:08:01.645Z",
     "clientName": "Asha",
     "customerNotes": null,
     "totalAmountPaise": 70682,
@@ -16,20 +16,20 @@
     "timeline": [
       {
         "action": "BOOKING_CREATED",
-        "createdAt": "2026-12-09T07:41:31.851Z",
+        "createdAt": "2026-12-09T14:08:01.839Z",
         "newState": {
           "status": "CONFIRMED",
           "totalPaise": 70682,
-          "bookingReference": "FXK-2026-840810"
+          "bookingReference": "FXK-2026-913086"
         }
       },
       {
         "action": "WORKER_ACCEPTED_JOB",
-        "createdAt": "2026-12-09T07:41:38.299Z",
+        "createdAt": "2026-12-09T14:08:03.164Z",
         "newState": {
           "status": "ASSIGNED",
-          "workerUserId": "640878d0-4e38-4a3f-84a4-148eac953ed4",
-          "workerProfileId": "0767c47a-2a74-48ef-bb95-26c416af0206"
+          "workerUserId": "26f888d1-df29-4c76-978b-66bef0b39c2d",
+          "workerProfileId": "f52ba20f-3d4c-425f-b867-026a86f16850"
         }
       }
     ],
@@ -37,14 +37,14 @@
       "houseFlat": "14-B",
       "streetArea": "Phool Bagh",
       "city": "Gwalior",
-      "pincode": "850088"
+      "pincode": "849256"
     },
     "items": [
       {
-        "id": "33424b2f-aa6c-437d-82af-e70a48d5c8a0",
-        "serviceId": "b34acb4c-e714-4458-a001-7f6bec4ef2ed",
-        "title": "Wk Tap Repair 1796802081888",
-        "category": "Wk Plumbing 1796802081888",
+        "id": "31fba27c-9a88-4ae9-945b-d90bf98dd8d8",
+        "serviceId": "98803439-a3b0-4c8b-b343-baf91951850a",
+        "title": "Wk Tap Repair 1796825280824",
+        "category": "Wk Plumbing 1796825280824",
         "quantity": 1,
         "unitPricePaise": 59900
       }

@@ -1209,7 +1209,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 800),
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Cash for an unpaid job is confirmed here; the amount comes from the server
+                if (task.status == WorkerTaskStatus.completed) ...[
+                  _buildWorkflowButtons(context, task),
+                  const SizedBox(height: 8),
+                ],
+                Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
@@ -1229,6 +1237,8 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     color: task.status.color,
                   ),
                 ),
+              ],
+            ),
               ],
             ),
           ),

@@ -39,4 +39,22 @@ void main() {
         w is TextField && (w.decoration?.labelText ?? '').toLowerCase().contains('pin'));
     expect(pinFields, findsOneWidget);
   });
+
+  testWidgets('a completed job offers to confirm cash, and does not claim it is settled', (tester) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    WorkerRepository.instance.tasksNotifier.value = [
+      WorkerTask(
+        id: 'job-10', taskNumber: 'FXK-10', title: 'Tap repair', category: 'Plumbing', description: '',
+        clientName: 'Asha', clientPhone: '', address: '14-B Phool Bagh', city: 'Gwalior', pincode: '474001',
+        scheduledDate: DateTime(2030), timeSlot: '09:00 AM', estimatedEarnings: 529,
+        status: WorkerTaskStatus.completed,
+      ),
+    ];
+    await tester.pumpWidget(const MaterialApp(home: WorkerTaskDetailsScreen(taskId: 'job-10')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('confirm_cash_button')), findsOneWidget);
+    expect(find.textContaining('Settled'), findsNothing);
+  });
 }

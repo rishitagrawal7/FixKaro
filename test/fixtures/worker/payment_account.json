@@ -1,12 +1,12 @@
 {
   "success": true,
   "data": {
-    "workerId": "640878d0-4e38-4a3f-84a4-148eac953ed4",
+    "workerId": "26f888d1-df29-4c76-978b-66bef0b39c2d",
     "availableBalancePaise": 0,
     "pendingPayoutPaise": 0,
     "totalWithdrawnPaise": 0,
     "totalEarnedPaise": 52880,
     "cashHeldPaise": 70682,
-    "updatedAt": "2026-12-09T07:41:39.879Z"
+    "updatedAt": "2026-12-09T14:08:03.650Z"
   }
 }

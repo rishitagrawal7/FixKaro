@@ -1,8 +1,8 @@
 {
   "success": true,
   "data": {
-    "id": "bd8c6355-a64b-49ea-8bc4-4eb36ed84c22",
-    "userId": "d54d59e5-fe38-4657-97a4-d60cf4a368ec",
+    "id": "f52ba20f-3d4c-425f-b867-026a86f16850",
+    "userId": "26f888d1-df29-4c76-978b-66bef0b39c2d",
     "fullName": "Contract Worker 2",
     "avatarUrl": null,
     "dateOfBirth": null,
@@ -11,7 +11,7 @@
     "city": "Gwalior",
     "pincode": null,
     "selectedServices": [
-      "f50c3d84-626d-43c6-98c9-17113e07a86b"
+      "d7222ec2-fb02-4b7b-a9b8-fcc17373ab65"
     ],
     "verificationStatus": "VERIFIED",
     "isOnline": true,
@@ -23,7 +23,7 @@
     "unreadNotifCount": 0,
     "monthEarnings": 528.8,
     "serviceAreaCount": 1,
-    "createdAt": "2026-12-09T08:33:36.210Z",
-    "updatedAt": "2026-12-09T08:33:37.797Z"
+    "createdAt": "2026-12-09T14:08:01.620Z",
+    "updatedAt": "2026-12-09T14:08:03.584Z"
   }
 }
