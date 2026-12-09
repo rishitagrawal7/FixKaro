@@ -1374,9 +1374,9 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         pos = await Geolocator.getCurrentPosition(
                           locationSettings: const LocationSettings(
                             accuracy: LocationAccuracy.high,
-                            timeLimit: Duration(seconds: 5),
+                            timeLimit: Duration(seconds: 4),
                           ),
-                        );
+                        ).timeout(const Duration(seconds: 4));
                       } catch (_) {}
                       await _repository.arriveAtLocation(
                         task.id,

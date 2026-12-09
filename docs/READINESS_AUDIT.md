@@ -397,3 +397,22 @@ All skipped files are Phase-4 enterprise / postponed features marked `describe.s
 | Admin worker suspension blocking `accept` | Verified | `backend/tests/worker_polish_real_db.test.ts` |
 | Worker earnings / tax / TDS real-DB paths | Verified | `backend/tests/admin_polish_real_db.test.ts`, `backend/tests/step25_worker_payouts_statements_receipts.test.ts` |
 | Post-registration browser click-through (KYC upload, live offer, arrive, before/after photos, payout UI, Digital ID UI) | Code only, not verified in browser | Covered by unit/widget tests (`test/worker_app_test.dart`, `test/worker_new_features_2_test.dart`) and backend real-DB tests (`cross_app_lifecycle_e2e.test.ts`); not clicked end-to-end in Playwright |
+
+---
+
+## Run-Ready & Full E2E Journey Proof (`security-hardening`, `fixkaro_test_b`)
+
+Executed against cold-started `scripts/dev/start_all.ps1 -NoBrowser` + Playwright (`enableFlutterSemantics`) + Prisma queries on `fixkaro_test_b`:
+
+| Step | UI | DB Check | Root-Cause Fix |
+| :--- | :--- | :--- | :--- |
+| 1. Customer Login | PASS (`Priya Verma`) | PASS (`User 7816ce22-523a-4df4-ad0d-4c4081a9114b`) | — |
+| 2. Customer Booking + Dev Payment | PASS (`PIN=8727`) | PASS (`FXK-2026-981334`, `CONFIRMED`, `Payment=CAPTURED`) | UTC `.toUtc().toIso8601String()` in `booking_repository.dart`; guarded `/dev/payments/sign-dev-order` + `PaymentRepository.isDevOrderOnWeb` |
+| 3. Admin Today View + Assign Worker | PASS | PASS (`status=ASSIGNED`, `workerId=0bd42d28-ac71-4fc5-95a3-ef379da46b4e`) | Fixed `VerificationStatus` invalid `'APPROVED'` enum + `includeTestWorkers` in `bookings-command-center.controller.ts`; fixed `seed_demo.ts` `selectedServices` UUIDs |
+| 4-5. Worker Accept + Arrive | PASS (`WORKER_EN_ROUTE`) | PASS (`status=WORKER_EN_ROUTE`, `/arrive` 200) | Ordered `getActiveJobHandler` by `updatedAt: 'desc'`; extracted `isWorkerAssignedToBooking`; added `.timeout(4s)` on `Geolocator.getCurrentPosition` |
+| 6-7. Worker Start + Complete (Photo + PIN) | PASS | PASS (`status=COMPLETED`, `Proofs=AFTER_PHOTO`) | Added `kIsWeb` `putData`/`Image.network` in `worker_task_details_screen.dart`; added dev-only local upload fallback in `file-storage.service.ts` + localhost proof URL allowance in `NODE_ENV=development` |
+| 8. Customer Sees Completed + Rate | PASS | PASS (`WorkerRating id=2fb4b3ae-62b5-4d70-8ed2-3565675af460`) | — |
+| 9. Worker Earnings | PASS (`₹529` Verified Ledger) | Checked | — |
+| 10. Admin Payments & Ledger | PASS | PASS (`Payments=1`, `FinancialLedger=2`) | — |
+
+- **Production Guard Tests**: `backend/tests/dev_db_guard.test.ts` (6/6 passed), `backend/tests/dev_payment_guard.test.ts` (2/2 passed), `test/booking_repository_iso_timestamp_test.dart` (1/1 passed), `test/payment_repository_dev_web_test.dart` (1/1 passed).

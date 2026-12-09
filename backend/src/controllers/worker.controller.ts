@@ -4141,7 +4141,11 @@ export async function createWorkerJobProofHandler(request: FastifyRequest, reply
       error: { code: 'INVALID_FILE_URL', message: 'Invalid fileUrl format.', requestId: request.id }
     });
   }
-  if (fileUrlParsed.protocol !== 'https:') {
+  const isLocalDevHttp =
+    process.env.NODE_ENV === 'development' &&
+    fileUrlParsed.protocol === 'http:' &&
+    (fileUrlParsed.hostname === '127.0.0.1' || fileUrlParsed.hostname === 'localhost');
+  if (fileUrlParsed.protocol !== 'https:' && !isLocalDevHttp) {
     return reply.status(400).send({
       success: false,
       error: { code: 'INVALID_FILE_URL', message: 'fileUrl must use HTTPS.', requestId: request.id }

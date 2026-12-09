@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { getEnv } from '../config/env.js';
 import { getGoogleAccessToken, getServiceAccount } from './google-auth.service.js';
 
@@ -7,11 +10,23 @@ export class StorageNotConfiguredError extends Error {}
 /**
  * Stores a file in Firebase Storage and returns its download URL. The URL carries a random
  * token, like the client SDK's getDownloadURL(), so it cannot be guessed.
+ * In local development (`NODE_ENV === 'development'`) when Firebase Storage is not configured,
+ * writes to an OS temp directory and returns a local dev URL; production/staging/test refuse.
  */
 export async function storeFile(objectPath: string, bytes: Buffer, contentType: string): Promise<string> {
   const account = getServiceAccount();
-  const bucket = getEnv().FIREBASE_STORAGE_BUCKET;
-  if (!account || !bucket) throw new StorageNotConfiguredError('Firebase Storage is not configured');
+  const env = getEnv();
+  const bucket = env.FIREBASE_STORAGE_BUCKET;
+  if (!account || !bucket) {
+    if (env.NODE_ENV !== 'development') {
+      throw new StorageNotConfiguredError('Firebase Storage is not configured');
+    }
+    const safeRel = objectPath.replace(/^\/+/, '');
+    const target = path.resolve(os.tmpdir(), 'fixkaro-dev-uploads', safeRel);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, bytes);
+    return `http://127.0.0.1:${env.PORT}/dev/uploads/${safeRel}`;
+  }
 
   const downloadToken = crypto.randomUUID();
   const boundary = `fixkaro-${crypto.randomUUID()}`;
