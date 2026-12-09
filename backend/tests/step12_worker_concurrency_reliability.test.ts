@@ -33,7 +33,7 @@ describe('Phase 4 Batch 6: Worker Concurrency & Reliability Tests', () => {
     worker1UserId = w1.id;
     const w1Profile = await prisma.workerProfile.create({
       data: {
-        userId: worker1UserId, fullName: 'Worker One', verificationStatus: VerificationStatus.VERIFIED,
+        userId: worker1UserId, fullName: 'Worker One',  city: 'Noida', verificationStatus: VerificationStatus.VERIFIED,
         isOnline: true, accountStatus: 'ACTIVE', ratingAvg: 4.8, totalJobs: 10,
       },
     });
@@ -45,7 +45,7 @@ describe('Phase 4 Batch 6: Worker Concurrency & Reliability Tests', () => {
     worker2UserId = w2.id;
     await prisma.workerProfile.create({
       data: {
-        userId: worker2UserId, fullName: 'Worker Two', verificationStatus: VerificationStatus.VERIFIED,
+        userId: worker2UserId, fullName: 'Worker Two',  city: 'Noida', verificationStatus: VerificationStatus.VERIFIED,
         isOnline: true, accountStatus: 'ACTIVE', ratingAvg: 4.6, totalJobs: 4,
       },
     });

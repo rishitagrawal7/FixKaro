@@ -272,6 +272,7 @@ describe('FixKaro Worker & Admin Systems Integration Tests', () => {
       id: workerProfileId,
       userId: workerUserId,
       fullName: 'Master Electrician Kumar',
+      city: 'Delhi',
       verificationStatus: VerificationStatus.VERIFIED,
       isOnline: true,
       bio: 'Licensed electrician 10 yrs exp',
@@ -403,6 +404,7 @@ describe('FixKaro Worker & Admin Systems Integration Tests', () => {
         id: wProfId,
         userId: wUid,
         fullName: `Specialist #${i}`,
+        city: 'Delhi',
         verificationStatus: VerificationStatus.VERIFIED,
         isOnline: true
       });

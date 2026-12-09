@@ -75,6 +75,7 @@ describe('Worker Batch 2 Gap-Fill: Availability, Job Feed Masking, Concurrency, 
         workerProfile: {
           create: {
             fullName: 'Batch 2 Worker One',
+            city: 'Bengaluru',
             isOnline: true,
             verificationStatus: VerificationStatus.VERIFIED
           }
@@ -98,6 +99,7 @@ describe('Worker Batch 2 Gap-Fill: Availability, Job Feed Masking, Concurrency, 
         workerProfile: {
           create: {
             fullName: 'Batch 2 Worker Two',
+            city: 'Bengaluru',
             isOnline: true,
             verificationStatus: VerificationStatus.VERIFIED
           }

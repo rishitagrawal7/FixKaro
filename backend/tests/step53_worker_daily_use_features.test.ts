@@ -100,6 +100,7 @@ describe('Worker Daily-Use 8 Features API Integration', () => {
       status: 'IN_PROGRESS',
       customerId: uuid('customer_1'),
       assignedWorkerId: workerUserId,
+      workerId: workerProfileId,
       totalPaise: 99900,
     });
 
