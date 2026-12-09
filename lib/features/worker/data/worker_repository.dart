@@ -597,6 +597,15 @@ class WorkerRepository {
     await fetchAssignedJobsFromBackend();
     await fetchActiveJobFromBackend();
     await fetchEligibleJobsFromBackend();
+    await _mergeHistory();
+  }
+
+  /// Finished and cancelled jobs, for the Completed tab, receipts and cash collection.
+  Future<void> _mergeHistory() async {
+    final history = await fetchJobHistoryFromBackend();
+    if (history.isEmpty) return;
+    final ids = history.map((t) => t.id).toSet();
+    tasksNotifier.value = [...tasksNotifier.value.where((t) => !ids.contains(t.id)), ...history];
   }
 
   /// Every unfinished job the server has given this worker, by them or by dispatch.

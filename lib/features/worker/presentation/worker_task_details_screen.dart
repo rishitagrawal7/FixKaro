@@ -1858,7 +1858,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 bookingId: task.id,
               );
               // Save it on the job, so the office sees it too
-              await _repository.attachJobProof(task.id, fileUrl: url, proofType: 'COMPLETION');
+              await _repository.attachJobProof(task.id, fileUrl: url, proofType: 'AFTER_PHOTO');
               setSheetState(() {
                 uploadedUrls.add(url);
                 isUploading = false;
@@ -1937,15 +1937,6 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     hintText: tr('worker.task_details.describe_parts_replaced_pressure'),
                   ),
                   maxLines: 3,
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  decoration: InputDecoration(
-                    labelText: tr('worker.task_details.customer_completion_pin_if'),
-                    hintText: tr('worker.task_details.4_6_digit_pin'),
-                  ),
                 ),
                 const SizedBox(height: 14),
 

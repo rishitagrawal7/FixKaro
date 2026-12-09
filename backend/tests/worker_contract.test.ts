@@ -205,5 +205,9 @@ describe('What the worker app receives, through one whole job', () => {
       serviceAreaCount: 1, verificationStatus: 'VERIFIED'
     });
     matchFixture('profile', profile.json());
+    const history = await call('worker', 'GET', '/api/v1/worker/jobs/history');
+    expect(history.json().data.map((j: any) => j.id)).toContain(bookingId);
+    matchFixture('jobs_history', { success: true, data: history.json().data.filter((j: any) => j.id === bookingId) });
+    expect((await call('elsewhere', 'GET', '/api/v1/worker/jobs/history')).json().data.map((j: any) => j.id)).not.toContain(bookingId);
   });
 });

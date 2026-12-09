@@ -2163,10 +2163,14 @@ export async function getWorkerJobHistoryHandler(request: FastifyRequest, reply:
   }
 
   // Find closed bookings (COMPLETED, CANCELLED, DISPUTED)
+  // This worker's jobs, plus old rows from before bookings recorded their worker
   const closedBookings: any[] = await prisma.booking.findMany({
     where: {
-      status: { in: targetStatuses }
+      status: { in: targetStatuses },
+      OR: [{ workerId: workerProfile.id }, { workerId: null }]
     },
+    orderBy: { updatedAt: 'desc' },
+    take: 200,
     include: {
       address: true,
       bookingItems: {

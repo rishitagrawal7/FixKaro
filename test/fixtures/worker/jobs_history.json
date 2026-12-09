@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "3c80c3df-7520-4d39-8511-f337d8c94dcd",
+      "bookingReference": "FXK-2026-362989",
+      "status": "COMPLETED",
+      "scheduledStartTime": "2026-12-10T09:08:01.304Z",
+      "scheduledEndTime": "2026-12-10T11:08:01.304Z",
+      "totalAmountPaise": 70682,
+      "estimatedEarningsPaise": 52880,
+      "cancellationReason": null,
+      "address": {
+        "houseFlat": "14-B",
+        "streetArea": "Phool Bagh",
+        "city": "Gwalior",
+        "pincode": "849136"
+      },
+      "items": [
+        {
+          "id": "e84a705d-69e7-4d6b-ab69-f17b6631e885",
+          "serviceId": "aec41ecb-c8b9-4bdb-9e44-e769c186536a",
+          "title": "Wk Tap Repair 1796807280884",
+          "category": "Wk Plumbing 1796807280884",
+          "quantity": 1,
+          "unitPricePaise": 59900
+        }
+      ]
+    }
+  ]
+}
