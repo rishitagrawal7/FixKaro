@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "data": {
+    "workerId": "e619ebfe-a944-4613-a767-c4a611feb82b",
+    "availableBalancePaise": 0,
+    "pendingPayoutPaise": 0,
+    "totalWithdrawnPaise": 0,
+    "totalEarnedPaise": 52880,
+    "cashHeldPaise": 70682,
+    "updatedAt": "2026-12-09T07:08:57.743Z"
+  }
+}

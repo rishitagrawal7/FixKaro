@@ -1,3 +1,4 @@
+import { checkWorkerFitsBooking } from '../services/worker-dispatch.service.js';
 import { hidePhoneNumbers } from '../utils/hide-phone-numbers.js';
 import { randomBytes } from 'node:crypto';
 import { cancelBookingWithRefund, findArrival, getNoShowEvidence, NO_SHOW_MIN_ATTEMPTS, NO_SHOW_WAIT_MINUTES, resolveNoShow } from '../services/booking-cancellation.service.js';
@@ -928,15 +929,27 @@ export async function getEligibleJobsHandler(request: FastifyRequest, reply: Fas
     });
   }
 
+  const isSuspended = (workerProfile as any).accountStatus === 'SUSPENDED' || (workerProfile as any).accountStatus === 'BANNED';
+  if (workerProfile.verificationStatus !== VerificationStatus.VERIFIED || isSuspended) {
+    return reply.status(200).send({ success: true, data: [] });
+  }
+
   const bookings = await prisma.booking.findMany({
     where: {
       status: {
         in: [BookingStatus.CONFIRMED, BookingStatus.ASSIGNING_WORKER]
       }
-    }
+    },
+    include: { address: true, bookingItems: { include: { service: { include: { category: true } } } } },
+    orderBy: { scheduledStartTime: 'asc' }
   });
 
-  const availableBookings = bookings.filter((b: any) => !claimedJobIds.has(b.id));
+  // Only jobs this worker could accept: same rule as accepting
+  const availableBookings: any[] = [];
+  for (const b of bookings) {
+    if (claimedJobIds.has(b.id)) continue;
+    if ((await checkWorkerFitsBooking(prisma, workerProfile, b)).fits) availableBookings.push(b);
+  }
 
   return reply.status(200).send({
     success: true,
@@ -946,7 +959,15 @@ export async function getEligibleJobsHandler(request: FastifyRequest, reply: Fas
       status: b.status,
       scheduledStartTime: b.scheduledStartTime,
       scheduledEndTime: b.scheduledEndTime,
-      totalAmountPaise: Number(b.totalPaise)
+      totalAmountPaise: Number(b.totalPaise),
+      isExpress: b.isExpress === true,
+      // Area only until accepted: the house number is shown to the assigned worker
+      area: b.address ? { streetArea: b.address.streetArea, city: b.address.city, pincode: b.address.pincode } : null,
+      items: (b.bookingItems ?? []).map((item: any) => ({
+        title: item.service?.title ?? null,
+        category: item.service?.category?.name ?? null,
+        quantity: item.quantity
+      }))
     }))
   });
 }
@@ -1110,6 +1131,25 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
       error: {
         code: 'INVALID_BOOKING_STATE',
         message: `Cannot claim job in status ${booking.status}`,
+        requestId: request.id
+      }
+    });
+  }
+
+  // Only jobs this worker is set up for: their skills and service areas
+  const matchable = await prisma.booking.findUnique({
+    where: { id: booking.id },
+    include: { address: true, bookingItems: { include: { service: { include: { category: true } } } } }
+  });
+  const fit = matchable ? await checkWorkerFitsBooking(prisma, workerProfile, matchable) : { fits: true, distanceKm: null };
+  if (!fit.fits) {
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'NOT_ELIGIBLE_FOR_JOB',
+        message: fit.reason === 'SKILL_MISMATCH'
+          ? 'This job needs a service you have not registered for.'
+          : 'This job is outside your service areas.',
         requestId: request.id
       }
     });

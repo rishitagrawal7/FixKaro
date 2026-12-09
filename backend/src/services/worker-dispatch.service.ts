@@ -25,6 +25,51 @@ export interface DispatchResult {
   booking?: any;
 }
 
+/** Booking fields the job-matching rule reads. */
+type MatchableBooking = {
+  address?: { pincode: string; latitude?: number | null; longitude?: number | null; [key: string]: any } | null;
+  bookingItems?: Array<{ serviceId?: string | null; service?: { title?: string | null; categoryId?: string | null; category?: { id?: string; name?: string | null; slug?: string | null } | null } | null }>;
+};
+
+/**
+ * Whether a worker may do this job: one of their skills matches a booked service (when they list any),
+ * and the address is in one of their service areas or close enough. Used for dispatch, the job list and accepting.
+ */
+export async function checkWorkerFitsBooking(
+  prisma: PrismaClient,
+  worker: { userId: string; selectedServices?: string[] | null },
+  booking: MatchableBooking
+): Promise<{ fits: boolean; distanceKm: number | null; reason?: 'SKILL_MISMATCH' | 'OUT_OF_AREA' }> {
+  const requiredCategories: string[] = [];
+  const requiredTitles: string[] = [];
+  const requiredServiceIds: string[] = [];
+  for (const item of booking.bookingItems ?? []) {
+    if (item.serviceId) requiredServiceIds.push(item.serviceId.toLowerCase());
+    if (item.service?.title) requiredTitles.push(item.service.title.toLowerCase());
+    if (item.service?.category?.name) requiredCategories.push(item.service.category.name.toLowerCase());
+    if (item.service?.category?.slug) requiredCategories.push(item.service.category.slug.toLowerCase());
+    // Skills are stored as category ids by the worker app
+    const categoryId = item.service?.categoryId ?? item.service?.category?.id;
+    if (categoryId) requiredServiceIds.push(categoryId.toLowerCase());
+  }
+
+  const skills = (worker.selectedServices ?? []).map((s) => s.toLowerCase());
+  if (skills.length > 0 && (requiredCategories.length > 0 || requiredTitles.length > 0)) {
+    const hasMatchingSkill = skills.some((skill) =>
+      requiredCategories.some((cat) => cat.includes(skill) || skill.includes(cat)) ||
+      requiredTitles.some((title) => title.includes(skill) || skill.includes(title)) ||
+      requiredServiceIds.some((sid) => sid === skill)
+    );
+    if (!hasMatchingSkill) return { fits: false, distanceKm: null, reason: 'SKILL_MISMATCH' };
+  }
+
+  if (!booking.address) return { fits: true, distanceKm: null };
+  const location = await checkWorkerLocationEligibility(prisma, worker.userId, booking.address as any);
+  return location.eligible
+    ? { fits: true, distanceKm: location.distanceKm }
+    : { fits: false, distanceKm: null, reason: 'OUT_OF_AREA' };
+}
+
 /**
  * Task 1: Server-side Worker Matching
  * Matches verified, online workers suitable for a dispatchable booking based on service compatibility,
@@ -50,20 +95,6 @@ export async function findEligibleWorkersForBooking(
 
   if (!booking) {
     return [];
-  }
-
-  // Extract required skills/categories from booking items
-  const requiredCategories: string[] = [];
-  const requiredTitles: string[] = [];
-  const requiredServiceIds: string[] = [];
-
-  if (booking.bookingItems) {
-    for (const item of booking.bookingItems) {
-      if (item.serviceId) requiredServiceIds.push(item.serviceId.toLowerCase());
-      if (item.service?.title) requiredTitles.push(item.service.title.toLowerCase());
-      if (item.service?.category?.name) requiredCategories.push(item.service.category.name.toLowerCase());
-      if (item.service?.category?.slug) requiredCategories.push(item.service.category.slug.toLowerCase());
-    }
   }
 
   // 1. Query online, verified workers
@@ -123,29 +154,11 @@ export async function findEligibleWorkersForBooking(
       continue;
     }
 
-    // Check service compatibility if worker has selectedServices
-    if (worker.selectedServices && worker.selectedServices.length > 0 && (requiredCategories.length > 0 || requiredTitles.length > 0)) {
-      const workerSkills = worker.selectedServices.map(s => s.toLowerCase());
-      const hasMatchingSkill = workerSkills.some(skill =>
-        requiredCategories.some(cat => cat.includes(skill) || skill.includes(cat)) ||
-        requiredTitles.some(title => title.includes(skill) || skill.includes(title)) ||
-        requiredServiceIds.some(sid => sid === skill)
-      );
-
-      if (!hasMatchingSkill) {
-        continue;
-      }
+    const eligibility = await checkWorkerFitsBooking(prisma, worker, booking);
+    if (!eligibility.fits) {
+      continue;
     }
-
-    // Location & Service Area Eligibility Check
-    let distanceKm: number | null = null;
-    if (booking.address) {
-      const eligibility = await checkWorkerLocationEligibility(prisma, worker.userId, booking.address);
-      if (!eligibility.eligible) {
-        continue;
-      }
-      distanceKm = eligibility.distanceKm;
-    }
+    const distanceKm = eligibility.distanceKm;
 
     eligibleCandidates.push({
       id: worker.id,

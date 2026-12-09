@@ -1,0 +1,51 @@
+{
+  "success": true,
+  "data": {
+    "id": "be15fe3d-b086-465c-a7a0-4be86d64961f",
+    "bookingReference": "FXK-2026-236729",
+    "status": "ASSIGNED",
+    "scheduledStartTime": "2026-12-10T07:08:54.855Z",
+    "scheduledEndTime": "2026-12-10T09:08:54.855Z",
+    "customerNotes": null,
+    "totalAmountPaise": 70682,
+    "paymentStatus": "CASH_DUE",
+    "cashDuePaise": 70682,
+    "cancellationReason": null,
+    "timeline": [
+      {
+        "action": "BOOKING_CREATED",
+        "createdAt": "2026-12-09T07:08:55.017Z",
+        "newState": {
+          "status": "CONFIRMED",
+          "totalPaise": 70682,
+          "bookingReference": "FXK-2026-236729"
+        }
+      },
+      {
+        "action": "WORKER_ACCEPTED_JOB",
+        "createdAt": "2026-12-09T07:08:56.866Z",
+        "newState": {
+          "status": "ASSIGNED",
+          "workerUserId": "e619ebfe-a944-4613-a767-c4a611feb82b",
+          "workerProfileId": "d84ed5e3-405d-4a7f-b4a8-5895b2b33375"
+        }
+      }
+    ],
+    "address": {
+      "houseFlat": "14-B",
+      "streetArea": "Phool Bagh",
+      "city": "Gwalior",
+      "pincode": "801854"
+    },
+    "items": [
+      {
+        "id": "75764058-d963-4a2c-9a16-c6dc3e24ad06",
+        "serviceId": "7a4606ef-7e1e-4f1a-a23b-5b4fc769b5a3",
+        "title": "Wk Tap Repair 1796800133673",
+        "category": "Wk Plumbing 1796800133673",
+        "quantity": 1,
+        "unitPricePaise": 59900
+      }
+    ]
+  }
+}

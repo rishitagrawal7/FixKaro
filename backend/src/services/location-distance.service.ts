@@ -226,12 +226,12 @@ export async function checkWorkerLocationEligibility(
       };
     }
   } else {
-    // Fallback: If no specific service area records configured, match worker profile city/pincode
-    if (profile.pincode && targetLocation.pincode) {
-      serviceAreaMatched = profile.pincode.trim() === targetLocation.pincode.trim();
-    } else if (profile.city && targetLocation.city) {
+    // No service areas chosen yet: the worker's city, else their own pincode
+    if (profile.city && targetLocation.city) {
       serviceAreaMatched =
         profile.city.trim().toLowerCase() === targetLocation.city.trim().toLowerCase();
+    } else if (profile.pincode && targetLocation.pincode) {
+      serviceAreaMatched = profile.pincode.trim() === targetLocation.pincode.trim();
     } else {
       // General serviceability fallback
       serviceAreaMatched = true;
