@@ -4,6 +4,7 @@
 
 const customerWebStrings = <String, Map<String, String>>{
   'en': {
+    'web.catalog.all_services': 'All Services',
     'web.address.10_digit_mobile_number_for':
         '10-digit mobile number for delivery/service updates',
     'web.address.6_digits': '6 digits',
@@ -910,6 +911,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.your_specialist_is_assigned': 'Your Specialist is Assigned',
   },
   'hi': {
+    'web.catalog.all_services': 'सभी सेवाएं',
     'web.address.10_digit_mobile_number_for':
         'डिलीवरी/सेवा अपडेट के लिए 10 अंकों का मोबाइल नंबर',
     'web.address.6_digits': '6 अंक',

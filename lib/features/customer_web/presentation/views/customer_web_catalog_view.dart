@@ -48,6 +48,14 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
   List<String> get _categories =>
       ['All Services', 'Saved Services', for (final c in _homeRepository.getCategories()) c.name];
 
+  /// What a filter is called on screen. The two built-in filters are translated; category names
+  /// come from the server as they are.
+  String _filterLabel(String filter) => switch (filter) {
+        'All Services' => tr('web.catalog.all_services'),
+        'Saved Services' => tr('saved_services'),
+        _ => filter,
+      };
+
   String? _categoryId(String name) =>
       _homeRepository.getCategories().where((c) => c.name == name).firstOrNull?.id;
 
@@ -737,7 +745,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                         size: 14,
                         color: isSelected ? FixKaroDesignSystem.brandOrange : const Color(0xFF64748B),
                       ),
-                      label: Text(cat),
+                      label: Text(_filterLabel(cat)),
                       selected: isSelected,
                       onSelected: (selected) {
                         if (selected) setState(() => _selectedCategory = cat);
@@ -810,7 +818,7 @@ class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
                 Text(
                   _selectedCategory == 'All Services'
                       ? (_searchQuery.isNotEmpty ? tr('web.catalog.search_results') : tr('web.catalog.all_repair_services'))
-                      : _selectedCategory,
+                      : _filterLabel(_selectedCategory),
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
