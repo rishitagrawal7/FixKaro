@@ -244,20 +244,24 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
         onTap: () => _showPhotoPicker(context, profile, repository),
       ));
     }
-    missingItems.add((
-      label: tr('worker.profile.set_operating_areas'),
-      icon: Icons.map_outlined,
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
-      ),
-    ));
-    missingItems.add((
-      label: tr('worker.profile.kyc_documents'),
-      icon: Icons.badge_outlined,
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
-      ),
-    ));
+    if (profile.serviceAreaCount == 0) {
+      missingItems.add((
+        label: tr('worker.profile.set_operating_areas'),
+        icon: Icons.map_outlined,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
+        ),
+      ));
+    }
+    if (profile.verificationStatus != 'VERIFIED') {
+      missingItems.add((
+        label: tr('worker.profile.kyc_documents'),
+        icon: Icons.badge_outlined,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
+        ),
+      ));
+    }
 
     return FixKaroSectionCard(
       child: Column(

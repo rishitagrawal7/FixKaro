@@ -298,6 +298,8 @@ class WorkerRepository {
       pendingJobCount: (data['pendingJobCount'] as num?)?.toInt() ?? local.pendingJobCount,
       unreadNotifCount: (data['unreadNotifCount'] as num?)?.toInt() ?? local.unreadNotifCount,
       monthEarnings: (data['monthEarnings'] as num?)?.toDouble() ?? local.monthEarnings,
+      verificationStatus: data['verificationStatus'] as String? ?? local.verificationStatus,
+      serviceAreaCount: (data['serviceAreaCount'] as num?)?.toInt() ?? local.serviceAreaCount,
       lastCacheUpdatedAt: DateTime.now(),
       isRegistrationComplete: true,
     );

@@ -696,20 +696,27 @@ export async function getWorkerProfileHandler(request: FastifyRequest, reply: Fa
         }
       })
     : 0;
-  const monthCompleted = typeof (prisma.booking as any)?.aggregate === 'function'
-    ? await prisma.booking.aggregate({
+  // What the worker was credited this month, not what customers paid
+  const monthCredits = typeof (prisma as any).financialLedger?.aggregate === 'function'
+    ? await prisma.financialLedger.aggregate({
         where: {
-          workerId: workerProfile.id,
-          status: 'COMPLETED',
-          updatedAt: { gte: monthStart }
+          booking: { workerId: workerProfile.id },
+          accountType: 'WORKER_EARNING',
+          entryType: 'CREDIT',
+          createdAt: { gte: monthStart }
         },
-        _sum: { totalPaise: true }
+        _sum: { amountPaise: true }
       })
     : null;
-
-  const cashInHandPaise = Number(workerProfile.cashInHandPaise ?? 0n);
+  const hasCashTables = typeof (prisma as any).cashCollection?.findMany === 'function' && typeof (prisma as any).cashSettlement?.findMany === 'function';
+  const cashInHandPaise = hasCashTables
+    ? await getCashInHandPaise(prisma, workerProfile)
+    : Number(workerProfile.cashInHandPaise ?? 0n);
   const cashLimitPaise = 500000;
-  const monthEarnings = Number(monthCompleted?._sum?.totalPaise ?? 0n) / 100;
+  const monthEarnings = Number(monthCredits?._sum?.amountPaise ?? 0n) / 100;
+  const serviceAreaCount = typeof (prisma as any).workerServiceAreaRecord?.count === 'function'
+    ? await prisma.workerServiceAreaRecord.count({ where: { workerId: workerProfile.userId, isActive: true } })
+    : 0;
 
   return reply.status(200).send({
     success: true,
@@ -733,6 +740,7 @@ export async function getWorkerProfileHandler(request: FastifyRequest, reply: Fa
       pendingJobCount,
       unreadNotifCount: 0,
       monthEarnings,
+      serviceAreaCount,
       createdAt: workerProfile.createdAt,
       updatedAt: workerProfile.updatedAt
     }

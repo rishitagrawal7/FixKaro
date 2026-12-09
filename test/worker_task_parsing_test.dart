@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixkaro_app/features/worker/domain/worker_profile_model.dart';
 import 'package:fixkaro_app/features/worker/domain/worker_task_model.dart';
 
 Map<String, dynamic> _data(String name) {
@@ -35,5 +36,13 @@ void main() {
     expect(t.customerNotes, isNull);
     final withNotes = WorkerTask.fromBackendJson({..._data('job_detail'), 'customerNotes': 'Ring the bell twice'});
     expect(withNotes.customerNotes, 'Ring the bell twice');
+  });
+
+  test('the profile carries the worker earnings, verification and service areas', () {
+    final p = WorkerProfile.fromBackendJson(_data('profile'));
+    expect(p.verificationStatus, 'VERIFIED');
+    expect(p.serviceAreaCount, 1);
+    expect(p.monthEarnings, greaterThan(0));
+    expect(p.cashInHand, greaterThan(0));
   });
 }

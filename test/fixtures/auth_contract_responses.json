@@ -10,7 +10,7 @@
     "success": true,
     "data": {
       "user": {
-        "id": "6414ad7c-b75c-47ed-ae06-30fdab929461",
+        "id": "8f3a5565-6564-4cab-b815-c5b6846ddcf1",
         "phone": "+919876500111",
         "role": "CUSTOMER"
       },
@@ -25,7 +25,7 @@
   "customerProfile": {
     "success": true,
     "data": {
-      "id": "6414ad7c-b75c-47ed-ae06-30fdab929461",
+      "id": "8f3a5565-6564-4cab-b815-c5b6846ddcf1",
       "name": "FixKaro Customer",
       "email": "",
       "phone": "+919876500111",
@@ -33,7 +33,7 @@
       "preferredLocation": "",
       "notificationsEnabled": true,
       "emailUpdatesEnabled": true,
-      "memberSince": "2026-12-01T10:29:15.432Z"
+      "memberSince": "2026-12-09T08:34:02.839Z"
     }
   },
   "authRefresh": {
@@ -62,7 +62,7 @@
     "success": true,
     "data": {
       "user": {
-        "id": "a59c402a-0e3d-4e58-9b47-62c915a04eb6",
+        "id": "9dd4c670-12ee-471b-be19-91dfc0570b2c",
         "phone": "+919876500222",
         "role": "WORKER"
       },
@@ -78,8 +78,8 @@
   "workerProfile": {
     "success": true,
     "data": {
-      "id": "99f74a2d-e1df-49c2-9f3d-7fd4e9db6d98",
-      "userId": "a59c402a-0e3d-4e58-9b47-62c915a04eb6",
+      "id": "8ad84e92-409c-4b15-b24b-686288fa6a53",
+      "userId": "9dd4c670-12ee-471b-be19-91dfc0570b2c",
       "fullName": "Contract Test Worker",
       "avatarUrl": null,
       "dateOfBirth": null,
@@ -99,15 +99,16 @@
       "pendingJobCount": 0,
       "unreadNotifCount": 0,
       "monthEarnings": 0,
-      "createdAt": "2026-12-01T10:29:15.489Z",
-      "updatedAt": "2026-12-01T10:29:15.489Z"
+      "serviceAreaCount": 0,
+      "createdAt": "2026-12-09T08:34:03.030Z",
+      "updatedAt": "2026-12-09T08:34:03.030Z"
     }
   },
   "adminLogin": {
     "success": true,
     "data": {
       "user": {
-        "id": "9a56b65a-4509-48f2-8f0c-928b097db514",
+        "id": "8bfd8598-e24b-43a6-be52-f8e60bddb393",
         "phone": "+919876500333",
         "email": "contract.admin@fixkaro.in",
         "fullName": "Contract Test Admin",
@@ -129,7 +130,7 @@
   "adminMe": {
     "success": true,
     "data": {
-      "userId": "9a56b65a-4509-48f2-8f0c-928b097db514",
+      "userId": "8bfd8598-e24b-43a6-be52-f8e60bddb393",
       "name": "Contract Test Admin",
       "fullName": "Contract Test Admin",
       "role": "ADMIN",

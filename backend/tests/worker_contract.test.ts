@@ -193,5 +193,13 @@ describe('What the worker app receives, through one whole job', () => {
     expect(receipt.body).not.toContain('14-B');
     matchFixture('job_receipt', receipt.json());
     matchFixture('payment_account', (await call('worker', 'GET', '/api/v1/worker/payments/account')).json());
+
+    // The dashboard: the worker's own credits and cash, not customers' bills
+    const profile = await call('worker', 'GET', '/api/v1/worker/profile');
+    expect(profile.json().data).toMatchObject({
+      monthEarnings: earnedPaise / 100, cashInHandPaise: Number(booking.totalPaise),
+      serviceAreaCount: 1, verificationStatus: 'VERIFIED'
+    });
+    matchFixture('profile', profile.json());
   });
 });

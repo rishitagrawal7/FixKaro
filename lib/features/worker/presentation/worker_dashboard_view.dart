@@ -426,20 +426,24 @@ class WorkerDashboardView extends StatelessWidget {
         onTap: () => onNavigateToTab(2),
       ));
     }
-    missingItems.add((
-      label: tr('worker.common.service_areas'),
-      icon: Icons.map_outlined,
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
-      ),
-    ));
-    missingItems.add((
-      label: tr('worker.dashboard.complete_kyc'),
-      icon: Icons.badge_outlined,
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
-      ),
-    ));
+    if (profile.serviceAreaCount == 0) {
+      missingItems.add((
+        label: tr('worker.common.service_areas'),
+        icon: Icons.map_outlined,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
+        ),
+      ));
+    }
+    if (profile.verificationStatus != 'VERIFIED') {
+      missingItems.add((
+        label: tr('worker.dashboard.complete_kyc'),
+        icon: Icons.badge_outlined,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
+        ),
+      ));
+    }
 
     return FixKaroSectionCard(
       child: Column(
