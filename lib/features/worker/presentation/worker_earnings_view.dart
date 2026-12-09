@@ -3,13 +3,8 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_profile_model.dart';
-import 'worker_earnings_advance_screen.dart';
 import 'worker_earnings_payout_screen.dart';
-import 'worker_performance_bonus_screen.dart';
-import 'worker_smart_earnings_sheet.dart';
 import 'worker_tax_document_screen.dart';
-import 'worker_tips_screen.dart';
-import 'worker_earning_goal_screen.dart';
 
 enum EarningsPeriod { today, week, month }
 
@@ -27,8 +22,6 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
 
   Map<String, dynamic>? _paymentAccount;
   List<Map<String, dynamic>> _payoutHistory = [];
-  List<Map<String, dynamic>> _tipsHistory = [];
-  Map<String, dynamic>? _bonusStatus;
 
   @override
   void initState() {
@@ -41,15 +34,11 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
     try {
       final account = await _repository.fetchPaymentAccount();
       final payouts = await _repository.fetchPayouts();
-      final tipsRes = await _repository.fetchWorkerTips();
-      final bonus = await _repository.fetchPerformanceBonus();
 
       if (mounted) {
         setState(() {
           _paymentAccount = account;
           _payoutHistory = payouts;
-          _tipsHistory = List<Map<String, dynamic>>.from(tipsRes['tips'] ?? []);
-          _bonusStatus = bonus;
         });
       }
     } catch (_) {
@@ -114,8 +103,6 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           }
         }
 
-        final double totalTips = _tipsHistory.fold(0.0, (sum, t) => sum + (t['amountRupees'] as num? ?? 0));
-        final double bonusEarned = (_bonusStatus?['bonusAmountRupees'] as num? ?? 0).toDouble();
 
         return RefreshIndicator(
           onRefresh: _loadData,
@@ -150,10 +137,6 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
 
                     // Quick Financial Actions
                     _buildQuickFinancialActions(context),
-                    const SizedBox(height: 20),
-
-                    // Supplementary Earnings (Tips & Bonuses)
-                    _buildIncentivesSection(context, totalTips: totalTips, bonusEarned: bonusEarned),
                     const SizedBox(height: 20),
 
                     // Recent Settlements / Payout History
@@ -306,28 +289,6 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                   );
                 },
               ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white70),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-                  ),
-                ),
-                icon: const Icon(Icons.calculate_outlined, size: 18),
-                label: const Text(
-                  'Smart Preview',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                onPressed: () {
-                  WorkerSmartEarningsPreviewSheet.show(
-                    context,
-                    bookingId: 'SAMPLE-PREVIEW',
-                    taskTitle: 'Standard Home Service (₹450 Base)',
-                  );
-                },
-              ),
             ],
           ),
         ],
@@ -439,67 +400,18 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _buildActionTile(
-                  title: 'Tax & GST Docs',
-                  subtitle: 'Download statements',
-                  icon: Icons.description_outlined,
-                  color: FixKaroDesignSystem.successGreen,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const WorkerTaxDocumentScreen()),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildActionTile(
-                  title: 'Earnings Advance',
-                  subtitle: 'Instant early cash',
-                  icon: Icons.bolt_rounded,
-                  color: FixKaroDesignSystem.warningAmber,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const WorkerEarningsAdvanceScreen()),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // Earning Goal — full-width CTA tile
-          InkWell(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerEarningGoalScreen()),
-            ),
-            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF2563EB).withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-                border: Border.all(color: const Color(0xFF2563EB).withValues(alpha: 0.25)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.flag_outlined, color: Color(0xFF2563EB), size: 22),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Earning Goals', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                        Text('Daily & weekly targets · live progress', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, size: 18, color: FixKaroTheme.mutedText),
-                ],
-              ),
+          SizedBox(
+            width: double.infinity,
+            child: _buildActionTile(
+              title: 'Tax & GST Docs',
+              subtitle: 'Download statements',
+              icon: Icons.description_outlined,
+              color: FixKaroDesignSystem.successGreen,
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const WorkerTaxDocumentScreen()),
+                );
+              },
             ),
           ),
         ],
@@ -534,86 +446,6 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             Text(subtitle, style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildIncentivesSection(BuildContext context, {required double totalTips, required double bonusEarned}) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: FixKaroDesignSystem.cardSurface,
-        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-        border: Border.all(color: FixKaroDesignSystem.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Tips & Performance Bonuses',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Text(
-                  '100% Retained',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Material(
-            color: Colors.transparent,
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: FixKaroDesignSystem.successGreen.withValues(alpha: 0.15),
-                child: const Icon(Icons.favorite_rounded, color: FixKaroDesignSystem.successGreen, size: 20),
-              ),
-              title: const Text('Customer Tips', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: const Text('Direct customer appreciation with zero commission', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
-              trailing: Text(
-                '₹${totalTips.toStringAsFixed(0)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: FixKaroDesignSystem.successGreen),
-              ),
-              onTap: () {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WorkerTipsScreen()));
-              },
-            ),
-          ),
-          const Divider(height: 16),
-          Material(
-            color: Colors.transparent,
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.15),
-                child: const Icon(Icons.star_rounded, color: FixKaroDesignSystem.warningAmber, size: 20),
-              ),
-              title: const Text('Performance Target Bonus', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: const Text('Quality score & on-time arrival incentives', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
-              trailing: Text(
-                '₹${bonusEarned.toStringAsFixed(0)}',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: FixKaroDesignSystem.warningAmber),
-              ),
-              onTap: () {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WorkerPerformanceBonusScreen()));
-              },
-            ),
-          ),
-        ],
       ),
     );
   }

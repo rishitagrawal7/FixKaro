@@ -13,11 +13,6 @@ import '../../profile/data/notification_repository.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
 import 'worker_job_chat_screen.dart';
-import 'worker_smart_earnings_sheet.dart';
-import 'worker_customer_notes_screen.dart';
-import 'worker_conflict_warning_dialog.dart';
-import 'worker_time_tracker_screen.dart';
-import 'worker_before_after_proof_screen.dart';
 import 'worker_extra_work_quotes_screen.dart';
 import 'worker_material_requests_screen.dart';
 import 'worker_customer_no_show_screen.dart';
@@ -317,45 +312,6 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                       ),
                     ),
                   ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                    side: const BorderSide(color: Color(0xFF0284C7)),
-                  ),
-                  icon: const Icon(Icons.monetization_on_outlined, size: 16, color: Color(0xFF0284C7)),
-                  label: const Text('Earnings Preview', style: TextStyle(fontSize: 12, color: Color(0xFF0284C7))),
-                  onPressed: () => WorkerSmartEarningsPreviewSheet.show(
-                    context,
-                    bookingId: task.id,
-                    taskTitle: task.title,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                    side: const BorderSide(color: Color(0xFF10B981)),
-                  ),
-                  icon: const Icon(Icons.speaker_notes_outlined, size: 16, color: Color(0xFF10B981)),
-                  label: const Text('Customer Notes', style: TextStyle(fontSize: 12, color: Color(0xFF10B981))),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => WorkerCustomerNotesScreen(
-                        bookingId: task.id,
-                        customerName: task.clientName,
-                      ),
-                    ),
-                  ),
                 ),
               ),
             ],
@@ -1165,34 +1121,8 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
           ),
           const Divider(height: 1),
 
-          // ── Time Tracker ────────────────────────────────────────────
-          _buildToolTile(
-            context,
-            icon: Icons.timer_outlined,
-            iconColor: const Color(0xFF8B5CF6),
-            title: 'Job Time Tracker',
-            subtitle: 'Arrival · Start · Pause · Resume · Completion audit',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => WorkerTimeTrackerScreen(jobId: task.id, taskNumber: task.taskNumber)),
-            ),
-          ),
-
-          // ── Before / After Proof ─────────────────────────────────────
-          const Divider(height: 1),
-          _buildToolTile(
-            context,
-            icon: Icons.photo_camera_outlined,
-            iconColor: const Color(0xFF0284C7),
-            title: 'Before & After Proof',
-            subtitle: 'Mandatory photos + checklist linked to passport & receipt',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => WorkerBeforeAfterProofScreen(jobId: task.id, taskNumber: task.taskNumber, serviceTitle: task.category)),
-            ),
-          ),
-
           // ── Extra Work Quotation ─────────────────────────────────────
           if (isActive) ...[
-            const Divider(height: 1),
             _buildToolTile(
               context,
               icon: Icons.add_chart_rounded,
@@ -1357,48 +1287,6 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         final messenger = ScaffoldMessenger.of(context);
                         setState(() => _isActionInProgress = true);
                         try {
-                          // Check conflict first
-                          final conflictResult = await _repository.checkJobConflict(
-                            targetBookingId: task.id,
-                            scheduledTime: task.timeSlot,
-                            durationMinutes: 60,
-                            locality: task.city,
-                          );
-
-                          final hasConflict = conflictResult['hasConflict'] == true;
-                          if (hasConflict && context.mounted) {
-                            final conflicts = List<Map<String, dynamic>>.from((conflictResult['conflicts'] as List?) ?? []);
-                            final msg = conflictResult['message'] as String? ?? 'Potential conflict detected.';
-                            
-                            WorkerConflictWarningDialog.show(
-                              context,
-                              targetBookingId: task.id,
-                              conflictMessage: msg,
-                              conflicts: conflicts,
-                              onProceedAccept: () async {
-                                final success = await _repository.acceptTask(task.id);
-                                if (!mounted) return;
-                                if (success) {
-                                  NotificationRepository.instance.emitEvent(
-                                    WorkerAcceptedEvent(task.id, task.title),
-                                  );
-                                  messenger.showSnackBar(
-                                    const SnackBar(content: Text('Job accepted! You can now start transit.')),
-                                  );
-                                } else {
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text(_repository.lastAcceptError ?? 'This job was taken by another worker.'),
-                                      backgroundColor: FixKaroDesignSystem.errorRose,
-                                    ),
-                                  );
-                                }
-                              },
-                              onDecline: () => _showRejectSheet(context, task),
-                            );
-                            return;
-                          }
-
                           final success = await _repository.acceptTask(task.id);
                           if (!mounted) return;
                           if (success) {

@@ -7,8 +7,6 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
 import '../services/worker_language_voice_service.dart';
-import 'worker_demand_heatmap_screen.dart';
-import 'worker_peak_pay_screen.dart';
 import 'worker_task_details_screen.dart';
 
 enum TaskTabCategory { available, upcoming, active, completed }
@@ -113,19 +111,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    ActionChip(
-                      avatar: const Icon(Icons.local_fire_department_rounded, size: 14, color: FixKaroDesignSystem.errorRose),
-                      label: const Text('Demand Heatmap', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkerDemandHeatmapScreen())),
-                    ),
-                    const SizedBox(width: 8),
-                    ActionChip(
-                      avatar: const Icon(Icons.bolt_rounded, size: 14, color: FixKaroDesignSystem.warningAmber),
-                      label: const Text('Peak Pay Surge', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkerPeakPayScreen())),
-                    ),
                     if (kDebugMode) ...[
-                      const SizedBox(width: 8),
                       ActionChip(
                         avatar: const Icon(Icons.gps_fixed_rounded, size: 14, color: Color(0xFF6366F1)),
                         label: const Text('New GPS Test Job', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF4F46E5))),
@@ -395,42 +381,6 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ValueListenableBuilder<Set<String>>(
-                        valueListenable: WorkerRepository.instance.preferredJobIdsNotifier,
-                        builder: (context, preferredIds, _) {
-                          final isPreferred = preferredIds.contains(task.id);
-                          return IconButton(
-                            iconSize: 20,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            tooltip: isPreferred ? 'Preferred Job (Priority Dispatch)' : 'Mark Preferred Job',
-                            icon: Icon(
-                              isPreferred ? Icons.star_rounded : Icons.star_outline_rounded,
-                              color: isPreferred ? FixKaroDesignSystem.warningAmber : FixKaroTheme.mutedText,
-                            ),
-                            onPressed: () async {
-                              final updated = !isPreferred;
-                              final ok = await WorkerRepository.instance.setJobPreference(
-                                task.id,
-                                updated,
-                              );
-                              if (context.mounted && ok) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      updated
-                                          ? 'Task ${task.taskNumber} marked as preferred! Priority dispatch signaled.'
-                                          : 'Preference removed for ${task.taskNumber}.',
-                                    ),
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
-                              }
-                            },
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 8),
                       Text(
                         '₹${task.estimatedEarnings.toStringAsFixed(0)}',
                         style: const TextStyle(

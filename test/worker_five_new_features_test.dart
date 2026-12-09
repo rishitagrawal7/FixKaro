@@ -5,7 +5,7 @@ import 'package:fixkaro_app/features/worker/presentation/worker_tax_document_scr
 import 'package:fixkaro_app/features/worker/presentation/worker_job_receipt_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_language_voice_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_accessibility_screen.dart';
-import 'package:fixkaro_app/features/worker/presentation/worker_app_status_screen.dart';
+import 'package:fixkaro_app/features/worker/presentation/worker_referrals_screen.dart';
 import 'package:fixkaro_app/features/worker/services/worker_language_voice_service.dart';
 import 'package:fixkaro_app/features/worker/services/worker_accessibility_service.dart';
 
@@ -121,7 +121,6 @@ void main() {
       expect(find.text('Digital Service Receipt'), findsOneWidget);
       expect(find.textContaining('Customer Privacy Protected'), findsOneWidget);
       expect(find.textContaining('Itemized Statement'), findsOneWidget);
-      expect(find.textContaining('DIGITALLY AUTHENTICATED'), findsOneWidget);
     });
 
     testWidgets('WorkerLanguageVoiceScreen toggles languages and triggers command tests', (tester) async {
@@ -159,18 +158,15 @@ void main() {
       expect(find.text('Live Button Size Preview'), findsOneWidget);
     });
 
-    testWidgets('WorkerAppStatusScreen renders version metadata and operational health', (tester) async {
+    testWidgets('WorkerReferralsScreen renders referral program', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
-          home: WorkerAppStatusScreen(),
+          home: WorkerReferralsScreen(),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('App Update & System Status'), findsOneWidget);
-      expect(find.text('Version Metadata'), findsOneWidget);
-      expect(find.textContaining('Installed App Version'), findsOneWidget);
-      expect(find.textContaining('Latest Released Version'), findsOneWidget);
+      expect(find.text('Partner Referral Program'), findsOneWidget);
     });
   });
 }

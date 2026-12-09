@@ -22,31 +22,9 @@ import 'worker_security_sessions_screen.dart';
 import 'worker_service_areas_screen.dart';
 import 'worker_service_selection_grid.dart';
 import 'worker_support_screen.dart';
-import 'worker_shift_tracker_screen.dart';
-import 'worker_inventory_screen.dart';
-import 'worker_tools_screen.dart';
-import 'worker_service_guides_screen.dart';
-import 'worker_feedback_screen.dart';
-import 'worker_warranty_revisits_screen.dart';
-import 'worker_recurring_amc_screen.dart';
-import 'worker_portfolio_screen.dart';
-import 'worker_digital_id_screen.dart';
-import 'worker_privacy_control_screen.dart';
-import 'worker_route_planner_screen.dart';
-import 'worker_reliability_score_screen.dart';
 import 'worker_accessibility_screen.dart';
-import 'worker_app_status_screen.dart';
-import 'worker_earnings_advance_screen.dart';
 import 'worker_language_voice_screen.dart';
 import 'worker_tax_document_screen.dart';
-import 'worker_tips_screen.dart';
-import 'worker_demand_heatmap_screen.dart';
-import 'worker_peak_pay_screen.dart';
-import 'worker_insurance_claims_screen.dart';
-import 'worker_benefits_hub_screen.dart';
-import 'worker_training_academy_screen.dart';
-import 'worker_career_ranks_screen.dart';
-import 'worker_community_screen.dart';
 
 class WorkerProfileView extends StatefulWidget {
   const WorkerProfileView({super.key, required this.onLogout});
@@ -517,28 +495,6 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           _buildCategoryHeader(context, title: 'Professional & Qualifications', icon: Icons.badge_rounded, color: const Color(0xFF3B82F6)),
           _buildMenuTile(
             context,
-            icon: Icons.badge_rounded,
-            iconColor: const Color(0xFFD97706),
-            title: 'FixKaro Worker ID',
-            subtitle: 'Digital worker pass & verified QR code',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerDigitalIdScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.photo_library_outlined,
-            iconColor: const Color(0xFF8B5CF6),
-            title: 'My Portfolio',
-            subtitle: 'Showcase completed work to customers',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerPortfolioScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
             icon: Icons.handyman_outlined,
             iconColor: FixKaroTheme.softFawn,
             title: 'Skills & Service Offerings',
@@ -570,17 +526,6 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           const Divider(height: 1),
           _buildMenuTile(
             context,
-            icon: Icons.shield_rounded,
-            iconColor: FixKaroDesignSystem.successGreen,
-            title: 'Reliability Score',
-            subtitle: 'Rating and reliability index badge',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerReliabilityScoreScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
             icon: Icons.badge_outlined,
             iconColor: const Color(0xFF10B981),
             title: 'KYC Identity',
@@ -603,28 +548,6 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               MaterialPageRoute(builder: (_) => const WorkerReferralsScreen()),
             ),
           ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.military_tech_rounded,
-            iconColor: const Color(0xFFF59E0B),
-            title: 'Career Ranks & Badges',
-            subtitle: 'Bronze/Silver/Gold tier progression and rewards',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerCareerRanksScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.school_rounded,
-            iconColor: const Color(0xFF6366F1),
-            title: 'Training Academy',
-            subtitle: 'Courses, quizzes and verified skill certificates',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerTrainingAcademyScreen()),
-            ),
-          ),
         ],
       ),
     );
@@ -637,61 +560,6 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildCategoryHeader(context, title: 'Field Operations & Tools', icon: Icons.build_circle_rounded, color: const Color(0xFF0284C7)),
-          _buildMenuTile(
-            context,
-            icon: Icons.access_time_filled_rounded,
-            iconColor: const Color(0xFF3B82F6),
-            title: 'Work Sessions',
-            subtitle: 'Shift tracker, clock in/out & attendance logs',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerShiftTrackerScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.alt_route_rounded,
-            iconColor: const Color(0xFF0284C7),
-            title: 'Route Planner',
-            subtitle: 'Optimized multi-stop service navigation map',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerRoutePlannerScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.inventory_2_rounded,
-            iconColor: FixKaroTheme.softFawn,
-            title: 'My Inventory',
-            subtitle: 'Stock on hand, parts used & reorder requests',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerInventoryScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.handyman_rounded,
-            iconColor: FixKaroDesignSystem.successGreen,
-            title: 'My Tools',
-            subtitle: 'Equipment checklist and verification inspection',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerToolsScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.menu_book_rounded,
-            iconColor: const Color(0xFF8B5CF6),
-            title: 'Service Guides',
-            subtitle: 'Standard Operating Procedures (SOP) & tips',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerServiceGuidesScreen()),
-            ),
-          ),
-          const Divider(height: 1),
           _buildMenuTile(
             context,
             icon: Icons.map_outlined,
@@ -711,28 +579,6 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             subtitle: 'Manage working hours, calendar & days off',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerScheduleCalendarScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.local_fire_department_rounded,
-            iconColor: FixKaroDesignSystem.errorRose,
-            title: 'Demand Heatmap',
-            subtitle: 'High-demand clusters, earning range & hotspots',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerDemandHeatmapScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.bolt_rounded,
-            iconColor: FixKaroDesignSystem.warningAmber,
-            title: 'Peak Pay & Surge',
-            subtitle: 'Configurable demand bonuses & active surge slots',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerPeakPayScreen()),
             ),
           ),
         ],
@@ -781,78 +627,12 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           const Divider(height: 1),
           _buildMenuTile(
             context,
-            icon: Icons.request_quote_rounded,
-            iconColor: const Color(0xFF3B82F6),
-            title: 'Salary & Earnings Advance',
-            subtitle: 'Request instant cash advance against unsettled work',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerEarningsAdvanceScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.volunteer_activism_rounded,
-            iconColor: const Color(0xFFEC4899),
-            title: 'Customer Tips Ledger',
-            subtitle: 'View 100% retained customer gratitude tips',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerTipsScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
             icon: Icons.card_giftcard_rounded,
             iconColor: const Color(0xFFF59E0B),
             title: 'Incentives',
             subtitle: 'Milestone target bonuses & weekly incentives',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerIncentivesScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.repeat_rounded,
-            iconColor: const Color(0xFF10B981),
-            title: 'Recurring Services',
-            subtitle: 'Annual maintenance contracts (AMC) assigned to you',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerRecurringAmcScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.shield_outlined,
-            iconColor: const Color(0xFF1976D2),
-            title: 'Warranty & Revisits',
-            subtitle: 'Inspect and resolve customer warranty claims',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerWarrantyRevisitsScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.health_and_safety_rounded,
-            iconColor: FixKaroDesignSystem.successGreen,
-            title: 'Insurance & Claims Center',
-            subtitle: '₹5L accident policy, emergency cash & claim status',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerInsuranceClaimsScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.card_membership_rounded,
-            iconColor: const Color(0xFF2563EB),
-            title: 'Partner Benefits Hub',
-            subtitle: 'Doctor teleconsult, fuel discounts & welfare grants',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerBenefitsHubScreen()),
             ),
           ),
         ],
@@ -905,34 +685,12 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           const Divider(height: 1),
           _buildMenuTile(
             context,
-            icon: Icons.system_update_rounded,
-            iconColor: const Color(0xFF8B5CF6),
-            title: 'App Updates & System Status',
-            subtitle: 'Check app release version and connectivity state',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerAppStatusScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
             icon: Icons.security_rounded,
             iconColor: FixKaroDesignSystem.warningAmber,
             title: 'Active Devices & Security Sessions',
             subtitle: 'Manage signed-in devices & terminate sessions',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerSecuritySessionsScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.privacy_tip_outlined,
-            iconColor: const Color(0xFF6366F1),
-            title: 'Privacy & Data Control',
-            subtitle: 'Telemetry permissions and background tracking audit',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerPrivacyControlScreen()),
             ),
           ),
         ],
@@ -975,28 +733,6 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             subtitle: 'Customer reviews, ratings breakdown & feedback',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerReviewsScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.feedback_rounded,
-            iconColor: FixKaroTheme.softFawn,
-            title: 'Give Feedback',
-            subtitle: 'Submit suggestions & report field issues to operations',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerFeedbackScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.groups_rounded,
-            iconColor: FixKaroDesignSystem.successGreen,
-            title: 'Partner Community',
-            subtitle: 'Official broadcasts, safety tips & partner achievements',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerCommunityScreen()),
             ),
           ),
         ],

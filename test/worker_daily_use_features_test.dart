@@ -25,36 +25,6 @@ void main() {
     });
 
     // ─────────────────────────────────────────────────────────────────────
-    // Feature 1 — JOB PREFERENCE
-    // ─────────────────────────────────────────────────────────────────────
-    group('Feature 1: Job Preference', () {
-      test('setJobPreference marks a job as preferred in local notifier', () async {
-        expect(repo.preferredJobIdsNotifier.value.contains(testJobId), isFalse);
-
-        final result = await repo.setJobPreference(testJobId, true);
-        expect(result, isA<bool>());
-        expect(repo.preferredJobIdsNotifier.value.contains(testJobId), isTrue);
-      });
-
-      test('preferredJobIdsNotifier is a ValueNotifier<Set<String>>', () {
-        expect(repo.preferredJobIdsNotifier, isNotNull);
-        expect(repo.preferredJobIdsNotifier.value, isA<Set<String>>());
-      });
-
-      test('setJobPreference false removes job from local preferred set', () async {
-        repo.preferredJobIdsNotifier.value = {testJobId, 'OTHER-JOB'};
-        await repo.setJobPreference(testJobId, false);
-        expect(repo.preferredJobIdsNotifier.value.contains(testJobId), isFalse);
-        expect(repo.preferredJobIdsNotifier.value.contains('OTHER-JOB'), isTrue);
-      });
-
-      test('fetchJobPreferences returns a list without throwing', () async {
-        final prefs = await repo.fetchJobPreferences();
-        expect(prefs, isA<List<String>>());
-      });
-    });
-
-    // ─────────────────────────────────────────────────────────────────────
     // Feature 2 — JOB CHAT + PHOTOS
     // ─────────────────────────────────────────────────────────────────────
     group('Feature 2: Job Chat + Photos', () {
@@ -120,62 +90,6 @@ void main() {
     });
 
     // ─────────────────────────────────────────────────────────────────────
-    // Feature 5 — BEFORE / AFTER PROOF
-    // ─────────────────────────────────────────────────────────────────────
-    group('Feature 5: Before & After Proof', () {
-      test('submitBeforeAfterProof returns a result map without throwing', () async {
-        final result = await repo.submitBeforeAfterProof(
-          testJobId,
-          beforePhotos: ['https://cdn.fixkaro.in/proof/before1.jpg'],
-          afterPhotos: ['https://cdn.fixkaro.in/proof/after1.jpg'],
-          checklistCompleted: [
-            {'item': 'Initial Diagnostic', 'done': true},
-            {'item': 'Safety Check', 'done': true},
-          ],
-          workSummary: 'Replaced faulty valve and verified pressure flow.',
-        );
-        expect(result, isNotNull);
-        expect(result!['passportReferenceId'], isNotNull);
-        expect(result['receiptReferenceId'], isNotNull);
-      });
-
-      test('fetchBeforeAfterProof returns proof or null safely', () async {
-        final proof = await repo.fetchBeforeAfterProof(testJobId);
-        expect(proof, anyOf(isNull, isA<Map<String, dynamic>>()));
-      });
-    });
-
-    // ─────────────────────────────────────────────────────────────────────
-    // Feature 6 — JOB TIME TRACKER
-    // ─────────────────────────────────────────────────────────────────────
-    group('Feature 6: Job Time Tracker', () {
-      test('fetchJobTimeTracker returns tracking data', () async {
-        final tracker = await repo.fetchJobTimeTracker(testJobId);
-        expect(tracker, isA<Map<String, dynamic>>());
-        expect(tracker['bookingId'], equals(testJobId));
-      });
-
-      test('recordJobTimeTrackerAction ARRIVED returns updated state', () async {
-        final result = await repo.recordJobTimeTrackerAction(
-          testJobId,
-          'ARRIVED',
-          note: 'Technician reached customer location',
-        );
-        expect(result, isA<Map<String, dynamic>>());
-        expect(result['logs'], isNotEmpty);
-      });
-
-      test('recordJobTimeTrackerAction START returns running state', () async {
-        final result = await repo.recordJobTimeTrackerAction(
-          testJobId,
-          'START',
-          note: 'Service initiated',
-        );
-        expect(result['status'], equals('RUNNING'));
-      });
-    });
-
-    // ─────────────────────────────────────────────────────────────────────
     // Feature 7 — CUSTOMER NO-SHOW
     // ─────────────────────────────────────────────────────────────────────
     group('Feature 7: Customer No-Show', () {
@@ -199,46 +113,6 @@ void main() {
         final result = await repo.resolveCustomerNoShow(testJobId);
         expect(result['success'], isTrue);
         expect(result['compensationCreditedPaise'], equals(15000));
-      });
-    });
-
-    // ─────────────────────────────────────────────────────────────────────
-    // Feature 8 — EARNING GOAL
-    // ─────────────────────────────────────────────────────────────────────
-    group('Feature 8: Earning Goal', () {
-      test('fetchWorkerEarningGoals returns goals with progress metrics', () async {
-        final goals = await repo.fetchWorkerEarningGoals();
-        expect(goals, isA<Map<String, dynamic>>());
-        expect(goals['dailyTargetPaise'], isNotNull);
-        expect(goals['weeklyTargetPaise'], isNotNull);
-        expect(goals['dailyProgressPercent'], isNotNull);
-      });
-
-      test('setWorkerEarningGoals updates targets successfully', () async {
-        final ok = await repo.setWorkerEarningGoals(
-          dailyTargetRupees: 800.0,
-          weeklyTargetRupees: 4000.0,
-        );
-        expect(ok, isTrue);
-      });
-    });
-
-    // ─────────────────────────────────────────────────────────────────────
-    // Preference Notifier Integrity
-    // ─────────────────────────────────────────────────────────────────────
-    group('preferredJobIdsNotifier integrity', () {
-      test('notifier reflects all added IDs without duplicates', () async {
-        repo.preferredJobIdsNotifier.value = {};
-        const id1 = 'JOB-A';
-        const id2 = 'JOB-B';
-        repo.preferredJobIdsNotifier.value = {id1};
-        repo.preferredJobIdsNotifier.value = {...repo.preferredJobIdsNotifier.value, id2};
-        expect(repo.preferredJobIdsNotifier.value.length, 2);
-        expect(repo.preferredJobIdsNotifier.value.contains(id1), isTrue);
-        expect(repo.preferredJobIdsNotifier.value.contains(id2), isTrue);
-
-        repo.preferredJobIdsNotifier.value = {...repo.preferredJobIdsNotifier.value, id1};
-        expect(repo.preferredJobIdsNotifier.value.length, 2);
       });
     });
 

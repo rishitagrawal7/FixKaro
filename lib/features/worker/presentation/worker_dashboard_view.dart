@@ -10,15 +10,9 @@ import '../domain/worker_profile_model.dart';
 import '../domain/worker_task_model.dart';
 import '../services/worker_offline_sync_service.dart';
 import '../services/worker_language_voice_service.dart';
-import 'worker_inventory_screen.dart';
 import 'worker_kyc_screen.dart';
-import 'worker_reliability_score_screen.dart';
-import 'worker_route_planner_screen.dart';
 import 'worker_service_areas_screen.dart';
-import 'worker_service_guides_screen.dart';
-import 'worker_shift_tracker_screen.dart';
 import 'worker_task_details_screen.dart';
-import 'worker_tools_screen.dart';
 import '../../../core/services/app_config_service.dart';
 
 class WorkerDashboardView extends StatelessWidget {
@@ -283,110 +277,6 @@ class WorkerDashboardView extends StatelessWidget {
                         ],
                       ],
 
-                      const SizedBox(height: 24),
-                      // Operational Quick Actions
-                      Text(
-                        'Partner Field Operations',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildQuickActionCard(
-                              context,
-                              title: 'Shift & Attendance',
-                              icon: Icons.access_time_filled_rounded,
-                              color: const Color(0xFF3B82F6),
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const WorkerShiftTrackerScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildQuickActionCard(
-                              context,
-                              title: 'Route Planner',
-                              icon: Icons.alt_route_rounded,
-                              color: const Color(0xFF0284C7),
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const WorkerRoutePlannerScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildQuickActionCard(
-                              context,
-                              title: 'Inventory Stock',
-                              icon: Icons.inventory_2_rounded,
-                              color: FixKaroDesignSystem.warningAmber,
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const WorkerInventoryScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildQuickActionCard(
-                              context,
-                              title: 'Tools Checklist',
-                              icon: Icons.construction_rounded,
-                              color: const Color(0xFF8B5CF6),
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const WorkerToolsScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildQuickActionCard(
-                              context,
-                              title: 'Service SOP Guides',
-                              icon: Icons.menu_book_rounded,
-                              color: const Color(0xFF0D9488),
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const WorkerServiceGuidesScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildQuickActionCard(
-                              context,
-                              title: 'Reliability Score',
-                              icon: Icons.shield_rounded,
-                              color: FixKaroDesignSystem.successGreen,
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const WorkerReliabilityScoreScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
                       const SizedBox(height: 16),
                     ],
                   ),
@@ -990,48 +880,6 @@ class WorkerDashboardView extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildQuickActionCard(
-    BuildContext context, {
-    required String title,
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: FixKaroDesignSystem.cardSurface,
-          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-          border: Border.all(color: FixKaroDesignSystem.cardBorder),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icon, color: color, size: 18),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: FixKaroTheme.mutedText),
-          ],
-        ),
       ),
     );
   }
