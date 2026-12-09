@@ -1,4 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'core/services/localization_service.dart';
+import 'core/l10n/strings_customer_web.dart';
+import 'core/l10n/strings_customer.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show appFlavor;
@@ -40,6 +43,8 @@ Future<void> restoreCustomerSession() async {
 }
 
 Future<void> main() async {
+  FixKaroLocalization.addStrings(customerStrings);
+  FixKaroLocalization.addStrings(customerWebStrings);
   if (appFlavor == 'worker') {
     await worker.main();
     return;

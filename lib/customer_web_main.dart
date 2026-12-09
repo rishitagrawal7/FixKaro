@@ -1,4 +1,6 @@
 ﻿import 'package:flutter/material.dart';
+import 'core/l10n/strings_customer_web.dart';
+import 'core/l10n/strings_customer.dart';
 import 'core/design_system/fixkaro_design_system.dart';
 import 'core/network/auth_repository.dart';
 import 'core/services/feature_flag_service.dart';
@@ -12,6 +14,8 @@ import 'features/customer_web/presentation/customer_web_shell.dart';
 import 'features/profile/data/profile_repository.dart';
 
 void main() async {
+  FixKaroLocalization.addStrings(customerStrings);
+  FixKaroLocalization.addStrings(customerWebStrings);
   WidgetsFlutterBinding.ensureInitialized();
 
   // Initialize storage and restore customer session if available

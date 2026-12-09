@@ -3,11 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/auth_repository.dart';
-import '../../../core/services/storage_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
-import '../../admin/data/admin_repository.dart';
-import '../../admin/presentation/admin_shell.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
 import '../../booking/presentation/address_form_sheet.dart';
@@ -66,7 +63,6 @@ class ProfileScreen extends StatelessWidget {
                     children: [
                       _buildProfileHeader(context, profile, repository),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
-                      _buildAdminModeSection(context),
                       _buildAccountSection(context, profile, repository),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
                       _buildPreferencesSection(context, profile, repository),
@@ -208,118 +204,6 @@ class ProfileScreen extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildAdminModeSection(BuildContext context) {
-    return ValueListenableBuilder<AdminContext?>(
-      valueListenable: AdminRepository.instance.adminContextNotifier,
-      builder: (context, adminCtx, _) {
-        final authUser = AuthRepository.instance.currentUserNotifier.value;
-        final hasAdminRole = authUser != null &&
-            (authUser.role == 'ADMIN' ||
-             authUser.role == 'STAFF' ||
-             authUser.role == 'SUPERADMIN');
-
-        // Show only if authenticated user is confirmed ADMIN / STAFF by backend
-        if (adminCtx == null && !hasAdminRole) {
-          return const SizedBox.shrink();
-        }
-
-        final roleLabel = adminCtx?.isSuperAdmin == true || (adminCtx?.role == 'ADMIN')
-            ? 'Super Admin'
-            : (adminCtx?.role ?? authUser?.role ?? 'Admin');
-
-        return Column(
-          children: [
-            FixKaroSectionCard(
-              padding: const EdgeInsets.symmetric(
-                horizontal: FixKaroDesignSystem.spacingMd,
-                vertical: FixKaroDesignSystem.spacingSm,
-              ),
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD5B572).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-                    border: Border.all(
-                      color: const Color(0xFFD5B572).withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.admin_panel_settings_rounded,
-                    color: Color(0xFFD5B572),
-                    size: 24,
-                  ),
-                ),
-                title: Row(
-                  children: [
-                    Text(
-                      tr('profile.universal_admin_mode'),
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                        color: FixKaroTheme.carbonBlack,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFD5B572).withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        roleLabel.toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF8C7132),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                subtitle: Text(
-                  tr('profile.access_operations_console_bookings_workers'),
-                  style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
-                ),
-                trailing: const Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 16,
-                  color: Color(0xFFD5B572),
-                ),
-                onTap: () {
-                  final adminRepo = AdminRepository.instance;
-                  if (adminRepo.currentAdminNotifier.value == null) {
-                    final auth = AuthRepository.instance.currentUserNotifier.value;
-                    final prof = ProfileRepository.instance.currentProfile;
-                    final token = FixKaroStorageService.instance.getAccessToken();
-                    adminRepo.currentAdminNotifier.value = AdminUser(
-                      id: auth?.id ?? prof.id,
-                      phone: auth?.phone ?? prof.phone,
-                      email: prof.email,
-                      name: prof.name.isNotEmpty ? prof.name : 'Administrator',
-                      role: auth?.role ?? adminCtx?.role ?? 'ADMIN',
-                      token: token,
-                    );
-                    adminRepo.isAuthenticatedNotifier.value = true;
-                  }
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const AdminShell(),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: FixKaroDesignSystem.spacingLg),
-          ],
-        );
-      },
     );
   }
 

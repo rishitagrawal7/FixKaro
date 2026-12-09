@@ -1,9 +1,6 @@
 import 'package:flutter/foundation.dart';
 
 import '../l10n/strings_common.dart';
-import '../l10n/strings_customer.dart';
-import '../l10n/strings_customer_web.dart';
-import '../l10n/strings_worker.dart';
 import '../../features/profile/data/profile_repository.dart';
 
 class FixKaroLocalization {
@@ -37,7 +34,14 @@ class FixKaroLocalization {
   static const hindi = 'Hindi (हिंदी)';
   static List<String> get supportedLanguages => const [english, hindi];
 
-  static final Map<String, Map<String, String>> _byCode = _merge([commonStrings, customerStrings, customerWebStrings, workerStrings]);
+  static final Map<String, Map<String, String>> _byCode = _merge([commonStrings]);
+
+  /// Each app adds only its own strings at start-up, so one app does not carry another's text.
+  static void addStrings(Map<String, Map<String, String>> part) {
+    for (final code in _byCode.keys) {
+      _byCode[code]!.addAll(part[code] ?? const {});
+    }
+  }
 
   static Map<String, Map<String, String>> _merge(List<Map<String, Map<String, String>>> parts) {
     final merged = <String, Map<String, String>>{'en': {}, 'hi': {}};

@@ -4,7 +4,6 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/network/auth_repository.dart';
 import '../../../core/services/storage_service.dart';
-import '../../admin/data/admin_repository.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
 import '../../home/data/saved_services_repository.dart';
@@ -45,20 +44,6 @@ class ProfileRepository {
     try {
       SavedServicesRepository.instance.syncOnLogin().catchError((_) {});
     } catch (_) {}
-    // Only check admin context when the authenticated role is ADMIN or STAFF
-    // to avoid spurious 403 Forbidden requests on customer logins.
-    final role = AuthRepository.instance.currentUserNotifier.value?.role;
-    if (shouldCheckAdminContext(role)) {
-      AdminRepository.instance.fetchMyAdminContext().catchError((_) => null);
-    }
-  }
-
-  /// Returns true only when [role] is ADMIN or STAFF so customer/worker
-  /// sessions do not fire spurious 403 requests to `/api/v1/admin/me`.
-  @visibleForTesting
-  static bool shouldCheckAdminContext(String? role) {
-    final normalized = role?.trim().toUpperCase();
-    return normalized == 'ADMIN' || normalized == 'STAFF';
   }
 
   Future<void> _fetchAndApplyProfile({String phone = ''}) async {
@@ -209,9 +194,6 @@ class ProfileRepository {
         AuthRepository.instance.currentUserNotifier.value = null;
       }
       BookingRepository.instance.bookingsNotifier.value = <BookingModel>[];
-      AdminRepository.instance.adminContextNotifier.value = null;
-      AdminRepository.instance.currentAdminNotifier.value = null;
-      AdminRepository.instance.isAuthenticatedNotifier.value = false;
     } finally {
       _isLoggingOut = false;
     }

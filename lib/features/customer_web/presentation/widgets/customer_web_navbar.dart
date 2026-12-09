@@ -3,11 +3,8 @@ import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/auth_repository.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../../../../core/widgets/fixkaro_logo.dart';
-import '../../../../features/admin/data/admin_repository.dart';
-import '../../../../features/admin/presentation/admin_shell.dart';
 import '../../../../features/profile/data/notification_repository.dart';
 import '../../../../features/profile/data/profile_repository.dart';
-import '../../../../core/services/storage_service.dart';
 import '../views/customer_web_notifications_modal.dart';
 import '../views/customer_web_support_modal.dart';
 import '../views/customer_web_saved_services_modal.dart';
@@ -254,28 +251,7 @@ class CustomerWebNavbar extends StatelessWidget {
                         side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
                       ),
                       onSelected: (value) {
-                        if (value == 'admin_mode') {
-                          final adminRepo = AdminRepository.instance;
-                          if (adminRepo.currentAdminNotifier.value == null) {
-                            final auth = AuthRepository.instance.currentUserNotifier.value;
-                            final prof = ProfileRepository.instance.currentProfile;
-                            final token = FixKaroStorageService.instance.getAccessToken();
-                            adminRepo.currentAdminNotifier.value = AdminUser(
-                              id: auth?.id ?? prof.id,
-                              phone: auth?.phone ?? prof.phone,
-                              email: prof.email,
-                              name: prof.name.isNotEmpty ? prof.name : tr('web.navbar.administrator'),
-                              role: auth?.role ?? 'ADMIN',
-                              token: token,
-                            );
-                            adminRepo.isAuthenticatedNotifier.value = true;
-                          }
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const AdminShell(),
-                            ),
-                          );
-                        } else if (value == 'profile') {
+                        if (value == 'profile') {
                           onItemSelected(5);
                         } else if (value == 'saved') {
                           CustomerWebSavedServicesModal.show(context, onBookService: onBookService);
@@ -297,11 +273,6 @@ class CustomerWebNavbar extends StatelessWidget {
                         }
                       },
                       itemBuilder: (ctx) {
-                        final auth = AuthRepository.instance.currentUserNotifier.value;
-                        final adminCtx = AdminRepository.instance.adminContextNotifier.value;
-                        final hasAdmin = (adminCtx != null) ||
-                            (auth != null && (auth.role == 'ADMIN' || auth.role == 'STAFF' || auth.role == 'SUPERADMIN'));
-
                         return [
                           PopupMenuItem(
                             value: 'profile',
@@ -313,7 +284,6 @@ class CustomerWebNavbar extends StatelessWidget {
                               ],
                             ),
                           ),
-                          if (hasAdmin)
                             PopupMenuItem(
                               value: 'admin_mode',
                               child: Row(
