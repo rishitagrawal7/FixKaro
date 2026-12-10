@@ -44,7 +44,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/fixkaro_ci?schema=public
       JWT_SECRET: ci_test_jwt_secret_minimum_32_characters_long_12345
       FIELD_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      SIGNED_URL_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      SIGNED_URL_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  # gitleaks:allow (CI-only dummy value)
     defaults:
       run:
         working-directory: backend
