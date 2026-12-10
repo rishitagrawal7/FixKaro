@@ -107,8 +107,8 @@ curl -fsS https://staging-api.fixkaro.in/ready
 
 ### Step 6: Build & Host Staging Web Frontends
 ```bash
-# Customer Web
-flutter build web --release -t lib/customer_web_main.dart \
+# Customer Web (--wasm + self-hosted renderer: see DEPLOYMENT.md)
+flutter build web --release --wasm --no-web-resources-cdn -t lib/customer_web_main.dart \
   --dart-define=API_BASE_URL=https://staging-api.fixkaro.in \
   --dart-define=RAZORPAY_KEY_ID=rzp_test_<KEY_ID>
 
