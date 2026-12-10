@@ -3,6 +3,7 @@
 
 const commonStrings = <String, Map<String, String>>{
   'en': {
+    'retry': 'Try again',
     'location_msg.web_stub': 'Location detection is currently available on web browsers.',
     'location_msg.web_wrong': 'Something went wrong while detecting your location.',
     'location_msg.web_cannot': 'Unable to detect your location right now.',
@@ -333,6 +334,7 @@ const commonStrings = <String, Map<String, String>>{
         'worker_change_language': 'Change Language',
   },
   'hi': {
+    'retry': 'फिर से कोशिश करें',
     'location_msg.web_stub': 'लोकेशन अभी वेब ब्राउज़र पर मिलती है।',
     'location_msg.web_wrong': 'लोकेशन ढूंढते समय कुछ गड़बड़ हो गई।',
     'location_msg.web_cannot': 'अभी आपकी लोकेशन नहीं मिल पा रही।',
