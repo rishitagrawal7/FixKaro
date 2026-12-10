@@ -314,7 +314,7 @@ All skipped files are Phase-4 enterprise / postponed features marked `describe.s
 - **Item 1 — Customer & Worker Release APK Builds:**
   - Customer APK (`flutter build apk --release --flavor customer -t lib/main.dart`) → **81.0 MB** at `build/app/outputs/flutter-apk/app-customer-release.apk`. ✅
   - Worker APK (`flutter build apk --release --flavor worker -t lib/worker_main.dart`) → **68.5 MB** at `build/app/outputs/flutter-apk/app-worker-release.apk`. ✅
-  - Used `$env:GOOGLE_MAPS_API_KEY="AIzaSyBuild_Test_Key_For_Compile_Verification"` (env var; Gradle `-P` flag causes PowerShell parse errors). Gradle check at `android/app/build.gradle.kts:131` rejects keys containing the word "Dummy" — key must not contain that string.
+  - Used `$env:GOOGLE_MAPS_API_KEY="<redacted Google API key>"` (env var; Gradle `-P` flag causes PowerShell parse errors). Gradle check at `android/app/build.gradle.kts:131` rejects keys containing the word "Dummy" — key must not contain that string.
   - Temporary `android/key.properties` created pointing to debug keystore (`C:/Users/rishi/.android/debug.keystore`, alias `androiddebugkey`); removed immediately after build. `key.properties.example` retained.
   - `docs/LAUNCH_CHECKLIST.md` updated with APK sizes, debug-signing note, and production Maps key requirement (real restricted key required; never commit any key). Commit: `5f40cd9`.
 

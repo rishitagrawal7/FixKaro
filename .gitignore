@@ -94,3 +94,15 @@ scripts/dev/.state/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local artefacts: never commit (screenshots, dumps, scratch scripts, test exports)
+/*.png
+/errors.txt
+/test_window_dump.xml
+/admin_full_uat_report.*
+/scratch/
+/exports/
+backend/exports/
+
+# Firebase client config per app flavor (keys stay out of the public repo)
+android/app/src/*/google-services.json

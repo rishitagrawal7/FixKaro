@@ -15,4 +15,4 @@ flutter.versionCode=1
 
 # Google Maps Android API Key (Obtain from Google Cloud Console with Maps SDK for Android enabled)
 # For production releases, a valid non-empty restricted API key is required.
-MAPS_API_KEY=AIzaSy_YOUR_GOOGLE_MAPS_API_KEY_HERE
+MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY
