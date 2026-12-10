@@ -4,6 +4,7 @@
 
 const customerWebStrings = <String, Map<String, String>>{
   'en': {
+    'web.booking.pincode_hint': 'e.g. 474001',
     'web.cart.saved': 'Saved',
     'web.booking.confirming': 'Confirming...',
     'web.booking.express_duration': '30-45 mins (Express Priority)',
@@ -937,6 +938,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.your_specialist_is_assigned': 'Your Specialist is Assigned',
   },
   'hi': {
+    'web.booking.pincode_hint': 'जैसे 474001',
     'web.cart.saved': 'सेव हो गया',
     'web.booking.confirming': 'पुष्टि हो रही है...',
     'web.booking.express_duration': '30-45 मिनट (एक्सप्रेस प्राथमिकता)',

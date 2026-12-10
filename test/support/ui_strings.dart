@@ -14,9 +14,10 @@ const uiFolders = [
 ];
 
 /// Where a string literal is shown to people: widget text, labels, hints, titles, messages.
-/// The label passed first to a row, tile or item builder, e.g. `_buildInfoRow(context, Icons.phone, 'Phone', ...)`.
+/// The label passed first to a row, tile or item builder, e.g. `_buildInfoRow(context, Icons.phone, 'Phone', ...)`,
+/// or the hint passed to an input helper, e.g. `_inputDecoration('e.g. 474001')`.
 final _helperArgument = RegExp(
-  r'''(?:_build\w*(?:Row|Tile|Item|Card|Chip|Header)|_(?:item|row|stat|info|label)\w*)\(\s*(?:context,\s*)?(?:(?:const\s+)?Icons\.\w+,\s*)?(['"])((?:(?!\1).)*[A-Za-z](?:(?!\1).)*)\1''',
+  r'''(?:_build\w*(?:Row|Tile|Item|Card|Chip|Header)|_(?:item|row|stat|info|label)\w*|_\w*(?:Decoration|Hint|Field))\(\s*(?:context,\s*)?(?:(?:const\s+)?Icons\.\w+,\s*)?(['"])((?:(?!\1).)*[A-Za-z](?:(?!\1).)*)\1''',
 );
 
 final _shown = RegExp(

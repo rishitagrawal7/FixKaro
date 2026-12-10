@@ -206,7 +206,7 @@ void main() {
       '12A Green Avenue',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('474001')),
       '110001',
     );
     await tester.enterText(
@@ -356,7 +356,7 @@ void main() {
       '5B City Center',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('474001')),
       '110001',
     );
     await tester.enterText(
@@ -545,7 +545,7 @@ void main() {
       '3C Sunrise Towers',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('474001')),
       '110001',
     );
     await tester.enterText(

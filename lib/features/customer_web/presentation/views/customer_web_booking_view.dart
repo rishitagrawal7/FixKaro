@@ -1563,7 +1563,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       controller: _pincodeController,
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
-                      decoration: _inputDecoration('e.g. 560038'),
+                      decoration: _inputDecoration(tr('web.booking.pincode_hint')),
                       onChanged: (val) {
                         if (val.trim().length == 6) {
                           _checkServiceability(
