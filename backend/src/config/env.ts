@@ -2,8 +2,8 @@ import dotenv from 'dotenv';
 import { z } from 'zod';
 import { assertSafeLocalDevEnvironment } from '../utils/dev-db-guard.js';
 
-// Load environment files (.env.test in test mode, .env otherwise)
-if (process.env.NODE_ENV === 'test') {
+// Load environment files (.env.test in local non-CI test mode, .env otherwise)
+if (process.env.NODE_ENV === 'test' && process.env.CI !== 'true') {
   dotenv.config({ path: '.env.test', override: true });
 }
 dotenv.config();

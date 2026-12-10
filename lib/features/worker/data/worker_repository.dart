@@ -26,6 +26,10 @@ class WorkerRepository {
 
   static final WorkerRepository instance = WorkerRepository._internal();
 
+  @visibleForTesting
+  factory WorkerRepository.forTesting(WorkerApiClient apiClient) =>
+      WorkerRepository._internal(apiClient: apiClient);
+
   static const String _keyProfile = 'worker_profile_data';
   static const String _keyRegistered = 'worker_registration_complete';
   static const String _keyPendingPhone = 'worker_pending_phone';

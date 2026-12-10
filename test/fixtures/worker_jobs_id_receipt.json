@@ -1,0 +1,14 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/jobs/:id/receipt",
+  "resolvedUrl": "/api/v1/worker/jobs/0326fab8-0265-46be-9e66-00fd5b6cc483/receipt",
+  "statusCode": 400,
+  "body": {
+    "success": false,
+    "error": {
+      "code": "NOT_COMPLETED",
+      "message": "Job receipt is only generated for completed bookings.",
+      "requestId": "req-1r"
+    }
+  }
+}

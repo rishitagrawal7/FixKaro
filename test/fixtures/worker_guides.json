@@ -1,0 +1,139 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/guides",
+  "resolvedUrl": "/api/v1/worker/guides",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": [
+      {
+        "id": "sop-tap-pipe-repair",
+        "category": "Plumbing",
+        "serviceName": "Tap & Pipe Repair",
+        "estimatedMinutes": 45,
+        "safetyPrecautions": [
+          "Turn off main water valve or supply angle-valve before disassembling fittings",
+          "Wear protective rubber grip gloves to prevent slippage on wet metallic surfaces",
+          "Ensure work area floor is wiped dry to eliminate slip hazards for residents"
+        ],
+        "requiredTools": [
+          "10-inch Pipe Wrench",
+          "Adjustable Spanner",
+          "Teflon Tape",
+          "Screwdriver Set",
+          "Bucket & Towel"
+        ],
+        "beforeSteps": [
+          "Confirm complaint with customer (dripping tap, joint leakage, low pressure)",
+          "Locate and isolate the nearest water shut-off valve",
+          "Place bucket or cloth under fixture to capture residual pipe water"
+        ],
+        "duringSteps": [
+          "Unscrew tap head or pipe joint carefully without cross-threading the brass pipe",
+          "Inspect cartridge, washer rubber, and threads for calcification or cracking",
+          "Wrap 4-6 layers of Teflon tape clockwise around male thread threads",
+          "Install replacement cartridge or re-seat fitting snugly without overtightening"
+        ],
+        "completionSteps": [
+          "Slowly open water valve and inspect for zero seepage under full line pressure",
+          "Test water aeration and flow rate through the aerator mesh",
+          "Wipe down sink or counter completely dry with customer sign-off"
+        ]
+      },
+      {
+        "id": "sop-fan-repair",
+        "category": "Electrical",
+        "serviceName": "Ceiling Fan Repair & Installation",
+        "estimatedMinutes": 60,
+        "safetyPrecautions": [
+          "Isolate room breaker / MCB and verify 0V using non-contact voltage tester",
+          "Check ceiling hook integrity and lock washer pin before hanging motor assembly",
+          "Never touch capacitor terminals with bare fingers without discharging first"
+        ],
+        "requiredTools": [
+          "Insulated Screwdriver Kit",
+          "Digital Multimeter",
+          "Voltage Tester Pen",
+          "Capacitor Tester",
+          "Step Ladder"
+        ],
+        "beforeSteps": [
+          "Turn off wall switch and trip dedicated room MCB breaker",
+          "Verify 0V live current at switch board and ceiling rose using tester",
+          "Inspect blades for physical warping or dust imbalance"
+        ],
+        "duringSteps": [
+          "Test motor coil resistance and capacitor microfarad (uF) rating using multimeter",
+          "Replace burnt capacitor with exact manufacturer-rated specification (2.25/2.5 uF)",
+          "Tighten downrod safety bolt, split-pin, and canopy securely"
+        ],
+        "completionSteps": [
+          "Restore MCB breaker and test all regulator speed settings (1 to 5)",
+          "Confirm zero wobbling or abnormal bearing hum during high-speed rotation",
+          "Explain regulator maintenance and cleaning tips to customer"
+        ]
+      },
+      {
+        "id": "sop-switch-socket-repair",
+        "category": "Electrical",
+        "serviceName": "Switch & Socket Repair",
+        "estimatedMinutes": 30,
+        "safetyPrecautions": [
+          "Mandatory: Turn off power at the main distribution board for the circuit",
+          "Use only certified insulated tools rated up to 1000V",
+          "Verify proper earth wire grounding connection before closing faceplate"
+        ],
+        "requiredTools": [
+          "Neon Tester",
+          "Insulated Wire Stripper",
+          "Precision Screwdrivers",
+          "Multimeter"
+        ],
+        "beforeSteps": [
+          "Turn off circuit MCB and verify zero live voltage using neon tester",
+          "Gently unclip modular faceplate and unscrew switchboard chassis"
+        ],
+        "duringSteps": [
+          "Identify sparking, scorched terminals, or loose phase/neutral wires",
+          "Trim frayed copper ends and strip 8mm of clean conductor",
+          "Insert conductor fully into brass terminal and torque screw firmly without pinching insulation"
+        ],
+        "completionSteps": [
+          "Restore power, plug in test load or socket tester, and verify polarity (Phase on Right)",
+          "Clean faceplate, snap aesthetic cover in place, and demonstrate operation to customer"
+        ]
+      },
+      {
+        "id": "sop-drain-cleaning",
+        "category": "Plumbing",
+        "serviceName": "Drain Blockage & Sink Unclogging",
+        "estimatedMinutes": 50,
+        "safetyPrecautions": [
+          "Wear safety goggles and waterproof gloves to protect against hazardous drain residues",
+          "Do not mix chemical drain openers with manual mechanical snakes"
+        ],
+        "requiredTools": [
+          "Drain Auger Snake (5m)",
+          "Plunger",
+          "Channel Locks",
+          "Bucket",
+          "Sanitizer Spray"
+        ],
+        "beforeSteps": [
+          "Inspect water drainage speed and locate blockage trap (P-trap, bottle trap)",
+          "Clear standing water and position catch basin beneath pipe trap"
+        ],
+        "duringSteps": [
+          "Disassemble P-trap and clear physical sediment/hair clumps",
+          "Feed auger cable gently through wall drain line rotating clockwise to catch obstructions",
+          "Retrieve obstruction and clean pipe inner walls with hot water flush"
+        ],
+        "completionSteps": [
+          "Reassemble P-trap with rubber washers properly aligned",
+          "Run high-volume tap water for 2 full minutes to verify swift drainage and zero leaks",
+          "Disinfect work area and dispose debris hygienically"
+        ]
+      }
+    ]
+  }
+}

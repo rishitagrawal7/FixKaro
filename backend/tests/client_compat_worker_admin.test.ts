@@ -26,7 +26,12 @@ describe('Client Compatibility: Worker & Admin Auth, Token Rotation, Issuer/Audi
     setAdminPrismaClient(prisma);
     setWorkerPrismaClient(prisma);
 
-    // Clean up
+    // Clean up stale rate limits and users from prior test files
+    await prisma.rateLimitRecord.deleteMany({
+      where: {
+        key: { in: [`otp:verify:phone:${testWorkerPhone}`, 'otp:verify:ip:127.0.0.1'] }
+      }
+    }).catch(() => {});
     await prisma.user.deleteMany({
       where: {
         OR: [{ phone: testWorkerPhone }, { email: testAdminEmail }]

@@ -1,0 +1,49 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/community/feed",
+  "resolvedUrl": "/api/v1/worker/community/feed",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "totalPosts": 3,
+    "unreadCount": 3,
+    "posts": [
+      {
+        "id": "COMM-001",
+        "category": "OFFICIAL_ANNOUNCEMENT",
+        "title": "Monsoon Preparation & High-Demand Surge Live",
+        "content": "Special monsoon surge bonuses are now active across all North & Central clusters. Technicians with water-resistant tool kits and safety shoes will receive preferential commercial allocation.",
+        "authorTitle": "FixKaro Operations HQ",
+        "createdAt": "2026-12-06T12:31:34.875Z",
+        "likesCount": 142,
+        "applaudsCount": 68,
+        "userReaction": null,
+        "isRead": false
+      },
+      {
+        "id": "COMM-002",
+        "category": "SAFETY_TIP",
+        "title": "Safe Capacitor Discharge in Inverter Air Conditioners",
+        "content": "Always double-check PCB DC-bus capacitors with a calibrated multimeter before touching coils or terminals. Never bridge high-voltage terminals using uninsulated screwdrivers.",
+        "authorTitle": "Master Technical Trainer - Electrical Dept.",
+        "createdAt": "2026-12-05T16:31:34.875Z",
+        "likesCount": 95,
+        "applaudsCount": 44,
+        "userReaction": null,
+        "isRead": false
+      },
+      {
+        "id": "COMM-003",
+        "category": "SUCCESS_STORY",
+        "title": "Partner Spotlight: Ramesh K. Completes 500th 5-Star Service!",
+        "content": "Heartiest congratulations to Ramesh Kumar (AC Specialist, Noida) on completing 500 bookings with a 4.94 rating! Ramesh received the FixKaro Gold Achievement Shield and zero commission week.",
+        "authorTitle": "FixKaro Partner Community Lead",
+        "createdAt": "2026-12-04T16:31:34.875Z",
+        "likesCount": 310,
+        "applaudsCount": 184,
+        "userReaction": null,
+        "isRead": false
+      }
+    ]
+  }
+}

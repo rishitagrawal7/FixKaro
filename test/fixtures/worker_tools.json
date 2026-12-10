@@ -1,0 +1,47 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/tools",
+  "resolvedUrl": "/api/v1/worker/tools",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": [
+      {
+        "id": "tool-default-1",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "name": "Impact Drill & Driver Kit",
+        "category": "Power Tools",
+        "condition": "GOOD",
+        "status": "AVAILABLE",
+        "serialNumber": "DRL-8829-X",
+        "nextMaintenanceDate": "2026-11-15",
+        "notes": "Includes 13mm masonry bits",
+        "createdAt": "2026-12-06T16:31:36.615Z"
+      },
+      {
+        "id": "tool-default-2",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "name": "Digital Multimeter",
+        "category": "Electrical Diagnostic",
+        "condition": "EXCELLENT",
+        "status": "AVAILABLE",
+        "serialNumber": "DMM-4010",
+        "nextMaintenanceDate": "2026-10-30",
+        "notes": "Calibrated for AC/DC testing",
+        "createdAt": "2026-12-06T16:31:36.615Z"
+      },
+      {
+        "id": "tool-default-3",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "name": "12-inch Pipe Wrench",
+        "category": "Plumbing Hand Tools",
+        "condition": "GOOD",
+        "status": "AVAILABLE",
+        "serialNumber": "PW-12-IN",
+        "nextMaintenanceDate": "2026-12-01",
+        "notes": "Heavy duty forged steel jaw",
+        "createdAt": "2026-12-06T16:31:36.615Z"
+      }
+    ]
+  }
+}

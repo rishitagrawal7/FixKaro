@@ -1,0 +1,36 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/analytics/dashboard",
+  "resolvedUrl": "/api/v1/worker/analytics/dashboard",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "period": "THIS_MONTH",
+      "summary": {
+        "totalJobs": 0,
+        "completedJobs": 0,
+        "cancelledJobs": 0,
+        "noShowJobs": 0,
+        "totalEarnedPaise": 0,
+        "cashCollectedPaise": 0,
+        "onlineCollectedPaise": 0,
+        "cashPayoutCollectedPaise": 0,
+        "platformCommissionPaise": 0,
+        "totalExpensesPaise": 0,
+        "totalWithdrawnPaise": 0,
+        "pendingPayoutPaise": 0,
+        "refundAdjustmentPaise": 0,
+        "netWorkerEarnings": 0,
+        "avgEarningPerJob": 0,
+        "totalReviews": 0,
+        "avgRating": 0
+      },
+      "serviceBreakdown": [],
+      "earningsByMethod": {
+        "cash": 0,
+        "upiOnline": 0
+      }
+    }
+  }
+}

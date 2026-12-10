@@ -1,0 +1,27 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/kyc/status",
+  "resolvedUrl": "/api/v1/worker/kyc/status",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "overallStatus": "APPROVED",
+      "documents": [
+        {
+          "id": "32d51918-dcca-45c1-98ec-6e8a2de7264e",
+          "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+          "documentType": "AADHAAR",
+          "documentNumber": "DEMO-AADHAAR-0001",
+          "documentUrl": "https://example.invalid/demo-kyc-aadhaar.png",
+          "status": "APPROVED",
+          "rejectionReason": null,
+          "submittedAt": "2026-12-01T23:00:55.924Z",
+          "reviewedAt": "2026-12-06T16:25:25.001Z",
+          "createdAt": "2026-12-01T23:00:55.924Z",
+          "updatedAt": "2026-12-06T16:25:25.003Z"
+        }
+      ]
+    }
+  }
+}

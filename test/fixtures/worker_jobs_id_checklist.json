@@ -1,0 +1,47 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/jobs/:id/checklist",
+  "resolvedUrl": "/api/v1/worker/jobs/0326fab8-0265-46be-9e66-00fd5b6cc483/checklist",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": [
+      {
+        "id": "b0af416a-85b4-4806-8bb4-88cf6e31ef34",
+        "bookingId": "0326fab8-0265-46be-9e66-00fd5b6cc483",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "itemKey": "chk_inspect",
+        "title": "Inspect job site & tools",
+        "required": true,
+        "completed": false,
+        "completedAt": null,
+        "createdAt": "2026-12-06T16:28:16.372Z",
+        "updatedAt": "2026-12-06T16:28:16.372Z"
+      },
+      {
+        "id": "b50184a8-4417-4cfa-ba46-2426c2abe675",
+        "bookingId": "0326fab8-0265-46be-9e66-00fd5b6cc483",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "itemKey": "chk_execute",
+        "title": "Execute primary service task",
+        "required": true,
+        "completed": false,
+        "completedAt": null,
+        "createdAt": "2026-12-06T16:28:16.372Z",
+        "updatedAt": "2026-12-06T16:28:16.372Z"
+      },
+      {
+        "id": "17003a87-85ed-4468-9495-468d525083b2",
+        "bookingId": "0326fab8-0265-46be-9e66-00fd5b6cc483",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "itemKey": "chk_cleanup",
+        "title": "Clean work area & verify functionality",
+        "required": true,
+        "completed": false,
+        "completedAt": null,
+        "createdAt": "2026-12-06T16:28:16.372Z",
+        "updatedAt": "2026-12-06T16:28:16.372Z"
+      }
+    ]
+  }
+}

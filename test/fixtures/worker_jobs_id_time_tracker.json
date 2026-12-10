@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/jobs/:id/time-tracker",
+  "resolvedUrl": "/api/v1/worker/jobs/0326fab8-0265-46be-9e66-00fd5b6cc483/time-tracker",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "tracker": {
+      "bookingId": "0326fab8-0265-46be-9e66-00fd5b6cc483",
+      "workerUserId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+      "status": "NOT_STARTED",
+      "activeSeconds": 0,
+      "pausedSeconds": 0,
+      "lastStateChangeTime": "2026-12-06T16:31:36.760Z",
+      "logs": []
+    }
+  }
+}

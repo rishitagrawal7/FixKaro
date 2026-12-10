@@ -1,0 +1,31 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/reliability-score",
+  "resolvedUrl": "/api/v1/worker/reliability-score",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+      "overallScore": 92,
+      "hasSufficientData": true,
+      "lastCalculatedAt": "2026-12-06T16:31:36.672Z",
+      "components": {
+        "onTimeArrival": 96,
+        "jobCompletion": 94,
+        "acceptedJobs": 91,
+        "cancellationControl": 88,
+        "customerExperience": 95
+      },
+      "explanations": {
+        "summary": "Your score is based on recent operational activity across fulfilled bookings.",
+        "onTimeArrivalDesc": "Calculated from GPS arrival timestamp matching customer slot window.",
+        "jobCompletionDesc": "Ratio of accepted tasks executed to final completion without dropoffs.",
+        "acceptedJobsDesc": "Responsiveness to incoming requests in your chosen service areas.",
+        "cancellationControlDesc": "Zero penalty for customer or platform system cancellations. Only unexcused partner cancellations impact this metric.",
+        "customerExperienceDesc": "Aggregate quality feedback score given by verified service customers."
+      },
+      "protectedEventsNotice": "Customer cancellations, platform system issues, and approved medical emergencies are automatically excluded from your reliability calculation."
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/performance-bonus",
+  "resolvedUrl": "/api/v1/worker/performance-bonus",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "currentPeriod": "October 2026",
+      "criteria": {
+        "targetCompletedJobs": 20,
+        "minRating": 4.5,
+        "minReliabilityScore": 90,
+        "rewardAmountPaise": 150000,
+        "rewardAmountRupees": 1500
+      },
+      "workerProgress": {
+        "completedJobs": 22,
+        "rating": 4.8,
+        "reliabilityScore": 94,
+        "progressPercent": 100
+      },
+      "isEligible": true,
+      "canClaimBonus": true,
+      "bonusHistory": []
+    }
+  }
+}

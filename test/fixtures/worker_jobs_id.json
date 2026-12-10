@@ -1,0 +1,69 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/jobs/:id",
+  "resolvedUrl": "/api/v1/worker/jobs/0326fab8-0265-46be-9e66-00fd5b6cc483",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "id": "0326fab8-0265-46be-9e66-00fd5b6cc483",
+      "bookingReference": "FXK-2026-778158",
+      "status": "WORKER_EN_ROUTE",
+      "scheduledStartTime": "2026-12-05T03:30:00.000Z",
+      "scheduledEndTime": "2026-12-05T04:30:00.000Z",
+      "totalAmountPaise": 70682,
+      "cancellationReason": "Razorpay Verified Payment",
+      "timeline": [
+        {
+          "action": "BOOKING_CREATED",
+          "createdAt": "2026-12-03T19:27:45.872Z",
+          "newState": {
+            "status": "CREATED",
+            "totalPaise": 70682,
+            "bookingReference": "FXK-2026-778158"
+          }
+        },
+        {
+          "action": "BOOKING_STATUS_TRANSITION",
+          "createdAt": "2026-12-03T19:27:45.963Z",
+          "newState": {
+            "reason": null,
+            "status": "PENDING_PAYMENT"
+          }
+        },
+        {
+          "action": "BOOKING_STATUS_TRANSITION",
+          "createdAt": "2026-12-03T19:27:46.079Z",
+          "newState": {
+            "reason": "Razorpay Verified Payment",
+            "status": "CONFIRMED"
+          }
+        },
+        {
+          "action": "BOOKING_STATUS_TRANSITION",
+          "createdAt": "2026-12-03T19:28:45.608Z",
+          "newState": {
+            "reason": null,
+            "status": "WORKER_EN_ROUTE"
+          }
+        }
+      ],
+      "address": {
+        "houseFlat": "14-B, Shinde Ki Chhawani",
+        "streetArea": "Phool Bagh, Lashkar",
+        "city": "Gwalior",
+        "pincode": "474001"
+      },
+      "items": [
+        {
+          "id": "5d24524f-ff3d-4a02-9a78-534deb489af7",
+          "serviceId": "262bbf49-7b84-4616-973b-ebda23c3dbf8",
+          "title": "AC Filter S14 641554",
+          "category": "Appliance S14 641554",
+          "quantity": 1,
+          "unitPricePaise": 59900
+        }
+      ]
+    }
+  }
+}

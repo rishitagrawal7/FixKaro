@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/payments/methods",
+  "resolvedUrl": "/api/v1/worker/payments/methods",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": [
+      {
+        "id": "pm_default_upi",
+        "type": "UPI",
+        "details": "worker@upi",
+        "maskedDetails": "work***@upi",
+        "isDefault": true,
+        "createdAt": "2026-12-06T16:31:35.800Z"
+      }
+    ]
+  }
+}
