@@ -362,6 +362,10 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       statusCode = 400;
       safeCode = 'INVALID_REFERENCE';
       rawMessage = 'Referenced resource does not exist.';
+    } else if (error?.code === 'P1001' || error?.code === 'P1017' || error?.code === 'P2024' || error?.code === 'P2028') {
+      statusCode = 503;
+      safeCode = 'DATABASE_UNAVAILABLE';
+      rawMessage = 'Database is temporarily unavailable. Please retry shortly.';
     } else if (error?.validation || error?.name === 'ZodError') {
       statusCode = 400;
       safeCode = 'VALIDATION_ERROR';

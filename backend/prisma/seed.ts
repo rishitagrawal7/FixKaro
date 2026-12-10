@@ -5,7 +5,7 @@ const prisma = new PrismaClient();
 
 async function main() {
   assertSafeLocalDevEnvironment({
-    allowedDbNames: ['fixkaro_test_b', 'fixkaro_test', 'fixkaro_ci', 'fixkaro_test_admin'],
+    allowedDbNames: ['fixkaro_test_b', 'fixkaro_test', 'fixkaro_ci', 'fixkaro_test_admin', 'fixkaro_test_load'],
   });
   console.log('Seeding FixKaro development data...');
 

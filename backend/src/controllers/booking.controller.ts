@@ -17,7 +17,8 @@ import { z } from 'zod';
 import { enforceBookingRules, enforcePaymentRules } from './b17-app-control-extended.controller.js';
 import { calculateAuthoritativeQuote } from '../services/pricing.service.js';
 import { getBookingWorkerLocationAndEta } from '../services/location-distance.service.js';
-import { transitionBookingStatus } from '../services/booking-state.service.js';
+import { transitionBookingStatus, notifyBookingStatus } from '../services/booking-state.service.js';
+import { isPushConfigured } from '../services/push.service.js';
 import { notifyEligibleWorkers, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
 import { reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
 import { evaluateCoupon, redeemCoupon, reverseCouponForBooking } from './coupon.controller.js';
@@ -1810,9 +1811,30 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
 
   let pendingRefundRecord: Awaited<ReturnType<typeof prisma.paymentRefund.create>> | null = null;
   let updatedBooking: Awaited<ReturnType<typeof transitionBookingStatus>>;
-  try {
-    updatedBooking = await transitionBookingStatus(
-      prisma,
+  const runCancelTx = async (txOrPrisma: PrismaClient | Prisma.TransactionClient) => {
+    if (typeof (txOrPrisma as any).$executeRaw === 'function') {
+      await (txOrPrisma as any).$executeRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
+    }
+    const liveBooking = typeof (txOrPrisma as any).booking?.findUnique === 'function'
+      ? await (txOrPrisma as any).booking.findUnique({ where: { id: booking.id } })
+      : booking;
+    if (!liveBooking || liveBooking.status === BookingStatus.COMPLETED || liveBooking.status === BookingStatus.CANCELLED) {
+      throw Object.assign(new Error(`Cannot cancel a booking in ${liveBooking?.status ?? booking.status} status.`), {
+        code: 'TERMINAL_JOB_STATE'
+      });
+    }
+    if (request.user!.role !== 'ADMIN' && (
+      liveBooking.status === BookingStatus.WORK_IN_PROGRESS ||
+      (liveBooking.status as any) === 'WORKER_ARRIVED' ||
+      (liveBooking.status as any) === (BookingStatus as any).WORKER_ARRIVED
+    )) {
+      throw Object.assign(new Error('Cannot cancel booking while service is actively in progress or service professional has already arrived on-site.'), {
+        code: 'CANCELLATION_NOT_ALLOWED'
+      });
+    }
+
+    return transitionBookingStatus(
+      txOrPrisma,
       booking.id,
       BookingStatus.CANCELLED,
       request.user!.userId,
@@ -1832,8 +1854,8 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
             throw new Error('REFUND_IN_PROGRESS');
           }
           const totalReservedPaise = activeRefunds.reduce((sum, refund) => sum + refund.amountPaise, 0n);
-          const feePaise = booking.status === BookingStatus.WORKER_EN_ROUTE
-            ? BigInt(booking.cancellationFeePaise ?? 9900)
+          const feePaise = liveBooking.status === BookingStatus.WORKER_EN_ROUTE
+            ? BigInt(liveBooking.cancellationFeePaise ?? 9900)
             : 0n;
           const availablePaise = capturedPayment.amountPaise - totalReservedPaise;
           const refundPaise = availablePaise > feePaise ? availablePaise - feePaise : 0n;
@@ -1865,13 +1887,40 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
         } else {
           // No gateway payment to refund first: still reserve (or flag for a bank transfer) any others,
           // keeping the same late-cancellation fee
-          const feePaise = booking.status === BookingStatus.WORKER_EN_ROUTE ? BigInt(booking.cancellationFeePaise ?? 9900) : 0n;
+          const feePaise = liveBooking.status === BookingStatus.WORKER_EN_ROUTE ? BigInt(liveBooking.cancellationFeePaise ?? 9900) : 0n;
           otherRefunds = await reserveRefunds(tx, refundContext, { feePaise });
         }
         await reverseCouponForBooking(tx, booking.id);
       }
     );
+  };
+
+  try {
+    if (typeof (prisma as any).$transaction === 'function') {
+      updatedBooking = await (prisma as any).$transaction((tx: Prisma.TransactionClient) => runCancelTx(tx));
+      const notified = notifyBookingStatus(prisma, updatedBooking, booking.id, BookingStatus.CANCELLED, reason);
+      if (isPushConfigured()) void notified;
+      else await notified;
+    } else {
+      updatedBooking = await runCancelTx(prisma);
+    }
   } catch (error) {
+    if ((error as any)?.code === 'TERMINAL_JOB_STATE') {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'TERMINAL_JOB_STATE', message: error instanceof Error ? error.message : 'Cannot cancel a booking in terminal status.', requestId: request.id }
+      });
+    }
+    if ((error as any)?.code === 'CANCELLATION_NOT_ALLOWED') {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'CANCELLATION_NOT_ALLOWED',
+          message: 'Cannot cancel booking while service is actively in progress or service professional has already arrived on-site. Please contact FixKaro Support.',
+          requestId: request.id
+        }
+      });
+    }
     const isPendingRefundConflict = error instanceof Error && error.message === 'REFUND_IN_PROGRESS';
     const isUniqueConflict = error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2002' &&

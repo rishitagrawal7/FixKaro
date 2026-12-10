@@ -41,7 +41,7 @@ export function createGracefulShutdown(
   };
 }
 
-async function start() {
+export async function start() {
   const env = getEnv();
   const prisma = new PrismaClient();
 

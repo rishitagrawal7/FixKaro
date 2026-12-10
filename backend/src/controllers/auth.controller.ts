@@ -71,18 +71,28 @@ function getPrisma(): PrismaClient {
 
 async function enforceMaxSessions(prisma: PrismaClient, userId: string, maxSessions = 5) {
   if (typeof prisma.refreshToken?.findMany !== 'function') return;
-  const activeTokens = await prisma.refreshToken.findMany({
-    where: { userId, isRevoked: false, expiresAt: { gt: new Date() } },
-    orderBy: { createdAt: 'asc' }
-  });
-  if (activeTokens.length >= maxSessions) {
-    const toRevoke = activeTokens.slice(0, activeTokens.length - maxSessions + 1);
-    if (typeof prisma.refreshToken?.updateMany === 'function') {
-      await prisma.refreshToken.updateMany({
-        where: { id: { in: toRevoke.map(t => t.id) } },
-        data: { isRevoked: true }
-      });
+  const run = async (tx: any) => {
+    if (typeof tx.$executeRaw === 'function') {
+      await tx.$executeRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
     }
+    const activeTokens = await tx.refreshToken.findMany({
+      where: { userId, isRevoked: false, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'asc' }
+    });
+    if (activeTokens.length >= maxSessions) {
+      const toRevoke = activeTokens.slice(0, activeTokens.length - maxSessions + 1);
+      if (typeof tx.refreshToken?.updateMany === 'function') {
+        await tx.refreshToken.updateMany({
+          where: { id: { in: toRevoke.map((t: any) => t.id).sort() } },
+          data: { isRevoked: true }
+        });
+      }
+    }
+  };
+  if (typeof (prisma as any).$transaction === 'function') {
+    await (prisma as any).$transaction(run, { maxWait: 15000, timeout: 15000 });
+  } else {
+    await run(prisma);
   }
 }
 
