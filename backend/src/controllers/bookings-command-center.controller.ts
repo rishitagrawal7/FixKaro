@@ -1202,34 +1202,48 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
   });
 
   // ----------------------------------------------------
+  // The best-ranked workers shown to admin for a reassignment
+  const ELIGIBLE_WORKERS_LIMIT = 50;
+
   // 12. Eligible Workers for Reassign (active, KYC approved, serving area/service)
   // ----------------------------------------------------
   fastify.get('/api/v1/admin/bookings-center/eligible-workers/:id', async (req: FastifyRequest, reply: FastifyReply) => {
     const { id } = req.params as { id: string };
     const prisma = getPrisma(req);
+    // Not a booking id at all: same answer as an unknown booking
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Booking not found.' } });
+    }
     try {
       const booking = await prisma.booking.findUnique({
         where: { id },
-        include: { bookingItems: true, address: true },
-      }).catch(() => null);
-      const serviceIds = (booking?.bookingItems || []).map((bi: any) => bi.serviceId).filter(Boolean);
+        include: { bookingItems: { include: { service: { include: { category: true } } } }, address: true },
+      });
+      if (!booking) {
+        return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Booking not found.' } });
+      }
 
+      // A worker's skills hold category ids (worker app) or older service ids / names, as in
+      // checkWorkerFitsBooking. A worker with no skills listed can take any job.
+      const skillKeys = new Set<string>();
+      for (const item of booking.bookingItems) {
+        const service = (item as any).service;
+        for (const v of [item.serviceId, service?.categoryId, service?.category?.slug, service?.category?.name, service?.title]) {
+          if (v) { skillKeys.add(String(v)); skillKeys.add(String(v).toLowerCase()); }
+        }
+      }
       const includeTestWorkers =
-        process.env.NODE_ENV !== 'production' || Boolean((booking as any)?.isTestBooking);
-      const workers = await prisma.workerProfile.findMany({
+        process.env.NODE_ENV !== 'production' || Boolean((booking as any).isTestBooking);
+      // Every capable worker, filtered in the database (not the first N, then filtered)
+      const eligible = await prisma.workerProfile.findMany({
         where: {
           verificationStatus: 'VERIFIED',
           accountStatus: 'ACTIVE',
           ...(includeTestWorkers ? {} : { isTestAccount: false }),
-        } as any,
-        take: 100,
-      });
-
-      const eligible = workers.filter((w: any) => {
-        if (serviceIds.length > 0 && Array.isArray(w.selectedServices) && w.selectedServices.length > 0) {
-          return serviceIds.some((sid: string) => w.selectedServices.includes(sid));
-        }
-        return true;
+          ...(skillKeys.size > 0
+            ? { OR: [{ selectedServices: { isEmpty: true } }, { selectedServices: { hasSome: [...skillKeys] } }] }
+            : {}),
+        },
       });
 
       const bookingPincode = booking?.address?.pincode ? String(booking.address.pincode) : null;
@@ -1238,33 +1252,29 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
       const activeCounts = new Map<string, number>();
       if (workerIds.length > 0) {
-        try {
-          const activeJobs = await prisma.booking.findMany({
-            where: {
-              workerId: { in: workerIds },
-              status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as any },
-            },
-            select: { workerId: true },
-          });
-          for (const j of activeJobs) {
-            if (j.workerId) activeCounts.set(j.workerId, (activeCounts.get(j.workerId) || 0) + 1);
-          }
-        } catch {}
+        const activeJobs = await prisma.booking.findMany({
+          where: {
+            workerId: { in: workerIds },
+            status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as any },
+          },
+          select: { workerId: true },
+        });
+        for (const j of activeJobs) {
+          if (j.workerId) activeCounts.set(j.workerId, (activeCounts.get(j.workerId) || 0) + 1);
+        }
       }
 
       const areaWorkerIds = new Set<string>();
       if (bookingPincode && workerUserIds.length > 0) {
-        try {
-          const areas = await (prisma as any).workerServiceAreaRecord.findMany({
-            where: {
-              workerId: { in: workerUserIds },
-              pincode: bookingPincode,
-              isActive: true,
-            },
-            select: { workerId: true },
-          });
-          for (const a of areas) areaWorkerIds.add(a.workerId);
-        } catch {}
+        const areas = await (prisma as any).workerServiceAreaRecord.findMany({
+          where: {
+            workerId: { in: workerUserIds },
+            pincode: bookingPincode,
+            isActive: true,
+          },
+          select: { workerId: true },
+        });
+        for (const a of areas) areaWorkerIds.add(a.workerId);
       }
 
       const ranked = eligible
@@ -1297,7 +1307,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
             reasonLabel: tags.join(' · '),
           };
         })
-        .sort((a: any, b: any) => b.rankScore - a.rankScore);
+        .sort((a: any, b: any) => b.rankScore - a.rankScore)
+        .slice(0, ELIGIBLE_WORKERS_LIMIT);
 
       return reply.send({ success: true, data: ranked });
     } catch (err: any) {
