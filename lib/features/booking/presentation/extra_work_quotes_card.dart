@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/network/user_message.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
@@ -93,7 +94,7 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
       );
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text(e is ApiException ? e.message : tr('extra_work_quotes.could_not_send_your_answer'))),
+        SnackBar(content: Text(userMessage(e, fallbackKey: 'extra_work_quotes.could_not_send_your_answer'))),
       );
     }
     await _load();

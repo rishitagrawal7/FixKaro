@@ -20,6 +20,7 @@ import {
   workerConfirmCashCollectionHandler
 } from '../controllers/cash-collection.controller.js';
 import { createRateLimiter } from '../middleware/rate-limit.middleware.js';
+import { createYoupiOrderHandler, youpiWebhookHandler } from '../controllers/youpi.controller.js';
 
 export async function paymentRoutes(fastify: FastifyInstance) {
   const paymentOrderLimiter = createRateLimiter({ maxRequests: 30, windowMs: 60000 });
@@ -105,6 +106,9 @@ export async function paymentRoutes(fastify: FastifyInstance) {
     workerConfirmCashCollectionHandler
   );
 
+  // YouPI-PG sandbox (off unless flag on, test database, not production)
+  fastify.post('/api/v1/payments/youpi/create-order', { preHandler: [requireAuth, requireRole('CUSTOMER'), paymentOrderLimiter] }, createYoupiOrderHandler);
+  fastify.post('/api/v1/payments/youpi/webhook', youpiWebhookHandler);
   fastify.post('/api/v1/payments/razorpay/webhook', razorpayWebhookHandler);
   fastify.post('/api/v1/payments/webhook', razorpayWebhookHandler);
 }

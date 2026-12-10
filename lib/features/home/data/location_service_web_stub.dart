@@ -1,12 +1,13 @@
 import 'location_state.dart';
+import '../../../core/services/localization_service.dart';
 
 class WebFixKaroLocationService {
   const WebFixKaroLocationService();
 
   Future<FixKaroLocationState> detectCurrentLocation() async {
-    return const FixKaroLocationState(
+    return FixKaroLocationState(
       status: FixKaroLocationStatus.unavailable,
-      message: 'Location detection is currently available on web browsers.',
+      message: tr('location_msg.web_stub'),
     );
   }
 }

@@ -97,21 +97,17 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
             result['serviceable'] as bool? ??
             result['isServed'] as bool? ??
             false;
-        final message =
-            result['message'] as String? ?? result['reason'] as String?;
         setState(() {
           _isServiceable = serviceable;
-          _serviceabilityMessage = message ??
-              (serviceable
-                  ? 'Service is available at this address.'
-                  : 'Sorry, this location is currently outside our service area.');
+          _serviceabilityMessage = serviceable
+              ? tr('select_address.serviceable')
+              : tr('select_address.not_serviceable_msg');
           _isCheckingServiceability = false;
         });
       } else {
         setState(() {
           _isServiceable = null;
-          _serviceabilityMessage =
-              'Could not verify service area. You may proceed.';
+          _serviceabilityMessage = tr('select_address.verify_failed');
           _isCheckingServiceability = false;
         });
       }
@@ -119,8 +115,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
       if (!mounted) return;
       setState(() {
         _isServiceable = null;
-        _serviceabilityMessage =
-            'Could not verify service area. You may proceed.';
+        _serviceabilityMessage = tr('select_address.verify_failed');
         _isCheckingServiceability = false;
       });
     }
@@ -337,8 +332,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                         if (_addresses.isEmpty)
                           FixKaroEmptyState(
                             title: tr('select_address.no_addresses_saved'),
-                            description:
-                                'Please add an address where the service needs to be delivered.',
+                            description: tr('select_address.add_address_desc'),
                             action: ElevatedButton(
                               onPressed: _showAddAddressModal,
                               child: Text(tr('select_address.add_address')),
@@ -537,7 +531,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   Expanded(
                                     child: Text(
                                       _serviceabilityMessage ??
-                                          'Selected address is outside our active service area.',
+                                          tr('select_address.outside_area'),
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall
@@ -628,8 +622,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                         .trim()
                                         .isEmpty) {
                                   setState(() {
-                                    _customRelationshipError =
-                                        'Please specify the relationship';
+                                    _customRelationshipError = tr('select_address.relationship_required');
                                   });
                                   return;
                                 }
@@ -675,10 +668,10 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 )
                               : const Icon(Icons.arrow_forward_rounded, size: 18),
                           label: Text(_isCheckingServiceability
-                              ? 'Checking service area...'
+                              ? tr('select_address.checking_area')
                               : _isServiceable == false
-                                  ? 'Area not serviceable'
-                                  : 'Continue to Schedule'),
+                                  ? tr('select_address.area_not_serviceable')
+                                  : tr('select_address.continue_schedule')),
                         ),
                       ),
                     ],

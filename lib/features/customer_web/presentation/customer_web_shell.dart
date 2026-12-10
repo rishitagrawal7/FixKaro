@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/auth_repository.dart';
@@ -11,23 +13,24 @@ import 'package:flutter/services.dart';
 import '../../../../core/services/storage_service.dart';
 import 'views/customer_web_auth_modal.dart';
 import '../../../../features/booking/data/booking_repository.dart';
-import 'views/customer_web_booking_view.dart';
-import 'views/customer_web_cart_modal.dart';
+import 'views/customer_web_booking_view.dart' deferred as booking_view;
+import 'views/customer_web_cart_modal.dart' deferred as cart_modal;
 import '../../cart/domain/cart_item.dart';
 import 'views/customer_web_saved_services_modal.dart';
 import 'views/customer_web_offers_modal.dart';
 import 'views/customer_web_catalog_view.dart';
-import 'views/customer_web_chat_view.dart';
+import 'views/customer_web_chat_view.dart' deferred as chat_view;
 import 'views/customer_web_home_view.dart';
 import 'views/customer_web_location_modal.dart';
-import 'views/customer_web_my_bookings_view.dart';
-import 'views/customer_web_payment_view.dart';
-import 'views/customer_web_profile_view.dart';
-import 'views/customer_web_rating_view.dart';
-import 'views/customer_web_tracking_view.dart';
+import 'views/customer_web_my_bookings_view.dart' deferred as my_bookings_view;
+import 'views/customer_web_payment_view.dart' deferred as payment_view;
+import 'views/customer_web_profile_view.dart' deferred as profile_view;
+import 'views/customer_web_rating_view.dart' deferred as rating_view;
+import 'views/customer_web_tracking_view.dart' deferred as tracking_view;
 import 'widgets/customer_web_bottom_nav.dart';
 import 'widgets/customer_web_navbar.dart';
 import 'widgets/customer_web_responsive_container.dart';
+import 'widgets/deferred_view.dart';
 import '../../../core/services/localization_service.dart';
 
 class CustomerWebShell extends StatefulWidget {
@@ -88,6 +91,8 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
   BookingModel? _activePaymentBooking;
   BookingModel? _activeRatingBooking;
 
+  Timer? _prefetchTimer;
+
   @override
   void initState() {
     super.initState();
@@ -96,6 +101,17 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
     _restoreSessionAndRoute();
     AuthRepository.instance.currentUserNotifier.addListener(_onAuthUserChanged);
     ProfileRepository.instance.isLoggedInNotifier.addListener(_onLoginStateChanged);
+    // Fetch the other screens' code once the first screen is up, so opening them is instant
+    _prefetchTimer = Timer(const Duration(seconds: 4), () => DeferredView.prefetch([
+          my_bookings_view.loadLibrary,
+          booking_view.loadLibrary,
+          tracking_view.loadLibrary,
+          profile_view.loadLibrary,
+          chat_view.loadLibrary,
+          payment_view.loadLibrary,
+          rating_view.loadLibrary,
+          cart_modal.loadLibrary,
+        ]));
   }
 
   @override
@@ -230,6 +246,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
 
   @override
   void dispose() {
+    _prefetchTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     AuthRepository.instance.currentUserNotifier.removeListener(_onAuthUserChanged);
     ProfileRepository.instance.isLoggedInNotifier.removeListener(_onLoginStateChanged);
@@ -387,7 +404,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
     Widget body;
 
     if (_bookingService != null) {
-      body = CustomerWebBookingView(
+      body = DeferredView(load: booking_view.loadLibrary, builder: (_) => booking_view.CustomerWebBookingView(
         service: _bookingService!,
         cartItems: _bookingCartItems,
         onCancel: () => setState(() {
@@ -409,9 +426,9 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
             _selectedNavIndex = 3;
           });
         },
-      );
+      ));
     } else if (_activePaymentBooking != null) {
-      body = CustomerWebPaymentView(
+      body = DeferredView(load: payment_view.loadLibrary, builder: (_) => payment_view.CustomerWebPaymentView(
         booking: _activePaymentBooking!,
         onBack: () => setState(() {
           _activePaymentBooking = null;
@@ -420,9 +437,9 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
         onPaymentSuccess: () {
           // Payment succeeded; stay on receipt screen until user clicks Back
         },
-      );
+      ));
     } else if (_activeRatingBooking != null) {
-      body = CustomerWebRatingView(
+      body = DeferredView(load: rating_view.loadLibrary, builder: (_) => rating_view.CustomerWebRatingView(
         booking: _activeRatingBooking!,
         onBack: () => setState(() {
           _activeRatingBooking = null;
@@ -432,7 +449,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
           _activeRatingBooking = null;
           _selectedNavIndex = 2;
         }),
-      );
+      ));
     } else {
       switch (_selectedNavIndex) {
         case 0:
@@ -454,33 +471,33 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
           );
           break;
         case 2:
-          body = CustomerWebMyBookingsView(
+          body = DeferredView(load: my_bookings_view.loadLibrary, builder: (_) => my_bookings_view.CustomerWebMyBookingsView(
             onTrackBooking: _startTracking,
             onChatBooking: _startChat,
             onPayBooking: _startPayment,
             onRateBooking: _startRating,
             onRebook: _startBooking,
             onBrowseServices: () => _navigateToTab(1),
-          );
+          ));
           break;
         case 3:
-          body = CustomerWebTrackingView(
+          body = DeferredView(load: tracking_view.loadLibrary, builder: (_) => tracking_view.CustomerWebTrackingView(
             initialBooking: _activeTrackingBooking,
             onOpenChat: _startChat,
             onBackToBookings: () => _navigateToTab(2),
-          );
+          ));
           break;
         case 4:
-          body = CustomerWebChatView(
+          body = DeferredView(load: chat_view.loadLibrary, builder: (_) => chat_view.CustomerWebChatView(
             booking: _activeChatBooking,
             onBack: () => _navigateToTab(2),
-          );
+          ));
           break;
         case 5:
-          body = CustomerWebProfileView(
+          body = DeferredView(load: profile_view.loadLibrary, builder: (_) => profile_view.CustomerWebProfileView(
             onLoggedOut: () => _navigateToTab(0),
             onBookService: _startBooking,
-          );
+          ));
           break;
         case -1:
         default:
@@ -519,10 +536,14 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
                   _navigateToTab(idx);
                 },
                 onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
-                onOpenCart: () => CustomerWebCartModal.show(
-                  context,
-                  onProceedToBooking: _startBooking,
-                ),
+                onOpenCart: () async {
+                  await cart_modal.loadLibrary();
+                  if (!context.mounted) return;
+                  cart_modal.CustomerWebCartModal.show(
+                    context,
+                    onProceedToBooking: _startBooking,
+                  );
+                },
                 onOpenBooking: _openBookingById,
                 onBookService: _startBooking,
               ),

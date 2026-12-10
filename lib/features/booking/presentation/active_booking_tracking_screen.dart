@@ -18,6 +18,7 @@ import 'job_photos_card.dart';
 import 'safety_sheet.dart';
 import 'pay_online.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 typedef BookingTrackingScreen = ActiveBookingTrackingScreen;
 
@@ -214,7 +215,7 @@ class _ActiveBookingTrackingScreenState
             appBar: AppBar(title: Text(tr('active_booking_tracking.track_booking'))),
             body: FixKaroEmptyState(
               title: tr('active_booking_tracking.booking_not_found'),
-              description: 'The requested booking details could not be located.',
+              description: tr('active_booking_tracking.booking_not_found_desc'),
             ),
           );
         }
@@ -271,7 +272,7 @@ class _ActiveBookingTrackingScreenState
                                 ),
                                 const SizedBox(width: 8),
                                 FixKaroStatusBadge(
-                                  label: statusEnum.displayName,
+                                  label: statusEnum.label,
                                   color: statusEnum == BookingStatus.serviceCompleted
                                       ? FixKaroDesignSystem.successGreen
                                       : isExceptional
@@ -551,7 +552,7 @@ class _ActiveBookingTrackingScreenState
                                                 .labelMedium,
                                           ),
                                           Text(
-                                            isTrackingEligible ? trackingStatus.displayName : 'Shown once they set off',
+                                            isTrackingEligible ? trackingStatus.label : tr('active_booking_tracking.shown_once_they_set_off'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge
@@ -607,17 +608,17 @@ class _ActiveBookingTrackingScreenState
                                           Text(
                                             (isTrackingEligible && hasAssignedPro)
                                                 ? (pro.etaMinutes > 0
-                                                    ? 'Estimated Arrival: ~${pro.etaMinutes} mins'
-                                                    : 'On the way')
+                                                    ? tr('active_booking_tracking.eta_mins', {'etaMinutes': pro.etaMinutes})
+                                                    : tr('active_booking_tracking.on_the_way'))
                                                 : statusEnum ==
                                                         BookingStatus.serviceStarted
-                                                    ? 'Service currently in progress'
+                                                    ? tr('active_booking_tracking.service_in_progress')
                                                     : statusEnum ==
                                                             BookingStatus.serviceCompleted
-                                                        ? 'Service completed successfully'
+                                                        ? tr('active_booking_tracking.service_completed')
                                                         : statusEnum == BookingStatus.arrived
-                                                            ? 'Your professional has arrived'
-                                                            : 'ETA will appear once your professional is on the way',
+                                                            ? tr('active_booking_tracking.pro_arrived')
+                                                            : tr('active_booking_tracking.eta_pending'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .bodyMedium
@@ -937,7 +938,7 @@ class _ActiveBookingTrackingScreenState
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        tr('active_booking_tracking.payment_settled', {'paymentStatus': booking.paymentStatus}),
+                                        tr('active_booking_tracking.payment_settled', {'paymentStatus': booking.paymentStatusLabel}),
                                         style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 15,
@@ -980,7 +981,7 @@ class _ActiveBookingTrackingScreenState
                             Text(tr('active_booking_tracking.service', {'service': booking.service.name})),
                             Text(tr('active_booking_tracking.recipient', {'displaySummary': booking.recipient.displaySummary})),
                             Text(tr('active_booking_tracking.address', {'fullAddress': booking.address.fullAddress})),
-                            Text(tr('active_booking_tracking.date_time', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot})),
+                            Text(tr('active_booking_tracking.date_time', {'formattedDate': booking.formattedDate, 'timeSlot': timeSlotLabel(booking.timeSlot)})),
                             Text(tr('active_booking_tracking.total_amount', {'totalPrice': booking.totalPrice.toStringAsFixed(2), 'paymentMethod': booking.paymentMethod})),
                           ],
                         ),
@@ -1013,29 +1014,6 @@ class _StatusPipelineWidget extends StatelessWidget {
     BookingStatus.serviceStarted,
     BookingStatus.serviceCompleted,
   ];
-
-  static String _stepHindiLabel(BookingStatus status) {
-    switch (status) {
-      case BookingStatus.confirmed:
-        return 'बुकिंग पुष्ट';
-      case BookingStatus.searchingForProfessional:
-        return 'पेशेवर की तलाश (Finding your professional)';
-      case BookingStatus.professionalAssigned:
-        return 'पेशेवर नियुक्त';
-      case BookingStatus.professionalAccepted:
-        return 'पेशेवर ने स्वीकार किया';
-      case BookingStatus.onTheWay:
-        return 'रास्ते में हैं';
-      case BookingStatus.arrived:
-        return 'घर पहुँच गए';
-      case BookingStatus.serviceStarted:
-        return 'सेवा प्रगति पर';
-      case BookingStatus.serviceCompleted:
-        return 'सेवा पूर्ण';
-      default:
-        return '';
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1078,17 +1056,10 @@ class _StatusPipelineWidget extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    step.displayName,
+                    step.label,
                     style: TextStyle(
                       fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
                       color: isDone ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
-                    ),
-                  ),
-                  Text(
-                    _stepHindiLabel(step),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDone ? FixKaroTheme.carbonBlack.withValues(alpha: 0.7) : FixKaroTheme.mutedText,
                     ),
                   ),
                 ],
@@ -1129,37 +1100,37 @@ class _ExceptionalStateBanner extends StatelessWidget {
       case BookingStatus.reassigning:
         icon = Icons.sync_rounded;
         color = Colors.amber.shade800;
-        title = 'Reassigning Professional • नया पेशेवर ढूंढा जा रहा है';
+        title = status.label;
         description =
-            'We are matching another verified specialist for your booking. Please stand by.';
+            tr('active_booking_tracking.reassigning_desc');
         break;
       case BookingStatus.noProfessionalAvailable:
         icon = Icons.error_outline_rounded;
         color = FixKaroDesignSystem.errorRose;
-        title = 'No Professional Available • कोई पेशेवर उपलब्ध नहीं';
+        title = status.label;
         description =
-            'All specialists in your area are currently busy. You can reschedule or rebook.';
+            tr('active_booking_tracking.no_pro_desc');
         break;
       case BookingStatus.failed:
         icon = Icons.cancel_outlined;
         color = FixKaroDesignSystem.errorRose;
-        title = 'Booking Failed • बुकिंग विफल';
+        title = status.label;
         description =
-            'This booking could not be completed. Please contact support or book again.';
+            tr('active_booking_tracking.failed_desc');
         break;
       case BookingStatus.cancelled:
         icon = Icons.block_rounded;
         color = FixKaroDesignSystem.errorRose;
-        title = 'Booking Cancelled • बुकिंग रद्द';
+        title = status.label;
         description = cancellationReason != null && cancellationReason!.isNotEmpty
-            ? 'Reason: $cancellationReason'
-            : 'This booking has been cancelled.';
+            ? tr('active_booking_tracking.cancel_reason', {'reason': cancellationReason})
+            : tr('active_booking_tracking.cancelled_desc');
         break;
       default:
         icon = Icons.info_outline_rounded;
         color = FixKaroTheme.softFawn;
-        title = status.displayName;
-        description = 'Booking status: ${status.displayName}';
+        title = status.label;
+        description = tr('active_booking_tracking.booking_status_desc', {'status': status.label});
         break;
     }
 
@@ -1318,14 +1289,14 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
     }
 
     if (hasWorkerLoc) {
-      final proName = widget.assignedPro?.name ?? 'Specialist';
+      final proName = widget.assignedPro?.name ?? tr('fixkaro_specialist');
       markers.add(
         Marker(
           markerId: const MarkerId('specialist_live_location'),
           position: LatLng(widget.realLocation!.latitude, widget.realLocation!.longitude),
           infoWindow: InfoWindow(
             title: tr('active_booking_tracking.live', {'proName': proName}),
-            snippet: 'Acc: ±${widget.realLocation!.accuracy.toStringAsFixed(0)}m',
+            snippet: tr('active_booking_tracking.accuracy', {'meters': widget.realLocation!.accuracy.toStringAsFixed(0)}),
           ),
           icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
         ),
@@ -1380,7 +1351,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  hasWorkerLoc ? 'LIVE' : widget.isTrackingEligible ? widget.trackingStatus.displayName.toUpperCase() : 'NOT STARTED',
+                  hasWorkerLoc ? tr('active_booking_tracking.live_badge') : widget.isTrackingEligible ? widget.trackingStatus.label.toUpperCase() : tr('active_booking_tracking.not_started_badge'),
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,

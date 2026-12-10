@@ -1,5 +1,11 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
+import '../../../core/services/localization_service.dart';
+import '../../../core/services/storage_service.dart';
+import 'profile_repository.dart';
+
 /// Strongly typed base class for FixKaro Notification Events.
 abstract class FixKaroNotificationEvent {
   const FixKaroNotificationEvent();
@@ -609,6 +615,53 @@ class FixKaroNotification {
 class NotificationRepository {
   NotificationRepository._internal() {
     _initDefaultNotifications();
+    // Signed in: fetch what happened to the customer's bookings
+    ProfileRepository.instance.isLoggedInNotifier.addListener(() {
+      if (ProfileRepository.instance.isLoggedInNotifier.value) syncFromServer();
+    });
+  }
+
+  static const _readKey = 'customer_read_notifications';
+
+  Set<String> get _readIds =>
+      ((FixKaroStorageService.instance.getJson(_readKey)?['ids'] as List?) ?? const []).map((e) => '$e').toSet();
+
+  void _saveRead(Iterable<String> ids) =>
+      FixKaroStorageService.instance.setJson(_readKey, {'ids': ids.toList()});
+
+  /// Adds the server's record of the customer's bookings (status changes and refunds), worded in the
+  /// customer's language. Read or unread is remembered on this device. Quietly keeps what is shown
+  /// when the server cannot be reached.
+  Future<void> syncFromServer() async {
+    if (!ProfileRepository.instance.isLoggedInNotifier.value) return;
+    try {
+      final res = await ApiClient().get(ApiConfig.customerNotifications);
+      final list = res is List ? res : (res is Map ? res['data'] : null);
+      if (list is! List) return;
+      final read = _readIds;
+      final fromServer = <FixKaroNotification>[
+        for (final item in list)
+          if (item is Map)
+            FixKaroNotification(
+              id: 'srv-${item['id']}',
+              title: tr('notif_${item['kind']}_title'),
+              body: tr('notif_${item['kind']}_body', {
+                'ref': item['bookingReference'] ?? '',
+                'amount': (((item['amountPaise'] as num?) ?? 0) / 100).toStringAsFixed(2),
+              }),
+              type: 'server_${item['kind']}',
+              timestamp: DateTime.tryParse('${item['createdAt']}')?.toLocal() ?? DateTime.now(),
+              isRead: read.contains('srv-${item['id']}'),
+              bookingId: item['bookingId']?.toString(),
+            ),
+      ];
+      final ids = fromServer.map((n) => n.id).toSet();
+      final local = notificationsNotifier.value.where((n) => !ids.contains(n.id));
+      notificationsNotifier.value = [...fromServer, ...local]
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    } catch (e) {
+      debugPrint('NotificationRepository: sync failed: $e');
+    }
   }
 
   static final NotificationRepository instance =
@@ -689,6 +742,7 @@ class NotificationRepository {
     if (index != -1) {
       current[index] = current[index].copyWith(isRead: true);
       notificationsNotifier.value = current;
+      if (notificationId.startsWith('srv-')) _saveRead({..._readIds, notificationId});
     }
   }
 
@@ -698,6 +752,7 @@ class NotificationRepository {
       current[i] = current[i].copyWith(isRead: true);
     }
     notificationsNotifier.value = current;
+    _saveRead({..._readIds, ...current.map((n) => n.id).where((id) => id.startsWith('srv-'))});
   }
 
   void clearAll() {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -23,6 +24,7 @@ import '../../customer_web/presentation/views/customer_web_offers_modal.dart';
 import '../../profile/data/notification_repository.dart';
 import '../../profile/presentation/customer_auth_gate.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class BookingSummaryScreen extends StatefulWidget {
   const BookingSummaryScreen({
@@ -82,7 +84,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
     final code = _couponController.text.trim();
     if (code.isEmpty) {
       setState(() {
-        _couponMessage = 'Please enter a coupon code.';
+        _couponMessage = tr('booking_summary.coupon_code_needed');
         _isCouponError = true;
       });
       return;
@@ -104,7 +106,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         _appliedCoupon = result.coupon ?? CouponModel(
           code: cleanCode,
           title: cleanCode,
-          description: 'Discount applied',
+          description: tr('booking_summary.discount_applied'),
           type: CouponType.flat,
           value: result.discountAmount,
           expiryDate: DateTime(2026, 12, 31),
@@ -184,7 +186,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
       if (request != _quoteRequests) return false;
       if (mounted) {
         setState(() => _quote = null);
-        _quoteError = e is ApiException ? e.message : tr('booking_summary.could_not_get_the_price');
+        _quoteError = userMessage(e, fallbackKey: 'booking_summary.could_not_get_the_price');
       }
       return false;
     }
@@ -332,7 +334,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
             setState(() => _isSubmitting = false);
             scaffoldMessenger.showSnackBar(
               SnackBar(
-                content: Text(paymentResult.message ?? 'Payment processing failed. Please retry.'),
+                content: Text(paymentResult.message ?? tr('booking_summary.payment_failed_retry')),
                 backgroundColor: FixKaroDesignSystem.errorRose,
               ),
             );
@@ -394,7 +396,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         setState(() => _isSubmitting = false);
         scaffoldMessenger.showSnackBar(
           SnackBar(
-            content: Text(e.message ?? 'Booking timed out. Please retry.'),
+            content: Text(userMessage(e)),
           ),
         );
       }
@@ -456,23 +458,23 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
           if (e.statusCode == 401 || e.statusCode == 403) {
             // Auth error — reset key so re-login + retry gets a fresh attempt.
             _bookingIdempotencyKey = null;
-            errorMessage = 'Session expired. Please log in again.';
+            errorMessage = tr('booking_summary.session_expired');
           } else if (e.statusCode == 400) {
             // Bad request — reset key; the request body itself is invalid.
             _bookingIdempotencyKey = null;
-            errorMessage = e.message;
+            errorMessage = userMessage(e);
           } else if (e.statusCode == 0) {
             // Network error in production — keep key so retry is safe.
-            errorMessage = 'Unable to connect right now. Please check your internet connection and try again.';
+            errorMessage = tr('booking_summary.no_connection');
           } else if (e.statusCode == 409) {
             // Conflict / duplicate — idempotency already handled by server.
             _bookingIdempotencyKey = null;
-            errorMessage = e.message;
+            errorMessage = userMessage(e);
           } else {
-            errorMessage = 'Something went wrong while creating your booking. Please try again.';
+            errorMessage = tr('booking_summary.create_failed');
           }
         } else {
-          errorMessage = 'Booking failed. Please check your connection and retry.';
+          errorMessage = tr('booking_summary.booking_failed');
         }
         scaffoldMessenger.showSnackBar(
           SnackBar(
@@ -698,7 +700,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                         const SizedBox(width: 8),
                                         Expanded(
                                           child: Text(
-                                            tr('booking_summary.fmt_date_timeslot', {'date': _formatDate(widget.date), 'timeSlot': widget.timeSlot}),
+                                            tr('booking_summary.fmt_date_timeslot', {'date': _formatDate(widget.date), 'timeSlot': timeSlotLabel(widget.timeSlot)}),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .labelLarge,
@@ -936,7 +938,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                           }
                                         },
                                         title: Text(
-                                          method.displayName,
+                                          method.label,
                                           style: TextStyle(
                                             fontWeight: isSelected
                                                 ? FontWeight.bold
@@ -947,8 +949,8 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                           method ==
                                                   PaymentMethodType
                                                       .payOnCompletion
-                                              ? 'Pay cash or digital after service completion'
-                                              : 'Pay online securely via Razorpay',
+                                              ? tr('booking_summary.pay_after_desc')
+                                              : tr('booking_summary.pay_online_desc'),
                                           style: const TextStyle(fontSize: 12),
                                         ),
                                       );
@@ -1013,7 +1015,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                       const SizedBox(height: 8),
                                       _PriceRow(
                                         label:
-                                            tr('booking_summary.promotional_discount', {'code': _appliedCoupon?.code ?? "Coupon"}),
+                                            tr('booking_summary.promotional_discount', {'code': _appliedCoupon?.code ?? tr('booking_summary.coupon_fallback')}),
                                         amount:
                                             '-₹${breakdown.discountAmount.toStringAsFixed(0)}',
                                         color: FixKaroDesignSystem.successGreen,

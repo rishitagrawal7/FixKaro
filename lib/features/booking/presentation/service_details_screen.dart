@@ -95,7 +95,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
           name: title,
           description: description,
           price: basePriceRupees != null ? 'Starting ₹$basePriceRupees' : _currentService.price,
-          duration: durationMinutes != null ? '$durationMinutes min' : _currentService.duration,
+          duration: durationMinutes != null ? tr('service_details.mins', {'minutes': durationMinutes}) : _currentService.duration,
           categoryId: categoryId,
           inclusions: inclusions,
           exclusions: exclusions,
@@ -113,7 +113,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Failed to load service details. Please try again.';
+          _errorMessage = tr('service_details.load_failed');
         });
       }
     }
@@ -186,7 +186,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
             builder: (context, savedIds, _) {
               final isSaved = savedIds.contains(_currentService.id);
               return IconButton(
-                tooltip: isSaved ? 'Unsave' : 'Save',
+                tooltip: isSaved ? tr('service_details.unsave') : tr('service_details.save'),
                 icon: Icon(
                   isSaved
                       ? Icons.favorite_rounded
@@ -199,7 +199,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                     SnackBar(
                       content: Text(
                         isSaved
-                            ? '${_currentService.name} removed from saved.'
+                            ? tr('service_details.removed_saved', {'name': _currentService.name})
                             : '${_currentService.name} saved!',
                       ),
                       duration: const Duration(seconds: 2),
@@ -618,7 +618,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                                       ),
                                                       const SizedBox(width: 8),
                                                       Text(
-                                                        rev['customerName']?.toString() ?? 'Verified Customer',
+                                                        rev['customerName']?.toString() ?? tr('service_details.verified_customer'),
                                                         style: Theme.of(context).textTheme.titleSmall,
                                                       ),
                                                     ],
@@ -762,7 +762,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                     OutlinedButton.icon(
                                       onPressed: _isAddingToCart ? null : _onAddToCartPressed,
                                       icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
-                                      label: Text(_isAddingToCart ? 'Adding...' : 'Add to Cart'),
+                                      label: Text(_isAddingToCart ? tr('service_details.adding') : tr('service_details.add_to_cart')),
                                     ),
                                   ],
                                 ),

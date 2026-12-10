@@ -84,6 +84,15 @@ class FeatureFlagService extends ChangeNotifier {
   /// Returns the full flag object, or null if not present.
   FeatureFlag? getFlag(String key) => _flags[key];
 
+  /// Tests set flags as the server would send them.
+  @visibleForTesting
+  void setForTesting(Map<String, bool> flags) {
+    _initialized = flags.isNotEmpty;
+    _flags
+      ..clear()
+      ..addAll({for (final e in flags.entries) e.key: FeatureFlag.fromJson({'key': e.key, 'enabled': e.value})});
+  }
+
   /// Snapshot of all currently loaded flags (for Admin UI display).
   List<FeatureFlag> get allFlags => _flags.values.toList();
 

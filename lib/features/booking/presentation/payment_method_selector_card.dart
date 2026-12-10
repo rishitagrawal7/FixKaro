@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../domain/payment_model.dart';
+import '../../../core/services/localization_service.dart';
 
 /// Authoritative Payment Method Selector component shared across
 /// Direct Book (SelectPaymentScreen) and Cart Checkout (CheckoutScreen & ReviewOrderScreen).
@@ -12,14 +13,14 @@ class PaymentMethodSelectorCard extends StatelessWidget {
     super.key,
     required this.selectedMethod,
     required this.onChanged,
-    this.title = 'Select Payment Method',
+    this.title,
     this.compact = false,
     this.withoutCard = false,
   });
 
   final PaymentMethodType selectedMethod;
   final ValueChanged<PaymentMethodType> onChanged;
-  final String title;
+  final String? title;
   final bool compact;
   final bool withoutCard;
 
@@ -28,9 +29,9 @@ class PaymentMethodSelectorCard extends StatelessWidget {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (title.isNotEmpty) ...[
+        if (title?.isNotEmpty ?? true) ...[
           Text(
-            title,
+            title ?? tr('payment_method_selector.title'),
             style: compact
                 ? Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -78,7 +79,7 @@ class PaymentMethodSelectorCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            method.displayName,
+                            method.label,
                             style: compact
                                 ? Theme.of(context).textTheme.bodyMedium?.copyWith(
                                       fontWeight: isSelected
@@ -90,8 +91,8 @@ class PaymentMethodSelectorCard extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             method == PaymentMethodType.payOnCompletion
-                                ? 'Pay cash or UPI directly to technician after service'
-                                : 'Instant 100% secure gateway checkout',
+                                ? tr('payment_method_selector.pay_after_desc')
+                                : tr('payment_method_selector.online_desc'),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],

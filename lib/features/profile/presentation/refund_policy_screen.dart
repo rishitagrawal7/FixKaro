@@ -30,6 +30,12 @@ class RefundPolicyScreen extends StatelessWidget {
                   tr('refund_policy.transparent_fair_cancellation_rules_and'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  tr('legal_draft_notice'),
+                  key: const Key('legal_draft_notice'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: FixKaroDesignSystem.spacingLg),
 
                 // Tier 1: Before Dispatch
@@ -194,20 +200,20 @@ class RefundPolicyScreen extends StatelessWidget {
                     children: [
                       _buildTimelineRow(
                         context,
-                        method: 'UPI / Net Banking / Debit Card',
-                        timeline: '5 – 7 business days directly to source account',
+                        method: tr('refund_policy.m_upi'),
+                        timeline: tr('refund_policy.t_upi'),
                       ),
                       const Divider(height: 20),
                       _buildTimelineRow(
                         context,
-                        method: 'Credit Cards',
-                        timeline: '5 – 7 business days (reflected in next statement)',
+                        method: tr('refund_policy.m_credit'),
+                        timeline: tr('refund_policy.t_credit'),
                       ),
                       const Divider(height: 20),
                       _buildTimelineRow(
                         context,
-                        method: 'Cash On Delivery / Cash After Service',
-                        timeline: 'No prepayment charged; zero reversal needed',
+                        method: tr('refund_policy.m_cash'),
+                        timeline: tr('refund_policy.t_cash'),
                       ),
                     ],
                   ),
@@ -228,11 +234,13 @@ class RefundPolicyScreen extends StatelessWidget {
                         children: [
                           const Icon(Icons.verified_rounded, color: FixKaroTheme.carbonBlack),
                           const SizedBox(width: 8),
-                          Text(
-                            tr('refund_policy.free_rework_on_every_completed'),
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          Expanded(
+                            child: Text(
+                              tr('refund_policy.free_rework_on_every_completed'),
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
                           ),
                         ],
                       ),

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../../core/network/user_message.dart';
 import '../../../../core/config/support_config.dart';
-import '../../../../core/network/api_client.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../data/support_repository.dart';
 import '../widgets/dimensional_3d_card.dart';
 import '../../../../core/services/localization_service.dart';
+import '../../../../core/l10n/status_labels.dart';
 
 class CustomerWebSupportModal extends StatefulWidget {
   const CustomerWebSupportModal({super.key});
@@ -38,6 +39,16 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
   String _selectedCategory = 'Booking & Scheduling';
   String? _selectedBookingId;
   bool _isSubmitting = false;
+
+  /// The English names are sent with the ticket; this is what the screen shows.
+  static String _categoryLabel(String category) => switch (category) {
+        'Booking & Scheduling' => tr('web.support.cat_booking'),
+        'Technician Delay / No Show' => tr('web.support.cat_delay'),
+        'Payment, Refunds & Invoices' => tr('web.support.cat_payment'),
+        '30-Day Warranty & Rework Claim' => tr('web.support.cat_warranty'),
+        'Other Service Issue' => tr('web.support.cat_other'),
+        _ => category,
+      };
 
   final List<String> _categories = [
     'Booking & Scheduling',
@@ -101,7 +112,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e is ApiException ? e.message : tr('web.support.your_ticket_was_not_sent'))),
+        SnackBar(content: Text(userMessage(e, fallbackKey: 'web.support.your_ticket_was_not_sent'))),
       );
     }
   }
@@ -304,7 +315,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                 value: _selectedCategory,
                 isExpanded: true,
                 style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
-                items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(_categoryLabel(c)))).toList(),
                 onChanged: (v) {
                   if (v != null) setState(() => _selectedCategory = v);
                 },
@@ -431,7 +442,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          t.status,
+                          ticketStatusLabel(t.status),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,

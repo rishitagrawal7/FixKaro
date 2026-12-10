@@ -57,6 +57,24 @@ void main() {
     expect(missing, isEmpty);
   });
 
+  test('each app only asks for keys its own strings provide', () {
+    // Apps load only their own strings at start-up (see the main_*.dart files)
+    final worker = {...commonStrings['en']!.keys, ...workerStrings['en']!.keys};
+    final customer = {...commonStrings['en']!.keys, ...customerStrings['en']!.keys, ...customerWebStrings['en']!.keys};
+    final used = RegExp(r"""\btr\(\s*'([^'$]+)'""");
+    final problems = <String>[];
+    for (final file in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      final path = file.path.replaceAll(r'\', '/');
+      if (!path.endsWith('.dart') || path.contains('/admin/') || path.contains('/l10n/')) continue;
+      final isWorker = path.contains('/features/worker/') || path.endsWith('worker_main.dart') || path.endsWith('worker_preview.dart');
+      for (final m in used.allMatches(file.readAsStringSync())) {
+        final key = m.group(1)!;
+        if (!(isWorker ? worker : customer).contains(key)) problems.add('$key ($path)');
+      }
+    }
+    expect(problems, isEmpty);
+  });
+
   test('no customer or worker screen shows text that is not translated', () {
     final hardcoded = findHardcodedUiStrings();
     expect(hardcoded.map((s) => s.toString()).toList(), isEmpty,

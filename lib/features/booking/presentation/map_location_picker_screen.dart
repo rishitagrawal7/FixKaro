@@ -99,9 +99,9 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
     setState(() {
       _isDetecting = false;
       if (state.status == FixKaroLocationStatus.permissionDenied) {
-        _permissionError = 'Location permission was denied. You can position the pin manually or retry.';
+        _permissionError = tr('map_location_picker.permission_denied');
       } else if (state.status == FixKaroLocationStatus.unavailable || state.status == FixKaroLocationStatus.error) {
-        _permissionError = state.message ?? 'Location detection unavailable. Drag the map pin to select.';
+        _permissionError = state.message ?? tr('map_location_picker.detection_unavailable');
       } else if (state.latitude != null && state.longitude != null) {
         _latitude = state.latitude!;
         _longitude = state.longitude!;
@@ -153,7 +153,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
     if (mounted) {
       setState(() {
         _isGeocoding = false;
-        _geocodedAddress = 'Selected Coordinates: ${_latitude.toStringAsFixed(4)}, ${_longitude.toStringAsFixed(4)}';
+        _geocodedAddress = tr('map_location_picker.selected_coordinates', {'lat': _latitude.toStringAsFixed(4), 'lng': _longitude.toStringAsFixed(4)});
       });
     }
   }
@@ -235,8 +235,8 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                   ),
                   child: Text(
                     _isGeocoding
-                        ? 'Locating...'
-                        : (_detectedCity ?? 'Service Delivery Spot'),
+                        ? tr('map_location_picker.locating')
+                        : (_detectedCity ?? tr('map_location_picker.service_spot')),
                     style: const TextStyle(
                       color: FixKaroTheme.carbonBlack,
                       fontSize: 12,
@@ -387,7 +387,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _detectedRoad ?? _detectedCity ?? 'Selected Location',
+                                _detectedRoad ?? _detectedCity ?? tr('map_location_picker.selected_location'),
                                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -396,7 +396,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _geocodedAddress ?? 'Lat: ${_latitude.toStringAsFixed(5)}, Lon: ${_longitude.toStringAsFixed(5)}',
+                                _geocodedAddress ?? tr('map_location_picker.lat_lon', {'_latitude': _latitude.toStringAsFixed(5), '_longitude': _longitude.toStringAsFixed(5)}),
                                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                       color: FixKaroTheme.mutedText,
                                     ),

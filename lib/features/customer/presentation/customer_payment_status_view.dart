@@ -49,12 +49,12 @@ class CustomerPaymentStatusView extends StatelessWidget {
                   const SizedBox(height: 16),
                   Text(
                     isFailed
-                        ? 'Payment Failed'
+                        ? tr('customer_payment_status.failed')
                         : isRefunded
-                            ? 'Refunded'
+                            ? tr('customer_payment_status.refunded')
                             : isPending
-                                ? 'Payment Pending'
-                                : 'Payment Successful',
+                                ? tr('customer_payment_status.pending')
+                                : tr('customer_payment_status.success'),
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -63,12 +63,12 @@ class CustomerPaymentStatusView extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     isFailed
-                        ? 'Your payment could not be processed. Please try again.'
+                        ? tr('customer_payment_status.failed_desc')
                         : isRefunded
-                            ? 'Your refund was sent to your original payment method.'
+                            ? tr('customer_payment_status.refunded_desc')
                             : isPending
-                                ? 'Payment is being processed.'
-                                : 'Your payment was received.',
+                                ? tr('customer_payment_status.pending_desc')
+                                : tr('customer_payment_status.success_desc'),
                     style: const TextStyle(color: FixKaroTheme.mutedText),
                     textAlign: TextAlign.center,
                   ),
@@ -81,7 +81,7 @@ class CustomerPaymentStatusView extends StatelessWidget {
                   if (booking.paymentMethod.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      tr('customer_payment_status.method', {'paymentMethod': booking.paymentMethod}),
+                      tr('customer_payment_status.method', {'paymentMethod': booking.paymentMethodLabel}),
                       style: const TextStyle(color: FixKaroTheme.mutedText),
                       textAlign: TextAlign.center,
                     ),

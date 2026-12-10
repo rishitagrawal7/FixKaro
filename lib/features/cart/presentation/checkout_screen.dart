@@ -14,6 +14,7 @@ import '../domain/cart_item.dart';
 import 'review_order_screen.dart';
 import '../../customer_web/presentation/views/customer_web_offers_modal.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
   @override
@@ -104,21 +105,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             result['serviceable'] as bool? ??
             result['isServed'] as bool? ??
             false;
-        final message =
-            result['message'] as String? ?? result['reason'] as String?;
         setState(() {
           _isServiceable = serviceable;
-          _serviceabilityMessage = message ??
-              (serviceable
-                  ? 'Service is available at your location.'
-                  : 'Sorry, we don\'t currently serve this area.');
+          _serviceabilityMessage = serviceable
+              ? tr('checkout.serviceable')
+              : tr('checkout.not_serviceable_msg');
           _isCheckingServiceability = false;
         });
       } else {
         // Network/server error — allow proceeding (fail open) but warn
         setState(() {
           _isServiceable = null;
-          _serviceabilityMessage = 'Could not verify service area. You may proceed.';
+          _serviceabilityMessage = tr('checkout.verify_failed');
           _isCheckingServiceability = false;
         });
       }
@@ -126,7 +124,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       if (!mounted) return;
       setState(() {
         _isServiceable = null;
-        _serviceabilityMessage = 'Could not verify service area. You may proceed.';
+        _serviceabilityMessage = tr('checkout.verify_failed');
         _isCheckingServiceability = false;
       });
     }
@@ -145,7 +143,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final code = _couponCodeController.text.trim();
     if (code.isEmpty) {
       setState(() {
-        _couponMessage = 'Please enter a coupon code.';
+        _couponMessage = tr('booking_summary.coupon_code_needed');
         _isCouponValid = false;
       });
       return;
@@ -194,7 +192,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               return Center(
                 child: FixKaroEmptyState(
                   title: tr('checkout.your_cart_is_empty'),
-                  description: 'Add services to your cart before proceeding to checkout.',
+                  description: tr('checkout.empty_desc'),
                 ),
               );
             }
@@ -886,7 +884,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           final time = await showTimePicker(
                                             context: this.context,
                                             initialTime: const TimeOfDay(hour: 10, minute: 0),
-                                            helpText: 'Select custom appointment time',
+                                            helpText: tr('checkout.pick_custom_time'),
                                           );
                                           if (time != null) {
                                             if (!mounted) return;
@@ -932,8 +930,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     decoration: InputDecoration(
                                       labelText: tr('checkout.time_slot'),
                                       hintText: _selectedTimeSlot.startsWith('Custom Slot')
-                                          ? _selectedTimeSlot
-                                          : 'Select slot',
+                                          ? timeSlotLabel(_selectedTimeSlot)
+                                          : tr('checkout.select_slot'),
                                     ),
                                     items: _bookingRepository
                                         .getAvailableTimeSlots()
@@ -1302,16 +1300,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               }
                               if (phone.length != 10) {
                                 setState(() {
-                                  _recipientPhoneError =
-                                      'Enter exactly 10 digits (Indian mobile)';
+                                  _recipientPhoneError = tr('checkout.phone_ten_digits');
                                 });
                                 return;
                               }
                               if (_relationship == 'Other' &&
                                   _customRelationshipController.text.trim().isEmpty) {
                                 setState(() {
-                                  _customRelationshipError =
-                                      'Please specify the relationship';
+                                  _customRelationshipError = tr('checkout.relationship_required');
                                 });
                                 return;
                               }
@@ -1361,10 +1357,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     : const Icon(Icons.arrow_forward_rounded,
                                         size: 18),
                                 label: Text(_isCheckingServiceability
-                                    ? 'Checking area...'
+                                    ? tr('checkout.checking_area')
                                     : _isServiceable == false
-                                        ? 'Area not serviceable'
-                                        : 'Continue to Review Order'),
+                                        ? tr('checkout.area_not_serviceable')
+                                        : tr('checkout.continue_review')),
                               ),
                             ),
                           ],

@@ -287,4 +287,97 @@ describe('What the customer app receives', () => {
     const flags = (await call('GET', '/api/v1/config/flags')).json();
     expect(Array.isArray(flags.data)).toBe(true);
   });
+
+  it('retires an unpaid order when the amount due changes, so only one order is payable', async () => {
+    const created = await call('POST', '/api/v1/bookings', {
+      items: [{ serviceId, quantity: 1 }], addressId, paymentMethod: 'Pay on Completion',
+      scheduledStartTime: new Date(Date.now() + 3 * 86400000).toISOString()
+    });
+    const id = created.json().data.id;
+    await prisma.booking.update({ where: { id }, data: { status: 'CONFIRMED' } });
+    const first = await call('POST', '/api/v1/payments/create-order', { bookingId: id });
+    const total = BigInt(first.json().data.amountPaise);
+
+    // Extra work raises the total
+    await prisma.booking.update({ where: { id }, data: { totalPaise: total + 30000n } });
+    const second = await call('POST', '/api/v1/payments/create-order', { bookingId: id });
+    expect(second.statusCode).toBe(200);
+    expect(second.json().data.amountPaise).toBe(Number(total + 30000n));
+    const orders = await prisma.payment.findMany({ where: { bookingId: id }, orderBy: { createdAt: 'asc' } });
+    expect(orders.map((o) => o.status)).toEqual(['FAILED', 'CREATED']);
+  });
+
+  it('pays a cash booking online once, for the server amount, retries after a failure, refunds to source', async () => {
+    const created = await call('POST', '/api/v1/bookings', {
+      items: [{ serviceId, quantity: 1 }], addressId, paymentMethod: 'Pay on Completion',
+      scheduledStartTime: new Date(Date.now() + 3 * 86400000).toISOString()
+    });
+    const id = created.json().data.id;
+    await prisma.booking.update({ where: { id }, data: { status: 'CONFIRMED' } });
+    const total = Number((await prisma.booking.findUniqueOrThrow({ where: { id } })).totalPaise);
+
+    // The amount is the server's, and a second tap reuses the same order
+    const first = await call('POST', '/api/v1/payments/create-order', { bookingId: id });
+    expect(first.statusCode).toBe(200);
+    expect(first.json().data.amountPaise).toBe(total);
+    const again = await call('POST', '/api/v1/payments/create-order', { bookingId: id });
+    expect(again.json().data.gatewayOrderId).toBe(first.json().data.gatewayOrderId);
+    expect(await prisma.payment.count({ where: { bookingId: id } })).toBe(1);
+
+    // A failed attempt can be retried with a fresh order
+    await prisma.payment.updateMany({ where: { bookingId: id }, data: { status: 'FAILED' } });
+    const retry = await call('POST', '/api/v1/payments/create-order', { bookingId: id });
+    expect(retry.statusCode).toBe(200);
+    expect(retry.json().data.gatewayOrderId).not.toBe(first.json().data.gatewayOrderId);
+    expect(retry.json().data.amountPaise).toBe(total);
+
+    const signed = (await app.inject({ method: 'POST', url: '/dev/payments/sign-dev-order', payload: { orderId: retry.json().data.gatewayOrderId } })).json().data;
+    const verified = await call('POST', '/api/v1/payments/verify', {
+      razorpayOrderId: retry.json().data.gatewayOrderId, razorpayPaymentId: signed.razorpayPaymentId, razorpaySignature: signed.razorpaySignature
+    });
+    expect(verified.statusCode).toBe(200);
+    const paid = await prisma.booking.findUniqueOrThrow({ where: { id } });
+    expect(paid.status).toBe('CONFIRMED');
+    const shown = (await call('GET', `/api/v1/bookings/${id}`)).json().data;
+    expect(shown).toMatchObject({ paymentStatus: 'Paid Online', amountDuePaise: 0 });
+
+    // Paid: no second charge
+    const twice = await call('POST', '/api/v1/payments/create-order', { bookingId: id });
+    expect(twice.statusCode).toBe(400);
+    expect(twice.json().error.code).toBe('ALREADY_PAID');
+
+    // Cancelled before the visit: refunded to the card or UPI it came from
+    expect((await call('POST', `/api/v1/bookings/${id}/cancel`, { reason: 'Plans changed' })).statusCode).toBe(200);
+    const refunds = await prisma.paymentRefund.findMany({ where: { bookingId: id } });
+    expect(refunds.reduce((sum, r) => sum + Number(r.amountPaise), 0)).toBe(total);
+    expect(refunds.every((r) => r.refundMethod === 'ORIGINAL')).toBe(true);
+    expect((await call('GET', `/api/v1/bookings/${id}`)).json().data.refund).toMatchObject({ amountPaise: total });
+  });
+
+  it('publishes the WhatsApp support number from the server settings', async () => {
+    const saved = process.env.SUPPORT_WHATSAPP_NUMBER;
+    process.env.SUPPORT_WHATSAPP_NUMBER = '+91 90000 00000';
+    try {
+      for (const app of ['customer_app', 'customer_web']) {
+        const config = (await call('GET', `/api/v1/app-config/${app}`)).json().data.config;
+        const published = (await prisma.appConfig.findUnique({ where: { app: app.toUpperCase() as any } }))?.publishedConfig as any;
+        expect(config.support.whatsapp).toBe(published?.support?.whatsapp || '+91 90000 00000');
+      }
+    } finally {
+      if (saved === undefined) delete process.env.SUPPORT_WHATSAPP_NUMBER; else process.env.SUPPORT_WHATSAPP_NUMBER = saved;
+    }
+  });
+
+  it('lists what happened to the customer own bookings, and nobody else', async () => {
+    const res = await call('GET', '/api/v1/customer/notifications');
+    expect(res.statusCode).toBe(200);
+    const items = res.json().data;
+    expect(items.length).toBeGreaterThan(0);
+    const ids = new Set((await prisma.booking.findMany({ where: { customerId }, select: { id: true } })).map((b) => b.id));
+    expect(items.every((n: any) => ids.has(n.bookingId))).toBe(true);
+    expect(items.map((n: any) => n.kind)).toEqual(expect.arrayContaining(['CANCELLED', 'REFUND']));
+    matchFixture('notifications', res.json());
+    const worker = { authorization: `Bearer ${signJwt({ userId: workerUserId, role: 'WORKER' }, env.JWT_SECRET, 3600)}` };
+    expect((await app.inject({ method: 'GET', url: '/api/v1/customer/notifications', headers: worker })).statusCode).toBe(403);
+  });
 });

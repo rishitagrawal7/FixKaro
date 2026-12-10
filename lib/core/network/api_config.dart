@@ -90,6 +90,7 @@ class ApiConfig {
 
   // Customer Profile & Notification endpoints
   static String get customerProfile => '$baseUrl/api/v1/profile';
+  static String get customerNotifications => '$baseUrl/api/v1/customer/notifications';
   static String get customerFcmToken => '$baseUrl/api/v1/customer/notifications/fcm-token';
   static String get customerFavorites => '$baseUrl/api/v1/customer/favorites';
   static String customerFavoriteById(String serviceId) => '$baseUrl/api/v1/customer/favorites/$serviceId';
@@ -203,7 +204,6 @@ class ApiConfig {
 
 
   // 4. Digital Worker ID & Verification Card
-  static String verifyWorkerPublic(String workerId) => '$baseUrl/api/v1/verify/worker/$workerId';
 
 
   // Next 5 Differentiating Features
@@ -308,6 +308,8 @@ class ApiConfig {
 
   // Customer Payments
   static String get createPaymentOrder => '$baseUrl/api/v1/payments/create-order';
+  /// YouPI-PG sandbox UPI (shown only when the payment_youpi_enabled flag is on).
+  static String get youpiCreateOrder => '$baseUrl/api/v1/payments/youpi/create-order';
   static String get verifyPayment => '$baseUrl/api/v1/payments/verify';
   static String get retryPayment => '$baseUrl/api/v1/payments/retry';
   static String get processRefund => '$baseUrl/api/v1/payments/refund';

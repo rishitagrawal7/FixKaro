@@ -1,4 +1,5 @@
 import { sendFcmNotificationToWorker } from './worker.controller.js';
+import { isYoupiPayment } from '../services/youpi.service.js';
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { getEffectivePermissions, getPresetPermissions, checkIsSuperAdmin, hasPermission } from '../utils/rbac.helper.js';
 import crypto from 'node:crypto';
@@ -2285,6 +2286,12 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
       error: { code: 'PAYMENT_NOT_CAPTURED', message: 'Only captured payments can be refunded.', requestId: request.id }
     });
   }
+  if (isYoupiPayment(payment)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'MANUAL_REFUND_REQUIRED', message: 'This UPI payment came straight to the bank account; refund it by bank transfer.', requestId: request.id }
+    });
+  }
 
   const alreadyRefunded = payment.refunds
     .filter((refund) => refund.status === 'PROCESSED' || refund.status === 'PENDING')
@@ -3323,6 +3330,7 @@ export const KNOWN_FLAG_KEYS = [
   // ── Feature Flags (Task 2) ──────────────────────────────────────────
   { key: 'new_bookings_enabled',       label: 'New Bookings',             category: 'BOOKING',   description: 'Allow customers to create new bookings.', defaultEnabled: true },
   { key: 'online_payments_enabled',    label: 'Online Payments',          category: 'PAYMENT',   description: 'Allow customers to pay online via Razorpay.', defaultEnabled: true },
+  { key: 'payment_youpi_enabled',      label: 'YouPI UPI (sandbox)',      category: 'PAYMENT',   description: 'Sandbox only: UPI confirmed by YouPI-PG observers or admin UTR. Never on in production; turning it off is the kill switch.', defaultEnabled: false },
   { key: 'coupons_enabled',            label: 'Coupons',                  category: 'FEATURE',   description: 'Enable coupon redemption at checkout.', defaultEnabled: true },
   { key: 'reviews_enabled',            label: 'Reviews',                  category: 'FEATURE',   description: 'Allow customers to submit reviews.', defaultEnabled: true },
   { key: 'chat_enabled',               label: 'In-App Chat',              category: 'FEATURE',   description: 'Enable customer-worker chat.', defaultEnabled: true },
@@ -4907,6 +4915,12 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
         error: { code: 'REFUND_UNAVAILABLE', message: 'A captured gateway payment for this booking is required.', requestId: request.id }
       });
     }
+    if (isYoupiPayment(payment)) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'MANUAL_REFUND_REQUIRED', message: 'This UPI payment came straight to the bank account; refund it by bank transfer.', requestId: request.id }
+      });
+    }
 
     const pendingRefund = await prisma.$transaction(async (tx) => {
       const activeRefunds = await tx.paymentRefund.findMany({
@@ -5267,8 +5281,9 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
     });
   }
 
+  // A YouPI sandbox payment has no gateway to refund through; reserveRefunds flags it for a bank transfer
   const capturedPayment = refund
-    ? booking.payments.find((payment) => payment.status === 'CAPTURED')
+    ? booking.payments.find((payment) => payment.status === 'CAPTURED' && !isYoupiPayment(payment))
     : undefined;
   // Extra work can add further payments, which are refunded too
   const refundContext = { bookingId, actorUserId: request.user.userId, reason: `Admin Cancellation: ${reason.trim()}` };
@@ -5323,6 +5338,9 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
               }
             });
           }
+        } else if (refund) {
+          // Only sandbox UPI was paid: flag it for a bank transfer (reserveRefunds does)
+          otherRefunds = await reserveRefunds(tx, refundContext);
         }
         await reverseCouponForBooking(tx, bookingId);
         await tx.auditLog.create({

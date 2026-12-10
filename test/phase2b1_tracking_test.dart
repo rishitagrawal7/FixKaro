@@ -340,7 +340,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Payment Settled'), findsOneWidget);
-      expect(find.text('Invoice'), findsOneWidget);
+      expect(find.text('Receipt'), findsOneWidget);
     });
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../../../core/services/localization_service.dart';
 
 class PinCodeLocality {
   const PinCodeLocality({
@@ -92,9 +93,9 @@ class PinCodeLookupService {
     final cleanPin = pincodeInput.trim();
 
     if (!isValidPinCode(cleanPin)) {
-      return const PinCodeResult(
+      return PinCodeResult(
         status: PinCodeStatus.invalidFormat,
-        errorMessage: 'PIN code must be exactly 6 numeric digits.',
+        errorMessage: tr('pin_lookup.invalid_format'),
       );
     }
 
@@ -138,8 +139,7 @@ class PinCodeLookupService {
             return PinCodeResult(
               status: PinCodeStatus.notFound,
               pincode: cleanPin,
-              errorMessage:
-                  'No valid postal record found for PIN code $cleanPin. Please verify your PIN code.',
+              errorMessage: tr('pin_lookup.not_found', {'pincode': cleanPin}),
             );
           }
         }
@@ -148,15 +148,14 @@ class PinCodeLookupService {
       return PinCodeResult(
         status: PinCodeStatus.networkError,
         pincode: cleanPin,
-        errorMessage: 'Postal server error (${response.statusCode}). Please try again later.',
+        errorMessage: tr('pin_lookup.server_error', {'code': response.statusCode}),
       );
     } catch (e) {
       debugPrint('PinCodeLookupService error: $e');
       return PinCodeResult(
         status: PinCodeStatus.networkError,
         pincode: cleanPin,
-        errorMessage:
-            'Unable to connect to postal database. Please check your network connection.',
+        errorMessage: tr('pin_lookup.no_connection'),
       );
     } finally {
       if (_client == null) {

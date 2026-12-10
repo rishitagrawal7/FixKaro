@@ -36,6 +36,17 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
   String? _errorMessage;
   static const int _maxPhotos = 3;
 
+  /// The tags are sent to the server in English; this is the name shown on the chip.
+  static String _tagLabel(String tag) => switch (tag) {
+        'On Time' => tr('web.rating.tag_on_time'),
+        'Clean Work' => tr('web.rating.tag_clean_work'),
+        'Polite Specialist' => tr('web.rating.tag_polite'),
+        'Fast Repair' => tr('web.rating.tag_fast'),
+        'Great Value' => tr('web.rating.tag_value'),
+        'Transparent Pricing' => tr('web.rating.tag_pricing'),
+        _ => tag,
+      };
+
   final List<String> _tags = [
     'On Time',
     'Clean Work',
@@ -171,7 +182,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
   @override
   Widget build(BuildContext context) {
     final isMobile = CustomerWebResponsiveContainer.isMobile(context);
-    final workerName = widget.booking.assignedProfessional?.name ?? 'FixKaro Specialist';
+    final workerName = widget.booking.assignedProfessional?.name ?? tr('fixkaro_specialist');
 
     return CustomerWebResponsiveContainer(
       padding: EdgeInsets.symmetric(
@@ -431,7 +442,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                                   const SizedBox(width: 4),
                                 ],
                                 Text(
-                                  tag,
+                                  _tagLabel(tag),
                                   style: TextStyle(
                                     color: isSelected ? Colors.white : FixKaroDesignSystem.brandNavy,
                                     fontSize: 12,

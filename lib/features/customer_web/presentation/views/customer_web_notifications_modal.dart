@@ -9,6 +9,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
   const CustomerWebNotificationsModal({super.key, this.onOpenBooking});
 
   static Future<void> show(BuildContext context, {ValueChanged<String>? onOpenBooking}) {
+    NotificationRepository.instance.syncFromServer();
     return showDialog(
       context: context,
       builder: (ctx) => Dialog(

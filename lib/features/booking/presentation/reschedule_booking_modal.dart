@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/network/user_message.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -6,6 +7,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class RescheduleBookingModal extends StatefulWidget {
   const RescheduleBookingModal({
@@ -108,8 +110,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = preCheck['conflictReason']?.toString() ??
-            'Selected slot conflicts with specialist schedule. Please choose another slot.';
+        _errorMessage = tr('reschedule_booking.slot_conflict');
       });
       return;
     }
@@ -136,20 +137,20 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
         Navigator.of(context).pop();
       } else {
         setState(() {
-          _errorMessage = 'Failed to reschedule appointment. Please try selecting a different slot.';
+          _errorMessage = tr('reschedule_booking.failed_slot');
         });
       }
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = e.message;
+        _errorMessage = userMessage(e);
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = 'Failed to reschedule appointment: $e';
+        _errorMessage = tr('reschedule_booking.failed');
       });
     }
   }
@@ -157,7 +158,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
   @override
   Widget build(BuildContext context) {
     final formattedDate = widget.booking.date.toIso8601String().split('T')[0];
-    final currentScheduleStr = '$formattedDate (${widget.booking.timeSlot})';
+    final currentScheduleStr = '$formattedDate (${timeSlotLabel(widget.booking.timeSlot)})';
 
     return Container(
       padding: EdgeInsets.only(

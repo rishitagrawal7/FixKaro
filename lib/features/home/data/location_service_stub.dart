@@ -1,9 +1,9 @@
 import 'location_state.dart';
+import '../../../core/services/localization_service.dart';
 
 Future<FixKaroLocationState> detectCurrentLocationImpl() async {
-  return const FixKaroLocationState(
+  return FixKaroLocationState(
     status: FixKaroLocationStatus.unavailable,
-    message:
-        'Location detection is available on web browsers with permission access.',
+    message: tr('location_msg.stub'),
   );
 }

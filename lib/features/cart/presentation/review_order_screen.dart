@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -18,6 +19,7 @@ import '../../profile/presentation/customer_auth_gate.dart';
 import '../data/cart_repository.dart';
 import '../domain/cart_item.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class ReviewOrderScreen extends StatefulWidget {
   const ReviewOrderScreen({
@@ -74,8 +76,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
         'idemp_cart_${DateTime.now().millisecondsSinceEpoch}_${widget.cartItems.length}';
     if (!widget.initialIsServiceable) {
       _isServiceable = false;
-      _quoteError =
-          'Location PIN code ${widget.address.pincode} is currently not serviceable. Please choose a different address to proceed.';
+      _quoteError = tr('review_order.pin_not_serviceable', {'pincode': widget.address.pincode});
     } else if (widget.initialQuote != null) {
       _serverQuote = widget.initialQuote;
       _isServiceable = true;
@@ -115,8 +116,8 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
         setState(() {
           _isServiceable = !notServiceable;
           _quoteError = notServiceable
-              ? 'This address (PIN: ${widget.address.pincode}) is not currently serviceable. Please choose a different address.'
-              : (e is ApiException ? e.message : tr('review_order.unable_to_load_pricing_please'));
+              ? tr('review_order.address_not_serviceable', {'pincode': widget.address.pincode})
+              : (userMessage(e, fallbackKey: 'review_order.unable_to_load_pricing_please'));
         });
       }
     }
@@ -221,7 +222,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           if (mounted) {
             setState(() {
               _isSubmitting = false;
-              _submissionError = apiError.message;
+              _submissionError = userMessage(apiError);
             });
           }
           return;
@@ -252,8 +253,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
         if (mounted) {
           setState(() {
             _isSubmitting = false;
-            _submissionError = paymentResult.message ??
-                'Payment verification failed. Please try again.';
+            _submissionError = paymentResult.message ?? tr('review_order.verify_failed');
           });
         }
         return;
@@ -288,10 +288,10 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
         setState(() {
           _isSubmitting = false;
           _submissionError = e is ApiException
-              ? e.message
+              ? userMessage(e)
               : (e is TimeoutException
-                  ? (e.message ?? 'Booking timed out. Please retry.')
-                  : 'Unable to process your order: ${e.toString().replaceFirst("Exception: ", "")}');
+                  ? (userMessage(e))
+                  : tr('review_order.order_failed'));
         });
       }
     }
@@ -400,7 +400,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    _quoteError ?? 'Location PIN code ${widget.address.pincode} is currently not serviceable. Please choose a different address to proceed.',
+                                    _quoteError ?? tr('review_order.pin_not_serviceable', {'pincode': widget.address.pincode}),
                                     style: const TextStyle(
                                       color: FixKaroDesignSystem.errorRose,
                                       fontSize: 13,
@@ -650,7 +650,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                   const SizedBox(width: 6),
                                    Expanded(
                                      child: Text(
-                                     tr('review_order.fmt_formatteddate_timeslot', {'formattedDate': formattedDate, 'timeSlot': widget.timeSlot}),
+                                     tr('review_order.fmt_formatteddate_timeslot', {'formattedDate': formattedDate, 'timeSlot': timeSlotLabel(widget.timeSlot)}),
                                        style: Theme.of(context).textTheme.bodyMedium,
                                        overflow: TextOverflow.ellipsis,
                                      ),
@@ -834,7 +834,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            _selectedPaymentMethod.displayName,
+                                            _selectedPaymentMethod.label,
                                             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                                   color: FixKaroDesignSystem.carbonBlack,
                                                   fontWeight: FontWeight.bold,
@@ -850,7 +850,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
                                       ),
                                       child: Text(
-                                        _selectedPaymentMethod == PaymentMethodType.payOnCompletion ? 'Pay Later' : 'Online',
+                                        _selectedPaymentMethod == PaymentMethodType.payOnCompletion ? tr('review_order.pay_later') : tr('review_order.online'),
                                         style: const TextStyle(
                                           color: FixKaroDesignSystem.carbonBlack,
                                           fontSize: 12,
@@ -936,8 +936,8 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                           : const Icon(Icons.check_circle_rounded, size: 20),
                       label: Text(
                         _isSubmitting
-                            ? 'Creating Booking...'
-                            : (!_isServiceable ? 'Area Not Serviceable' : 'Confirm & Book (₹${displayedTotal.toStringAsFixed(2)})'),
+                            ? tr('review_order.creating')
+                            : (!_isServiceable ? tr('review_order.area_not_serviceable') : tr('review_order.confirm_book_total', {'total': displayedTotal.toStringAsFixed(2)})),
                       ),
                     ),
                   ),

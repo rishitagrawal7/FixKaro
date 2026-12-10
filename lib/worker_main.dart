@@ -1,4 +1,5 @@
 ﻿import 'package:firebase_core/firebase_core.dart';
+import 'core/l10n/strings_worker.dart';
 import 'package:flutter/material.dart';
 
 import 'app.dart' show FixKaroApp;
@@ -21,6 +22,7 @@ import 'features/worker/services/worker_fcm_service.dart';
 import 'features/worker/services/worker_language_voice_service.dart';
 
 Future<void> main() async {
+  FixKaroLocalization.addStrings(workerStrings);
   WidgetsFlutterBinding.ensureInitialized();
   await FixKaroStorageService.instance.init();
   // Loads the saved language so the first frame already shows it

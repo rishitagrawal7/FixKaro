@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/services/localization_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
@@ -92,7 +93,7 @@ class PaymentRepository {
     if (paymentId == null || signature == null || orderId == null) {
       _finishTransaction(
         isSuccess: false,
-        message: 'Invalid payment response from payment gateway.',
+        message: tr('pay_msg_verify_failed'),
         failureReason: 'Missing paymentId, orderId, or signature in gateway response.',
       );
       return;
@@ -111,33 +112,31 @@ class PaymentRepository {
       if (isVerified) {
         _finishTransaction(
           isSuccess: true,
-          message: 'Payment of ₹${(_activeAmount ?? 0).toStringAsFixed(0)} verified and captured successfully!',
+          message: tr('pay_msg_success', {'amount': (_activeAmount ?? 0).toStringAsFixed(2)}),
           paymentStatus: PaymentStatus.successful,
           gatewayPaymentId: paymentId,
         );
       } else {
         _finishTransaction(
           isSuccess: false,
-          message: 'Server payment verification failed. Please contact support.',
+          message: tr('pay_msg_verify_failed'),
           failureReason: 'Server verification failed.',
         );
       }
     } catch (e) {
       _finishTransaction(
         isSuccess: false,
-        message: 'Payment verification failed: $e',
+        message: tr('pay_msg_verify_failed'),
         failureReason: e.toString(),
       );
     }
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
-    final message = (response.message != null && response.message!.isNotEmpty)
-        ? response.message!
-        : 'Payment was cancelled or failed by bank.';
+    // The gateway's own text is English and technical; it is kept for support in failureReason only
     _finishTransaction(
       isSuccess: false,
-      message: message,
+      message: tr('pay_msg_declined'),
       failureReason: 'Gateway error code ${response.code}: ${response.message}',
     );
   }
@@ -145,7 +144,7 @@ class PaymentRepository {
   void _handleExternalWallet(ExternalWalletResponse response) {
     _finishTransaction(
       isSuccess: false,
-      message: 'External wallet ${response.walletName ?? ''} selected. Please complete via UPI or Card.',
+      message: tr('pay_msg_use_upi_or_card'),
       failureReason: 'External wallet selected',
     );
   }
@@ -226,7 +225,7 @@ class PaymentRepository {
           status: PaymentStatus.cancelled,
           createdAt: DateTime.now(),
         ),
-        message: 'A payment is already in progress.',
+        message: tr('pay_msg_in_progress'),
       );
     }
     _isPaying = true;
@@ -265,7 +264,7 @@ class PaymentRepository {
       return PaymentResult(
         isSuccess: false,
         transaction: failedTx,
-        message: 'Payment failed: Transaction declined by bank.',
+        message: tr('pay_msg_declined'),
       );
     }
 
@@ -284,7 +283,7 @@ class PaymentRepository {
       return PaymentResult(
         isSuccess: true,
         transaction: successTx,
-        message: 'Booking confirmed. Pay ₹${amount.toStringAsFixed(0)} upon service completion.',
+        message: tr('pay_msg_pay_after', {'amount': amount.toStringAsFixed(2)}),
       );
     }
 
@@ -297,9 +296,10 @@ class PaymentRepository {
         environmentKeyId: const String.fromEnvironment('RAZORPAY_KEY_ID'),
         isReleaseMode: kReleaseMode,
       );
-      final amountPaise = orderRes?['amountPaise'] as num? ?? (amount * 100).round();
+      // Always the server's figure: what the customer is charged is never worked out on the phone
+      final amountPaise = orderRes?['amountPaise'] as num?;
 
-      if (gatewayOrderId == null || gatewayOrderId.isEmpty) {
+      if (gatewayOrderId == null || gatewayOrderId.isEmpty || amountPaise == null) {
         final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
             WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
         if (!kReleaseMode && isFlutterTest) {
@@ -318,7 +318,7 @@ class PaymentRepository {
           return PaymentResult(
             isSuccess: true,
             transaction: testTx,
-            message: 'Test online payment verified successfully.',
+            message: tr('pay_msg_success', {'amount': amount.toStringAsFixed(2)}),
           );
         }
 
@@ -336,7 +336,7 @@ class PaymentRepository {
         return PaymentResult(
           isSuccess: false,
           transaction: failedTx,
-          message: 'Unable to initiate online payment. Please check your connection and retry.',
+          message: tr('pay_msg_could_not_start'),
         );
       }
 
@@ -382,7 +382,7 @@ class PaymentRepository {
             return PaymentResult(
               isSuccess: true,
               transaction: devTx,
-              message: 'Dev payment verified and captured successfully!',
+              message: tr('pay_msg_success', {'amount': amount.toStringAsFixed(2)}),
             );
           }
         }
@@ -423,7 +423,7 @@ class PaymentRepository {
         if (payment == null) {
           _finishTransaction(
             isSuccess: false,
-            message: 'Payment was cancelled.',
+            message: tr('pay_msg_cancelled'),
             failureReason: 'Customer closed the payment window.',
           );
         } else {
@@ -452,7 +452,7 @@ class PaymentRepository {
       return PaymentResult(
         isSuccess: false,
         transaction: failedTx,
-        message: 'We could not complete the payment. Please try again, or choose Pay on Completion.',
+        message: tr('payment_could_not_complete'),
       );
     }
   }
@@ -498,7 +498,7 @@ class PaymentRepository {
             createdAt: DateTime.now(),
             failureReason: 'Session logged out',
           ),
-          message: 'Payment session ended',
+          message: tr('pay_msg_session_ended'),
         ),
       );
     }

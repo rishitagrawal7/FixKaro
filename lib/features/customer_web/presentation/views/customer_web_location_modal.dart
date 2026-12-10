@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/network/user_message.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/storage_service.dart';
@@ -157,7 +158,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
     try {
       area = await const HomeRepository().checkServiceArea(pin);
     } on ApiException catch (e) {
-      problem = e.statusCode == 404 ? null : e.message;
+      problem = e.statusCode == 404 ? null : userMessage(e);
     } catch (_) {
       problem = tr('web.location.could_not_check_this_pin');
     }

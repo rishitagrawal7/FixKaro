@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../../core/network/user_message.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
@@ -8,6 +9,7 @@ import '../../../customer/presentation/customer_invoice_view.dart';
 import '../../../../features/profile/data/notification_repository.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/localization_service.dart';
+import '../../../../core/l10n/status_labels.dart';
 
 class CustomerWebBookingDetailsModal extends StatefulWidget {
   final BookingModel booking;
@@ -137,6 +139,15 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       'Service fee higher than expected',
       'Other reason',
     ];
+    String reasonLabel(String r) => switch (r) {
+          'Change of plans / Want to reschedule' => tr('web.booking_details.reason_plans'),
+          'Booked by mistake' => tr('web.booking_details.reason_mistake'),
+          'Technician delayed / Slot inconvenient' => tr('web.booking_details.reason_delayed'),
+          'Found another repair alternative' => tr('web.booking_details.reason_alternative'),
+          'Service fee higher than expected' => tr('web.booking_details.reason_fee'),
+          'Other reason' => tr('web.booking_details.reason_other'),
+          _ => r,
+        };
     String selectedReason = reasons.first;
     final otherController = TextEditingController();
 
@@ -179,7 +190,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      tr('web.booking_details.are_you_sure_you_want', {'bookingId': _booking.id}),
+                      tr('web.booking_details.are_you_sure_you_want', {'bookingId': _booking.bookingReference ?? _booking.id}),
                       style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.4),
                     ),
                     const SizedBox(height: 16),
@@ -200,7 +211,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           value: selectedReason,
                           isExpanded: true,
                           style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
-                          items: reasons.map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
+                          items: reasons.map((r) => DropdownMenuItem(value: r, child: Text(reasonLabel(r)))).toList(),
                           onChanged: (val) {
                             if (val != null) setDlgState(() => selectedReason = val);
                           },
@@ -231,8 +242,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                     const SizedBox(height: 16),
                     Text(_booking.cancellationNotice, style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         TextButton(
                           onPressed: _isCancelling ? null : () => Navigator.of(dialogCtx).pop(),
@@ -262,9 +275,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                     setDlgState(() {});
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
-                                        content: Text(e is ApiException
-                                            ? e.message
-                                            : tr('web.booking_details.could_not_cancel_the_booking')),
+                                        content: Text(userMessage(e, fallbackKey: 'web.booking_details.could_not_cancel_the_booking')),
                                         backgroundColor: FixKaroDesignSystem.errorRose,
                                       ),
                                     );
@@ -415,7 +426,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      tr('web.booking_details.choose_a_convenient_date_and', {'bookingId': _booking.id}),
+                      tr('web.booking_details.choose_a_convenient_date_and', {'bookingId': _booking.bookingReference ?? _booking.id}),
                       style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.4),
                     ),
                     const SizedBox(height: 16),
@@ -621,7 +632,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                     if (!mounted) return;
                                     setDlgState(() {
                                       isRescheduling = false;
-                                      rescheduleError = e.message;
+                                      rescheduleError = userMessage(e);
                                       isSlotAvailable = false;
                                     });
                                   } catch (e) {
@@ -665,6 +676,11 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
     final isTerminal = statusEnum.isTerminal;
     final isCompleted = statusEnum == BookingStatus.serviceCompleted;
     final isCancelled = statusEnum == BookingStatus.cancelled;
+    // Once the specialist is on the way the visit can't be moved, and once work starts it can't be
+    // cancelled either; the arrival code and countdown only matter before work starts.
+    final workStarted = statusEnum == BookingStatus.serviceStarted;
+    final canCancel = statusEnum.canBeCancelled;
+    final canReschedule = statusEnum.canBeRescheduled;
 
     final base = _booking.basePrice;
     final discount = _booking.discountAmount;
@@ -701,7 +717,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           border: Border.all(color: _getStatusColor(statusEnum).withValues(alpha: 0.3)),
                         ),
                         child: Text(
-                          statusEnum.displayName.toUpperCase(),
+                          statusEnum.label.toUpperCase(),
                           style: TextStyle(
                             color: _getStatusColor(statusEnum),
                             fontSize: 10,
@@ -733,8 +749,8 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Start OTP Banner (for active non-terminal bookings)
-                if (!isTerminal) ...[
+                // Start OTP Banner (until work starts)
+                if (!isTerminal && !workStarted) ...[
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -798,7 +814,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                 ],
 
                 // ── Feature 13: Booking ETA Countdown ───────────────────────
-                if (!isTerminal && _timeUntilVisit != null) ...[
+                if (!isTerminal && !workStarted && statusEnum != BookingStatus.arrived && _timeUntilVisit != null) ...[
                   _buildEtaCountdownBanner(),
                   const SizedBox(height: 16),
                 ],
@@ -909,7 +925,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                 const Icon(Icons.access_time_rounded, size: 16, color: FixKaroDesignSystem.brandNavy),
                                 const SizedBox(width: 8),
                                 Text(
-                                  _booking.timeSlot,
+                                  timeSlotLabel(_booking.timeSlot),
                                   style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w600),
                                 ),
                               ],
@@ -1012,7 +1028,9 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
 
                 ],
 
-                // Itemized Tax Invoice Breakdown
+                // Bill: a payment receipt, not a GST invoice yet
+                Text(tr('receipt_gst_pending'), key: const Key('receipt_gst_pending'), style: const TextStyle(fontSize: 12, color: FixKaroDesignSystem.mutedBrown)),
+                const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -1021,7 +1039,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                     ),
                     Text(
-                      tr('web.booking_details.payment', {'paymentStatus': _booking.paymentStatus}),
+                      tr('web.booking_details.payment', {'paymentStatus': _booking.paymentStatusLabel}),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -1160,17 +1178,17 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              if (!isTerminal && !isCancelled)
+              if (canCancel || canReschedule)
                 Flexible(
                   child: Wrap(
                     spacing: 8,
                     children: [
-                      TextButton.icon(
+                      if (canCancel) TextButton.icon(
                         onPressed: _showCancellationDialog,
                         icon: const Icon(Icons.cancel_outlined, size: 16, color: FixKaroDesignSystem.errorRose),
                         label: Text(tr('cancel_booking'), style: TextStyle(color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.w600)),
                       ),
-                      TextButton.icon(
+                      if (canReschedule) TextButton.icon(
                         onPressed: _showRescheduleDialog,
                         icon: const Icon(Icons.edit_calendar_outlined, size: 16, color: FixKaroDesignSystem.brandNavy),
                         label: Text(tr('web.booking_details.reschedule'), style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w600)),
@@ -1301,6 +1319,15 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       'Wrong Service',
       'Other',
     ];
+    String issueLabel(String t) => switch (t) {
+          'Poor Quality' => tr('web.booking_details.issue_quality'),
+          'Technician Misconduct' => tr('web.booking_details.issue_misconduct'),
+          'Item Damaged' => tr('web.booking_details.issue_damaged'),
+          'Work Incomplete' => tr('web.booking_details.issue_incomplete'),
+          'Wrong Service' => tr('web.booking_details.issue_wrong'),
+          'Other' => tr('web.booking_details.issue_other'),
+          _ => t,
+        };
     String selectedIssue = issueTypes.first;
     final descController = TextEditingController();
     bool isSubmitting = false;
@@ -1355,7 +1382,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                           value: selectedIssue,
                           isExpanded: true,
                           style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
-                          items: issueTypes.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+                          items: issueTypes.map((t) => DropdownMenuItem(value: t, child: Text(issueLabel(t)))).toList(),
                           onChanged: (val) {
                             if (val != null) setDlgState(() => selectedIssue = val);
                           },
@@ -1523,7 +1550,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       final seconds = diff.inSeconds % 60;
       if (hours > 24) {
         final days = diff.inDays;
-        countdownText = tr(days > 1 ? 'web.booking_details.visit_in_days' : 'web.booking_details.visit_in_day', {'days': days, 'timeSlot': _booking.timeSlot});
+        countdownText = tr(days > 1 ? 'web.booking_details.visit_in_days' : 'web.booking_details.visit_in_day', {'days': days, 'timeSlot': timeSlotLabel(_booking.timeSlot)});
       } else if (hours > 0) {
         countdownText = tr('web.booking_details.visit_in_h_m_s', {'hours': hours, 'minutes': minutes, 'seconds': seconds});
       } else {

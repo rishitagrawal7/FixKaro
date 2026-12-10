@@ -5,7 +5,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="FixKaro - Reliable, on-demand home repair and maintenance services. Book verified electricians, plumbers, appliance technicians, and carpenters online.">
   <meta name="fixkaro-admin-host" content="">
 
@@ -40,6 +40,27 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body style="background-color: #FAF8F5; margin: 0; padding: 0; overflow-x: hidden;">
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Inline start-up (saves one round trip). On browsers that run the WebAssembly build, start
+    // the two big downloads now instead of after the loader has run; the loader reuses them.
+    {{flutter_js}}
+    {{flutter_build_config}}
+    (function () {
+      var builds = (_flutter.buildConfig && _flutter.buildConfig.builds) || [];
+      var hasWasm = builds.some(function (b) { return b.compileTarget === 'dart2wasm'; });
+      var wasmGc = typeof WebAssembly === 'object' &&
+        WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0]));
+      if (!hasWasm || !wasmGc) return;
+      ['main.dart.wasm', 'canvaskit/skwasm.wasm'].forEach(function (href) {
+        var link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'fetch';
+        link.crossOrigin = 'anonymous';
+        link.href = href;
+        document.head.appendChild(link);
+      });
+    })();
+    _flutter.loader.load();
+  </script>
 </body>
 </html>

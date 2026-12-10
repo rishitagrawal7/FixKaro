@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/payment_repository.dart';
 import '../domain/booking_model.dart';
 import '../domain/payment_model.dart';
+import '../../../core/services/localization_service.dart';
 
 /// Takes a verified online payment for an unpaid booking. Returns whether it succeeded.
 Future<bool> payOnlineForBooking(
@@ -19,7 +20,7 @@ Future<bool> payOnlineForBooking(
   );
   if (!result.isSuccess) {
     messenger.showSnackBar(
-      SnackBar(content: Text(result.message ?? 'Payment failed. Please try again.')),
+      SnackBar(content: Text(result.message ?? tr('pay_online.failed'))),
     );
     return false;
   }

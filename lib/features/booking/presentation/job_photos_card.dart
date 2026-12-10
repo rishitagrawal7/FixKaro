@@ -20,8 +20,8 @@ class JobPhotosCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _row(context, 'Before', booking.beforePhotos),
-            _row(context, 'After', booking.afterPhotos),
+            _row(context, tr('job_photos_before'), booking.beforePhotos),
+            _row(context, tr('job_photos_after'), booking.afterPhotos),
           ],
         ),
       ),

@@ -1,10 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../l10n/strings_common.dart';
-import '../l10n/strings_customer.dart';
-import '../l10n/strings_customer_web.dart';
-import '../l10n/strings_worker.dart';
 import '../../features/profile/data/profile_repository.dart';
+import 'storage_service.dart';
 
 class FixKaroLocalization {
   FixKaroLocalization._internal() {
@@ -15,21 +13,34 @@ class FixKaroLocalization {
 
   final ValueNotifier<String> currentLanguageNotifier = ValueNotifier<String>('English');
 
+  /// Where a customer's language choice is kept. The server does not store it yet, so the device
+  /// does; the profile's language only applies when nothing was chosen on this device.
+  static const customerLanguageKey = 'customer_language';
+
   void _init() {
-    // Sync with ProfileRepository
     ProfileRepository.instance.profileNotifier.addListener(() {
+      if (FixKaroStorageService.instance.getString(customerLanguageKey) != null) return;
       final lang = ProfileRepository.instance.currentProfile.preferredLanguage;
-      if (currentLanguageNotifier.value != lang) {
+      if (supportedLanguages.contains(lang) && currentLanguageNotifier.value != lang) {
         currentLanguageNotifier.value = lang;
       }
     });
   }
 
-  /// Switches the app's language. Customers keep it in their profile; the worker app stores it on
-  /// the device instead ([saveToProfile] false), since a worker has no customer profile.
+  /// Applies the language chosen earlier on this device. Call after storage is ready.
+  void restoreCustomerLanguage() {
+    final saved = FixKaroStorageService.instance.getString(customerLanguageKey);
+    if (saved != null && supportedLanguages.contains(saved)) currentLanguageNotifier.value = saved;
+  }
+
+  /// Switches the app's language. Customers keep it on the device and in their profile; the worker
+  /// app keeps its own setting ([saveToProfile] false), since a worker has no customer profile.
   void setLanguage(String lang, {bool saveToProfile = true}) {
     currentLanguageNotifier.value = lang;
-    if (saveToProfile) ProfileRepository.instance.updatePreferences(preferredLanguage: lang);
+    if (saveToProfile) {
+      FixKaroStorageService.instance.setString(customerLanguageKey, lang);
+      ProfileRepository.instance.updatePreferences(preferredLanguage: lang);
+    }
   }
 
   /// The languages people can choose, as stored in their profile.
@@ -37,7 +48,14 @@ class FixKaroLocalization {
   static const hindi = 'Hindi (हिंदी)';
   static List<String> get supportedLanguages => const [english, hindi];
 
-  static final Map<String, Map<String, String>> _byCode = _merge([commonStrings, customerStrings, customerWebStrings, workerStrings]);
+  static final Map<String, Map<String, String>> _byCode = _merge([commonStrings]);
+
+  /// Each app adds only its own strings at start-up, so one app does not carry another's text.
+  static void addStrings(Map<String, Map<String, String>> part) {
+    for (final code in _byCode.keys) {
+      _byCode[code]!.addAll(part[code] ?? const {});
+    }
+  }
 
   static Map<String, Map<String, String>> _merge(List<Map<String, Map<String, String>>> parts) {
     final merged = <String, Map<String, String>>{'en': {}, 'hi': {}};

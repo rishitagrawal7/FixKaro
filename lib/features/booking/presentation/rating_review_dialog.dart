@@ -1,11 +1,11 @@
 import 'dart:io';
 
+import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
-import '../../../core/network/api_client.dart';
 import '../../../core/network/auth_repository.dart';
 import '../../../core/services/analytics_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -49,6 +49,17 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
   String? _uploadError;
 
   static const int _maxPhotos = 3;
+  /// The tags are sent to the server in English; this is the name shown on the chip.
+  static String _tagLabel(String tag) => switch (tag) {
+        'Punctual & On Time' => tr('rating_review.tag_punctual'),
+        'Professional Behavior' => tr('rating_review.tag_behavior'),
+        'Clean & Neat Work' => tr('rating_review.tag_clean'),
+        'Expert Diagnosis' => tr('rating_review.tag_diagnosis'),
+        'Transparent Pricing' => tr('rating_review.tag_pricing'),
+        'Polite & Courteous' => tr('rating_review.tag_polite'),
+        _ => tag,
+      };
+
   static const List<String> _feedbackOptions = [
     'Punctual & On Time',
     'Professional Behavior',
@@ -208,18 +219,16 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _uploadError = e.message;
+        _uploadError = userMessage(e);
       });
     } catch (e) {
       if (!mounted) return;
       final errStr = e.toString();
       final errorMsg = (errStr.contains('DUPLICATE_REVIEW') || errStr.contains('already been submitted'))
-          ? 'Review has already been submitted for this booking.'
+          ? tr('rating_review.already_reviewed')
           : (errStr.contains('SocketException') || errStr.contains('Network') || errStr.contains('Connection refused') || errStr.contains('Failed to fetch'))
-              ? 'Network error. Please check your connection and retry.'
-              : e is ApiException
-                  ? e.message
-                  : tr('rating_review.unable_to_submit_review_right');
+              ? tr('rating_review.network_error')
+              : userMessage(e, fallbackKey: 'rating_review.unable_to_submit_review_right');
       setState(() {
         _isSubmitting = false;
         _uploadError = errorMsg;
@@ -288,7 +297,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
                 children: _feedbackOptions.map((tag) {
                   final isSelected = _selectedTags.contains(tag);
                   return FilterChip(
-                    label: Text(tag),
+                    label: Text(_tagLabel(tag)),
                     selected: isSelected,
                     selectedColor: FixKaroTheme.softFawn,
                     onSelected: _isSubmitting
@@ -473,19 +482,19 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(_uploadError != null ? 'Retry' : 'Submit Review'),
+              : Text(_uploadError != null ? tr('rating_review.retry') : tr('rating_review.submit_review')),
         ),
       ],
     );
   }
 
   String _ratingLabel(double r) {
-    if (r == 0) return 'Tap a star to rate';
-    if (r <= 1) return 'Poor';
-    if (r <= 2) return 'Fair';
-    if (r <= 3) return 'Good';
-    if (r <= 4) return 'Very Good';
-    return 'Excellent!';
+    if (r == 0) return tr('rating_review.tap_star');
+    if (r <= 1) return tr('rating_review.poor');
+    if (r <= 2) return tr('rating_review.fair');
+    if (r <= 3) return tr('rating_review.good');
+    if (r <= 4) return tr('rating_review.very_good');
+    return tr('rating_review.excellent');
   }
 }
 

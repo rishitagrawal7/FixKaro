@@ -91,7 +91,9 @@ flutter pub get
 flutter build web --release -t lib/admin_main.dart -o build/web_admin --dart-define=API_BASE_URL=https://api.fixkaro.in
 
 # Customer website
-flutter build web --release -t lib/customer_web_main.dart -o build/web_customer --dart-define=API_BASE_URL=https://api.fixkaro.in
+# --wasm: smaller and faster on Chrome/Edge/Firefox (falls back to JS elsewhere).
+# --no-web-resources-cdn: renderer served from our own host (our CSP allows only 'self' scripts).
+flutter build web --release --wasm --no-web-resources-cdn -t lib/customer_web_main.dart -o build/web_customer --dart-define=API_BASE_URL=https://api.fixkaro.in
 ```
 
 ### Static File Serving & Deep Linking (SPA Support)

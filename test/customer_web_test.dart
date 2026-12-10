@@ -206,7 +206,7 @@ void main() {
       '12A Green Avenue',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('474001')),
       '110001',
     );
     await tester.enterText(
@@ -280,7 +280,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Invoice & Checkout'), findsOneWidget);
+    expect(find.text('Review and pay'), findsOneWidget);
     expect(find.text('BK-PAY-TEST-99'), findsOneWidget);
     expect(find.text('Cost Breakdown'), findsOneWidget);
 
@@ -356,7 +356,7 @@ void main() {
       '5B City Center',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('474001')),
       '110001',
     );
     await tester.enterText(
@@ -545,7 +545,7 @@ void main() {
       '3C Sunrise Towers',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('474001')),
       '110001',
     );
     await tester.enterText(

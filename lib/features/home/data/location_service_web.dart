@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 
 import '../../profile/data/notification_repository.dart';
 import 'location_state.dart';
+import '../../../core/services/localization_service.dart';
 
 class WebFixKaroLocationService {
   const WebFixKaroLocationService();
@@ -28,15 +29,14 @@ class WebFixKaroLocationService {
         cityName: detectedCity,
         latitude: latitude,
         longitude: longitude,
-        message: 'Location set to $detectedCity via GPS.',
+        message: tr('location_msg.set_via_gps', {'city': detectedCity}),
       );
     } on TimeoutException {
-      const message =
-          'Location detection timed out. Please try again or choose a city manually.';
+      final message = tr('location_msg.web_timeout');
       NotificationRepository.instance.emitEvent(
-        const LocationUnavailableEvent(reason: message),
+        LocationUnavailableEvent(reason: message),
       );
-      return const FixKaroLocationState(
+      return FixKaroLocationState(
         status: FixKaroLocationStatus.timeout,
         source: FixKaroLocationSource.gps,
         message: message,
@@ -48,30 +48,29 @@ class WebFixKaroLocationService {
           NotificationRepository.instance.emitEvent(
             const LocationPermissionDeniedEvent(),
           );
-          return const FixKaroLocationState(
+          return FixKaroLocationState(
             status: FixKaroLocationStatus.permissionDenied,
             source: FixKaroLocationSource.gps,
-            message:
-                'Location permission is needed to use your current location.',
+            message: tr('location_msg.web_perm'),
           );
         }
 
-        const message = 'Unable to detect your location right now.';
+        final message = tr('location_msg.web_cannot');
         NotificationRepository.instance.emitEvent(
-          const LocationUnavailableEvent(reason: message),
+          LocationUnavailableEvent(reason: message),
         );
-        return const FixKaroLocationState(
+        return FixKaroLocationState(
           status: FixKaroLocationStatus.error,
           source: FixKaroLocationSource.gps,
           message: message,
         );
       }
 
-      const message = 'Something went wrong while detecting your location.';
+      final message = tr('location_msg.web_wrong');
       NotificationRepository.instance.emitEvent(
-        const LocationUnavailableEvent(reason: message),
+        LocationUnavailableEvent(reason: message),
       );
-      return const FixKaroLocationState(
+      return FixKaroLocationState(
         status: FixKaroLocationStatus.error,
         source: FixKaroLocationSource.gps,
         message: message,

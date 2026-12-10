@@ -7,6 +7,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../customer/presentation/customer_invoice_view.dart';
 import '../domain/booking_model.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class BookingReceiptDialog extends StatelessWidget {
   const BookingReceiptDialog({
@@ -58,6 +59,11 @@ class BookingReceiptDialog extends StatelessWidget {
                           tr('booking_receipt.receipt_booking_summary'),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
+                        Text(
+                          tr('receipt_gst_pending'),
+                          key: const Key('receipt_gst_pending'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ],
                     ),
                   ),
@@ -94,7 +100,7 @@ class BookingReceiptDialog extends StatelessWidget {
                       children: [
                         Text(tr('booking_receipt.date_time'), style: Theme.of(context).textTheme.bodySmall),
                         Text(
-                          tr('booking_receipt.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot}),
+                          tr('booking_receipt.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': timeSlotLabel(booking.timeSlot)}),
                           style: Theme.of(context).textTheme.labelLarge,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -172,23 +178,24 @@ class BookingReceiptDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 4),
-              Row(
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     tr('booking_receipt.payment_status'),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   Text(
-                    booking.paymentStatus,
+                    booking.paymentStatusLabel,
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           color: booking.paymentStatus == 'Paid Online'
                               ? FixKaroDesignSystem.successGreen
                               : FixKaroDesignSystem.warningAmber,
                         ),
                   ),
-                  const Spacer(),
                   Text(
-                    tr('booking_receipt.method', {'paymentMethod': booking.paymentMethod}),
+                    tr('booking_receipt.method', {'paymentMethod': booking.paymentMethodLabel}),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],

@@ -125,7 +125,7 @@ This document covers environment provisioning, third-party integrations, Android
    > For production, generate a restricted Google Maps API key (Android app SHA-1 + package name restricted) and a real upload keystore (`android/key.properties`), and **never commit either to git**.
 4. **Build Customer Web & Admin Web:**
    ```bash
-   flutter build web --release -t lib/customer_web_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in --dart-define=RAZORPAY_KEY_ID=rzp_live_...
+   flutter build web --release --wasm --no-web-resources-cdn -t lib/customer_web_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in --dart-define=RAZORPAY_KEY_ID=rzp_live_...
    flutter build web --release -t lib/admin_main.dart --dart-define=API_BASE_URL=https://api.fixkaro.in
    ```
 

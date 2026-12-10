@@ -1,4 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'core/services/localization_service.dart';
+import 'core/l10n/strings_customer_web.dart';
+import 'core/l10n/strings_customer.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show appFlavor;
@@ -22,6 +25,7 @@ import 'worker_main.dart' as worker;
 /// Restores existing customer authentication session on app launch if tokens are present.
 Future<void> restoreCustomerSession() async {
   await FixKaroStorageService.instance.init();
+  FixKaroLocalization.instance.restoreCustomerLanguage();
   await AuthRepository.instance.init();
 
   if (AuthRepository.instance.isAuthenticated) {
@@ -40,6 +44,8 @@ Future<void> restoreCustomerSession() async {
 }
 
 Future<void> main() async {
+  FixKaroLocalization.addStrings(customerStrings);
+  FixKaroLocalization.addStrings(customerWebStrings);
   if (appFlavor == 'worker') {
     await worker.main();
     return;

@@ -212,8 +212,7 @@ class _CartScreenState extends State<CartScreen> {
                     children: [
                       FixKaroEmptyState(
                         title: tr('cart.your_cart_is_empty'),
-                        description:
-                            'Browse our home services and add items to your cart.',
+                        description: tr('cart.browse_services'),
                       ),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
                       ElevatedButton.icon(

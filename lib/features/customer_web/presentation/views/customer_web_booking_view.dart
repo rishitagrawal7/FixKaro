@@ -1,4 +1,7 @@
 import '../../../../core/services/app_config_service.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../booking/data/youpi_payment_repository.dart';
+import '../../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +27,7 @@ import '../../../cart/data/cart_repository.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
 import '../../../../core/services/localization_service.dart';
+import '../../../../core/l10n/status_labels.dart';
 class CustomerWebBookingView extends StatefulWidget {
   final PopularService service;
   final List<CartItem>? cartItems;
@@ -99,6 +103,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   int _quoteRequests = 0;
   String? _idempotencyKey;
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
+  /// UPI through the YouPI-PG sandbox (only offered while its admin flag is on).
+  bool _useYoupi = false;
   bool _isSubmitting = false;
   String? _errorMessage;
   BookingModel? _createdBooking;
@@ -359,9 +365,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       return true;
     } catch (e) {
       if (mounted && request == _quoteRequests) {
-        setState(() => _quoteError = e is ApiException
-            ? e.message.replaceFirst('EXPRESS_NOT_SUPPORTED: ', '')
-            : tr('web.booking.could_not_get_the_price'));
+        setState(() => _quoteError = userMessage(e, fallbackKey: 'web.booking.could_not_get_the_price'));
       }
       return false;
     } finally {
@@ -572,7 +576,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
               price: '₹${breakdown.totalAmount.toStringAsFixed(0)}',
               rating: _currentService.rating,
               duration: _selectedOption.contains('Express')
-                  ? '30-45 mins (Express Priority)'
+                  ? tr('web.booking.express_duration')
                   : _currentService.duration,
               description: _currentService.description,
               keywords: _currentService.keywords,
@@ -580,7 +584,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             );
       final choices = [
         addressToUse.id, bookingDate, _selectedTimeSlot, _appliedCoupon, _isExpress, _orderItems,
-        bookingNotes(recipient, instructions), _selectedPaymentMethod == PaymentMethodType.payOnCompletion,
+        bookingNotes(recipient, instructions), _selectedPaymentMethod == PaymentMethodType.payOnCompletion, _useYoupi,
       ].join('|');
       if (_unpaidBooking != null && _unpaidChoices != choices) {
         await _bookingRepository.cancelBookingOnBackend(_unpaidBooking!.id, reason: 'Customer changed the booking before paying');
@@ -658,6 +662,16 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         }
       }
       // createBookingFromApi() already emits BookingCreatedEvent internally — do not emit again.
+      if (_useYoupi && payable > 0) {
+        // Sandbox UPI: the booking stays pending until the payment is seen or an admin confirms it
+        final order = await YoupiPaymentRepository.instance.createOrder(confirmedBooking.id);
+        if (!mounted) return;
+        await _showYoupiPayment(order);
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        widget.onBookingConfirmed?.call(confirmedBooking.copyWith(paymentStatus: 'Pending'));
+        return;
+      }
       if (_selectedPaymentMethod != PaymentMethodType.payOnCompletion && payable > 0) {
         final payResult = await PaymentRepository.instance.processPayment(
           bookingId: confirmedBooking.id,
@@ -713,7 +727,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       if (!mounted) return;
       String errorMsg = tr('web.booking.booking_creation_failed_please_check');
       if (e is ApiException) {
-        errorMsg = e.message;
+        errorMsg = userMessage(e);
       } else if (e is Exception) {
         errorMsg = e.toString().replaceFirst('Exception: ', '');
       }
@@ -723,6 +737,30 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       });
     }
   }
+  /// Tells the customer the exact amount to pay by UPI for a sandbox payment.
+  Future<void> _showYoupiPayment(YoupiPaymentOrder order) {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('web.booking.youpi_pay_title', {'amount': order.amountText})),
+        content: Text(tr('web.booking.youpi_pay_body', {'amount': order.amountText})),
+        actions: [
+          if (order.checkoutUrl != null)
+            TextButton(
+              onPressed: () => launchUrl(Uri.parse(order.checkoutUrl!), webOnlyWindowName: '_blank'),
+              child: Text(tr('web.booking.youpi_open_upi')),
+            ),
+          FilledButton(
+            key: const Key('youpi_paid'),
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(tr('web.booking.youpi_done')),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isMobile = CustomerWebResponsiveContainer.isMobile(context);
@@ -1563,7 +1601,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       controller: _pincodeController,
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13),
-                      decoration: _inputDecoration('e.g. 560038'),
+                      decoration: _inputDecoration(tr('web.booking.pincode_hint')),
                       onChanged: (val) {
                         if (val.trim().length == 6) {
                           _checkServiceability(
@@ -2307,19 +2345,39 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     ChoiceChip(
                       label: Text(tr('web.booking.pay_on_completion'), style: TextStyle(fontSize: 11)),
                       selected: _selectedPaymentMethod == PaymentMethodType.payOnCompletion,
-                      onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.payOnCompletion),
+                      onSelected: (val) => setState(() {
+                        _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
+                        _useYoupi = false;
+                      }),
                       selectedColor: FixKaroDesignSystem.brandGoldLight,
                     ),
                     ChoiceChip(
                       label: const Text('UPI', style: TextStyle(fontSize: 11)),
-                      selected: _selectedPaymentMethod == PaymentMethodType.upi,
-                      onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.upi),
+                      selected: _selectedPaymentMethod == PaymentMethodType.upi && !_useYoupi,
+                      onSelected: (val) => setState(() {
+                        _selectedPaymentMethod = PaymentMethodType.upi;
+                        _useYoupi = false;
+                      }),
                       selectedColor: FixKaroDesignSystem.brandGoldLight,
                     ),
+                    if (YoupiPaymentRepository.instance.isAvailable)
+                      ChoiceChip(
+                        key: const Key('pay_youpi_sandbox'),
+                        label: Text(tr('web.booking.upi_sandbox'), style: TextStyle(fontSize: 11)),
+                        selected: _useYoupi,
+                        onSelected: (val) => setState(() {
+                          _selectedPaymentMethod = PaymentMethodType.upi;
+                          _useYoupi = true;
+                        }),
+                        selectedColor: FixKaroDesignSystem.brandGoldLight,
+                      ),
                     ChoiceChip(
                       label: Text(tr('web.booking.card'), style: TextStyle(fontSize: 11)),
                       selected: _selectedPaymentMethod == PaymentMethodType.creditDebitCard,
-                      onSelected: (val) => setState(() => _selectedPaymentMethod = PaymentMethodType.creditDebitCard),
+                      onSelected: (val) => setState(() {
+                        _selectedPaymentMethod = PaymentMethodType.creditDebitCard;
+                        _useYoupi = false;
+                      }),
                       selectedColor: FixKaroDesignSystem.brandGoldLight,
                     ),
                   ],
@@ -2426,7 +2484,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                             )
                           : const Icon(Icons.check_circle_outline, size: 15),
-                      label: Text(_isSubmitting ? 'Confirming...' : tr('web.booking.confirm_request_specialist')),
+                      label: Text(_isSubmitting ? tr('web.booking.confirming') : tr('web.booking.confirm_request_specialist')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: FixKaroDesignSystem.brandOrange,
                         foregroundColor: Colors.white,
@@ -2575,7 +2633,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                tr('web.booking.text_2', {'formattedDate': booking.formattedDate, 'timeSlot': booking.timeSlot}),
+                                tr('web.booking.text_2', {'formattedDate': booking.formattedDate, 'timeSlot': timeSlotLabel(booking.timeSlot)}),
                                 textAlign: TextAlign.right,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.w600, fontSize: 12),

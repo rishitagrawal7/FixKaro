@@ -863,7 +863,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 else if (services.isEmpty)
                                   FixKaroEmptyState(
                                     title: tr('home.no_services_available'),
-                                    description: 'There are currently no active services in this catalog.',
+                                    description: tr('home.no_active_services'),
                                     action: ElevatedButton.icon(
                                       onPressed: _loadCatalog,
                                       icon: const Icon(Icons.refresh_rounded, size: 16),
@@ -1219,8 +1219,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     if (savedServices.isEmpty)
                       FixKaroEmptyState(
                         title: tr('home.no_saved_services'),
-                        description:
-                            'Bookmark services to easily find them later.',
+                        description: tr('home.saved_hint'),
                       )
                     else
                       Flexible(
@@ -1320,7 +1319,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
             ? PinCodeResult(
                 status: PinCodeStatus.invalidFormat,
                 pincode: pincode,
-                errorMessage: 'PIN code must contain 6 numeric digits.',
+                errorMessage: tr('address_form.pin_six_digits'),
               )
             : const PinCodeResult();
       });
@@ -1684,8 +1683,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                   if (addresses.isEmpty) {
                     return FixKaroEmptyState(
                       title: tr('home.no_saved_addresses'),
-                      description:
-                          'Add an address in Profile or during checkout.',
+                      description: tr('home.add_address_hint'),
                     );
                   }
                   return Column(
@@ -1934,7 +1932,7 @@ class _ServiceTileState extends State<_ServiceTile> {
                                 SnackBar(
                                   content: Text(
                                     isSaved
-                                        ? '${service.name} removed from saved.'
+                                        ? tr('home.removed_saved', {'name': service.name})
                                         : '${service.name} saved!',
                                   ),
                                   duration: const Duration(seconds: 2),
