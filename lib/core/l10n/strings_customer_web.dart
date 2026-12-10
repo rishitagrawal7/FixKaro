@@ -4,6 +4,11 @@
 
 const customerWebStrings = <String, Map<String, String>>{
   'en': {
+    'web.booking.youpi_done': 'I have paid',
+    'web.booking.youpi_open_upi': 'Open UPI payment',
+    'web.booking.youpi_pay_body': 'Pay exactly {amount}, including the paise, so we can match your payment. Your booking is confirmed once the payment reaches us.',
+    'web.booking.youpi_pay_title': 'Pay {amount} by UPI',
+    'web.booking.upi_sandbox': 'UPI (sandbox)',
     'web.booking.pincode_hint': 'e.g. 474001',
     'web.cart.saved': 'Saved',
     'web.booking.confirming': 'Confirming...',
@@ -938,6 +943,11 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.your_specialist_is_assigned': 'Your Specialist is Assigned',
   },
   'hi': {
+    'web.booking.youpi_done': 'मैंने भुगतान कर दिया',
+    'web.booking.youpi_open_upi': 'UPI भुगतान खोलें',
+    'web.booking.youpi_pay_body': 'ठीक {amount} भेजें, पैसे समेत, ताकि हम आपका भुगतान पहचान सकें। भुगतान मिलते ही आपकी बुकिंग पक्की हो जाएगी।',
+    'web.booking.youpi_pay_title': '{amount} UPI से भुगतान करें',
+    'web.booking.upi_sandbox': 'UPI (सैंडबॉक्स)',
     'web.booking.pincode_hint': 'जैसे 474001',
     'web.cart.saved': 'सेव हो गया',
     'web.booking.confirming': 'पुष्टि हो रही है...',

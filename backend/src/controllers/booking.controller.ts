@@ -1,4 +1,5 @@
 let _supportsPlatformFeeCols: boolean | null = null;
+import { YOUPI_ORDER_PREFIX } from '../services/youpi.service.js';
 async function checkPlatformFeeColumnsSupport(prisma: any): Promise<boolean> {
   if (_supportsPlatformFeeCols !== null) return _supportsPlatformFeeCols;
   if (typeof prisma?.$queryRaw !== 'function') return false;
@@ -1792,8 +1793,9 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     });
   }
 
+  // A YouPI sandbox payment has no gateway to refund through; reserveRefunds flags it for a bank transfer
   let capturedPayment = await prisma.payment.findFirst({
-    where: { bookingId: booking.id, status: 'CAPTURED' },
+    where: { bookingId: booking.id, status: 'CAPTURED', NOT: { gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } } },
     orderBy: { amountPaise: 'desc' }
   });
   // Extra work can add further payments, which are refunded too
@@ -1819,7 +1821,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
         // Re-read under the booking lock: a capture may have landed since the check above
         if (!capturedPayment && typeof tx.payment?.findFirst === 'function') {
           capturedPayment = await tx.payment.findFirst({
-            where: { bookingId: booking.id, status: 'CAPTURED', gatewayPaymentId: { not: null } }
+            where: { bookingId: booking.id, status: 'CAPTURED', gatewayPaymentId: { not: null }, NOT: { gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } } }
           });
         }
         if (capturedPayment) {
@@ -1860,6 +1862,11 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
               }
             });
           }
+        } else {
+          // No gateway payment to refund first: still reserve (or flag for a bank transfer) any others,
+          // keeping the same late-cancellation fee
+          const feePaise = booking.status === BookingStatus.WORKER_EN_ROUTE ? BigInt(booking.cancellationFeePaise ?? 9900) : 0n;
+          otherRefunds = await reserveRefunds(tx, refundContext, { feePaise });
         }
         await reverseCouponForBooking(tx, booking.id);
       }

@@ -1,0 +1,118 @@
+import crypto from 'node:crypto';
+import { PrismaClient, PaymentStatus } from '@prisma/client';
+import { getEnv } from '../config/env.js';
+import { isFeatureEnabled } from './feature-flag.service.js';
+
+/**
+ * YouPI-PG sandbox: customers pay our UPI ID and YouPI's observers (bank SMS / e-mail) or an admin
+ * entering the UTR confirm it. It is a research project, not a bank-approved gateway, so it only
+ * ever runs against a local test database, never in production, and only behind its admin flag.
+ */
+export const YOUPI_FLAG = 'payment_youpi_enabled';
+export const YOUPI_ORDER_PREFIX = 'youpi_';
+export const YOUPI_SUCCESS_EVENTS = new Set(['OBSERVED_SUCCESS', 'RECONCILED', 'SUCCESS']);
+export const YOUPI_FAILED_EVENTS = new Set(['FAILED', 'EXPIRED', 'CANCELLED']);
+/** Webhooks older than this are refused, so a captured webhook cannot be replayed later. */
+export const YOUPI_WEBHOOK_MAX_AGE_MS = 5 * 60 * 1000;
+
+export function isYoupiPayment(payment: { gatewayOrderId?: string | null }): boolean {
+  return Boolean(payment.gatewayOrderId?.startsWith(YOUPI_ORDER_PREFIX));
+}
+
+/** A local test database: on this machine (or CI's service container), named fixkaro_test* or fixkaro_ci. */
+export function isLocalTestDatabase(databaseUrl: string | undefined): boolean {
+  if (!databaseUrl) return false;
+  try {
+    const url = new URL(databaseUrl.replace(/^postgres(ql)?:\/\//i, 'http://'));
+    const host = url.hostname.toLowerCase();
+    const name = url.pathname.replace(/^\//, '').toLowerCase();
+    return ['localhost', '127.0.0.1', '::1'].includes(host) && /^fixkaro_(test|ci)(_\w+)?$/.test(name);
+  } catch {
+    return false;
+  }
+}
+
+/** Why YouPI is off right now, or null when it may be used. */
+export async function youpiUnavailableReason(prisma: PrismaClient): Promise<string | null> {
+  const env = getEnv();
+  if (env.NODE_ENV === 'production') return 'PRODUCTION';
+  if (!isLocalTestDatabase(env.DATABASE_URL)) return 'NOT_TEST_DATABASE';
+  if (!env.YOUPI_BASE_URL || !env.YOUPI_MERCHANT_ID || !env.YOUPI_MERCHANT_KEY || !env.YOUPI_WEBHOOK_SECRET) return 'NOT_CONFIGURED';
+  if (!(await isFeatureEnabled(prisma, YOUPI_FLAG))) return 'FLAG_OFF';
+  return null;
+}
+
+/**
+ * YouPI matches a bank credit to a payment by exact amount, so two open payments must never ask for
+ * the same amount. Adds 1-99 paise to the amount due, the smallest offset not already in use.
+ */
+export async function pickUniqueAmountPaise(prisma: PrismaClient, duePaise: bigint): Promise<bigint | null> {
+  const open = await prisma.payment.findMany({
+    where: { status: PaymentStatus.CREATED, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } },
+    select: { amountPaise: true }
+  });
+  const taken = new Set(open.map((p) => BigInt(p.amountPaise)));
+  for (let offset = 1n; offset <= 99n; offset++) {
+    if (!taken.has(duePaise + offset)) return duePaise + offset;
+  }
+  return null;
+}
+
+export interface YoupiSession {
+  paymentId: string;
+  amountPaise: number;
+  status: string;
+  checkoutUrl?: string;
+}
+
+/** Creates a payment session through YouPI's documented API (POST /api/v1/payments). */
+export async function createYoupiSession(orderId: string, amountPaise: bigint, description: string): Promise<YoupiSession> {
+  const env = getEnv();
+  const amount = `${amountPaise / 100n}.${String(amountPaise % 100n).padStart(2, '0')}`;
+  const res = await fetch(`${env.YOUPI_BASE_URL}/api/v1/payments`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-merchant-id': env.YOUPI_MERCHANT_ID!,
+      'x-merchant-key': env.YOUPI_MERCHANT_KEY!,
+      'idempotency-key': orderId
+    },
+    body: JSON.stringify({ orderId, amount, currency: 'INR', description }),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!res.ok) throw new Error(`YOUPI_CREATE_FAILED_${res.status}`);
+  const body = (await res.json()) as Record<string, unknown>;
+  const session: YoupiSession = {
+    paymentId: String(body.paymentId ?? ''),
+    amountPaise: Number(body.amountPaise),
+    status: String(body.status ?? ''),
+    checkoutUrl: typeof body.checkoutUrl === 'string' ? body.checkoutUrl : undefined
+  };
+  // YouPI must ask for exactly what we computed, or the bank credit would never match
+  if (!session.paymentId || BigInt(session.amountPaise) !== amountPaise) throw new Error('YOUPI_AMOUNT_MISMATCH');
+  return session;
+}
+
+/** Checks YouPI's timestamped webhook signature: sha256 HMAC of `${timestamp}.${body}`. */
+export function verifyYoupiWebhook(rawBody: string, timestamp: string | undefined, signatureHeader: string | undefined, now = Date.now()): boolean {
+  const secret = getEnv().YOUPI_WEBHOOK_SECRET;
+  if (!secret || !timestamp || !signatureHeader) return false;
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs(now - ts) > YOUPI_WEBHOOK_MAX_AGE_MS) return false;
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex');
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signatureHeader);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/** A UPI transaction reference: 12 digits for NPCI UTRs; YouPI's manual flow allows 6-35 letters/digits. */
+export function normaliseUtr(value: unknown): string | null {
+  const utr = String(value ?? '').trim().toUpperCase();
+  return /^[A-Z0-9-]{6,35}$/.test(utr) ? utr : null;
+}
+
+/** A UPI ID such as name@bank. */
+export function normaliseVpa(value: unknown): string | null {
+  const vpa = String(value ?? '').trim().toLowerCase();
+  return /^[a-z0-9._-]{2,256}@[a-z][a-z0-9.-]{1,64}$/.test(vpa) ? vpa : null;
+}

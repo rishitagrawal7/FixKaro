@@ -290,3 +290,16 @@ The verdict does not allow a pilot. All of the following must be done before a *
 ## E. Decision for Rishit (Hinglish)
 
 Rishit, abhi YouPI-PG ko real customers ke paise ke liye mat lagao. Ye bank ka SMS ya email padh ke "payment aa gaya" maanta hai. Isme na bank API hai, na email ki authenticity check hoti hai. Kisi aur ka same amount aa gaya to wo bhi booking ke naam ho sakta hai. Asli confirmation (RECONCILED) tabhi hota hai jab koi manually bank statement upload kare, matlab worker bhejne se pehle din bhar ka wait ya har booking pe manual check. Upar se ek account pe ek time pe sirf ek payment chalta hai (5 minute ki line), refund sab manual hain, aur license "Commercial" hai bina LICENSE file ke. Pilot ke liye **cash-on-service default + Razorpay online** rakho. Razorpay pehle 90 din (₹5 lakh tak) almost free hai, aur 100–500 bookings pe YouPI ka faayda na ke barabar hai. YouPI ko sandbox mein dekhte raho. Agar 1,000+ bookings/month pe Razorpay fee chubhne lage, tab bank se written approval, license aur upar wale security fixes ke baad hi dobara socho.
+
+---
+
+## Sandbox integration (added 2026-12-10)
+
+YouPI-PG can be tried as an optional **sandbox** UPI method. It is not part of the pilot.
+
+- **Off by default.** Admin flag `payment_youpi_enabled` (default off). Turning it off is the kill switch: no new UPI sessions, and observer webhooks no longer confirm bookings; an admin can still confirm by UTR.
+- **Never in production.** The backend refuses to start in production if any `YOUPI_*` setting is present, and the provider only works on a local test database (`fixkaro_test*` / `fixkaro_ci` on localhost).
+- **Settings** (environment only, never committed): `YOUPI_BASE_URL`, `YOUPI_MERCHANT_ID`, `YOUPI_MERCHANT_KEY`, `YOUPI_WEBHOOK_SECRET`, `YOUPI_MAX_PAISE` (per-booking cap, default ₹1,000).
+- **Flow.** The booking stays `PENDING_PAYMENT`. The customer pays an amount unique to the payment (due + 1–99 paise). It is confirmed by YouPI's signed webhook (HMAC of `timestamp.body`, 5-minute window) or by an admin entering the UTR and payer UPI ID (`POST /api/v1/admin/payments/youpi/:paymentId/confirm`, `payments:refund` permission).
+- **Refunds are manual.** The money lands in the bank account, so a cancellation is logged as `BOOKING_CANCELLATION_REFUND_REQUIRED` with method `MANUAL_BANK_TRANSFER`; it is never sent to Razorpay.
+- **Known limits.** The 1–99 extra paise are not returned. The payer UPI ID is recorded only on admin confirmation (YouPI's webhook does not carry it).

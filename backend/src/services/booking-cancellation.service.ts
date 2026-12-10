@@ -1,4 +1,5 @@
 import { BookingStatus, Prisma, PrismaClient } from '@prisma/client';
+import { isYoupiPayment } from './youpi.service.js';
 import { reverseCouponForBooking } from '../controllers/coupon.controller.js';
 import { transitionBookingStatus } from './booking-state.service.js';
 import { getPaymentGateway } from './razorpay.service.js';
@@ -45,6 +46,11 @@ export async function reserveRefunds(
     feeLeft -= kept;
     const amountPaise = available - kept;
     if (amountPaise <= 0n) continue;
+    if (isYoupiPayment(payment)) {
+      // Sandbox UPI paid straight into our bank account: no gateway to refund through
+      await auditRefund(tx, ctx, 'BOOKING_CANCELLATION_REFUND_REQUIRED', payment.id, { amountPaise: Number(amountPaise), method: 'MANUAL_BANK_TRANSFER' });
+      continue;
+    }
     if (!payment.gatewayPaymentId || active.some((r) => r.status === 'PENDING')) {
       // Cannot be refunded automatically: leave a clear trail for admin
       await auditRefund(tx, ctx, 'BOOKING_CANCELLATION_REFUND_REQUIRED', payment.id, { amountPaise: Number(amountPaise) });

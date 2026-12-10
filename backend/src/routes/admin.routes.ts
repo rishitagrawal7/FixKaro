@@ -1,4 +1,5 @@
 import { isCashConfirmed } from '../services/worker-balance.service.js';
+import { adminConfirmYoupiPaymentHandler } from '../controllers/youpi.controller.js';
 import { registerAnalyticsRoutes } from '../controllers/analytics.controller.js';
 import { registerAdvancedAdminRoutes } from '../controllers/advanced-admin.controller.js';
 import { registerB15AdminRoutes } from '../controllers/b15-admin.controller.js';
@@ -511,6 +512,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.patch('/api/v1/admin/customers/:id/status', { preHandler: [requireAuth, requirePermission('customers:manage')] }, (adminUpdateCustomerStatusHandler as any));
   fastify.get('/api/v1/admin/payments', { preHandler: [requireAuth, requirePermission('payments:view')] }, (getAdminPaymentsHandler as any));
   fastify.post('/api/v1/admin/payments/:paymentId/refund', { preHandler: [requireAuth, requirePermission('payments:refund')] }, (adminInitiateRefundHandler as any));
+  // YouPI sandbox: an admin who saw the credit in the bank app confirms it by UTR (money-moving, so refund-level permission)
+  fastify.post('/api/v1/admin/payments/youpi/:paymentId/confirm', { preHandler: [requireAuth, requirePermission('payments:refund')] }, (adminConfirmYoupiPaymentHandler as any));
   fastify.get('/api/v1/admin/reconciliation/daily', { preHandler: [requireAuth, requirePermission('payments:view')] }, (getAdminDailyReconciliationHandler as any));
   fastify.get('/api/v1/admin/payouts', { preHandler: [requireAuth, requirePermission('workers:payouts')] }, (getAdminPayoutsHandler as any));
   fastify.patch('/api/v1/admin/payouts/:id/status', { preHandler: [requireAuth, requirePermission('workers:payouts')] }, (adminUpdatePayoutStatusHandler as any));

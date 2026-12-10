@@ -1,4 +1,5 @@
 import { holdCouponForBooking } from './coupon.controller.js';
+import { isYoupiPayment } from '../services/youpi.service.js';
 import { getAmountDuePaise } from '../services/worker-balance.service.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { Prisma, PrismaClient, BookingStatus, PaymentStatus, LedgerAccountType, LedgerEntryType } from '@prisma/client';
@@ -24,7 +25,7 @@ export function setPaymentPrismaClient(client: PrismaClient) {
   prismaClient = client;
 }
 
-function getPrisma(request?: FastifyRequest): PrismaClient {
+export function getPrisma(request?: FastifyRequest): PrismaClient {
   if (request && (request as any).server?.prisma) {
     return (request as any).server.prisma;
   }
@@ -51,7 +52,7 @@ async function lockBooking(tx: Prisma.TransactionClient, bookingId: string): Pro
  * A booking already past payment (e.g. pay-after-service paid online) keeps its status;
  * a cancelled one is audited so the money can be refunded.
  */
-async function confirmPaidBooking(
+export async function confirmPaidBooking(
   tx: Prisma.TransactionClient,
   bookingId: string,
   paymentId: string,
@@ -123,7 +124,7 @@ async function confirmPaidBooking(
   return applyBookingTransition(tx, bookingId, BookingStatus.CONFIRMED, actorUserId, reason);
 }
 
-async function isPaidInCash(prisma: PrismaClient, bookingId: string): Promise<boolean> {
+export async function isPaidInCash(prisma: PrismaClient, bookingId: string): Promise<boolean> {
   if (typeof (prisma as any).cashCollection?.findUnique !== 'function') return false;
   const cash = await prisma.cashCollection.findUnique({ where: { bookingId } });
   return cash?.status === 'CONFIRMED';
@@ -396,6 +397,14 @@ export async function verifyPaymentHandler(request: FastifyRequest, reply: Fasti
         message: 'Cannot verify payment for a cancelled booking.',
         requestId: request.id
       }
+    });
+  }
+
+  // A YouPI order is confirmed only by its observer webhook or an admin, never by a gateway signature
+  if (isYoupiPayment(paymentRecord)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_PAYMENT_METHOD', message: 'This payment cannot be verified here.', requestId: request.id }
     });
   }
 
@@ -690,6 +699,12 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
   }
 
   const capturedPayment = booking.payments[0];
+  if (capturedPayment && isYoupiPayment(capturedPayment)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'MANUAL_REFUND_REQUIRED', message: 'This UPI payment came straight to the bank account; refund it by bank transfer.', requestId: request.id }
+    });
+  }
   if (!capturedPayment || !capturedPayment.gatewayPaymentId) {
     return reply.status(400).send({
       success: false,

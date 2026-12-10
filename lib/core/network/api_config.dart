@@ -308,6 +308,8 @@ class ApiConfig {
 
   // Customer Payments
   static String get createPaymentOrder => '$baseUrl/api/v1/payments/create-order';
+  /// YouPI-PG sandbox UPI (shown only when the payment_youpi_enabled flag is on).
+  static String get youpiCreateOrder => '$baseUrl/api/v1/payments/youpi/create-order';
   static String get verifyPayment => '$baseUrl/api/v1/payments/verify';
   static String get retryPayment => '$baseUrl/api/v1/payments/retry';
   static String get processRefund => '$baseUrl/api/v1/payments/refund';
