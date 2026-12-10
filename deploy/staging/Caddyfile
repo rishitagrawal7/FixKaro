@@ -1,0 +1,53 @@
+# FixKaro staging. Sites (DNS A records point at the instance's static IP):
+#   staging.{STAGING_DOMAIN}        customer web
+#   staging-admin.{STAGING_DOMAIN}  admin web
+#   staging-api.{STAGING_DOMAIN}    backend API
+{
+	email {$ACME_EMAIL}
+}
+
+# Flutter web, built with --wasm --no-web-resources-cdn: the renderer is served from this host,
+# so scripts stay 'self'. 'unsafe-inline' covers the inlined start-up script in index.html;
+# 'wasm-unsafe-eval' lets the browser compile the WebAssembly app. Fonts come from fonts.gstatic.com.
+(flutter_web) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://staging-api.{$STAGING_DOMAIN} https://fonts.gstatic.com https://lumberjack.razorpay.com; img-src 'self' data: blob: https:; worker-src 'self' blob:; frame-src https://api.razorpay.com https://checkout.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+		-Server
+	}
+	# The app shell must never be cached; versioned assets may be
+	@shell path / /index.html /flutter_bootstrap.js /flutter_service_worker.js /version.json
+	header @shell Cache-Control "no-cache"
+	@assets path *.wasm *.mjs *.js *.png *.jpg *.otf *.ttf *.json
+	header @assets Cache-Control "public, max-age=3600"
+	try_files {path} /index.html
+	file_server
+}
+
+staging.{$STAGING_DOMAIN} {
+	root * /srv/customer
+	import flutter_web
+}
+
+staging-admin.{$STAGING_DOMAIN} {
+	root * /srv/admin
+	import flutter_web
+}
+
+staging-api.{$STAGING_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	reverse_proxy backend:3000 {
+		health_uri /health
+		health_interval 30s
+	}
+}
