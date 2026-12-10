@@ -18,10 +18,29 @@ Configure the following environment variables in your server environment or secr
 | `JWT_SECRET` | **Yes** | Cryptographically secure random key (at least 32 characters). |
 | `CORS_ORIGIN` | **Yes** | Comma-separated allowed origins (e.g., `https://admin.fixkaro.in,https://app.fixkaro.in`). **Must NOT be `*` in production**. |
 | `SMS_PROVIDER` | **Yes** | Set strictly to `production` (uses SMS gateway provider). Dev mode is rejected on startup in production. |
+| `SMS_SENDER_ID`, `SMS_DLT_ENTITY_ID`, `SMS_DLT_TEMPLATE_ID` | **Yes** (India) | Your DLT-registered sender, entity and template IDs. Operators drop SMS without them. |
+| `SMS_OTP_TEMPLATE` | **Yes** (India) | The DLT-approved OTP text, word for word, with `{otp}` where the code goes. |
 | `PAYMENT_GATEWAY_PROVIDER` | **Yes** | Set strictly to `razorpay`. Dev mode is rejected on startup in production. |
 | `RAZORPAY_KEY_ID` | **Yes** | Production Razorpay Key ID (e.g., `rzp_live_...`). |
 | `RAZORPAY_KEY_SECRET` | **Yes** | Production Razorpay Key Secret. |
 | `RAZORPAY_WEBHOOK_SECRET` | **Yes** | Production Razorpay Webhook Signing Secret. |
+| `TRUST_PROXY` | **Yes** | Number of proxies in front of the backend: `1` for nginx, `2` if a CDN such as Cloudflare is also in front. Wrong value = all users share one login rate limit. |
+| `FIREBASE_PROJECT_ID` | **Yes** | `project_id` from the Firebase service-account JSON. Needed for push and uploads. |
+| `FIREBASE_CLIENT_EMAIL` | **Yes** | `client_email` from the same JSON. |
+| `FIREBASE_PRIVATE_KEY` | **Yes** | `private_key` from the same JSON, with `
+` kept as is. Secret. |
+| `FIREBASE_STORAGE_BUCKET` | **Yes** | e.g. `fixkaro-ff614.firebasestorage.app` |
+
+### One-time setup before launch
+
+1. **Admin passwords** (phone OTP no longer opens the admin console): run `docker exec -it fixkaro_backend_prod npm run admin:set-password` (or `npm run admin:set-password` in `backend`) for every admin and staff member.
+2. **Firebase service account**: Firebase console -> Project settings -> Service accounts -> Generate new private key. Put the values above in the server's secrets, never in git. The account needs permission to send FCM messages and write to the Storage bucket.
+3. **Crash reporting**: Firebase console -> Crashlytics -> enable it for the customer and worker Android apps.
+4. **Razorpay webhook**: point it at `https://api.fixkaro.in/api/v1/payments/razorpay/webhook` with events `payment.captured`, `payment.failed`, `order.paid` and `refund.processed`.
+5. **Android signing key** (keep it and its passwords backed up; losing them means you cannot update the apps):
+   `keytool -genkeypair -v -keystore android/upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
+   Then copy `android/key.properties.example` to `android/key.properties` and fill it in.
+6. Release the new worker app together with the backend: older versions cannot send the completion PIN.
 
 ---
 
@@ -69,11 +88,14 @@ flutter clean
 flutter pub get
 
 # Build web application with production API URL override
-flutter build web --release --dart-define=API_BASE_URL=https://api.fixkaro.in
+flutter build web --release -t lib/admin_main.dart -o build/web_admin --dart-define=API_BASE_URL=https://api.fixkaro.in
+
+# Customer website
+flutter build web --release -t lib/customer_web_main.dart -o build/web_customer --dart-define=API_BASE_URL=https://api.fixkaro.in
 ```
 
 ### Static File Serving & Deep Linking (SPA Support)
-Serve the generated `build/web/` directory using Nginx, Cloudflare Pages, or AWS S3 + CloudFront.
+Serve the generated `build/web_admin/` and `build/web_customer/` directories using Nginx, Cloudflare Pages, or AWS S3 + CloudFront.
 
 Nginx SPA Configuration snippet for deep-link fallback:
 ```nginx

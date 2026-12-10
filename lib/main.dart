@@ -9,6 +9,7 @@ import 'core/network/auth_repository.dart';
 import 'core/services/app_config_service.dart';
 import 'dart:ui' show PlatformDispatcher;
 import 'core/services/crash_reporting_service.dart';
+import 'core/services/firebase_crash_reporting.dart';
 import 'core/services/customer_connectivity_service.dart';
 import 'core/services/feature_flag_service.dart';
 import 'core/services/storage_service.dart';
@@ -52,6 +53,7 @@ Future<void> main() async {
 
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    FirebaseCrashReporting.enable();
     CustomerFcmService.instance.initialize();
   } catch (e) {
     debugPrint('Firebase init error: $e');

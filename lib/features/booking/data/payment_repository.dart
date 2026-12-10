@@ -8,6 +8,7 @@ import '../../../core/services/analytics_service.dart';
 import '../../profile/data/profile_repository.dart';
 import '../domain/payment_model.dart';
 import 'booking_repository.dart';
+import 'razorpay_web.dart';
 
 class PaymentResult {
   const PaymentResult({
@@ -25,6 +26,18 @@ class PaymentRepository {
   PaymentRepository._internal();
 
   static final PaymentRepository instance = PaymentRepository._internal();
+
+  @visibleForTesting
+  static bool isDevOrderOnWeb({
+    required bool isWeb,
+    required String gatewayOrderId,
+    required String host,
+  }) {
+    final h = host.trim().toLowerCase();
+    return isWeb &&
+        gatewayOrderId.startsWith('order_dev_') &&
+        (h == 'localhost' || h == '127.0.0.1');
+  }
 
   @visibleForTesting
   static String resolveRazorpayKeyId({
@@ -65,11 +78,17 @@ class PaymentRepository {
     }
   }
 
-  void _handlePaymentSuccess(PaymentSuccessResponse response) async {
-    final paymentId = response.paymentId;
-    final orderId = response.orderId ?? _activeGatewayOrderId;
-    final signature = response.signature;
+  void _handlePaymentSuccess(PaymentSuccessResponse response) => _verifyGatewayPayment(
+        paymentId: response.paymentId,
+        orderId: response.orderId ?? _activeGatewayOrderId,
+        signature: response.signature,
+      );
 
+  Future<void> _verifyGatewayPayment({
+    required String? paymentId,
+    required String? orderId,
+    required String? signature,
+  }) async {
     if (paymentId == null || signature == null || orderId == null) {
       _finishTransaction(
         isSuccess: false,
@@ -187,7 +206,43 @@ class PaymentRepository {
     return _transactions.where((t) => t.bookingId == bookingId).toList();
   }
 
+  bool _isPaying = false;
+
+  /// Runs one payment at a time, so a double tap cannot open two checkouts.
   Future<PaymentResult> processPayment({
+    required String bookingId,
+    required PaymentMethodType method,
+    required double amount,
+    bool forceSimulatedFailure = false,
+  }) async {
+    if (_isPaying) {
+      return PaymentResult(
+        isSuccess: false,
+        transaction: PaymentTransaction(
+          transactionId: 'TXN-BUSY',
+          bookingId: bookingId,
+          method: method,
+          amount: amount,
+          status: PaymentStatus.cancelled,
+          createdAt: DateTime.now(),
+        ),
+        message: 'A payment is already in progress.',
+      );
+    }
+    _isPaying = true;
+    try {
+      return await _processPayment(
+        bookingId: bookingId,
+        method: method,
+        amount: amount,
+        forceSimulatedFailure: forceSimulatedFailure,
+      );
+    } finally {
+      _isPaying = false;
+    }
+  }
+
+  Future<PaymentResult> _processPayment({
     required String bookingId,
     required PaymentMethodType method,
     required double amount,
@@ -285,9 +340,59 @@ class PaymentRepository {
         );
       }
 
-      _initRazorpay();
-      if (_razorpay == null) {
-        throw UnsupportedError('Razorpay is not available on this platform.');
+      // Local dev Web flow: razorpay_flutter is mobile-only and hangs on Web.
+      // When running on localhost/127.0.0.1 and backend issues an `order_dev_*` order,
+      // sign it via the dev-only endpoint and run standard server verification.
+      if (isDevOrderOnWeb(
+        isWeb: kIsWeb,
+        gatewayOrderId: gatewayOrderId,
+        host: Uri.base.host,
+      )) {
+        final signRes = await ApiClient().post(
+          '${ApiConfig.baseUrl}/dev/payments/sign-dev-order',
+          body: {'orderId': gatewayOrderId},
+        );
+        final signMap = signRes is Map
+            ? Map<String, dynamic>.from(signRes)
+            : <String, dynamic>{};
+        final signData = signMap['data'] is Map
+            ? Map<String, dynamic>.from(signMap['data'] as Map)
+            : signMap;
+        final devPayId = signData['razorpayPaymentId']?.toString();
+        final devSig = signData['razorpaySignature']?.toString();
+        if (devPayId != null && devSig != null) {
+          final verifyRes = await BookingRepository.instance.verifyPayment(
+            razorpayOrderId: gatewayOrderId,
+            razorpayPaymentId: devPayId,
+            razorpaySignature: devSig,
+          );
+          if (verifyRes != null && verifyRes['status'] == 'CAPTURED') {
+            final devTx = PaymentTransaction(
+              transactionId: txId,
+              bookingId: bookingId,
+              method: method,
+              amount: amount,
+              status: PaymentStatus.successful,
+              createdAt: DateTime.now(),
+              gatewayOrderId: gatewayOrderId,
+              gatewayPaymentId: devPayId,
+            );
+            _transactions.add(devTx);
+            AnalyticsService.instance.logPaymentSuccess(bookingId);
+            return PaymentResult(
+              isSuccess: true,
+              transaction: devTx,
+              message: 'Dev payment verified and captured successfully!',
+            );
+          }
+        }
+      }
+
+      if (!kIsWeb) {
+        _initRazorpay();
+        if (_razorpay == null) {
+          throw UnsupportedError('Razorpay is not available on this platform.');
+        }
       }
 
       _activeCompleter = Completer<PaymentResult>();
@@ -298,7 +403,7 @@ class PaymentRepository {
       _activeGatewayOrderId = gatewayOrderId;
 
       final customer = ProfileRepository.instance.currentProfile;
-      final options = {
+      final options = <String, Object?>{
         'key': keyId,
         'amount': amountPaise.toInt(),
         'name': 'FixKaro',
@@ -312,8 +417,26 @@ class PaymentRepository {
         'theme': {'color': '#111827'}
       };
 
-      _razorpay!.open(options);
-      return await _activeCompleter!.future;
+      final pending = _activeCompleter!.future;
+      if (kIsWeb) {
+        final payment = await openRazorpayWebCheckout(options);
+        if (payment == null) {
+          _finishTransaction(
+            isSuccess: false,
+            message: 'Payment was cancelled.',
+            failureReason: 'Customer closed the payment window.',
+          );
+        } else {
+          await _verifyGatewayPayment(
+            paymentId: payment.paymentId,
+            orderId: payment.orderId,
+            signature: payment.signature,
+          );
+        }
+      } else {
+        _razorpay!.open(options);
+      }
+      return await pending;
     } catch (e) {
       final failedTx = PaymentTransaction(
         transactionId: txId,
@@ -329,7 +452,7 @@ class PaymentRepository {
       return PaymentResult(
         isSuccess: false,
         transaction: failedTx,
-        message: 'Payment checkout error: $e',
+        message: 'We could not complete the payment. Please try again, or choose Pay on Completion.',
       );
     }
   }

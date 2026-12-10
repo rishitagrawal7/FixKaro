@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/features/customer_web/data/support_repository.dart';
+import 'package:fixkaro_app/core/network/api_client.dart';
+
+import 'support/fake_server.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -55,33 +58,32 @@ void main() {
     });
   });
 
-  group('CustomerSupportRepository tests', () {
-    test('createTicket creates ticket with fallback and notifies listeners', () async {
-      final repo = CustomerSupportRepository.instance;
-      final initialCount = repo.ticketsNotifier.value.length;
+  group('CustomerSupportRepository', () {
+    const ticket = {
+      'id': 'TKT-1', 'category': 'QUALITY', 'subject': 'Leak', 'description': 'Still leaking', 'status': 'OPEN',
+      'createdAt': '2026-12-08T10:00:00.000Z',
+    };
+    final repo = CustomerSupportRepository.instance;
 
-      final ticket = await repo.createTicket(
-        category: 'Quality & Warranty',
-        subject: 'Plumbing leak after service',
-        description: 'Water tap leaking 2 days after installation',
-        bookingId: 'bk-test-888',
-      );
+    test('a ticket is shown once the server has it', () => withServer({
+          '/support/tickets': {'ticket': ticket},
+        }, () async {
+          final created = await repo.createTicket(category: 'QUALITY', subject: 'Leak', description: 'Still leaking');
+          expect(created.id, 'TKT-1');
+          expect(repo.ticketsNotifier.value.first.id, 'TKT-1');
+        }));
 
-      expect(ticket.id.isNotEmpty, true);
-      expect(ticket.category, 'Quality & Warranty');
-      expect(ticket.subject, 'Plumbing leak after service');
-      expect(ticket.description, 'Water tap leaking 2 days after installation');
-      expect(ticket.bookingId, 'bk-test-888');
-      expect(ticket.status, 'OPEN');
+    test('lists the tickets on the server', () => withServer({
+          '/support/tickets': {'tickets': [ticket], 'total': 1},
+        }, () async {
+          expect((await repo.fetchMyTickets()).single.subject, 'Leak');
+        }));
 
-      expect(repo.ticketsNotifier.value.length, initialCount + 1);
-      expect(repo.ticketsNotifier.value.first.id, ticket.id);
-    });
-
-    test('fetchMyTickets returns cached/stored tickets on fallback', () async {
-      final repo = CustomerSupportRepository.instance;
-      final tickets = await repo.fetchMyTickets();
-      expect(tickets.isNotEmpty, true);
-    });
+    test('a ticket that was not sent is an error, not a success', () => withServer({}, () async {
+          await expectLater(
+            repo.createTicket(category: 'QUALITY', subject: 'Leak', description: 'x'),
+            throwsA(isA<ApiException>()),
+          );
+        }));
   });
 }

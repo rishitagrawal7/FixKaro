@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../data/admin_governance_repository.dart';
 
 class AdminGovernanceView extends StatefulWidget {
@@ -396,6 +398,65 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
     );
   }
 
+  /// Asks for a 6-digit authenticator code; shows the QR and secret during setup.
+  Future<String?> _askTotpCode({required String title, String? secret, String? otpUri}) {
+    var code = '';
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+            width: 320,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (otpUri != null) ...[
+                    const Text('Scan this in your authenticator app:'),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: Container(
+                        color: Colors.white,
+                        padding: const EdgeInsets.all(8),
+                        child: QrImageView(data: otpUri, size: 180),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (secret != null) ...[
+                    const Text('Or enter this key:'),
+                    SelectableText(secret),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    key: const Key('totp_code_field'),
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(labelText: '6-digit code', counterText: ''),
+                    onChanged: (value) => setDialogState(() => code = value),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+            ElevatedButton(
+              key: const Key('totp_confirm_btn'),
+              onPressed: code.length == 6 ? () => Navigator.of(ctx).pop(code) : null,
+              child: const Text('Confirm'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSecurityTab() {
     final is2FaEnabled = _totpStatus?['isEnabled'] == true;
 
@@ -413,11 +474,21 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
                 final messenger = ScaffoldMessenger.of(context);
                 try {
                   if (is2FaEnabled) {
-                    await _repository.disableTotp();
+                    final code = await _askTotpCode(title: 'Turn off 2FA');
+                    if (code == null) return;
+                    await _repository.disableTotp(code: code);
                     messenger.showSnackBar(const SnackBar(content: Text('2FA disabled')));
                   } else {
                     final res = await _repository.setupTotp();
-                    messenger.showSnackBar(SnackBar(content: Text('Secret: ${res['secret']}')));
+                    // 2FA is active only after the first code is verified
+                    final code = await _askTotpCode(
+                      title: 'Set up 2FA',
+                      secret: res['secret']?.toString(),
+                      otpUri: res['otpUri']?.toString(),
+                    );
+                    if (code == null) return;
+                    await _repository.verifyTotp(code);
+                    messenger.showSnackBar(const SnackBar(content: Text('2FA is now active')));
                   }
                   _loadAll();
                 } catch (e) {

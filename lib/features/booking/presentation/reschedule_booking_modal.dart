@@ -5,6 +5,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
+import '../../../core/services/localization_service.dart';
 
 class RescheduleBookingModal extends StatefulWidget {
   const RescheduleBookingModal({
@@ -127,7 +128,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
       if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Appointment rescheduled to $_selectedDate ($_selectedSlot).'),
+            content: Text(tr('reschedule_booking.appointment_rescheduled_to', {'_selectedDate': _selectedDate, '_selectedSlot': _selectedSlot})),
             backgroundColor: FixKaroDesignSystem.successGreen,
           ),
         );
@@ -181,8 +182,8 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Reschedule Appointment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  Text('Booking ID: ${widget.booking.id.substring(0, widget.booking.id.length > 8 ? 8 : widget.booking.id.length)} • ${widget.booking.service.name}',
+                  Text(tr('reschedule_booking.reschedule_appointment'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(tr('reschedule_booking.booking_id', {'id': widget.booking.id.substring(0, widget.booking.id.length > 8 ? 8 : widget.booking.id.length), 'service': widget.booking.service.name}),
                       style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
                 ],
               ),
@@ -205,7 +206,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Rescheduling is unavailable for completed, cancelled, or in-progress bookings (Status: ${widget.booking.status.toUpperCase()}).',
+                      tr('reschedule_booking.rescheduling_is_unavailable_for_completed', {'status': widget.booking.status.toUpperCase()}),
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.errorRose),
                     ),
                   ),
@@ -223,7 +224,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
                     children: [
                       const Icon(Icons.history_rounded, size: 16, color: FixKaroTheme.mutedText),
                       const SizedBox(width: 8),
-                      const Text('Current Appointment:', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                      Text(tr('reschedule_booking.current_appointment'), style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
                       const SizedBox(width: 8),
                       Expanded(child: Text(currentScheduleStr, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
                     ],
@@ -233,9 +234,9 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
                     children: [
                       const Icon(Icons.event_available_rounded, size: 16, color: FixKaroDesignSystem.successGreen),
                       const SizedBox(width: 8),
-                      const Text('Proposed Schedule:', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.successGreen)),
+                      Text(tr('reschedule_booking.proposed_schedule'), style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.successGreen)),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('$_selectedDate ($_selectedSlot)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen))),
+                      Expanded(child: Text(tr('reschedule_booking.fmt_selecteddate_selectedslot', {'_selectedDate': _selectedDate, '_selectedSlot': _selectedSlot}), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen))),
                     ],
                   ),
                 ],
@@ -247,7 +248,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Select New Future Date', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                Text(tr('reschedule_booking.select_new_future_date'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                 if (_isLoadingSlots)
                   const SizedBox(
                     width: 14,
@@ -289,7 +290,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
             const SizedBox(height: 16),
 
             // Time Slot Chips
-            const Text('Select Preferred Time Slot', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+            Text(tr('reschedule_booking.select_preferred_time_slot'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -310,9 +311,9 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
             // Optional Reason Input
             TextField(
               controller: _reasonController,
-              decoration: const InputDecoration(
-                labelText: 'Reason for Rescheduling (Optional)',
-                hintText: 'e.g. Schedule conflict, travelling...',
+              decoration: InputDecoration(
+                labelText: tr('reschedule_booking.reason_for_rescheduling_optional'),
+                hintText: tr('reschedule_booking.e_g_schedule_conflict_travelling'),
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
@@ -335,7 +336,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
               onPressed: _isSubmitting ? null : _handleConfirmReschedule,
               child: _isSubmitting
                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('Confirm Appointment Reschedule', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  : Text(tr('reschedule_booking.confirm_appointment_reschedule'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
             ),
           ],
         ],

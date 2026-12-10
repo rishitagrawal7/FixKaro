@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../home/data/home_repository.dart';
 import '../../../home/data/location_service.dart';
 import '../../../home/data/location_state.dart';
 import '../../../home/data/pin_code_service.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebLocationNotifier {
   CustomerWebLocationNotifier._();
@@ -11,13 +14,7 @@ class CustomerWebLocationNotifier {
 
   final ValueNotifier<FixKaroLocationState> locationNotifier =
       ValueNotifier<FixKaroLocationState>(
-    const FixKaroLocationState(
-      cityName: 'Delhi NCR',
-      pincode: '110070',
-      localityName: 'Vasant Kunj',
-      status: FixKaroLocationStatus.ready,
-      source: FixKaroLocationSource.manualCity,
-    ),
+    const FixKaroLocationState(),
   );
 
   void setLocation(FixKaroLocationState state) {
@@ -39,9 +36,9 @@ class CustomerWebLocationNotifier {
     final locality = FixKaroStorageService.instance.getString('customer_web_locality');
     if (city != null || pin != null) {
       locationNotifier.value = FixKaroLocationState(
-        cityName: city ?? 'Delhi NCR',
-        pincode: pin ?? '110070',
-        localityName: locality ?? 'Delhi',
+        cityName: city,
+        pincode: pin,
+        localityName: locality,
         status: FixKaroLocationStatus.ready,
         source: FixKaroLocationSource.manualCity,
       );
@@ -88,14 +85,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
   String? _lookupMessage;
   bool? _isServiceable;
   PinCodeResult? _pinResult;
-
-  static const List<Map<String, String>> _popularCities = [
-    {'name': 'Delhi NCR', 'pincode': '110070', 'locality': 'Vasant Kunj'},
-    {'name': 'Bengaluru', 'pincode': '560001', 'locality': 'MG Road'},
-    {'name': 'Mumbai', 'pincode': '400001', 'locality': 'Fort'},
-    {'name': 'Hyderabad', 'pincode': '500001', 'locality': 'Abids'},
-    {'name': 'Pune', 'pincode': '411001', 'locality': 'Shivajinagar'},
-  ];
+  Map<String, dynamic>? _area;
 
   @override
   void initState() {
@@ -123,10 +113,11 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
       final detected = await _locationService.detectCurrentLocation();
       if (!mounted) return;
 
+      if (detected.pincode == null) throw StateError(tr('web.location.no_pin_code_for_this'));
       final newState = FixKaroLocationState(
-        cityName: detected.cityName ?? 'Delhi NCR',
-        localityName: detected.localityName ?? 'Connaught Place',
-        pincode: detected.pincode ?? '110001',
+        cityName: detected.cityName,
+        localityName: detected.localityName,
+        pincode: detected.pincode,
         latitude: detected.latitude,
         longitude: detected.longitude,
         status: FixKaroLocationStatus.ready,
@@ -140,7 +131,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
       if (!mounted) return;
       setState(() {
         _isDetecting = false;
-        _lookupMessage = 'Could not detect GPS location automatically. Please enter your PIN code.';
+        _lookupMessage = tr('web.location.could_not_detect_gps_location');
         _isServiceable = false;
       });
     }
@@ -150,7 +141,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
     final pin = _pincodeController.text.trim();
     if (pin.length != 6) {
       setState(() {
-        _lookupMessage = 'Please enter a valid 6-digit postal PIN code.';
+        _lookupMessage = tr('web.location.please_enter_a_valid_6');
         _isServiceable = false;
       });
       return;
@@ -161,45 +152,35 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
       _lookupMessage = null;
     });
 
-    final res = await _pinCodeService.lookupPinCode(pin);
-    if (!mounted) return;
-
-    if (res.status == PinCodeStatus.success) {
-      final city = res.city ?? 'Delhi NCR';
-      final locality = res.selectedLocality ?? (res.localities.isNotEmpty ? res.localities.first.name : city);
-      setState(() {
-        _isLookingUp = false;
-        _pinResult = res;
-        _isServiceable = true;
-        _lookupMessage = 'Serviceable: 30-min technician dispatch available in $locality, $city.';
-      });
-    } else {
-      setState(() {
-        _isLookingUp = false;
-        _pinResult = res;
-        _isServiceable = false;
-        _lookupMessage = res.errorMessage ?? 'PIN code not currently serviceable. Expanding soon!';
-      });
+    Map<String, dynamic>? area;
+    String? problem;
+    try {
+      area = await const HomeRepository().checkServiceArea(pin);
+    } on ApiException catch (e) {
+      problem = e.statusCode == 404 ? null : e.message;
+    } catch (_) {
+      problem = tr('web.location.could_not_check_this_pin');
     }
-  }
-
-  void _applySelectedCity(Map<String, String> city) {
-    final state = FixKaroLocationState(
-      cityName: city['name'],
-      pincode: city['pincode'],
-      localityName: city['locality'],
-      status: FixKaroLocationStatus.ready,
-      source: FixKaroLocationSource.manualCity,
-    );
-    CustomerWebLocationNotifier.instance.setLocation(state);
-    widget.onLocationSelected?.call(state);
-    Navigator.of(context).pop(state);
+    if (!mounted) return;
+    final serves = area?['isServiceable'] == true;
+    // Only names the locality; whether we serve it is for our own server to say
+    final res = serves ? await _pinCodeService.lookupPinCode(pin) : null;
+    if (!mounted) return;
+    setState(() {
+      _isLookingUp = false;
+      _area = area;
+      _pinResult = res;
+      _isServiceable = serves;
+      _lookupMessage = serves
+          ? tr('web.location.good_news', {'place': area!['cityName'] ?? pin})
+          : problem ?? tr('web.location.we_do_not_serve_this');
+    });
   }
 
   void _confirmPincode() {
     final pin = _pincodeController.text.trim();
-    final city = _pinResult?.city ?? 'Delhi NCR';
-    final locality = _pinResult?.selectedLocality ?? (_pinResult?.localities.isNotEmpty == true ? _pinResult!.localities.first.name : 'Central');
+    final city = _area?['cityName'] as String? ?? _pinResult?.city;
+    final locality = _pinResult?.selectedLocality ?? (_pinResult?.localities.isNotEmpty == true ? _pinResult!.localities.first.name : null);
 
     final state = FixKaroLocationState(
       cityName: city,
@@ -235,7 +216,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'Select Service Location',
+                        tr('web.location.select_service_location'),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 18,
@@ -272,12 +253,12 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Current Active Location',
+                      Text(
+                        tr('web.location.current_active_location'),
                         style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                       ),
                       Text(
-                        '${activeLocation.displayName} (${activeLocation.pincode ?? "110070"})',
+                        tr('web.location.name_with_pincode', {'name': activeLocation.displayName, 'pincode': activeLocation.pincode ?? "110070"}),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -305,7 +286,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                     )
                   : const Icon(Icons.my_location_rounded, size: 18, color: FixKaroDesignSystem.brandNavy),
               label: Text(
-                _isDetecting ? 'Detecting via GPS / Browser...' : 'Use My Current Location',
+                _isDetecting ? tr('web.location.detecting_via_gps_browser') : tr('web.location.use_my_current_location'),
                 style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
               ),
               style: OutlinedButton.styleFrom(
@@ -319,7 +300,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
 
           // PIN Code Lookup
           Text(
-            'Check Serviceability by PIN Code',
+            tr('web.location.check_serviceability_by_pin_code'),
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
           ),
           const SizedBox(height: 8),
@@ -333,7 +314,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
                   decoration: InputDecoration(
                     counterText: '',
-                    hintText: 'Enter 6-digit PIN (e.g. 110070)',
+                    hintText: tr('web.location.enter_6_digit_pin_e'),
                     hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -365,7 +346,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                       )
-                    : const Text('Check', style: TextStyle(fontWeight: FontWeight.bold)),
+                    : Text(tr('web.location.check'), style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -410,7 +391,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         foregroundColor: FixKaroDesignSystem.brandOrange,
                       ),
-                      child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      child: Text(tr('web.location.apply'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                     ),
                 ],
               ),
@@ -418,52 +399,6 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
           ],
           const SizedBox(height: 18),
 
-          // Popular Cities Quick-Select
-          Text(
-            'Popular Service Cities',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _popularCities.map((c) {
-              final isCurrent = activeLocation.cityName?.toLowerCase() == c['name']!.toLowerCase();
-              return InkWell(
-                onTap: () => _applySelectedCity(c),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isCurrent ? FixKaroDesignSystem.brandNavy : Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isCurrent ? FixKaroDesignSystem.brandNavy : FixKaroDesignSystem.cardBorder,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.location_city_rounded,
-                        size: 14,
-                        color: isCurrent ? Colors.white : const Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        c['name']!,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
-                          color: isCurrent ? Colors.white : FixKaroDesignSystem.brandNavy,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
         ],
       ),
     );

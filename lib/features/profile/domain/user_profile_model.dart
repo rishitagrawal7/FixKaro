@@ -8,7 +8,7 @@ class UserProfile {
     this.notificationsEnabled = true,
     this.emailUpdatesEnabled = true,
     this.preferredLanguage = 'English',
-    this.preferredLocation = 'Delhi',
+    this.preferredLocation = 'Gwalior',
     required this.memberSince,
   });
 

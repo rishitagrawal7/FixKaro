@@ -25,6 +25,7 @@ import { attendanceRoutes } from './routes/attendance.routes.js';
 import { setAttendancePrismaClient } from './controllers/attendance.controller.js';
 import { warrantyRoutes } from './routes/warranty.routes.js';
 import { setWarrantyPrismaClient } from './controllers/warranty.controller.js';
+import { uploadRoutes } from './routes/upload.routes.js';
 import { serviceAreaRoutes } from './routes/service-area.routes.js';
 import { setServiceAreaPrismaClient } from './controllers/service-area.controller.js';
 import { customerProfileRoutes } from './routes/customer-profile.routes.js';
@@ -34,7 +35,7 @@ import { setCustomerFavoritesPrismaClient } from './controllers/customer-favorit
 import { customerSupportRoutes } from './routes/customer-support.routes.js';
 import { setCustomerSupportPrismaClient } from './controllers/customer-support.controller.js';
 import { logUnexpectedError } from './services/observability.service.js';
-import { devOtpRoutes } from './routes/dev.routes.js';
+import { devOtpRoutes, devUploadRoutes } from './routes/dev.routes.js';
 import { checkOperationalGate, isFeatureEnabled } from './services/feature-flag.service.js';
 import { matchAdminModuleFlag } from './config/admin-module-flags.js';
 
@@ -55,14 +56,16 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     }
   }
   // trustProxy: Fastify accepts string | boolean | string[].
-  // Numeric hop count (e.g. "2") is passed as a string; Fastify handles it.
-  const trustProxyConfig: string | boolean | string[] = env.TRUST_PROXY === 'true'
+  // A hop count needs a function: Fastify reads the string "1" as an IP address and trusts nothing.
+  const trustProxyConfig: string | boolean | string[] | ((address: string, hop: number) => boolean) = env.TRUST_PROXY === 'true'
     ? (env.NODE_ENV === 'production' ? false : true)
     : env.TRUST_PROXY === 'false'
     ? false
+    : /^\d+$/.test(env.TRUST_PROXY)
+    ? (_address: string, hop: number) => hop < Number(env.TRUST_PROXY)
     : env.TRUST_PROXY.includes(',')
     ? env.TRUST_PROXY.split(',').map(s => s.trim())
-    : env.TRUST_PROXY; // string (IP, CIDR, or numeric hop-count string)
+    : env.TRUST_PROXY; // single IP or CIDR
 
   const app = fastify({
     trustProxy: trustProxyConfig,
@@ -183,6 +186,7 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       'Authorization',
       'x-request-id',
       'idempotency-key',
+      'x-idempotency-key',
       'x-razorpay-signature',
       'x-razorpay-event-id',
       'x-test-rate-limit',
@@ -299,11 +303,15 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
   app.register(attendanceRoutes);
   app.register(warrantyRoutes);
   app.register(serviceAreaRoutes);
+  app.register(uploadRoutes);
 
   // TEST-ONLY: Mount dev routes (never in production)
   // This conditional is evaluated at buildApp() time — the routes are never registered in production.
   if (env.NODE_ENV !== 'production') {
     app.register(devOtpRoutes);
+  }
+  if (env.NODE_ENV === 'development') {
+    app.register(devUploadRoutes);
   }
 
   const registeredRoutes: Array<{ method: string; url: string }> = [];

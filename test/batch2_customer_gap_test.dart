@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/app_config_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,11 +62,14 @@ void main() {
   });
 
   group('Batch 2 — Support Config & Customer Support Screen (7.1)', () {
-    test('SupportConfig defines support contact constants', () {
-      expect(SupportConfig.supportPhone, isNotEmpty);
-      expect(SupportConfig.supportPhoneDisplay, isNotEmpty);
-      expect(SupportConfig.supportWhatsapp, isNotEmpty);
-      expect(SupportConfig.supportEmail, isNotEmpty);
+    test('SupportConfig uses the contacts admin has published', () {
+      final config = AppConfigService.instance.configNotifier;
+      addTearDown(() => config.value = null);
+      expect(SupportConfig.supportPhone, isEmpty);
+      config.value = {'support': {'phone': '+910000000000', 'whatsapp': '', 'email': 'help@example.com'}};
+      expect(SupportConfig.supportPhone, '+910000000000');
+      expect(SupportConfig.supportWhatsapp, isEmpty);
+      expect(SupportConfig.supportEmail, 'help@example.com');
     });
 
     testWidgets('CustomerSupportScreen renders direct contact options and refund policy tile', (tester) async {
@@ -78,7 +82,7 @@ void main() {
       expect(find.text('Customer Help & Support'), findsOneWidget);
       expect(find.text('Direct Support Contacts'), findsOneWidget);
       expect(find.text('Cancellation & Refund Policy'), findsOneWidget);
-      expect(find.text(SupportConfig.supportPhoneDisplay), findsOneWidget);
+      expect(find.text(SupportConfig.supportEmail), findsOneWidget);
     });
   });
 

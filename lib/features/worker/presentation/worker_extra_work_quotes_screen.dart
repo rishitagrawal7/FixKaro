@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerExtraWorkQuotesScreen extends StatefulWidget {
   const WorkerExtraWorkQuotesScreen({
@@ -73,16 +74,16 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Create Extra Work Quote', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(tr('worker.extra_work_quotes.create_extra_work_quote'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
                 ],
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Work Title',
-                  hintText: 'e.g. Copper Pipe Extension 3m',
+                decoration: InputDecoration(
+                  labelText: tr('worker.extra_work_quotes.work_title'),
+                  hintText: tr('worker.extra_work_quotes.e_g_copper_pipe'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -90,9 +91,9 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
               TextField(
                 controller: descController,
                 maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Detailed Scope of Work',
-                  hintText: 'Why this additional service is required...',
+                decoration: InputDecoration(
+                  labelText: tr('worker.extra_work_quotes.detailed_scope_of_work'),
+                  hintText: tr('worker.extra_work_quotes.why_this_additional_service'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -103,8 +104,8 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                     child: TextField(
                       controller: partsController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Parts Cost (₹)',
+                      decoration: InputDecoration(
+                        labelText: tr('worker.extra_work_quotes.parts_cost'),
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -114,8 +115,8 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                     child: TextField(
                       controller: laborController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Labor Cost (₹)',
+                      decoration: InputDecoration(
+                        labelText: tr('worker.extra_work_quotes.labor_cost'),
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -148,9 +149,13 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                   );
                   if (quote != null) {
                     _loadQuotes();
+                  } else if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(tr('worker.extra_work_quotes.quote_not_sent_please'))),
+                    );
                   }
                 },
-                child: const Text('Send Quote to Customer', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(tr('worker.extra_work_quotes.send_quote_to_customer'), style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -163,12 +168,16 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
     final ok = await _repository.updateExtraWorkQuoteStatus(widget.jobId, quoteId, 'EXECUTED');
     if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Extra work marked EXECUTED. Earning credited to your ledger.'),
+        SnackBar(
+          content: Text(tr('worker.extra_work_quotes.extra_work_marked_executed')),
           backgroundColor: FixKaroDesignSystem.successGreen,
         ),
       );
       _loadQuotes();
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('worker.extra_work_quotes.not_accepted_the_customer'))),
+      );
     }
   }
 
@@ -176,7 +185,7 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Extra Work Quotes (#${widget.taskNumber})'),
+        title: Text(tr('worker.extra_work_quotes.extra_work_quotes_tasknumber', {'taskNumber': widget.taskNumber})),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
@@ -189,15 +198,15 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
         backgroundColor: FixKaroTheme.softFawn,
         foregroundColor: FixKaroTheme.carbonBlack,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Quote', style: TextStyle(fontWeight: FontWeight.bold)),
+        label: Text(tr('worker.extra_work_quotes.add_quote'), style: TextStyle(fontWeight: FontWeight.bold)),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _quotes.isEmpty
-              ? const Center(
+              ? Center(
                   child: FixKaroEmptyState(
-                    title: 'No extra work quotes',
-                    description: 'If additional parts or labor are discovered on site, create an authorized quote here.',
+                    title: tr('worker.extra_work_quotes.no_extra_work_quotes'),
+                    description: tr('worker.extra_work_quotes.if_additional_parts_or'),
                   ),
                 )
               : ListView.builder(
@@ -261,8 +270,8 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text('Total Extra Quote', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
-                                    Text('₹$totalRupees', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                                    Text(tr('worker.extra_work_quotes.total_extra_quote'), style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+                                    Text(tr('worker.extra_work_quotes.totalrupees', {'totalRupees': totalRupees}), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                                   ],
                                 ),
                                 if (status == 'APPROVED')
@@ -272,14 +281,14 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                                       foregroundColor: Colors.white,
                                     ),
                                     onPressed: () => _handleExecute(quoteId),
-                                    child: const Text('Mark Executed'),
+                                    child: Text(tr('worker.extra_work_quotes.mark_executed')),
                                   )
                                 else if (status == 'EXECUTED')
-                                  const Row(
+                                  Row(
                                     children: [
                                       Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen, size: 18),
                                       SizedBox(width: 4),
-                                      Text('Credited to Ledger', style: TextStyle(color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.bold, fontSize: 12)),
+                                      Text(tr('worker.extra_work_quotes.credited_to_ledger'), style: TextStyle(color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.bold, fontSize: 12)),
                                     ],
                                   )
                               ],

@@ -7,6 +7,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/profile_repository.dart';
 import '../data/referral_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class ReferralScreen extends StatefulWidget {
   const ReferralScreen({super.key});
@@ -62,7 +63,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(const SnackBar(content: Text('Could not open share sheet.')));
+          ..showSnackBar(SnackBar(content: Text(tr('referral.could_not_open_share_sheet'))));
       }
     }
   }
@@ -73,13 +74,13 @@ class _ReferralScreenState extends State<ReferralScreen> {
     final isLoggedIn = ProfileRepository.instance.isLoggedInNotifier.value;
     if (!isLoggedIn) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Refer & Earn')),
-        body: const Center(child: Text('Please log in to access your referral code.')),
+        appBar: AppBar(title: Text(tr('referral.refer_earn'))),
+        body: Center(child: Text(tr('referral.please_log_in_to_access'))),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Refer & Earn')),
+      appBar: AppBar(title: Text(tr('referral.refer_earn'))),
       body: FutureBuilder<ReferralData>(
         future: _referralFuture,
         builder: (context, snapshot) {
@@ -126,7 +127,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                     if (kDebugMode) ...[
                       const SizedBox(height: 8),
                       Text(
-                        'DEV: Start the backend server to load referral data.',
+                        tr('referral.dev_start_the_backend_server'),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.orange),
                         textAlign: TextAlign.center,
                       ),
@@ -135,7 +136,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                     FilledButton.tonal(
                       onPressed: () =>
                           setState(() => _referralFuture = _repo.fetchMyReferral()),
-                      child: const Text('Retry'),
+                      child: Text(tr('referral.retry')),
                     ),
                   ],
                 ),
@@ -165,14 +166,14 @@ class _ReferralScreenState extends State<ReferralScreen> {
                         Icon(Icons.card_giftcard_rounded, size: 56, color: FixKaroTheme.softFawn),
                         const SizedBox(height: 12),
                         Text(
-                          'Invite Friends, Earn Rewards',
+                          tr('referral.invite_friends_earn_rewards'),
                           style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 8),
                         if (data.rewardPerReferralPaise > 0)
                           Text(
-                            'You both earn ₹${(data.rewardPerReferralPaise / 100).toStringAsFixed(0)} when your friend completes their first booking.',
+                            tr('referral.you_both_earn_when_your', {'rewardPerReferralPaise': (data.rewardPerReferralPaise / 100).toStringAsFixed(0)}),
                             style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: FixKaroTheme.mutedText),
                             textAlign: TextAlign.center,
                           ),
@@ -180,7 +181,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           const SizedBox(height: 8),
                           Chip(
                             avatar: const Icon(Icons.star_rounded, size: 16),
-                            label: Text('Total earned: ₹${(data.totalRewardPaise / 100).toStringAsFixed(0)}'),
+                            label: Text(tr('referral.total_earned', {'totalRewardPaise': (data.totalRewardPaise / 100).toStringAsFixed(0)})),
                           ),
                         ],
                       ],
@@ -191,7 +192,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                 const SizedBox(height: FixKaroDesignSystem.spacingLg),
 
                 // ── Your referral code ───────────────────────────────────
-                Text('Your Referral Code', style: Theme.of(context).textTheme.labelLarge),
+                Text(tr('referral.your_referral_code'), style: Theme.of(context).textTheme.labelLarge),
                 const SizedBox(height: 8),
                 Container(
                   decoration: BoxDecoration(
@@ -225,7 +226,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                 ElevatedButton.icon(
                   onPressed: () => _share(shareText),
                   icon: const Icon(Icons.share_rounded),
-                  label: const Text('Share with Friends'),
+                  label: Text(tr('referral.share_with_friends')),
                   style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
                 ),
 
@@ -234,10 +235,10 @@ class _ReferralScreenState extends State<ReferralScreen> {
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
 
                 // ── Apply a referral code ────────────────────────────────
-                Text('Have a Referral Code?', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                Text(tr('referral.have_a_referral_code'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 Text(
-                  'Enter a friend\'s referral code to earn a reward on your first booking.',
+                  tr('referral.enter_a_friend_s_referral'),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroTheme.mutedText),
                 ),
                 const SizedBox(height: 12),
@@ -252,7 +253,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       children: [
                         const Icon(Icons.check_circle_rounded, color: Colors.green, size: 18),
                         const SizedBox(width: 8),
-                        const Expanded(child: Text('Referral code applied! Reward will be credited after your first booking.')),
+                        Expanded(child: Text(tr('referral.referral_code_applied_reward_will'))),
                       ],
                     ),
                   )
@@ -264,7 +265,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           controller: _applyController,
                           textCapitalization: TextCapitalization.characters,
                           decoration: InputDecoration(
-                            hintText: 'e.g. FKXYZ1234',
+                            hintText: tr('referral.e_g_fkxyz1234'),
                             errorText: _applyError,
                             border: const OutlineInputBorder(),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -276,7 +277,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                         onPressed: _isApplying ? null : _applyCode,
                         child: _isApplying
                             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Text('Apply'),
+                            : Text(tr('referral.apply')),
                       ),
                     ],
                   ),
@@ -286,7 +287,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
 
                 // ── Referral history ─────────────────────────────────────
                 if (data.referrals.isNotEmpty) ...[
-                  Text('Referral History', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(tr('referral.referral_history'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   ...data.referrals.map((r) => ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -327,7 +328,7 @@ class _CopyButtonState extends State<_CopyButton> {
     setState(() => _copied = true);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Referral code copied!'), duration: Duration(seconds: 2)));
+      ..showSnackBar(SnackBar(content: Text(tr('referral.referral_code_copied')), duration: Duration(seconds: 2)));
     await Future.delayed(const Duration(seconds: 2));
     if (mounted) setState(() => _copied = false);
   }
@@ -362,7 +363,7 @@ class _HowItWorksCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('How It Works', style: Theme.of(context).textTheme.titleMedium),
+            Text(tr('referral.how_it_works'), style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 12),
             ...steps.map((s) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),

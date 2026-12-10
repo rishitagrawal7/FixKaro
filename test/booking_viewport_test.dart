@@ -67,7 +67,7 @@ void main() {
       '110001',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('City')),
       'Delhi',
     );
     await tester.pumpAndSettle();
@@ -130,7 +130,7 @@ void main() {
       '110001',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('City')),
       'Delhi',
     );
     await tester.pumpAndSettle();

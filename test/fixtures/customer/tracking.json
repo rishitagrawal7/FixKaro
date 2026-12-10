@@ -1,0 +1,37 @@
+{
+  "success": true,
+  "data": {
+    "bookingId": "d20aa1b8-fdd5-45e3-88d3-86c184294013",
+    "bookingReference": "FXK-2026-396157",
+    "bookingStatus": "ASSIGNED",
+    "isAssigned": true,
+    "worker": {
+      "fullName": "Ramesh Contract",
+      "avatarUrl": null,
+      "ratingAvg": 4.6,
+      "totalJobs": 12,
+      "isOnline": false
+    },
+    "eta": {
+      "estimatedMinutes": null,
+      "distanceKm": null,
+      "calculatedAt": "2026-12-08T16:21:02.549Z",
+      "source": "LOCATION_UNAVAILABLE",
+      "confidence": "LOW"
+    },
+    "lastKnownLocation": null,
+    "workerLocation": null,
+    "lastUpdatedAt": "2026-12-08T16:21:01.029Z",
+    "workerArrival": {
+      "hasArrived": false,
+      "arrivedAt": null,
+      "waitingPeriodMinutes": 15,
+      "waitingExpiredAt": null,
+      "waitingExpired": false
+    },
+    "executionProgress": "NOT_STARTED",
+    "customerConfirmedAt": null,
+    "startJobOtp": "9681",
+    "completionPin": "1056"
+  }
+}

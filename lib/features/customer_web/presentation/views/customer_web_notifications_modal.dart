@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../profile/data/notification_repository.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebNotificationsModal extends StatelessWidget {
   final ValueChanged<String>? onOpenBooking;
@@ -42,7 +43,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                   const Icon(Icons.notifications_active_rounded, color: FixKaroDesignSystem.brandNavy, size: 24),
                   const SizedBox(width: 10),
                   Text(
-                    'Notifications',
+                    tr('notifications'),
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -73,13 +74,13 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                           }
                         },
                         itemBuilder: (ctx) => [
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'mark_all',
-                            child: Text('Mark all as read'),
+                            child: Text(tr('web.notifications.mark_all_as_read')),
                           ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'clear_all',
-                            child: Text('Clear all'),
+                            child: Text(tr('web.notifications.clear_all')),
                           ),
                         ],
                       ),
@@ -112,7 +113,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'No notifications yet',
+                          tr('web.notifications.no_notifications_yet'),
                           style: TextStyle(
                             color: FixKaroDesignSystem.brandNavy,
                             fontSize: 15,
@@ -120,8 +121,8 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'You will receive live updates on your service bookings here.',
+                        Text(
+                          tr('web.notifications.you_will_receive_live_updates'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                         ),
@@ -212,7 +213,7 @@ class CustomerWebNotificationsModal extends StatelessWidget {
                                     Row(
                                       children: [
                                         Text(
-                                          'View Booking #${item.bookingId} →',
+                                          tr('web.notifications.view_booking', {'bookingId': item.bookingId}),
                                           style: const TextStyle(
                                             color: FixKaroDesignSystem.brandOrange,
                                             fontSize: 11,
@@ -292,9 +293,9 @@ class CustomerWebNotificationsModal extends StatelessWidget {
     final now = DateTime.now();
     final diff = now.difference(dt);
 
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inMinutes < 1) return tr('web.notifications.just_now');
+    if (diff.inMinutes < 60) return tr('web.notifications.m_ago', {'inMinutes': diff.inMinutes});
+    if (diff.inHours < 24) return tr('web.notifications.h_ago', {'inHours': diff.inHours});
     return '${dt.day}/${dt.month}/${dt.year}';
   }
 }

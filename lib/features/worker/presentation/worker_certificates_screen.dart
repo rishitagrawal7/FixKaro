@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerCertificatesScreen extends StatefulWidget {
   const WorkerCertificatesScreen({super.key});
@@ -54,31 +55,31 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Add Trade Certificate',
+              tr('worker.certificates.add_trade_certificate'),
               style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 14),
             TextField(
               controller: titleController,
-              decoration: const InputDecoration(
-                labelText: 'Certificate / License Title',
-                hintText: 'e.g. Master Electrician License',
+              decoration: InputDecoration(
+                labelText: tr('worker.certificates.certificate_license_title'),
+                hintText: tr('worker.certificates.e_g_master_electrician'),
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: authorityController,
-              decoration: const InputDecoration(
-                labelText: 'Issuing Authority',
-                hintText: 'e.g. National Skill Development Corp',
+              decoration: InputDecoration(
+                labelText: tr('worker.certificates.issuing_authority'),
+                hintText: tr('worker.certificates.e_g_national_skill'),
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: certNumController,
-              decoration: const InputDecoration(
-                labelText: 'Certificate / Reg. Number',
-                hintText: 'e.g. NSDC-2024-8891',
+              decoration: InputDecoration(
+                labelText: tr('worker.certificates.certificate_reg_number'),
+                hintText: tr('worker.certificates.e_g_nsdc_2024'),
               ),
             ),
             const SizedBox(height: 16),
@@ -95,7 +96,7 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
                   });
                   _loadCertificates();
                 },
-                child: const Text('Submit for Verification'),
+                child: Text(tr('worker.certificates.submit_for_verification')),
               ),
             ),
           ],
@@ -108,7 +109,7 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Trade Certificates & Licenses'),
+        title: Text(tr('worker.certificates.trade_certificates_licenses')),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_rounded),
@@ -125,14 +126,14 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const FixKaroEmptyState(
-                          title: 'No certificates added',
-                          description: 'Add your trade certificates or professional licenses to boost customer trust and job allocation.',
+                        FixKaroEmptyState(
+                          title: tr('worker.certificates.no_certificates_added'),
+                          description: tr('worker.certificates.add_your_trade_certificates'),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
                           icon: const Icon(Icons.add_rounded),
-                          label: const Text('Add Certificate'),
+                          label: Text(tr('worker.certificates.add_certificate')),
                           onPressed: _showAddCertificateSheet,
                         ),
                       ],
@@ -149,7 +150,7 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
                       child: ListTile(
                         leading: const Icon(Icons.verified_rounded, color: FixKaroTheme.softFawn),
                         title: Text(c['title'] ?? 'Trade Certificate'),
-                        subtitle: Text('${c['issuingAuthority'] ?? ''} • ${c['certificateNumber'] ?? ''}'),
+                        subtitle: Text(tr('worker.common.pair_dot', {'a': c['issuingAuthority'] ?? '', 'b': c['certificateNumber'] ?? ''})),
                         trailing: Chip(
                           label: Text(
                             c['verificationStatus'] ?? 'PENDING',

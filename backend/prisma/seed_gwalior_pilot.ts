@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../src/utils/crypto.js';
+import { assertSafeLocalDevEnvironment } from '../src/utils/dev-db-guard.js';
 
 dotenv.config();
 
@@ -91,6 +92,11 @@ const PILOT_COUPON = {
 };
 
 async function main() {
+  if (!isDryRun) {
+    assertSafeLocalDevEnvironment({
+      allowedDbNames: ['fixkaro_test_b', 'fixkaro_test', 'fixkaro_ci'],
+    });
+  }
   const adminPhone = process.env.PILOT_ADMIN_PHONE?.trim();
   const adminEmail = process.env.PILOT_ADMIN_EMAIL?.trim();
   const adminPassword = process.env.PILOT_ADMIN_PASSWORD?.trim();

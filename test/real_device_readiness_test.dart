@@ -62,7 +62,7 @@ void main() {
       );
 
       expect(deniedTelemetry.status, WorkerGpsStatus.permissionDenied);
-      expect(deniedTelemetry.statusDisplay, 'Location Permission Denied');
+      expect(deniedTelemetry.statusDisplay, 'Location permission denied');
       expect(deniedTelemetry.isLive, false);
 
       final disabledTelemetry = const WorkerGpsTelemetry().copyWith(
@@ -71,7 +71,7 @@ void main() {
       );
 
       expect(disabledTelemetry.status, WorkerGpsStatus.gpsDisabled);
-      expect(disabledTelemetry.statusDisplay, 'Device GPS Turned Off');
+      expect(disabledTelemetry.statusDisplay, 'Phone GPS is off');
       expect(disabledTelemetry.isLive, false);
     });
 

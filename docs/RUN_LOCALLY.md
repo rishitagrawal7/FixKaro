@@ -17,7 +17,7 @@
 
 | Role | Identifier / Phone | Password / OTP | Notes |
 | --- | --- | --- | --- |
-| **Admin** | `+919999000001` (UI OTP) or `admin@fixkaro.local` | Dev OTP (UI) / `DemoAdmin#2026` (API) | Operations Admin |
+| **Admin** | `admin@fixkaro.local` / `DemoAdmin#2026` | Password login required (`ADMIN_LOGIN_REQUIRED`) | Operations Admin (`+919999000001` seeded) |
 | **Worker** | `+919999000002` | Dev OTP (`SMS_PROVIDER=dev_test`) | Ramesh Sharma — KYC Verified, Online, Gwalior (`474001`–`474004`) |
 | **Customer 1** | `+919999000003` | Dev OTP (`SMS_PROVIDER=dev_test`) | Priya Verma — Lashkar (`474001`) |
 | **Customer 2** | `+919999000004` | Dev OTP (`SMS_PROVIDER=dev_test`) | Amit Gupta — City Centre (`474002`) |
@@ -60,7 +60,7 @@ npm run build
 npm test
 ```
 
-### Flutter (`C:\FixKaro\fixkaro_agent_b`)
+### Flutter (`C:\FixKaro\fixkaro_app`)
 ```powershell
 flutter analyze --no-fatal-infos
 flutter test
@@ -84,4 +84,9 @@ flutter test
 5. Stop everything: **Terminal > Run Task > `FixKaro: Stop All`** (or `.\scripts\dev\stop_all.ps1`).
 6. Debugging in Chrome: open **Run and Debug (`Ctrl+Shift+D`)** and select **`FixKaro: All`** (or any individual Chrome / Flutter Debug config in `.vscode/launch.json`).
 7. Folder-open autostart is disabled by default; start the stack manually with **Ctrl+Shift+B**.
+
+## Local Dev Guards & Safety
+- **Seed & DB guards**: `backend/src/utils/dev-db-guard.ts` (`assertSafeLocalDevEnvironment`) is enforced in `backend/prisma/seed.ts`, `backend/prisma/seed_gwalior_pilot.ts` (live writes), and `backend/prisma/seed_demo.ts` (requires `NODE_ENV !== 'production'` and `DATABASE_URL` pointing to `fixkaro_test_b` / allowed local test DBs).
+- **Dev payment signing on Web**: `POST /dev/payments/sign-dev-order` (`backend/src/routes/dev.routes.ts`) returns HTTP 403 unless `NODE_ENV !== 'production'` and `PAYMENT_GATEWAY_PROVIDER=dev`, and only signs `order_dev_*` orders.
+- **Local dev file uploads**: `backend/src/services/file-storage.service.ts` writes to `os.tmpdir()/fixkaro-dev-uploads` and `worker.controller.ts` accepts `http://127.0.0.1` / `http://localhost` proof URLs **only** when `NODE_ENV === 'development'`. Production/staging/test still require Firebase Storage + HTTPS URLs.
 

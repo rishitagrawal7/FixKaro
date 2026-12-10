@@ -1,6 +1,10 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { getEnv } from '../config/env.js';
+import { DEV_UPLOADS_DIR } from '../services/file-storage.service.js';
 import { DevTestSmsProvider } from '../services/sms.service.js';
 import { normalizeIndianPhone } from '../controllers/auth.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
@@ -90,6 +94,51 @@ export async function devOtpRoutes(fastify: FastifyInstance) {
           otp,
           warning: 'TEST-ONLY. Never expose this endpoint in production.'
         }
+      });
+    }
+  );
+
+  // DEV/TEST ONLY - Sign a dev order_dev_* payment for local Flutter Web checkout
+  // Disabled in production and whenever PAYMENT_GATEWAY_PROVIDER !== 'dev'.
+  fastify.post(
+    '/dev/payments/sign-dev-order',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const env = getEnv();
+      if (env.NODE_ENV === 'production' || env.PAYMENT_GATEWAY_PROVIDER !== 'dev') {
+        return reply.status(403).send({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Dev payment signing is disabled in production or live gateway mode.',
+            requestId: request.id,
+          },
+        });
+      }
+      const { orderId } = (request.body as { orderId?: string }) || {};
+      if (!orderId || !orderId.startsWith('order_dev_')) {
+        return reply.status(400).send({
+          success: false,
+          error: {
+            code: 'INVALID_INPUT',
+            message: 'orderId must be a valid order_dev_* dev gateway order.',
+            requestId: request.id,
+          },
+        });
+      }
+      const razorpayPaymentId = `pay_dev_${Date.now()}`;
+      const razorpaySignature = crypto
+        .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+        .update(`${orderId}|${razorpayPaymentId}`)
+        .digest('hex');
+
+      return reply.status(200).send({
+        success: true,
+        data: {
+          razorpayOrderId: orderId,
+          razorpayPaymentId,
+          razorpaySignature,
+          warning: 'DEV-ONLY. Never expose in production.',
+        },
       });
     }
   );
@@ -342,4 +391,27 @@ export async function devOtpRoutes(fastify: FastifyInstance) {
       }
     }
   );
+}
+
+
+/**
+ * DEV ONLY - serves files written by file-storage.service in local development, so job photos
+ * and documents can be viewed. Registered only when NODE_ENV is 'development'.
+ */
+export async function devUploadRoutes(fastify: FastifyInstance) {
+  fastify.get('/dev/uploads/*', async (request: FastifyRequest, reply: FastifyReply) => {
+    const rel = (request.params as { '*': string })['*'] ?? '';
+    const target = path.resolve(DEV_UPLOADS_DIR, rel);
+    // Only files inside the uploads folder
+    if (!target.startsWith(DEV_UPLOADS_DIR + path.sep)) {
+      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Not found', requestId: request.id } });
+    }
+    try {
+      const bytes = await fs.readFile(target);
+      const type = /\.png$/i.test(target) ? 'image/png' : /\.pdf$/i.test(target) ? 'application/pdf' : 'image/jpeg';
+      return reply.header('content-type', type).header('cache-control', 'private, max-age=300').send(bytes);
+    } catch {
+      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Not found', requestId: request.id } });
+    }
+  });
 }

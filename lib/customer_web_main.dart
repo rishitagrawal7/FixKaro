@@ -90,9 +90,9 @@ class FixKaroCustomerWebApp extends StatelessWidget {
                           children: [
                             const Icon(Icons.build_circle, size: 64, color: Colors.orange),
                             const SizedBox(height: 16),
-                            const Text('Under Scheduled Maintenance', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                            Text(tr('web.main.under_scheduled_maintenance'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
-                            Text(msg != null && msg.isNotEmpty ? msg : 'FixKaro is currently undergoing scheduled maintenance. Please check back shortly.', textAlign: TextAlign.center),
+                            Text(msg != null && msg.isNotEmpty ? msg : tr('web.main.fixkaro_is_currently_undergoing_scheduled'), textAlign: TextAlign.center),
                           ],
                         ),
                       ),

@@ -131,7 +131,7 @@ class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with Si
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          '+₹$bonusAmount',
+                          tr('worker.incentives.bonusamount', {'bonusAmount': bonusAmount}),
                           style: const TextStyle(
                             color: FixKaroDesignSystem.successGreen,
                             fontWeight: FontWeight.bold,
@@ -151,11 +151,11 @@ class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with Si
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${FixKaroLocalization.tr('worker_progress')}: $completed / $target',
+                        tr('worker.incentives.progress_count', {'label': tr('worker_progress'), 'completed': completed, 'target': target}),
                         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                       ),
                       Text(
-                        '$remaining ${FixKaroLocalization.tr('worker_jobs_remaining')}',
+                        tr('worker.incentives.remaining_label', {'count': remaining, 'label': tr('worker_jobs_remaining')}),
                         style: const TextStyle(color: FixKaroTheme.softFawn, fontWeight: FontWeight.bold, fontSize: 12),
                       ),
                     ],
@@ -172,7 +172,7 @@ class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with Si
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    '${FixKaroLocalization.tr('worker_valid_until')}: $expiryStr',
+                    tr('worker.incentives.valid_until', {'label': tr('worker_valid_until'), 'date': expiryStr}),
                     style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 11),
                   ),
                 ],
@@ -220,9 +220,9 @@ class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with Si
                 child: const Icon(Icons.stars_rounded, color: FixKaroDesignSystem.successGreen, size: 20),
               ),
               title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('Status: $status • $dateStr'),
+              subtitle: Text(tr('worker.incentives.status_status_datestr', {'status': status, 'dateStr': dateStr})),
               trailing: Text(
-                '+₹$amount',
+                tr('worker.incentives.amount', {'amount': amount}),
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroDesignSystem.successGreen),
               ),
             ),

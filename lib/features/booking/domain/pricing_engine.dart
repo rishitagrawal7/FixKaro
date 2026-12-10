@@ -6,6 +6,7 @@ class PriceBreakdown {
     required this.tax,
     required this.totalAmount,
     this.appliedCouponCode,
+    this.expressFee = 0,
   });
 
   final double basePrice;
@@ -14,6 +15,7 @@ class PriceBreakdown {
   final double tax;
   final double totalAmount;
   final String? appliedCouponCode;
+  final double expressFee;
 
   double get subtotal => basePrice + serviceFee;
 }
@@ -84,9 +86,8 @@ class FinancialBreakdown {
 class PricingEngine {
   PricingEngine._();
 
-  static const double defaultServiceFee = 49.0;
+  static const double defaultServiceFee = 0;
   static const double defaultCommissionRate = 0.15; // 15% Platform Commission
-  static const double gstRate = 0.05; // 5% GST (legacy / base)
   static const double standardGstRate = 0.18; // 18% Statutory GST for professional services
 
   static int toPaise(double rupees) => (rupees * 100).round();
@@ -105,8 +106,8 @@ class PricingEngine {
     final subtotal = effectiveBase + effectiveFee;
     final effectiveDiscount = discountAmount > subtotal ? subtotal : discountAmount;
     final taxableAmount = subtotal - effectiveDiscount;
-    final currentTaxRate = taxRate ?? gstRate;
-    final tax = double.parse((taxableAmount * currentTaxRate).toStringAsFixed(2));
+    final currentTaxRate = taxRate ?? standardGstRate;
+    final tax = double.parse((subtotal * currentTaxRate).toStringAsFixed(2));
     final total = double.parse((taxableAmount + tax).toStringAsFixed(2));
 
     return PriceBreakdown(
@@ -270,8 +271,8 @@ class PricingEngine {
   static double parsePriceString(String priceString) {
     final priceMatches = RegExp(r'\d+').allMatches(priceString);
     if (priceMatches.isNotEmpty) {
-      return double.tryParse(priceMatches.first.group(0)!) ?? 299.0;
+      return double.tryParse(priceMatches.first.group(0)!) ?? 0;
     }
-    return 299.0;
+    return 0;
   }
 }

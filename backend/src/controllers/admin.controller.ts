@@ -1,17 +1,21 @@
+import { sendFcmNotificationToWorker } from './worker.controller.js';
+import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { getEffectivePermissions, getPresetPermissions, checkIsSuperAdmin, hasPermission } from '../utils/rbac.helper.js';
 import crypto from 'node:crypto';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { Prisma, PrismaClient, BookingStatus, VerificationStatus, UserRole } from '@prisma/client';
 import { z } from 'zod';
-import { transitionBookingStatus } from '../services/booking-state.service.js';
+import { notifyBookingStatus, transitionBookingStatus } from '../services/booking-state.service.js';
 import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 import { getCounters, getCriticalLogs } from '../services/observability.service.js';
 import { getBusinessConfig, updateBusinessConfig, BusinessConfig } from '../config/businessRules.config.js';
+import { decryptTotpSecret, verifyTotp } from '../utils/totp.helper.js';
 import { getEnv } from '../config/env.js';
 import { signJwt, generateRandomToken, hashValue, hashPassword, verifyPassword } from '../utils/crypto.js';
 import { consumeDbRateLimit } from '../services/rate-limit.service.js';
 import { NON_CRITICAL_ADMIN_MODULE_FLAGS } from '../config/admin-module-flags.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
+import { reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
 import { reverseCouponForBooking } from './coupon.controller.js';
 
 export const SYSTEM_PERMISSIONS = [
@@ -516,12 +520,14 @@ export async function adminAssignWorkerHandler(request: FastifyRequest, reply: F
     });
   }
 
+  let transitioned: Awaited<ReturnType<typeof transitionBookingStatus>> | null = null;
   try {
     const updated = await prisma.$transaction(async (tx) => {
       const assigned = await transitionBookingStatus(tx as any, bookingId, BookingStatus.ASSIGNED, request.user!.userId, reason || 'Admin Assigned Worker');
+      transitioned = assigned;
       const withWorker = await tx.booking.update({
         where: { id: bookingId },
-        data: { workerId: worker.id },
+        data: { workerId: worker.id, ...(booking.workerId === worker.id ? {} : CLEARED_JOB_CODES) },
       });
 
       await tx.auditLog.create({
@@ -541,6 +547,13 @@ export async function adminAssignWorkerHandler(request: FastifyRequest, reply: F
       });
 
       return withWorker;
+    });
+
+    if (transitioned) void notifyBookingStatus(prisma, transitioned, bookingId, BookingStatus.ASSIGNED);
+    void sendFcmNotificationToWorker(worker.userId, {
+      title: 'New job assigned',
+      body: 'A job has been assigned to you. Tap to view.',
+      data: { type: 'JOB_ASSIGNED', bookingId }
     });
 
     return reply.status(200).send({
@@ -2407,14 +2420,15 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
     const gatewayResult = await getPaymentGateway().createRefund(
       payment.gatewayPaymentId,
       pendingRefund.amountPaise,
-      reason.trim()
+      reason.trim(),
+      pendingRefund.id
     );
     gatewayRefundId = gatewayResult.gatewayRefundId;
   } catch (error) {
     const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
     await prisma.$transaction(async (tx) => {
       const failedRefund = await tx.paymentRefund.update({
-        where: { id: pendingRefund.id },
+        where: { id: pendingRefund.id, status: 'PENDING' },
         data: { status: 'FAILED', failureReason }
       });
       await tx.auditLog.create({
@@ -4450,10 +4464,10 @@ export async function adminDispatchAssignWorkerHandler(request: FastifyRequest, 
       };
     }
 
-    await transitionBookingStatus(tx as any, bookingId, BookingStatus.ASSIGNED, request.user!.userId, reason);
+    const transitioned = await transitionBookingStatus(tx as any, bookingId, BookingStatus.ASSIGNED, request.user!.userId, reason);
     const updatedBooking = await tx.booking.update({
       where: { id: bookingId },
-      data: { workerId: worker.id }
+      data: { workerId: worker.id, ...(booking.workerId === worker.id ? {} : CLEARED_JOB_CODES) }
     });
     await tx.auditLog.create({
       data: {
@@ -4471,7 +4485,7 @@ export async function adminDispatchAssignWorkerHandler(request: FastifyRequest, 
         }
       }
     });
-    return { updatedBooking };
+    return { updatedBooking, transitioned };
   });
 
   if ('error' in result && result.error) {
@@ -4480,6 +4494,15 @@ export async function adminDispatchAssignWorkerHandler(request: FastifyRequest, 
       error: { code: result.error.code, message: result.error.message, requestId: request.id }
     });
   }
+
+  if ('transitioned' in result && result.transitioned) {
+    void notifyBookingStatus(prisma, result.transitioned, bookingId, BookingStatus.ASSIGNED);
+  }
+  void sendFcmNotificationToWorker(worker.userId, {
+    title: 'New job assigned',
+    body: 'A job has been assigned to you. Tap to view.',
+    data: { type: 'JOB_ASSIGNED', bookingId }
+  });
 
   return reply.status(200).send({
     success: true,
@@ -4932,13 +4955,14 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       ({ gatewayRefundId } = await getPaymentGateway().createRefund(
         payment.gatewayPaymentId,
         pendingRefund.amountPaise,
-        reason.trim()
+        reason.trim(),
+        pendingRefund.id
       ));
     } catch (error) {
       const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
       await prisma.$transaction(async (tx) => {
         const failedRefund = await tx.paymentRefund.update({
-          where: { id: pendingRefund.id },
+          where: { id: pendingRefund.id, status: 'PENDING' },
           data: { status: 'FAILED', failureReason }
         });
         await tx.auditLog.create({
@@ -5245,6 +5269,9 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
   const capturedPayment = refund
     ? booking.payments.find((payment) => payment.status === 'CAPTURED')
     : undefined;
+  // Extra work can add further payments, which are refunded too
+  const refundContext = { bookingId, actorUserId: request.user.userId, reason: `Admin Cancellation: ${reason.trim()}` };
+  let otherRefunds: Awaited<ReturnType<typeof reserveRefunds>> = [];
   if (capturedPayment && !capturedPayment.gatewayPaymentId) {
     return reply.status(400).send({
       success: false,
@@ -5269,6 +5296,7 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
           if (activeRefunds.some((entry) => entry.status === 'PENDING')) {
             throw new Error('REFUND_IN_PROGRESS');
           }
+          otherRefunds = await reserveRefunds(tx, refundContext, { exceptPaymentId: capturedPayment.id });
           const reservedPaise = activeRefunds.reduce((sum, entry) => sum + entry.amountPaise, 0n);
           const remainingPaise = capturedPayment.amountPaise - reservedPaise;
           if (remainingPaise > 0n) {
@@ -5327,6 +5355,7 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
   }
 
   const pendingRefund = pendingRefundRecords[0] ?? null;
+  const otherRefundedPaise = await sendRefunds(prisma, refundContext, otherRefunds);
   let refundResult: Awaited<ReturnType<typeof prisma.paymentRefund.update>> | null = null;
   if (capturedPayment && pendingRefund) {
     let gatewayRefundId: string;
@@ -5334,13 +5363,14 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
       ({ gatewayRefundId } = await getPaymentGateway().createRefund(
         capturedPayment.gatewayPaymentId!,
         pendingRefund.amountPaise,
-        `Admin Cancellation: ${reason.trim()}`
+        `Admin Cancellation: ${reason.trim()}`,
+        pendingRefund.id
       ));
     } catch (error) {
       const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
       await prisma.$transaction(async (tx) => {
         const failedRefund = await tx.paymentRefund.update({
-          where: { id: pendingRefund!.id },
+          where: { id: pendingRefund!.id, status: 'PENDING' },
           data: { status: 'FAILED', failureReason }
         });
         await tx.auditLog.create({
@@ -5406,7 +5436,7 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
       bookingId: updatedBooking.id,
       status: updatedBooking.status,
       cancellationReason: updatedBooking.cancellationReason,
-      refund: refundResult ? { id: refundResult.id, amountPaise: Number(refundResult.amountPaise), status: 'PROCESSED' } : null
+      refund: refundResult ? { id: refundResult.id, amountPaise: Number(refundResult.amountPaise + otherRefundedPaise), status: 'PROCESSED' } : null
     }
   });
 }
@@ -5523,7 +5553,8 @@ export async function getAdminDailyReconciliationHandler(request: FastifyRequest
 
 const adminLoginSchema = z.object({
   identifier: z.string().min(1, 'Email, username, or phone is required'),
-  password: z.string().min(1, 'Password is required')
+  password: z.string().min(1, 'Password is required'),
+  totpCode: z.string().trim().regex(/^\d{6}$/).optional()
 });
 
 const adminSetPasswordSchema = z.object({
@@ -5548,7 +5579,7 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
-  const { identifier, password } = parseResult.data;
+  const { identifier, password, totpCode } = parseResult.data;
   const rawId = identifier.trim();
   const prisma = getPrisma();
   const env = getEnv();
@@ -5656,20 +5687,22 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
-  const isMatch = verifyPassword(password, adminProfile.passwordHash);
-
-  if (!isMatch) {
-    const failedAttempts = (adminProfile.failedLoginAttempts || 0) + 1;
+  // Wrong passwords and wrong 2FA codes share one lockout counter
+  const recordFailedAttempt = async () => {
+    const updated = await prisma.adminUser.update({
+      where: { id: adminProfile.id },
+      data: { failedLoginAttempts: { increment: 1 } }
+    });
+    const failedAttempts = updated.failedLoginAttempts;
     const lockDurationMs = 15 * 60 * 1000;
     const shouldLock = failedAttempts >= 5;
 
-    await prisma.adminUser.update({
-      where: { id: adminProfile.id },
-      data: {
-        failedLoginAttempts: shouldLock ? 0 : failedAttempts,
-        lockedUntil: shouldLock ? new Date(Date.now() + lockDurationMs) : undefined
-      }
-    });
+    if (shouldLock) {
+      await prisma.adminUser.update({
+        where: { id: adminProfile.id },
+        data: { failedLoginAttempts: 0, lockedUntil: new Date(Date.now() + lockDurationMs) }
+      });
+    }
 
     if (shouldLock) {
       try {
@@ -5692,8 +5725,41 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
         failedAttempts
       }, 'SECURITY_ALERT: Admin account locked due to repeated failed login attempts');
     }
+  };
 
+  if (!verifyPassword(password, adminProfile.passwordHash)) {
+    await recordFailedAttempt();
     return invalidCredentialsResponse(user.id);
+  }
+
+  // Two-factor check. A database error here must fail the login, never skip 2FA.
+  const totp = await prisma.adminTotp.findUnique({ where: { adminUserId: user.id } });
+  if (totp?.isEnabled) {
+    if (!totpCode) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'TOTP_REQUIRED', message: 'Enter the 6-digit code from your authenticator app.', requestId: request.id }
+      });
+    }
+    const check = verifyTotp(totpCode, decryptTotpSecret(totp.secret, env.JWT_SECRET), totp.lastUsedCounter);
+    // Claim the code atomically so it works only once
+    const claimed = check.valid
+      ? await prisma.adminTotp.updateMany({
+          where: {
+            adminUserId: user.id,
+            isEnabled: true,
+            OR: [{ lastUsedCounter: null }, { lastUsedCounter: { lt: check.counter } }]
+          },
+          data: { lastUsedCounter: check.counter }
+        })
+      : { count: 0 };
+    if (claimed.count === 0) {
+      await recordFailedAttempt();
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'INVALID_TOTP', message: 'Invalid or already used authenticator code.', requestId: request.id }
+      });
+    }
   }
 
   if (adminProfile.failedLoginAttempts > 0 || adminProfile.lockedUntil) {

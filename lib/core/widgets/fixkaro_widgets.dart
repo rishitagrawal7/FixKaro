@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../design_system/fixkaro_design_system.dart';
 import '../theme/fixkaro_theme.dart';
+import '../services/localization_service.dart';
 
 class FixKaroSectionCard extends StatelessWidget {
   const FixKaroSectionCard({
@@ -286,7 +287,7 @@ class FixKaroErrorState extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   ),
                   icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: const Text('Retry'),
+                  label: Text(tr('fixkaro_widgets.retry')),
                   onPressed: onRetry,
                 ),
               ],

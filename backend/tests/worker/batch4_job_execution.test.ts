@@ -41,31 +41,26 @@ describe('Batch 4: Job execution gaps (D1 masked call, D6 collect-cash)', () => 
     await app.close();
   });
 
-  it('POST /api/v1/worker/jobs/:id/call-initiate returns callSessionId', async () => {
+  it('POST /api/v1/worker/jobs/:id/call-initiate is switched off until there is a telephony provider', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/worker/jobs/00000000-0000-4000-8000-000000000001/call-initiate',
       headers: { authorization: `Bearer ${workerToken}` },
     });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body);
-    expect(body.success).toBe(true);
-    expect(body.data?.callSessionId).toMatch(/^mock-call-/);
+    expect(res.statusCode).toBe(403);
+    expect(JSON.parse(res.body).error.code).toBe('CALLING_NOT_AVAILABLE');
   });
 
-  it('POST /api/v1/worker/jobs/:id/collect-cash increments cashInHandPaise', async () => {
+  it('POST /api/v1/worker/jobs/:id/collect-cash rejects a job that does not exist', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/worker/jobs/00000000-0000-4000-8000-000000000001/collect-cash',
       headers: { authorization: `Bearer ${workerToken}` },
       payload: { amountPaise: 50000 },
     });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body);
-    expect(body.data?.status).toBe('COLLECTED');
-    expect(body.data?.amountPaise).toBe(50000);
+    expect(res.statusCode).toBe(404);
 
     const updated = await prisma.workerProfile.findUnique({ where: { id: workerProfileId } });
-    expect(Number(updated?.cashInHandPaise ?? 0n)).toBe(50000);
+    expect(Number(updated?.cashInHandPaise ?? 0n)).toBe(0);
   });
 });

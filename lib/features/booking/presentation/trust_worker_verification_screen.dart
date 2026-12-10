@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/booking_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class TrustWorkerVerificationScreen extends StatefulWidget {
   final String workerId;
@@ -53,20 +54,20 @@ class _TrustWorkerVerificationScreenState
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          title: const Text('Report Suspicious Activity'),
+          title: Text(tr('trust_worker_verification.report_suspicious_activity')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'If this professional behaves unprofessionally, asks for offline payments, or does not match photo ID, report immediately.',
+              Text(
+                tr('trust_worker_verification.if_this_professional_behaves_unprofessionally'),
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: reasonController,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  hintText: 'Describe suspicious activity...',
+                decoration: InputDecoration(
+                  hintText: tr('trust_worker_verification.describe_suspicious_activity'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -75,7 +76,7 @@ class _TrustWorkerVerificationScreenState
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(tr('trust_worker_verification.cancel')),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
@@ -90,15 +91,15 @@ class _TrustWorkerVerificationScreenState
                   );
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Report submitted to Trust & Safety. Our supervisor will intervene.'),
+                      SnackBar(
+                        content: Text(tr('trust_worker_verification.report_submitted_to_trust_safety')),
                         backgroundColor: Colors.red,
                       ),
                     );
                   }
                 }
               },
-              child: const Text('Submit Report'),
+              child: Text(tr('trust_worker_verification.submit_report')),
             ),
           ],
         );
@@ -110,10 +111,10 @@ class _TrustWorkerVerificationScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Professional Verification'),
+        title: Text(tr('trust_worker_verification.professional_verification')),
         actions: [
           IconButton(
-            tooltip: 'Report Suspicious Activity',
+            tooltip: tr('trust_worker_verification.report_suspicious_activity'),
             icon: const Icon(Icons.report_problem_outlined, color: Colors.red),
             onPressed: _showReportDialog,
           )
@@ -135,9 +136,9 @@ class _TrustWorkerVerificationScreenState
           children: [
             const Icon(Icons.error_outline, size: 48, color: Colors.red),
             const SizedBox(height: 12),
-            Text('Error verifying professional: $_error'),
+            Text(tr('trust_worker_verification.error_verifying_professional', {'_error': _error})),
             const SizedBox(height: 12),
-            ElevatedButton(onPressed: _loadVerification, child: const Text('Retry')),
+            ElevatedButton(onPressed: _loadVerification, child: Text(tr('trust_worker_verification.retry'))),
           ],
         ),
       );
@@ -176,7 +177,7 @@ class _TrustWorkerVerificationScreenState
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Partner ID: $code',
+                  tr('trust_worker_verification.partner_id', {'code': code}),
                   style: const TextStyle(fontSize: 12, color: Colors.grey, fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
@@ -214,9 +215,9 @@ class _TrustWorkerVerificationScreenState
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     children: [
-                      Text('$rating ⭐', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text(tr('trust_worker_verification.fmt_rating', {'rating': rating}), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 2),
-                      const Text('Customer Rating', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      Text(tr('trust_worker_verification.customer_rating'), style: TextStyle(fontSize: 11, color: Colors.grey)),
                     ],
                   ),
                 ),
@@ -229,9 +230,9 @@ class _TrustWorkerVerificationScreenState
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     children: [
-                      Text('$reliability%', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.indigo)),
+                      Text(tr('trust_worker_verification.fmt_reliability', {'reliability': reliability}), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.indigo)),
                       const SizedBox(height: 2),
-                      const Text('Reliability Score', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      Text(tr('trust_worker_verification.reliability_score'), style: TextStyle(fontSize: 11, color: Colors.grey)),
                     ],
                   ),
                 ),
@@ -244,9 +245,9 @@ class _TrustWorkerVerificationScreenState
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     children: [
-                      Text('$totalJobs+', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
+                      Text(tr('trust_worker_verification.fmt_totaljobs', {'totalJobs': totalJobs}), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
                       const SizedBox(height: 2),
-                      const Text('Jobs Completed', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      Text(tr('trust_worker_verification.jobs_completed'), style: TextStyle(fontSize: 11, color: Colors.grey)),
                     ],
                   ),
                 ),
@@ -257,7 +258,7 @@ class _TrustWorkerVerificationScreenState
         const SizedBox(height: 16),
 
         // Verification Badges
-        const Text('Verified Trust Badges', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        Text(tr('trust_worker_verification.verified_trust_badges'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -272,7 +273,7 @@ class _TrustWorkerVerificationScreenState
         const SizedBox(height: 16),
 
         // Certified Skills
-        const Text('Certified Competencies', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        Text(tr('trust_worker_verification.certified_competencies'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -291,13 +292,13 @@ class _TrustWorkerVerificationScreenState
             color: Colors.grey.shade100,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: const Row(
+          child: Row(
             children: [
               Icon(Icons.lock_outline, size: 16, color: Colors.grey),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'FixKaro Privacy Guarantee: Partner sensitive documents and government identifiers are verified on-server and never transmitted across public networks.',
+                  tr('trust_worker_verification.fixkaro_privacy_guarantee_partner_sensitive'),
                   style: TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ),

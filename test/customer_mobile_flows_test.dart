@@ -115,7 +115,7 @@ void main() {
         tax: 49.0,
         totalPrice: 699.0,
         status: 'confirmed',
-        paymentStatus: 'FAILED',
+        paymentStatus: 'Payment Failed',
         createdAt: DateTime.now(),
       ),
     ];

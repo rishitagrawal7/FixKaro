@@ -1,7 +1,7 @@
 import { BookingStatus, PrismaClient } from '@prisma/client';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { reverseCouponForBooking } from '../controllers/coupon.controller.js';
-import { reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
+import { isUnacceptedOffer, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
 
 export const UNPAID_EXPIRY_LOCK_ID = 1001n;
 export const ASSIGNMENT_TIMEOUT_LOCK_ID = 1002n;
@@ -69,9 +69,9 @@ export async function runUnpaidBookingExpiryJob(
         booking.id,
         BookingStatus.PAYMENT_FAILED,
         undefined,
-        'UNPAID_EXPIRED'
+        'UNPAID_EXPIRED',
+        (tx) => reverseCouponForBooking(tx, booking.id)
       );
-      await reverseCouponForBooking(prisma, booking.id);
       expired++;
     } catch {
       // Skip bookings that transitioned concurrently
@@ -82,8 +82,9 @@ export async function runUnpaidBookingExpiryJob(
 }
 
 /**
- * Finds bookings stuck in ASSIGNING_WORKER / WORKER_ASSIGNED past `ASSIGNMENT_TIMEOUT_MINUTES`
- * (default 5) and re-dispatches them to the next eligible candidate.
+ * Finds bookings stuck in ASSIGNING_WORKER, or auto-assigned to a worker who has not accepted,
+ * past `ASSIGNMENT_TIMEOUT_MINUTES` (default 5) and re-dispatches them to the next eligible
+ * candidate. Jobs a worker accepted or an admin assigned are never taken away.
  */
 export async function runAssignmentTimeoutJob(
   prisma: PrismaClient
@@ -91,18 +92,35 @@ export async function runAssignmentTimeoutJob(
   const timeoutMinutes = Number(process.env.ASSIGNMENT_TIMEOUT_MINUTES ?? 5);
   const cutoff = new Date(Date.now() - timeoutMinutes * 60 * 1000);
 
+  // Only bookings recently offered to a worker can time out while ASSIGNED. Narrowing here keeps
+  // long-lived accepted jobs from filling the batch below.
+  const recentOffers = await prisma.auditLog.findMany({
+    where: {
+      action: { in: ['WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] },
+      entityId: { not: null },
+      createdAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    },
+    select: { entityId: true },
+    distinct: ['entityId'],
+  });
+  const offeredIds = recentOffers.map((o) => o.entityId).filter((id): id is string => Boolean(id));
+
   const timedOutBookings = await prisma.booking.findMany({
     where: {
-      status: { in: [BookingStatus.ASSIGNING_WORKER, BookingStatus.ASSIGNED] },
       updatedAt: { lt: cutoff },
+      OR: [
+        { status: BookingStatus.ASSIGNING_WORKER },
+        { status: BookingStatus.ASSIGNED, id: { in: offeredIds } },
+      ],
     },
-    select: { id: true },
+    select: { id: true, status: true },
     take: 50,
   });
 
   let reassigned = 0;
   for (const b of timedOutBookings) {
     try {
+      if (b.status === BookingStatus.ASSIGNED && !(await isUnacceptedOffer(prisma, b.id))) continue;
       const res = await reassignBookingToNextCandidate(prisma, b.id, 'ASSIGNMENT_TIMEOUT');
       if (res.matched) reassigned++;
     } catch {
@@ -132,7 +150,8 @@ export function startScheduledJobs(
       const timeout = await runWithAdvisoryLock(
         prisma,
         ASSIGNMENT_TIMEOUT_LOCK_ID,
-        runAssignmentTimeoutJob
+        // Lock tx is only a mutex: each booking commits in its own short transaction
+        () => runAssignmentTimeoutJob(prisma)
       );
       if (timeout.acquired && timeout.result && timeout.result.reassigned > 0) {
         logger?.info({ msg: 'Assignment timeout job completed', ...timeout.result });

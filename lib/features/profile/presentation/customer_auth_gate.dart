@@ -7,6 +7,7 @@ import '../../../core/network/auth_repository.dart';
 import '../data/profile_repository.dart';
 
 import 'customer_login_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DEV BYPASS — Only active in debug builds.
@@ -130,7 +131,7 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
       });
       _startCooldown();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('OTP sent successfully to your mobile number.')),
+        SnackBar(content: Text(tr('customer_auth_gate.otp_sent_successfully_to_your'))),
       );
     } catch (e) {
       if (!mounted) return;
@@ -213,7 +214,7 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
             TextField(
               controller: _phoneController,
               decoration: InputDecoration(
-                labelText: 'Mobile Number',
+                labelText: tr('customer_auth_gate.mobile_number'),
                 hintText: '98765 43210',
                 prefixText: '+91 ',
                 prefixIcon: const Icon(Icons.phone_outlined),
@@ -234,8 +235,8 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
               const SizedBox(height: 16),
               TextField(
                 controller: _otpController,
-                decoration: const InputDecoration(
-                  labelText: '6-Digit OTP',
+                decoration: InputDecoration(
+                  labelText: tr('customer_auth_gate.6_digit_otp'),
                   hintText: '123456',
                   prefixIcon: Icon(Icons.lock_outline_rounded),
                 ),

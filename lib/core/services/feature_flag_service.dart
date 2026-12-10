@@ -55,10 +55,9 @@ class FeatureFlagService extends ChangeNotifier {
     _loading = true;
     try {
       final response = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/config/flags');
-      if (response != null && response is Map<String, dynamic> && response['success'] == true) {
-        final List<dynamic> data = response['data'] as List<dynamic>;
+      if (response is List) {
         _flags.clear();
-        for (final raw in data) {
+        for (final raw in response) {
           final flag = FeatureFlag.fromJson(raw as Map<String, dynamic>);
           _flags[flag.key] = flag;
         }

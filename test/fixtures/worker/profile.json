@@ -1,0 +1,29 @@
+{
+  "success": true,
+  "data": {
+    "id": "f52ba20f-3d4c-425f-b867-026a86f16850",
+    "userId": "26f888d1-df29-4c76-978b-66bef0b39c2d",
+    "fullName": "Contract Worker 2",
+    "avatarUrl": null,
+    "dateOfBirth": null,
+    "gender": null,
+    "address": null,
+    "city": "Gwalior",
+    "pincode": null,
+    "selectedServices": [
+      "d7222ec2-fb02-4b7b-a9b8-fcc17373ab65"
+    ],
+    "verificationStatus": "VERIFIED",
+    "isOnline": true,
+    "ratingAvg": 0,
+    "totalJobs": 1,
+    "cashInHandPaise": 70682,
+    "cashLimitPaise": 500000,
+    "pendingJobCount": 0,
+    "unreadNotifCount": 0,
+    "monthEarnings": 528.8,
+    "serviceAreaCount": 1,
+    "createdAt": "2026-12-09T14:08:01.620Z",
+    "updatedAt": "2026-12-09T14:08:03.584Z"
+  }
+}

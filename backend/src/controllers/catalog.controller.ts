@@ -125,6 +125,24 @@ export async function getCategoriesHandler(request: FastifyRequest, reply: Fasti
   return reply.status(200).send(responseBody);
 }
 
+/** Admin-written service content, as lists. */
+function serviceContent(service: { inclusions: string | null; exclusions: string | null; visitingPolicy: string | null; faqsJson: string | null }) {
+  const lines = (text: string | null) => (text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  let faqs: { question: string; answer: string }[] = [];
+  try {
+    const parsed = JSON.parse(service.faqsJson ?? '[]');
+    if (Array.isArray(parsed)) {
+      faqs = parsed.filter((f: any) => typeof f?.question === 'string' && typeof f?.answer === 'string');
+    }
+  } catch { /* Badly formed FAQ text is simply not shown */ }
+  return {
+    inclusions: lines(service.inclusions),
+    exclusions: lines(service.exclusions),
+    visitingPolicy: service.visitingPolicy ?? null,
+    faqs
+  };
+}
+
 export async function getServicesHandler(request: FastifyRequest, reply: FastifyReply) {
   const parseResult = getServicesQuerySchema.safeParse(request.query);
   if (!parseResult.success) {
@@ -213,8 +231,7 @@ export async function getServicesHandler(request: FastifyRequest, reply: Fastify
       taxRatePercent: Number((s.taxRateBasisPoints / 100).toFixed(2)),
       durationMinutes: s.durationMinutes,
       imageUrl: s.imageUrl || null,
-      inclusions: s.inclusions || null,
-      rating: null
+      ...serviceContent(s)
     });
   }
 
@@ -323,26 +340,6 @@ export async function getServiceByIdHandler(request: FastifyRequest, reply: Fast
 
   const basePricePaiseNum = Number(service.basePricePaise);
 
-  const inclusions: string[] = service.inclusions
-    ? service.inclusions.split('\n').map((l: string) => l.trim()).filter(Boolean)
-    : [];
-  const exclusions: string[] = service.exclusions
-    ? service.exclusions.split('\n').map((l: string) => l.trim()).filter(Boolean)
-    : [];
-  const visitingPolicy: string | null = service.visitingPolicy ?? null;
-
-  let faqs: { question: string; answer: string }[] = [];
-  if (service.faqsJson) {
-    try {
-      const parsed = JSON.parse(service.faqsJson);
-      if (Array.isArray(parsed)) {
-        faqs = parsed.filter(
-          (item: any) => item && typeof item.question === 'string' && typeof item.answer === 'string'
-        );
-      }
-    } catch (_) {}
-  }
-
   return reply.status(200).send({
     success: true,
     data: {
@@ -355,10 +352,7 @@ export async function getServiceByIdHandler(request: FastifyRequest, reply: Fast
       basePriceRupees: Number((basePricePaiseNum / 100).toFixed(2)),
       taxRatePercent: Number((service.taxRateBasisPoints / 100).toFixed(2)),
       durationMinutes: service.durationMinutes,
-      inclusions,
-      exclusions,
-      visitingPolicy,
-      faqs,
+      ...serviceContent(service),
       reviews: []
     }
   });

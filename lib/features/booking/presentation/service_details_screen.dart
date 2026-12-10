@@ -1,5 +1,4 @@
 import '../../../core/services/analytics_service.dart';
-import '../../../core/services/app_config_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -16,6 +15,7 @@ import '../domain/pricing_engine.dart';
 
 import '../../profile/presentation/customer_auth_gate.dart';
 import 'select_address_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class ServiceDetailsScreen extends StatefulWidget {
   const ServiceDetailsScreen({
@@ -36,27 +36,13 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   bool _isLoading = true;
   String? _errorMessage;
 
-  String _selectedOption = 'Standard Service';
   int _quantity = 1;
   bool _isAddingToCart = false;
   bool _isNavigating = false;
 
   late PopularService _currentService;
 
-  List<String> get _availableOptions => [
-    'Standard Service',
-    'Express Service (+₹${AppConfigService.instance.expressSurcharge.toInt()})',
-    'Inspection & Consultation',
-  ];
-
-  /// Returns the unit price for the currently selected option.
-  double _computeUnitPrice() {
-    final base = PricingEngine.parsePriceString(_currentService.price);
-    if (_selectedOption.startsWith('Express Service')) {
-      return base + AppConfigService.instance.expressSurcharge;
-    }
-    return base; // Standard and Inspection use base price
-  }
+  double _computeUnitPrice() => PricingEngine.parsePriceString(_currentService.price);
 
   /// Formatted total price string for display in the bottom bar.
   String _formattedTotalPrice() {
@@ -143,7 +129,6 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
     try {
       final success = _cartRepository.addToCart(
         _currentService,
-        selectedOption: _selectedOption,
         quantity: _quantity,
         customUnitPrice: _computeUnitPrice(),
       );
@@ -156,10 +141,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text('${_currentService.name} added to cart!'),
+              content: Text(tr('service_details.added_to_cart', {'_currentService': _currentService.name})),
               duration: const Duration(seconds: 2),
               action: SnackBarAction(
-                label: 'View Cart',
+                label: tr('service_details.view_cart'),
                 textColor: FixKaroTheme.softFawn,
                 onPressed: () {
                   ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -172,8 +157,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
           );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Please wait a moment before adding again.'),
+          SnackBar(
+            content: Text(tr('service_details.please_wait_a_moment_before')),
             duration: Duration(seconds: 1),
           ),
         );
@@ -229,10 +214,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
             builder: (context, items, _) {
               final count = _cartRepository.totalItemCount;
               return IconButton(
-                tooltip: 'Cart ($count)',
+                tooltip: tr('service_details.cart', {'count': count}),
                 icon: Badge(
                   isLabelVisible: count > 0,
-                  label: Text('$count'),
+                  label: Text(tr('service_details.fmt_count', {'count': count})),
                   backgroundColor: FixKaroTheme.softFawn,
                   textColor: FixKaroDesignSystem.cardSurface,
                   child: const Icon(Icons.shopping_cart_outlined),
@@ -246,11 +231,11 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
             },
           ),
           IconButton(
-            tooltip: 'Share',
+            tooltip: tr('service_details.share'),
             icon: const Icon(Icons.share_outlined),
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Service link copied!')),
+                SnackBar(content: Text(tr('service_details.service_link_copied'))),
               );
             },
           ),
@@ -258,17 +243,17 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
       ),
       body: SafeArea(
         child: _isLoading
-            ? const FixKaroLoadingState(message: 'Fetching service details...')
+            ? FixKaroLoadingState(message: tr('service_details.fetching_service_details'))
             : _errorMessage != null
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: FixKaroEmptyState(
-                        title: 'Something went wrong',
+                        title: tr('service_details.something_went_wrong'),
                         description: _errorMessage!,
                         action: ElevatedButton(
                           onPressed: _loadDetails,
-                          child: const Text('Retry'),
+                          child: Text(tr('service_details.retry')),
                         ),
                       ),
                     ),
@@ -318,13 +303,13 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                             children: [
                                               Row(
                                                 children: [
-                                                  FixKaroStatusBadge(
-                                                    label:
-                                                        '${_currentService.rating.toStringAsFixed(1)} ★',
-                                                    color:
-                                                        FixKaroDesignSystem.warningAmber,
-                                                  ),
-                                                  const SizedBox(width: 8),
+                                                  if (_currentService.rating > 0) ...[
+                                                    FixKaroStatusBadge(
+                                                      label: tr('service_details.fmt_rating', {'rating': _currentService.rating.toStringAsFixed(1)}),
+                                                      color: FixKaroDesignSystem.warningAmber,
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                  ],
                                                   FixKaroStatusBadge(
                                                     label:
                                                         _currentService.duration,
@@ -363,47 +348,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          'Select Service Option',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleLarge,
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          children: _availableOptions.map((opt) {
-                                            final isSelected =
-                                                opt == _selectedOption;
-                                            return ChoiceChip(
-                                              label: Text(opt),
-                                              selected: isSelected,
-                                              selectedColor: FixKaroTheme.softFawn,
-                                              labelStyle: TextStyle(
-                                                color: isSelected
-                                                    ? FixKaroDesignSystem
-                                                        .cardSurface
-                                                    : FixKaroTheme.carbonBlack,
-                                                fontWeight: isSelected
-                                                    ? FontWeight.bold
-                                                    : FontWeight.normal,
-                                              ),
-                                              onSelected: (selected) {
-                                                if (selected) {
-                                                  setState(() {
-                                                    _selectedOption = opt;
-                                                  });
-                                                }
-                                              },
-                                            );
-                                          }).toList(),
-                                        ),
-                                        const SizedBox(height: 16),
                                         Row(
                                           children: [
                                             Text(
-                                              'Quantity:',
+                                              tr('service_details.quantity'),
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .titleMedium,
@@ -431,7 +379,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                                     padding: const EdgeInsets
                                                         .symmetric(horizontal: 12),
                                                     child: Text(
-                                                      '$_quantity',
+                                                      tr('service_details.fmt_quantity', {'_quantity': _quantity}),
                                                       style: Theme.of(context)
                                                           .textTheme
                                                           .titleMedium
@@ -444,7 +392,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                                   IconButton(
                                                     icon: const Icon(
                                                         Icons.add_rounded),
-                                                    onPressed: _quantity < 99
+                                                    onPressed: _quantity < CartRepository.maxQuantity
                                                         ? () => setState(() {
                                                               _quantity++;
                                                             })
@@ -470,7 +418,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'What\'s Included',
+                                            tr('service_details.what_s_included'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge,
@@ -518,7 +466,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'What\'s Excluded',
+                                            tr('service_details.what_s_excluded'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge,
@@ -566,7 +514,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Visiting & Extra Charge Policy',
+                                            tr('service_details.visiting_extra_charge_policy'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge,
@@ -606,7 +554,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Frequently Asked Questions',
+                                            tr('service_details.frequently_asked_questions'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge,
@@ -647,7 +595,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Customer Reviews',
+                                            tr('service_details.customer_reviews'),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleLarge,
@@ -662,7 +610,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                                   Row(
                                                     children: [
                                                       Text(
-                                                        '${rev['score'] ?? 5} ★',
+                                                        tr('service_details.fmt_rev', {'rev': rev['score'] ?? 5}),
                                                         style: const TextStyle(
                                                           color: FixKaroDesignSystem.warningAmber,
                                                           fontWeight: FontWeight.bold,
@@ -699,7 +647,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          'FixKaro Promise & Warranty',
+                                          tr('service_details.fixkaro_promise_warranty'),
                                           style: Theme.of(context)
                                               .textTheme
                                               .titleLarge,
@@ -797,7 +745,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Price (×$_quantity)',
+                                            tr('service_details.price', {'_quantity': _quantity}),
                                             style: Theme.of(context).textTheme.bodyMedium,
                                           ),
                                           Text(
@@ -830,23 +778,12 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                               final authed = await ensureCustomerAuthenticated(context);
                                               if (!authed || !context.mounted) return;
 
-                                              final unitPrice = _computeUnitPrice();
-                                              final configuredPrice = _quantity > 1
-                                                  ? '₹${(unitPrice * _quantity).toStringAsFixed(0)}'
-                                                  : '₹${unitPrice.toStringAsFixed(0)}';
-                                              final configuredName = _selectedOption != 'Standard Service'
-                                                  ? '${_currentService.name} ($_selectedOption)'
-                                                  : _currentService.name;
-                                              final serviceToBook = _currentService.copyWith(
-                                                price: configuredPrice,
-                                                name: configuredName,
-                                              );
-
                                               if (!context.mounted) return;
                                               await Navigator.of(context).push(
                                                 MaterialPageRoute(
                                                   builder: (_) => SelectAddressScreen(
-                                                    service: serviceToBook,
+                                                    service: _currentService,
+                                                    quantity: _quantity,
                                                   ),
                                                 ),
                                               );
@@ -860,7 +797,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                       Icons.flash_on_rounded,
                                       size: 18,
                                     ),
-                                    label: const Text('Book Now'),
+                                    label: Text(tr('service_details.book_now')),
                                   ),
                                 ),
                               ],

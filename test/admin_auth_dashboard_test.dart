@@ -246,7 +246,8 @@ void main() {
     expect(repo.currentAdminNotifier.value, isNull);
     expect(find.byKey(const Key('admin_phone_field')), findsOneWidget);
     expect(find.text('FixKaro Operations'), findsOneWidget);
-    expect(find.text('Send One-Time Password'), findsOneWidget);
+    expect(find.byKey(const Key('admin_password_field')), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
   });
 
   testWidgets('AdminShell renders AdminLoginView directly when initially unauthenticated', (tester) async {

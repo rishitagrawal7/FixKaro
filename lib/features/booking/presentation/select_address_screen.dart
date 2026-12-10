@@ -10,14 +10,17 @@ import '../domain/booking_model.dart';
 import '../../profile/presentation/customer_auth_gate.dart';
 import 'address_form_sheet.dart';
 import 'select_schedule_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class SelectAddressScreen extends StatefulWidget {
   const SelectAddressScreen({
     super.key,
     required this.service,
+    this.quantity = 1,
   });
 
   final PopularService service;
+  final int quantity;
 
   @override
   State<SelectAddressScreen> createState() => _SelectAddressScreenState();
@@ -174,7 +177,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select Service Address'),
+        title: Text(tr('select_address.select_service_address')),
       ),
       body: SafeArea(
         child: Column(
@@ -194,19 +197,19 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Who is this booking for?',
+                                tr('select_address.who_is_this_booking_for'),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Specify whether you are booking for yourself or family/friends.',
+                                tr('select_address.specify_whether_you_are_booking'),
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
                               const SizedBox(height: 12),
                               Row(
                                 children: [
                                   ChoiceChip(
-                                    label: const Text('Myself'),
+                                    label: Text(tr('select_address.myself')),
                                     selected: _isForSelf,
                                     selectedColor: FixKaroDesignSystem.heroSurface,
                                     onSelected: (val) {
@@ -215,7 +218,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   ),
                                   const SizedBox(width: 10),
                                   ChoiceChip(
-                                    label: const Text('Someone Else'),
+                                    label: Text(tr('select_address.someone_else')),
                                     selected: !_isForSelf,
                                     selectedColor: FixKaroDesignSystem.heroSurface,
                                     onSelected: (val) {
@@ -228,9 +231,9 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 const SizedBox(height: 14),
                                 TextField(
                                   controller: _recipientNameController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Recipient Full Name *',
-                                    hintText: 'e.g. Kamala Devi',
+                                  decoration: InputDecoration(
+                                    labelText: tr('select_address.recipient_full_name'),
+                                    hintText: tr('select_address.e_g_kamala_devi'),
                                     prefixIcon: Icon(
                                       Icons.person_outline,
                                       color: FixKaroTheme.softFawn,
@@ -247,8 +250,8 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                     FilteringTextInputFormatter.digitsOnly,
                                     LengthLimitingTextInputFormatter(10),
                                   ],
-                                  decoration: const InputDecoration(
-                                    labelText: 'Recipient Mobile Number *',
+                                  decoration: InputDecoration(
+                                    labelText: tr('select_address.recipient_mobile_number'),
                                     hintText: '98765 00000',
                                     prefixText: '+91 ',
                                     prefixIcon: Icon(
@@ -259,7 +262,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
-                                  'Relationship',
+                                  tr('select_address.relationship'),
                                   style: Theme.of(context).textTheme.labelLarge,
                                 ),
                                 const SizedBox(height: 6),
@@ -294,8 +297,8 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   TextField(
                                     controller: _customRelationshipController,
                                     decoration: InputDecoration(
-                                      labelText: 'Specify Relationship *',
-                                      hintText: 'e.g. Brother, Sister, Colleague',
+                                      labelText: tr('select_address.specify_relationship'),
+                                      hintText: tr('select_address.e_g_brother_sister_colleague'),
                                       prefixIcon:
                                           const Icon(Icons.edit_outlined),
                                       errorText: _customRelationshipError,
@@ -319,26 +322,26 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                'Your Saved Addresses',
+                                tr('select_address.your_saved_addresses'),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                             ),
                             TextButton.icon(
                               onPressed: _showAddAddressModal,
                               icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('Add New'),
+                              label: Text(tr('select_address.add_new')),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
                         if (_addresses.isEmpty)
                           FixKaroEmptyState(
-                            title: 'No addresses saved',
+                            title: tr('select_address.no_addresses_saved'),
                             description:
                                 'Please add an address where the service needs to be delivered.',
                             action: ElevatedButton(
                               onPressed: _showAddAddressModal,
-                              child: const Text('Add Address'),
+                              child: Text(tr('select_address.add_address')),
                             ),
                           )
                         else
@@ -409,8 +412,8 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                                   ),
                                                   if (address.isDefault) ...[
                                                     const SizedBox(width: 8),
-                                                    const FixKaroStatusBadge(
-                                                      label: 'Default',
+                                                    FixKaroStatusBadge(
+                                                      label: tr('select_address.default'),
                                                       color:
                                                           FixKaroTheme.softFawn,
                                                     ),
@@ -440,34 +443,34 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                                       }
                                                     },
                                                     itemBuilder: (context) => [
-                                                      const PopupMenuItem(
+                                                      PopupMenuItem(
                                                         value: 'edit',
                                                         child: Row(
                                                           children: [
                                                             Icon(Icons.edit_outlined, size: 18),
                                                             SizedBox(width: 8),
-                                                            Text('Edit'),
+                                                            Text(tr('select_address.edit')),
                                                           ],
                                                         ),
                                                       ),
                                                       if (!address.isDefault)
-                                                        const PopupMenuItem(
+                                                        PopupMenuItem(
                                                           value: 'default',
                                                           child: Row(
                                                             children: [
                                                               Icon(Icons.star_outline_rounded, size: 18),
                                                               SizedBox(width: 8),
-                                                              Text('Set as Default'),
+                                                              Text(tr('select_address.set_as_default')),
                                                             ],
                                                           ),
                                                         ),
-                                                      const PopupMenuItem(
+                                                      PopupMenuItem(
                                                         value: 'delete',
                                                         child: Row(
                                                           children: [
                                                             Icon(Icons.delete_outline, size: 18, color: FixKaroDesignSystem.errorRose),
                                                             SizedBox(width: 8),
-                                                            Text('Delete', style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+                                                            Text(tr('select_address.delete'), style: TextStyle(color: FixKaroDesignSystem.errorRose)),
                                                           ],
                                                         ),
                                                       ),
@@ -551,7 +554,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 child: TextButton.icon(
                                   onPressed: () => _showAddAddressModal(),
                                   icon: const Icon(Icons.add_location_alt_outlined, size: 14),
-                                  label: const Text('Add Serviceable Address',
+                                  label: Text(tr('select_address.add_serviceable_address'),
                                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                                   style: TextButton.styleFrom(
                                     foregroundColor: FixKaroTheme.carbonBlack,
@@ -602,8 +605,8 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
 
                                 if (name.isEmpty) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Please enter recipient full name.'),
+                                    SnackBar(
+                                      content: Text(tr('select_address.please_enter_recipient_full_name')),
                                     ),
                                   );
                                   return;
@@ -611,9 +614,9 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
 
                                 if (phone.length != 10) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
+                                    SnackBar(
                                       content: Text(
-                                        'Please enter a valid 10-digit mobile number for recipient.',
+                                        tr('select_address.please_enter_a_valid_10'),
                                       ),
                                     ),
                                   );
@@ -634,9 +637,9 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
 
                               if (_selectedAddress!.id.isEmpty) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
+                                  SnackBar(
                                     content: Text(
-                                      'Selected address has not been saved to the server yet. Please add or select an address while connected.',
+                                      tr('select_address.selected_address_has_not_been'),
                                     ),
                                     backgroundColor: Colors.orange,
                                   ),
@@ -651,6 +654,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   MaterialPageRoute(
                                     builder: (_) => SelectScheduleScreen(
                                       service: widget.service,
+                                      quantity: widget.quantity,
                                       address: _selectedAddress!,
                                       recipient: recipient,
                                     ),

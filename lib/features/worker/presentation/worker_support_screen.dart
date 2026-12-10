@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/config/support_config.dart';
@@ -7,6 +6,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerSupportScreen extends StatefulWidget {
   const WorkerSupportScreen({super.key});
@@ -71,18 +71,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
             });
 
             try {
-              final workerId = _repository.profileNotifier.value.id.isNotEmpty
-                  ? _repository.profileNotifier.value.id
-                  : 'worker';
-              final storageRef = FirebaseStorage.instance
-                  .ref()
-                  .child('support-tickets')
-                  .child(workerId)
-                  .child('${DateTime.now().millisecondsSinceEpoch}.jpg');
-
-              final uploadTask = storageRef.putFile(File(file.path));
-              await uploadTask;
-              final url = await storageRef.getDownloadURL();
+              final url = await _repository.api.uploadFile('support', await file.readAsBytes());
               setSheetState(() {
                 uploadedPhotoUrls.add(url);
                 isUploadingPhoto = false;
@@ -91,7 +80,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
               setSheetState(() {
                 pickedPhotos.removeLast();
                 isUploadingPhoto = false;
-                uploadError = 'Photo upload failed. Please retry.';
+                uploadError = tr('worker.support.photo_upload_failed_please');
               });
             }
           }
@@ -105,7 +94,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                   children: [
                     ListTile(
                       leading: const Icon(Icons.camera_alt_rounded),
-                      title: const Text('Take Photo'),
+                      title: Text(tr('worker.common.take_photo')),
                       onTap: () {
                         Navigator.pop(ctx);
                         pickAndUpload(ImageSource.camera);
@@ -113,7 +102,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                     ),
                     ListTile(
                       leading: const Icon(Icons.photo_library_rounded),
-                      title: const Text('Choose from Gallery'),
+                      title: Text(tr('worker.common.choose_from_gallery')),
                       onTap: () {
                         Navigator.pop(ctx);
                         pickAndUpload(ImageSource.gallery);
@@ -138,63 +127,63 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Raise Support Ticket',
+                    tr('worker.support.raise_support_ticket'),
                     style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<String>(
                     initialValue: category,
-                    decoration: const InputDecoration(labelText: 'Issue Category'),
-                    items: const [
-                      DropdownMenuItem(value: 'JOB_PAYMENT', child: Text('Payment & Payouts')),
-                      DropdownMenuItem(value: 'DISPATCH_ASSIGNMENT', child: Text('Dispatch & Reassignment')),
-                      DropdownMenuItem(value: 'CUSTOMER_DISPUTE', child: Text('Customer Behavior / Dispute')),
-                      DropdownMenuItem(value: 'TECHNICAL_APP', child: Text('App Issue / Bug')),
-                      DropdownMenuItem(value: 'KYC_ACCOUNT', child: Text('KYC / Account Verification')),
+                    decoration: InputDecoration(labelText: tr('worker.support.issue_category')),
+                    items: [
+                      DropdownMenuItem(value: 'JOB_PAYMENT', child: Text(tr('worker.support.payment_payouts'))),
+                      DropdownMenuItem(value: 'DISPATCH_ASSIGNMENT', child: Text(tr('worker.support.dispatch_reassignment'))),
+                      DropdownMenuItem(value: 'CUSTOMER_DISPUTE', child: Text(tr('worker.support.customer_behavior_dispute'))),
+                      DropdownMenuItem(value: 'TECHNICAL_APP', child: Text(tr('worker.support.app_issue_bug'))),
+                      DropdownMenuItem(value: 'KYC_ACCOUNT', child: Text(tr('worker.support.kyc_account_verification'))),
                     ],
                     onChanged: (val) => setSheetState(() => category = val ?? 'JOB_PAYMENT'),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     initialValue: priority,
-                    decoration: const InputDecoration(labelText: 'Priority'),
-                    items: const [
-                      DropdownMenuItem(value: 'LOW', child: Text('Low')),
-                      DropdownMenuItem(value: 'MEDIUM', child: Text('Medium')),
-                      DropdownMenuItem(value: 'HIGH', child: Text('High (Urgent)')),
+                    decoration: InputDecoration(labelText: tr('worker.support.priority')),
+                    items: [
+                      DropdownMenuItem(value: 'LOW', child: Text(tr('worker.support.low'))),
+                      DropdownMenuItem(value: 'MEDIUM', child: Text(tr('worker.support.medium'))),
+                      DropdownMenuItem(value: 'HIGH', child: Text(tr('worker.support.high_urgent'))),
                     ],
                     onChanged: (val) => setSheetState(() => priority = val ?? 'MEDIUM'),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: bookingIdController,
-                    decoration: const InputDecoration(
-                      labelText: 'Related Job Reference (Optional)',
-                      hintText: 'e.g. TSK-1002 or Booking ID',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.support.related_job_reference_optional'),
+                      hintText: tr('worker.support.e_g_tsk_1002'),
                     ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: subjectController,
-                    decoration: const InputDecoration(
-                      labelText: 'Subject',
-                      hintText: 'Brief summary of the issue',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.support.subject'),
+                      hintText: tr('worker.support.brief_summary_of_the'),
                     ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: descController,
                     maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Description',
-                      hintText: 'Detailed explanation of the issue or concern',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.support.description'),
+                      hintText: tr('worker.support.detailed_explanation_of_the'),
                     ),
                   ),
                   const SizedBox(height: 14),
 
                   // Attachments Section
                   Text(
-                    'Attachments (Optional)',
+                    tr('worker.support.attachments_optional'),
                     style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
@@ -284,8 +273,8 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                         icon: const Icon(Icons.attach_file_rounded, size: 16),
                         label: Text(
                           pickedPhotos.length >= 3
-                              ? 'Max 3 photos attached'
-                              : 'Attach Photo (${pickedPhotos.length}/3)',
+                              ? tr('worker.support.max_3_photos_attached')
+                              : tr('worker.support.attach_photo_pickedphotos_3', {'pickedPhotos': pickedPhotos.length}),
                         ),
                         onPressed: (isUploadingPhoto || pickedPhotos.length >= 3)
                             ? null
@@ -299,7 +288,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                         const SizedBox(width: 6),
-                        const Text('Uploading...', style: TextStyle(fontSize: 12)),
+                        Text(tr('worker.common.uploading'), style: TextStyle(fontSize: 12)),
                       ],
                     ],
                   ),
@@ -341,7 +330,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                               height: 20,
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                             )
-                          : const Text('Submit Ticket'),
+                          : Text(tr('worker.support.submit_ticket')),
                     ),
                   ),
                 ],
@@ -355,10 +344,10 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
 
   Widget _buildQuickHelpAndFaqSection(BuildContext context) {
     final faqs = [
-      ('When will I receive my payout?', 'Payouts are processed within 24–48 hours to your verified UPI or bank account.'),
-      ('How do I settle Cash-in-Hand?', 'Use the UPI QR or bank transfer instructions in Earnings > Cash-in-Hand.'),
-      ('What if the customer is not reachable?', 'Wait at the location, log call attempts, and submit a Customer No-Show report.'),
-      ('Why is my KYC pending or rejected?', 'Check KYC Status under Profile to see the exact rejection reason and re-upload.'),
+      (tr('worker.support.when_will_i_receive'), tr('worker.support.payouts_are_processed_within')),
+      (tr('worker.support.how_do_i_settle'), tr('worker.support.use_the_upi_qr')),
+      (tr('worker.support.what_if_the_customer'), tr('worker.support.wait_at_the_location')),
+      (tr('worker.support.why_is_my_kyc'), tr('worker.support.check_kyc_status_under')),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,7 +357,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Partner Helpline', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              Text(tr('worker.support.partner_helpline'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
               const SizedBox(height: 4),
               const Text(SupportConfig.supportHours, style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
               const SizedBox(height: 12),
@@ -377,7 +366,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.call_rounded, size: 18),
-                      label: const Text('Call Helpline'),
+                      label: Text(tr('worker.support.call_helpline')),
                       onPressed: SupportService.launchCall,
                     ),
                   ),
@@ -385,7 +374,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                   Expanded(
                     child: ElevatedButton.icon(
                       icon: const Icon(Icons.chat_rounded, size: 18),
-                      label: const Text('WhatsApp'),
+                      label: Text(tr('worker.support.whatsapp')),
                       onPressed: SupportService.launchWhatsapp,
                     ),
                   ),
@@ -395,7 +384,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        Text('Frequently Asked Questions', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+        Text(tr('worker.support.frequently_asked_questions'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         ...faqs.map((faq) => Card(
           margin: const EdgeInsets.only(bottom: 6),
@@ -416,10 +405,10 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Support Tickets', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(tr('worker.support.support_tickets'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
             TextButton.icon(
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('New Ticket'),
+              label: Text(tr('worker.support.new_ticket')),
               onPressed: _showCreateTicketSheet,
             ),
           ],
@@ -433,7 +422,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Partner Support & Helpdesk'),
+        title: Text(tr('worker.support.partner_support_helpdesk')),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_comment_rounded),
@@ -452,14 +441,14 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Column(
                       children: [
-                        const FixKaroEmptyState(
-                          title: 'No support tickets',
-                          description: 'Need assistance with a job, customer dispute, or payout? Raise a ticket and our operations team will help.',
+                        FixKaroEmptyState(
+                          title: tr('worker.support.no_support_tickets'),
+                          description: tr('worker.support.need_assistance_with_a'),
                         ),
                         const SizedBox(height: 12),
                         ElevatedButton.icon(
                           icon: const Icon(Icons.add_rounded),
-                          label: const Text('Raise a Support Ticket'),
+                          label: Text(tr('worker.support.raise_a_support_ticket')),
                           onPressed: _showCreateTicketSheet,
                         ),
                       ],
@@ -494,7 +483,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                           ),
                         ),
                         title: Text(t['subject'] ?? 'Support Ticket', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('${t['category'] ?? 'General'} • Status: $status'),
+                        subtitle: Text(tr('worker.support.category_status', {'category': t['category'] ?? 'General', 'status': status})),
                         trailing: const Icon(Icons.chevron_right_rounded),
                       ),
                     );
@@ -579,7 +568,7 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Category: ${widget.ticket['category'] ?? 'General'}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(tr('worker.support.category_value', {'category': widget.ticket['category'] ?? 'General'}), style: const TextStyle(fontWeight: FontWeight.w600)),
                     Chip(label: Text(status, style: const TextStyle(fontSize: 11))),
                   ],
                 ),
@@ -595,9 +584,9 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _messages.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Text(
-                          'No response messages yet.\nSupport team will review your inquiry.',
+                          tr('worker.support.no_response_messages_yet'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: FixKaroTheme.mutedText),
                         ),
@@ -623,7 +612,7 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    isStaff ? 'FixKaro Support Staff' : 'You',
+                                    isStaff ? tr('worker.support.fixkaro_support_staff') : tr('worker.support.you'),
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11,
@@ -651,8 +640,8 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
                   Expanded(
                     child: TextField(
                       controller: _msgController,
-                      decoration: const InputDecoration(
-                        hintText: 'Type response to support...',
+                      decoration: InputDecoration(
+                        hintText: tr('worker.support.type_response_to_support'),
                         contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       ),
                       onSubmitted: (_) => _sendMessage(),

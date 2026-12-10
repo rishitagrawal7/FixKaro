@@ -30,11 +30,9 @@ class PdfReceiptService {
 
     contentStream.writeln('/F1 10 Tf');
     contentStream.writeln('0 -18 Td');
-    contentStream.writeln('(GST Tax Invoice & Official Service Receipt) Tj');
+    contentStream.writeln('(Service Receipt) Tj');
 
     contentStream.writeln('/F1 9 Tf');
-    contentStream.writeln('0 -14 Td');
-    contentStream.writeln('(CIN: U74999DL2024PTC123456 | GSTIN: 07AAAAA0000A1Z5 | Support: 1800-349-5276) Tj');
 
     // Horizontal Rule
     contentStream.writeln('0 -14 Td');
@@ -47,8 +45,8 @@ class PdfReceiptService {
 
     contentStream.writeln('/F1 9 Tf');
     contentStream.writeln('0 -16 Td');
-    final sanitizedId = booking.id.replaceAll('(', '[').replaceAll(')', ']');
-    contentStream.writeln('(Booking ID: $sanitizedId) Tj');
+    final sanitizedId = booking.displayReference.replaceAll('(', '[').replaceAll(')', ']');
+    contentStream.writeln('(Booking: $sanitizedId) Tj');
 
     contentStream.writeln('0 -14 Td');
     final sanitizedDate = '${booking.formattedDate} (${booking.timeSlot})'.replaceAll('(', '[').replaceAll(')', ']');
@@ -72,22 +70,22 @@ class PdfReceiptService {
     contentStream.writeln('/F1 9 Tf');
     contentStream.writeln('0 -16 Td');
     final sanitizedServiceName = booking.service.name.replaceAll('(', '[').replaceAll(')', ']');
-    contentStream.writeln('(1. Service: $sanitizedServiceName: Rs. ${booking.basePrice.toStringAsFixed(2)}) Tj');
+    contentStream.writeln('(Service: $sanitizedServiceName: Rs. ${booking.basePrice.toStringAsFixed(2)}) Tj');
 
-    contentStream.writeln('0 -14 Td');
-    contentStream.writeln('(2. Platform & Standard Inspection Fee: Rs. ${booking.serviceFee.toStringAsFixed(2)}) Tj');
-
-    if (booking.discountAmount > 0) {
+    for (final (label, amount) in [
+      ('Express fee', booking.expressFee),
+      ('Discount', -booking.discountAmount),
+      ('Taxes & GST', booking.tax),
+      ('Extra work', booking.extraWork),
+    ]) {
+      if (amount == 0) continue;
       contentStream.writeln('0 -14 Td');
-      contentStream.writeln('(3. Applied Discount: -Rs. ${booking.discountAmount.toStringAsFixed(2)}) Tj');
+      contentStream.writeln('($label: ${amount < 0 ? '-' : ''}Rs. ${amount.abs().toStringAsFixed(2)}) Tj');
     }
-
-    contentStream.writeln('0 -14 Td');
-    contentStream.writeln('(4. Taxes & GST [5%]: Rs. ${booking.tax.toStringAsFixed(2)}) Tj');
 
     contentStream.writeln('0 -18 Td');
     contentStream.writeln('/F2 13 Tf');
-    contentStream.writeln('(Total Paid: Rs. ${booking.totalPrice.toStringAsFixed(2)}) Tj');
+    contentStream.writeln('(Total: Rs. ${booking.totalPrice.toStringAsFixed(2)}) Tj');
 
     // Policy & Warranty Note
     contentStream.writeln('0 -24 Td');

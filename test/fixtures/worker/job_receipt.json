@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "data": {
+    "receiptNumber": "RCP-FXK-2026-913086",
+    "bookingId": "1c598129-34c6-4a0f-a22f-1dbbc2bf1d64",
+    "serviceTitle": "Wk Tap Repair 1796825280824",
+    "completedAt": "2026-12-09T14:08:03.539Z",
+    "workerName": "Contract Worker 2",
+    "customerMaskedName": "Asha",
+    "maskedAddress": "Phool Bagh, Gwalior",
+    "itemizedBreakdown": {
+      "grossTotal": 706.82,
+      "discountApplied": 0,
+      "taxes": 107.82,
+      "platformFee": 70.2,
+      "partnerShare": 528.8
+    }
+  }
+}

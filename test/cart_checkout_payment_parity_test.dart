@@ -15,6 +15,8 @@ import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 import 'package:fixkaro_app/features/booking/domain/pricing_engine.dart';
 import 'package:fixkaro_app/features/cart/domain/cart_item.dart';
 
+import 'support/fake_server.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -277,7 +279,7 @@ void main() {
       expect(repoBreakdown.tax, equals(directBreakdown.tax));
     });
 
-    test('Platform fee is always ₹49 regardless of service count', () {
+    test('There is no hidden platform fee, whatever the service count', () {
       final single = PricingEngine.calculateForItems(
         [(itemTotal: 299.0)],
       );
@@ -285,13 +287,13 @@ void main() {
         [(itemTotal: 299.0), (itemTotal: 399.0), (itemTotal: 199.0)],
       );
 
-      expect(single.serviceFee, equals(49.0));
-      expect(multi.serviceFee, equals(49.0),
+      expect(single.serviceFee, equals(0));
+      expect(multi.serviceFee, equals(0),
           reason: 'Platform fee must remain flat ₹49 for multi-service carts');
     });
 
     group('Task 10 - Interactive Coupon Bottom Sheet & Modal Tests', () {
-      testWidgets('CheckoutScreen displays View Offers CTA and applies FIXKARO50 via Offers Modal', (tester) async {
+      testWidgets('CheckoutScreen displays View Offers CTA and applies FIXKARO50 via Offers Modal', (tester) => withServer(testCouponAnswers, () async {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 2.0;
         addTearDown(() {
@@ -333,10 +335,10 @@ void main() {
         // Verify modal closed and coupon applied
         expect(find.byType(CustomerWebOffersModal), findsNothing);
         expect(find.text('FIXKARO50'), findsOneWidget);
-        expect(find.textContaining('Coupon FIXKARO50 applied!'), findsOneWidget);
-      });
+        expect(find.textContaining('FIXKARO50 applied'), findsOneWidget);
+      }));
 
-      testWidgets('BookingSummaryScreen displays View Offers CTA and applies FIXKARO50', (tester) async {
+      testWidgets('BookingSummaryScreen displays View Offers CTA and applies FIXKARO50', (tester) => withServer(testCouponAnswers, () async {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 2.0;
         addTearDown(() {
@@ -377,7 +379,7 @@ void main() {
         // Verify applied state
         expect(find.byType(CustomerWebOffersModal), findsNothing);
         expect(find.textContaining('FIXKARO50 applied'), findsOneWidget);
-      });
+      }));
     });
   });
 

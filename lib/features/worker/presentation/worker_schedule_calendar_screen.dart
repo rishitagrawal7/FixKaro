@@ -2,6 +2,7 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerScheduleCalendarScreen extends StatefulWidget {
   const WorkerScheduleCalendarScreen({super.key});
@@ -67,16 +68,16 @@ class _WorkerScheduleCalendarScreenState
       });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Weekly working schedule updated successfully.'),
+        SnackBar(
+          content: Text(tr('worker.schedule_calendar.weekly_working_schedule_updated')),
           backgroundColor: FixKaroDesignSystem.successGreen,
         ),
       );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to update schedule. Please retry.'),
+          SnackBar(
+            content: Text(tr('worker.schedule_calendar.failed_to_update_schedule')),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );
@@ -108,7 +109,7 @@ class _WorkerScheduleCalendarScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Working Schedule & Availability'),
+        title: Text(tr('worker.schedule_calendar.working_schedule_availability')),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -123,7 +124,7 @@ class _WorkerScheduleCalendarScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Daily Working Hours',
+                          tr('worker.schedule_calendar.daily_working_hours'),
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 12),
@@ -132,7 +133,7 @@ class _WorkerScheduleCalendarScreenState
                             Expanded(
                               child: OutlinedButton.icon(
                                 icon: const Icon(Icons.access_time_rounded, size: 18),
-                                label: Text('Start: ${_startTime.format(context)}'),
+                                label: Text(tr('worker.schedule_calendar.start_context', {'context': _startTime.format(context)})),
                                 onPressed: () => _pickTime(true),
                               ),
                             ),
@@ -140,7 +141,7 @@ class _WorkerScheduleCalendarScreenState
                             Expanded(
                               child: OutlinedButton.icon(
                                 icon: const Icon(Icons.access_time_filled_rounded, size: 18),
-                                label: Text('End: ${_endTime.format(context)}'),
+                                label: Text(tr('worker.schedule_calendar.end_context', {'context': _endTime.format(context)})),
                                 onPressed: () => _pickTime(false),
                               ),
                             ),
@@ -156,7 +157,7 @@ class _WorkerScheduleCalendarScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Working Days',
+                          tr('worker.schedule_calendar.working_days'),
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 8),
@@ -176,7 +177,7 @@ class _WorkerScheduleCalendarScreenState
                   const SizedBox(height: 24),
                   ElevatedButton(
                     onPressed: _saveSchedule,
-                    child: const Text('Save Working Schedule'),
+                    child: Text(tr('worker.schedule_calendar.save_working_schedule')),
                   ),
                 ],
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
 
 import 'package:fixkaro_app/core/services/storage_service.dart';
 import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
@@ -43,12 +44,12 @@ void main() {
     }
 
     group('Auth', () {
-      test('verifyOtp with mock OTP sets isLoggedIn to true', () async {
+      test('verifyOtp never signs in without the server', () async {
         await repo.requestOtp('9876512345');
         final result =
             await repo.verifyOtp(phone: '9876512345', otp: '123456');
-        expect(result, isTrue);
-        expect(repo.isLoggedInNotifier.value, isTrue);
+        expect(result, isFalse);
+        expect(repo.isLoggedInNotifier.value, isFalse);
       });
 
       test('verifyOtp rejects invalid OTP', () async {
@@ -59,8 +60,8 @@ void main() {
       });
 
       test('logout sets isLoggedIn to false', () async {
-        await repo.requestOtp('9876512345');
-        await repo.verifyOtp(phone: '9876512345', otp: '123456');
+        await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'worker-token');
+        repo.isLoggedInNotifier.value = true;
         await repo.logout();
         expect(repo.isLoggedInNotifier.value, isFalse);
       });
@@ -203,6 +204,7 @@ void main() {
           'status': 'ASSIGNED',
           'scheduledStartTime': '2026-08-22T10:00:00.000Z',
           'totalAmountPaise': 45000,
+          'estimatedEarningsPaise': 36000,
           'address': {
             'houseFlat': 'Flat 101',
             'streetArea': 'Sector 15',
@@ -227,7 +229,8 @@ void main() {
         expect(task.status, equals(WorkerTaskStatus.accepted));
         expect(task.title, equals('Tap Replacement'));
         expect(task.category, equals('Plumbing'));
-        expect(task.estimatedEarnings, equals(450.0));
+        // The worker's share, not the customer's bill
+        expect(task.estimatedEarnings, equals(360.0));
         expect(task.city, equals('Noida'));
         expect(task.pincode, equals('201301'));
       });

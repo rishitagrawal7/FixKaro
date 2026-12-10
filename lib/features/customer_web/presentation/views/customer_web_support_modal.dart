@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../../core/config/support_config.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../data/support_repository.dart';
 import '../widgets/dimensional_3d_card.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebSupportModal extends StatefulWidget {
   const CustomerWebSupportModal({super.key});
@@ -65,7 +68,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
 
     if (subject.isEmpty || desc.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a ticket subject and description.')),
+        SnackBar(content: Text(tr('web.support.please_enter_a_ticket_subject'))),
       );
       return;
     }
@@ -92,10 +95,14 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
       _tabController.animateTo(2); // Switch to My Tickets
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Support ticket submitted successfully! Check My Tickets tab.')),
+        SnackBar(content: Text(tr('web.support.support_ticket_submitted_successfully_check'))),
       );
-    } catch (_) {
-      if (mounted) setState(() => _isSubmitting = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e is ApiException ? e.message : tr('web.support.your_ticket_was_not_sent'))),
+      );
     }
   }
 
@@ -122,9 +129,9 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                 child: const Icon(Icons.headset_mic_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Help & Customer Support',
+                  tr('web.support.help_customer_support'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -157,10 +164,10 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
               labelColor: Colors.white,
               unselectedLabelColor: FixKaroDesignSystem.mutedBrown,
               labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-              tabs: const [
-                Tab(text: 'Help FAQs'),
-                Tab(text: 'Raise Ticket'),
-                Tab(text: 'My Tickets'),
+              tabs: [
+                Tab(text: tr('web.support.help_faqs')),
+                Tab(text: tr('web.support.raise_ticket')),
+                Tab(text: tr('web.support.my_tickets')),
               ],
             ),
           ),
@@ -185,46 +192,46 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Select an issue topic below for instant resolution guidance or connect with our support desk.',
+          Text(
+            tr('web.support.select_an_issue_topic_below'),
             style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 12, height: 1.4),
           ),
           const SizedBox(height: 16),
           _buildSupportTile(
             context,
             icon: Icons.calendar_today_rounded,
-            title: 'Booking & Slot Issues',
-            subtitle: 'Rescheduling, technician delay, slot changes, or cancellation queries',
+            title: tr('web.support.booking_slot_issues'),
+            subtitle: tr('web.support.rescheduling_technician_delay_slot_changes'),
             faqs: [
-              'How to reschedule a booking before technician arrival',
-              'What to do if technician is running late beyond slot',
-              'Changing service address after booking creation',
-              'Cancellation policy & instant refund credit timelines',
+              tr('web.support.how_to_reschedule_a_booking'),
+              tr('web.support.what_to_do_if_technician'),
+              tr('web.support.changing_service_address_after_booking'),
+              tr('web.support.cancellation_policy_instant_refund_credit'),
             ],
           ),
           const SizedBox(height: 10),
           _buildSupportTile(
             context,
             icon: Icons.payment_rounded,
-            title: 'Payments & Refunds',
-            subtitle: 'Double debit, UPI pending status, invoice receipts, or refund tracking',
+            title: tr('web.support.payments_refunds'),
+            subtitle: tr('web.support.double_debit_upi_pending_status'),
             faqs: [
-              'Money debited but booking status shows unpaid',
-              'How to download official GST service invoice',
-              'Refund timeframe for cancelled bookings (24-48 hrs)',
-              'Accepted payment modes: UPI, Cards, NetBanking, COD',
+              tr('web.support.money_debited_but_booking_status'),
+              tr('web.support.how_to_download_official_gst'),
+              tr('web.support.refund_timeframe_for_cancelled_bookings'),
+              tr('web.support.accepted_payment_modes_upi_cards'),
             ],
           ),
           const SizedBox(height: 10),
           _buildSupportTile(
             context,
             icon: Icons.verified_user_rounded,
-            title: 'Quality & 30-Day Warranty',
-            subtitle: 'Service rework request, part replacement, or post-repair issues',
+            title: tr('web.support.quality_30_day_warranty'),
+            subtitle: tr('web.support.service_rework_request_part_replacement'),
             faqs: [
-              'FixKaro 30-Day Rework Guarantee details',
-              'How to claim free rework if repair issue recurs',
-              'Spare parts warranty & pricing transparency',
+              tr('web.support.fixkaro_30_day_rework_guarantee'),
+              tr('web.support.how_to_claim_free_rework'),
+              tr('web.support.spare_parts_warranty_pricing_transparency'),
             ],
           ),
           const SizedBox(height: 18),
@@ -247,22 +254,22 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                   child: const Icon(Icons.phone_in_talk_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '24×7 Toll-Free Support Line',
+                        tr('web.support.talk_to_us'),
                         style: TextStyle(
                           color: FixKaroDesignSystem.brandNavy,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
                       ),
-                      SizedBox(height: 2),
+                      const SizedBox(height: 2),
                       Text(
-                        '1800-267-3490 • support@fixkaro.in',
-                        style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
+                        [SupportConfig.supportPhone, SupportConfig.supportEmail].where((c) => c.isNotEmpty).join(' • '),
+                        style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
                       ),
                     ],
                   ),
@@ -282,7 +289,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Issue Category', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+          Text(tr('web.support.issue_category'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
           const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -306,7 +313,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
           ),
           const SizedBox(height: 12),
           if (bookings.isNotEmpty) ...[
-            const Text('Link Booking (Optional)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+            Text(tr('web.support.link_booking_optional'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
             const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -320,12 +327,12 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                 child: DropdownButton<String?>(
                   value: _selectedBookingId,
                   isExpanded: true,
-                  hint: const Text('Select a recent booking', style: TextStyle(fontSize: 13, color: FixKaroDesignSystem.mutedBrown)),
+                  hint: Text(tr('web.support.select_a_recent_booking'), style: TextStyle(fontSize: 13, color: FixKaroDesignSystem.mutedBrown)),
                   items: [
-                    const DropdownMenuItem<String?>(value: null, child: Text('None / General Inquiry')),
+                    DropdownMenuItem<String?>(value: null, child: Text(tr('web.support.none_general_inquiry'))),
                     ...bookings.take(8).map((b) => DropdownMenuItem<String?>(
                           value: b.id,
-                          child: Text('${b.service.name} (#${b.id})', style: const TextStyle(fontSize: 13)),
+                          child: Text(tr('web.support.text', {'name': b.service.name, 'bId': b.id}), style: const TextStyle(fontSize: 13)),
                         )),
                   ],
                   onChanged: (v) => setState(() => _selectedBookingId = v),
@@ -334,21 +341,21 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
             ),
             const SizedBox(height: 12),
           ],
-          const Text('Subject', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+          Text(tr('web.support.subject'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
           const SizedBox(height: 6),
           TextField(
             controller: _subjectController,
             style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
-            decoration: _inputDecoration('Brief summary of the issue'),
+            decoration: _inputDecoration(tr('web.support.brief_summary_of_the_issue')),
           ),
           const SizedBox(height: 12),
-          const Text('Detailed Description', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+          Text(tr('web.support.detailed_description'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
           const SizedBox(height: 6),
           TextField(
             controller: _descController,
             maxLines: 4,
             style: const TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
-            decoration: _inputDecoration('Describe what happened and how we can assist...'),
+            decoration: _inputDecoration(tr('web.support.describe_what_happened_and_how')),
           ),
           const SizedBox(height: 20),
           SizedBox(
@@ -358,7 +365,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
               icon: _isSubmitting
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.send_rounded, size: 16),
-              label: Text(_isSubmitting ? 'Submitting Ticket...' : 'Submit Support Ticket'),
+              label: Text(_isSubmitting ? tr('web.support.submitting_ticket') : tr('web.support.submit_support_ticket')),
               style: ElevatedButton.styleFrom(
                 backgroundColor: FixKaroDesignSystem.brandOrange,
                 foregroundColor: Colors.white,
@@ -385,9 +392,9 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
               children: [
                 Icon(Icons.inbox_outlined, size: 48, color: FixKaroDesignSystem.mutedBrown.withValues(alpha: 0.4)),
                 const SizedBox(height: 12),
-                const Text('No support tickets filed yet', style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
+                Text(tr('web.support.no_support_tickets_filed_yet'), style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy)),
                 const SizedBox(height: 4),
-                const Text('Use the "Raise Ticket" tab if you need assistance with an order.', style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.mutedBrown)),
+                Text(tr('web.support.use_the_raise_ticket_tab'), style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.mutedBrown)),
               ],
             ),
           );
@@ -456,7 +463,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'Resolution: ${t.resolutionNote!}',
+                              tr('web.support.resolution', {'resolutionNote': t.resolutionNote!}),
                               style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w500),
                             ),
                           ),
@@ -535,7 +542,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Close', style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold)),
+                child: Text(tr('web.support.close'), style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold)),
               ),
             ],
           ),

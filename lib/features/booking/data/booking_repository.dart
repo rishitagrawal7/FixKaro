@@ -11,7 +11,6 @@ import '../domain/pricing_engine.dart';
 
 class BookingRepository {
   BookingRepository._internal() {
-    _initDefaultData();
   }
 
   static final BookingRepository instance = BookingRepository._internal();
@@ -23,23 +22,6 @@ class BookingRepository {
 
   final ValueNotifier<List<UserAddress>> addressesNotifier =
       ValueNotifier<List<UserAddress>>([]);
-
-  void _initDefaultData() {
-    if (addressesNotifier.value.isEmpty) {
-      addressesNotifier.value = [
-        const UserAddress(
-          id: 'addr-default-1',
-          title: 'Home',
-          houseFlatNumber: 'Flat 402, Lotus Heights',
-          street: '12th Main, Vasant Kunj',
-          area: 'Vasant Kunj',
-          city: 'Delhi',
-          pincode: '110070',
-          isDefault: true,
-        ),
-      ];
-    }
-  }
 
   List<UserAddress> getAddresses() {
     return List.unmodifiable(addressesNotifier.value);
@@ -97,199 +79,13 @@ class BookingRepository {
   }
 
 
-  ServiceDetail getServiceDetails(PopularService service) {
-    final Map<String, ServiceDetail> detailsMap = {
-      'tap-pipe': ServiceDetail(
+  ServiceDetail getServiceDetails(PopularService service) => ServiceDetail(
         service: service,
-        includedItems: const [
-          'Comprehensive inspection of leaks and piping system',
-          'Repair of damaged taps, valves, or pipe connectors',
-          'Replacement with standard grade washers & sealing tape',
-          'Post-repair leak test and clean-up of work area',
-        ],
-        excludedItems: const [
-          'Major wall breaking or major plumbing overhauls',
-          'Cost of new branded fixtures or pipes (quoted separately)',
-        ],
-        warranty: '30-day FixKaro Service Guarantee',
-        highlights: const [
-          'Verified expert plumbers',
-          'Standardized upfront pricing',
-          '30 days post-service warranty',
-        ],
-      ),
-      'fan-wiring': ServiceDetail(
-        service: service,
-        includedItems: const [
-          'Full electrical safety diagnosis',
-          'Ceiling fan mounting, balancing, or capacitor replacement',
-          'Switchboard & wiring checkup',
-          'Functional load and voltage testing',
-        ],
-        excludedItems: const [
-          'New ceiling fan unit purchase',
-          'Concealed wiring conduit replacement',
-        ],
-        warranty: '30-day Electrical Safety Warranty',
-        highlights: const [
-          'Certified background-checked electricians',
-          'Safety-first protocol compliance',
-          '30 days post-service warranty',
-        ],
-      ),
-      'ac-service': ServiceDetail(
-        service: service,
-        includedItems: const [
-          'High-pressure jet cleaning of filter and cooling coils',
-          'Drain tray and drain pipe deep flushing',
-          'Gas leak check & electrical component health check',
-          'Performance optimization check (cooling efficiency)',
-        ],
-        excludedItems: const [
-          'Gas top-up or full refill (quoted on actual requirement)',
-          'Compressor repair or PCB replacement',
-        ],
-        warranty: '45-day FixKaro Cooling Warranty',
-        highlights: const [
-          'Advanced jet pump equipment used',
-          'Mess-free jacket cover protection',
-          '45 days post-service warranty',
-        ],
-      ),
-      'deep-clean': ServiceDetail(
-        service: service,
-        includedItems: const [
-          'Deep scrubbing of kitchen tiles, sink, and counters',
-          'Sanitization of bathroom fittings, tiles, and mirrors',
-          'Dusting & vacuuming of living room and bedroom furniture',
-          'Hard-to-reach area dirt removal and floor mopping',
-        ],
-        excludedItems: const [
-          'Sofa / mattress shampooing (available as add-on)',
-          'Exterior window glass washing above 1st floor',
-        ],
-        warranty: '100% Satisfaction Guarantee',
-        highlights: const [
-          'Eco-friendly non-toxic cleaning agents',
-          'Professional 2-member cleaning team',
-          '100% re-clean promise if unsatisfied',
-        ],
-      ),
-    };
-
-    if (detailsMap.containsKey(service.id)) {
-      return detailsMap[service.id]!;
-    }
-
-    final cat = service.categoryId.toLowerCase();
-    final nameLower = service.name.toLowerCase();
-
-    if (cat.contains('plumb') || nameLower.contains('tap') || nameLower.contains('pipe')) {
-      return ServiceDetail(
-        service: service,
-        includedItems: const [
-          'Comprehensive inspection of leaks and piping system',
-          'Repair of damaged taps, valves, or pipe connectors',
-          'Replacement with standard grade washers & sealing tape',
-          'Post-repair leak test and clean-up of work area',
-        ],
-        excludedItems: const [
-          'Major wall breaking or major plumbing overhauls',
-          'Cost of new branded fixtures or pipes (quoted separately)',
-        ],
-        warranty: '30-day FixKaro Service Guarantee',
-        highlights: const [
-          'Verified expert plumbers',
-          'Standardized upfront pricing',
-          '30 days post-service warranty',
-        ],
+        includedItems: service.inclusions,
+        excludedItems: service.exclusions,
+        warranty: '30-day service warranty',
+        highlights: const [],
       );
-    }
-
-    if (cat.contains('elect') || nameLower.contains('fan') || nameLower.contains('wire')) {
-      return ServiceDetail(
-        service: service,
-        includedItems: const [
-          'Full electrical safety diagnosis',
-          'Ceiling fan mounting, balancing, or capacitor replacement',
-          'Switchboard & wiring checkup',
-          'Functional load and voltage testing',
-        ],
-        excludedItems: const [
-          'New ceiling fan unit purchase',
-          'Concealed wiring conduit replacement',
-        ],
-        warranty: '30-day Electrical Safety Warranty',
-        highlights: const [
-          'Certified background-checked electricians',
-          'Safety-first protocol compliance',
-          '30 days post-service warranty',
-        ],
-      );
-    }
-
-    if (cat.contains('ac') || nameLower.contains('ac') || nameLower.contains('cool')) {
-      return ServiceDetail(
-        service: service,
-        includedItems: const [
-          'High-pressure jet cleaning of filter and cooling coils',
-          'Drain tray and drain pipe deep flushing',
-          'Gas leak check & electrical component health check',
-          'Performance optimization check (cooling efficiency)',
-        ],
-        excludedItems: const [
-          'Gas top-up or full refill (quoted on actual requirement)',
-          'Compressor repair or PCB replacement',
-        ],
-        warranty: '45-day FixKaro Cooling Warranty',
-        highlights: const [
-          'Advanced jet pump equipment used',
-          'Mess-free jacket cover protection',
-          '45 days post-service warranty',
-        ],
-      );
-    }
-
-    if (cat.contains('clean') || nameLower.contains('clean') || nameLower.contains('pest')) {
-      return ServiceDetail(
-        service: service,
-        includedItems: const [
-          'Deep scrubbing of tiles, sink, and counters',
-          'Sanitization of bathroom fittings, tiles, and fixtures',
-          'Dusting & vacuuming of furniture and living areas',
-          'Hard-to-reach area dirt removal and floor cleaning',
-        ],
-        excludedItems: const [
-          'Sofa / mattress shampooing (available as add-on)',
-          'Exterior window glass washing above 1st floor',
-        ],
-        warranty: '100% Satisfaction Guarantee',
-        highlights: const [
-          'Eco-friendly non-toxic cleaning agents',
-          'Professional trained cleaning team',
-          '100% re-clean promise if unsatisfied',
-        ],
-      );
-    }
-
-    return ServiceDetail(
-      service: service,
-      includedItems: const [
-        'Thorough inspection and problem diagnosis',
-        'Standard service execution by trained professional',
-        'Post-service testing and cleanup',
-      ],
-      excludedItems: const [
-        'Cost of new spare parts if needed',
-      ],
-      warranty: '30-day FixKaro Guarantee',
-      highlights: const [
-        'Verified professional technicians',
-        'Transparent pricing with zero hidden fees',
-        '30 days post-service warranty',
-      ],
-    );
-  }
 
   List<String> getAvailableTimeSlots() {
     return const [
@@ -620,7 +416,7 @@ class BookingRepository {
         body: {
           'rating': review.rating,
           'tags': review.feedbackTags,
-          'comment': review.comment,
+          'comment': ?review.comment,
           'photoUrls': review.photoUrls,
         },
       );
@@ -745,6 +541,13 @@ class BookingRepository {
     return BookingQuote.fromJson(data as Map<String, dynamic>);
   }
 
+  /// Formats [dateTime] as a UTC ISO-8601 string ending in `Z` so backend
+  /// `z.string().datetime()` validation always accepts it regardless of local timezone.
+  @visibleForTesting
+  static String formatScheduledStartTime(DateTime dateTime) {
+    return dateTime.toUtc().toIso8601String();
+  }
+
   Future<Map<String, dynamic>> createBookingFromApi({
     required List<Map<String, dynamic>> items,
     required String addressId,
@@ -753,18 +556,20 @@ class BookingRepository {
     String? paymentMethod,
     bool isExpress = false,
     String? idempotencyKey,
+    String? notes,
     ApiClient? apiClient,
   }) async {
     final client = apiClient ?? ApiClient();
     final body = <String, dynamic>{
       'items': items,
       'addressId': addressId,
-      'scheduledStartTime': scheduledStartTime.toIso8601String(),
+      'scheduledStartTime': formatScheduledStartTime(scheduledStartTime),
       if (isExpress) 'isExpress': true,
     };
     if (couponCode != null && couponCode.isNotEmpty) {
       body['couponCode'] = couponCode;
     }
+    if (notes != null && notes.isNotEmpty) body['notes'] = notes;
     if (paymentMethod != null && paymentMethod.isNotEmpty) {
       body['paymentMethod'] = paymentMethod;
     }
@@ -838,9 +643,7 @@ class BookingRepository {
       final newBookings = <BookingModel>[];
       for (final item in list) {
         if (item is Map<String, dynamic>) {
-          try {
-            newBookings.add(BookingModel.fromJson(item));
-          } catch (_) {}
+          newBookings.add(BookingModel.fromJson(item));
         }
       }
 
@@ -873,9 +676,7 @@ class BookingRepository {
       final fetchedBookings = <BookingModel>[];
       for (final item in list) {
         if (item is Map<String, dynamic>) {
-          try {
-            fetchedBookings.add(BookingModel.fromJson(item));
-          } catch (_) {}
+          fetchedBookings.add(BookingModel.fromJson(item));
         }
       }
 
@@ -928,19 +729,6 @@ class BookingRepository {
     return null;
   }
 
-  Future<Map<String, dynamic>?> retryPayment(String bookingId) async {
-    try {
-      final res = await ApiClient().post(
-        ApiConfig.retryPayment,
-        body: {'bookingId': bookingId},
-      );
-      if (res is Map<String, dynamic>) return res;
-    } catch (e) {
-      debugPrint('BookingRepository: retryPayment failed: $e');
-    }
-    return null;
-  }
-
   Future<bool> recordCashPaymentOnBackend(String bookingId, double amount) async {
     try {
       await ApiClient().post(
@@ -976,13 +764,8 @@ class BookingRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchPaymentHistory() async {
-    try {
-      final res = await ApiClient().get(ApiConfig.paymentHistory);
-      if (res is List) return res.cast<Map<String, dynamic>>();
-    } catch (e) {
-      debugPrint('BookingRepository: fetchPaymentHistory failed: $e');
-    }
-    return [];
+    final res = await ApiClient().get(ApiConfig.paymentHistory);
+    return res is List ? res.cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> fetchPaymentReceipt(String paymentId) async {
@@ -993,58 +776,6 @@ class BookingRepository {
       debugPrint('BookingRepository: fetchPaymentReceipt failed: $e');
     }
     return null;
-  }
-
-  Future<List<Map<String, dynamic>>> fetchSavedPaymentMethods() async {
-    try {
-      final res = await ApiClient().get(ApiConfig.savedPaymentMethods);
-      if (res is List) return res.cast<Map<String, dynamic>>();
-    } catch (e) {
-      debugPrint('BookingRepository: fetchSavedPaymentMethods failed: $e');
-    }
-    return [];
-  }
-
-  Future<Map<String, dynamic>?> addSavedPaymentMethod({
-    required String methodType,
-    required String maskedDetails,
-    String? providerToken,
-    bool isDefault = false,
-  }) async {
-    try {
-      final Map<String, dynamic> body = {
-        'methodType': methodType,
-        'maskedDetails': maskedDetails,
-        'isDefault': isDefault,
-      };
-      if (providerToken != null) body['providerToken'] = providerToken;
-      final res = await ApiClient().post(ApiConfig.savedPaymentMethods, body: body);
-      if (res is Map<String, dynamic>) return res;
-    } catch (e) {
-      debugPrint('BookingRepository: addSavedPaymentMethod failed: $e');
-    }
-    return null;
-  }
-
-  // For DELETE/PATCH with no body['data'], ApiClient returns full body {success:true}
-  Future<bool> setDefaultSavedPaymentMethod(String id) async {
-    try {
-      await ApiClient().patch(ApiConfig.savedPaymentMethodDefault(id));
-      return true; // throws on failure
-    } catch (e) {
-      debugPrint('BookingRepository: setDefaultSavedPaymentMethod failed: $e');
-      return false;
-    }
-  }
-
-  Future<bool> removeSavedPaymentMethod(String id) async {
-    try {
-      await ApiClient().delete(ApiConfig.savedPaymentMethodById(id));
-      return true; // throws on failure
-    } catch (e) {
-      debugPrint('BookingRepository: removeSavedPaymentMethod failed: $e');
-      return false;
-    }
   }
 
   // ------------------------------------------------------
@@ -1130,6 +861,41 @@ class BookingRepository {
   // ------------------------------------------------------
   // TRACKING, ETA & LOCATION STATUS
   // ------------------------------------------------------
+
+  /// Reloads one booking with its live job details (codes, arrival, ETA), and returns the raw
+  /// tracking data. Null when the server could not be reached.
+  Future<Map<String, dynamic>?> refreshLiveBooking(String bookingId) async {
+    final tracking = await fetchBookingTracking(bookingId);
+    if (tracking == null) return null;
+    try {
+      var booking = BookingModel.fromJson(await fetchBookingByIdFromApi(bookingId));
+      final hasArrived = (tracking['workerArrival'] as Map?)?['hasArrived'] == true;
+      if (hasArrived &&
+          (booking.statusEnum == BookingStatus.onTheWay || booking.statusEnum == BookingStatus.professionalAssigned)) {
+        booking = booking.copyWith(status: BookingStatus.arrived.displayName);
+      }
+      final eta = ((tracking['eta'] as Map?)?['estimatedMinutes'] as num?)?.toInt();
+      final pro = booking.assignedProfessional;
+      if (pro != null && eta != null) {
+        booking = booking.copyWith(
+          assignedProfessional: AssignedProfessional.fromJson({...pro.toJson(), 'etaMinutes': eta}),
+        );
+      }
+      final list = List<BookingModel>.from(bookingsNotifier.value);
+      final index = list.indexWhere((b) => b.id == booking.id);
+      if (index >= 0) {
+        // Entered on this phone only
+        booking = booking.copyWith(recipient: list[index].recipient, instructions: list[index].instructions);
+        list[index] = booking;
+      } else {
+        list.insert(0, booking);
+      }
+      bookingsNotifier.value = list;
+    } catch (e) {
+      debugPrint('BookingRepository: refreshLiveBooking failed: $e');
+    }
+    return tracking;
+  }
 
   Future<Map<String, dynamic>?> fetchBookingTracking(String bookingId) async {
     try {
@@ -1238,8 +1004,8 @@ class BookingRepository {
       debugPrint('BookingRepository: cancelBookingOnBackend failed: $e');
       final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
           WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-      final isOffline = e is ApiException && (e.statusCode == 0 || e.statusCode == 404);
-      if (isFlutterTest || isOffline) {
+      // Never claim a cancellation the server did not make: the job would still go ahead
+      if (isFlutterTest) {
         return {'success': true, 'offlineFallback': true};
       }
       rethrow;
@@ -1685,43 +1451,7 @@ class BookingRepository {
   // ============================================================================
   // 1. SERVICE MAINTENANCE CALENDAR
   // ============================================================================
-  Future<Map<String, dynamic>> fetchMaintenanceCalendar() async {
-    final fallback = {
-      'totalTrackedServices': 2,
-      'items': [
-        {
-          'serviceId': 'srv-ac-deep',
-          'serviceTitle': 'AC Deep Cleaning & Filter Service',
-          'bookingId': 'BK-PREV-01',
-          'lastServiceDate': '2026-08-15',
-          'recommendedIntervalDays': 90,
-          'recommendedNextServiceDate': '2026-11-13',
-          'remindersEnabled': true,
-          'currentCatalogServiceAvailable': true,
-          'canBookAgain': true,
-        },
-        {
-          'serviceId': 'srv-ro-service',
-          'serviceTitle': 'Water Purifier RO Membrane Check',
-          'bookingId': 'BK-PREV-02',
-          'lastServiceDate': '2026-06-20',
-          'recommendedIntervalDays': 120,
-          'recommendedNextServiceDate': '2026-10-18',
-          'remindersEnabled': true,
-          'currentCatalogServiceAvailable': true,
-          'canBookAgain': true,
-        }
-      ]
-    };
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerMaintenanceCalendar);
-      if (res['data'] != null) return (res['data'] as Map<String, dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: fetchMaintenanceCalendar failed, using fallback: $e');
-    }
-    return fallback;
-  }
+  Future<Map<String, dynamic>> fetchMaintenanceCalendar() async => await ApiClient().get(ApiConfig.customerMaintenanceCalendar) as Map<String, dynamic>;
 
   Future<void> toggleMaintenanceReminder(String serviceId, bool enabled) async {
     try {
@@ -1737,74 +1467,12 @@ class BookingRepository {
   // ============================================================================
   // 2. SERVICE PASSPORT
   // ============================================================================
-  Future<Map<String, dynamic>> fetchServicePassport() async {
-    final fallback = {
-      'passportHolderId': 'cust-curr',
-      'totalCertifiedRecords': 2,
-      'records': [
-        {
-          'passportRecordId': 'PASS-BK-8812',
-          'bookingId': 'BK-8812',
-          'serviceTitle': 'Main Inverter & Switchboard Wiring Overhaul',
-          'completedAt': '2026-09-12T14:30:00Z',
-          'propertyAddress': 'Flat 402, Lotus Heights, Vasant Kunj, Delhi (110070)',
-          'professionalSummary': 'Full inspection, diagnostics and manufacturer standard maintenance fulfilled.',
-          'warrantyStatus': {
-            'hasWarranty': true,
-            'warrantyDurationDays': 30,
-            'warrantyValidUntil': '2026-10-12',
-            'coverage': 'Zero-cost revisit for the same reported failure within warranty window.'
-          },
-          'receiptReference': 'RCP-BK-8812',
-          'verifiedStamp': 'FIXKARO-PROPERTY-PASSPORT-V1',
-        }
-      ]
-    };
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerServicePassport);
-      if (res['data'] != null) return (res['data'] as Map<String, dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: fetchServicePassport failed, using fallback: $e');
-    }
-    return fallback;
-  }
+  Future<Map<String, dynamic>> fetchServicePassport() async => await ApiClient().get(ApiConfig.customerServicePassport) as Map<String, dynamic>;
 
   // ============================================================================
   // 3. SAVED SERVICE BUNDLES
   // ============================================================================
-  Future<List<dynamic>> fetchSavedBundles() async {
-    final fallback = [
-      {
-        'id': 'BNDL-SEASON-01',
-        'title': 'Pre-Summer AC & Electrical Care',
-        'description': 'Regular maintenance for 2 ACs + electrical panel checking',
-        'catalogEstimatedTotalRupees': 998.0,
-        'items': [
-          {
-            'serviceId': 'srv-ac-1',
-            'serviceTitle': 'Split AC Foam Wash',
-            'quantity': 2,
-            'currentUnitPriceRupees': 399.0
-          },
-          {
-            'serviceId': 'srv-elec-1',
-            'serviceTitle': 'Switchboard Load Inspection',
-            'quantity': 1,
-            'currentUnitPriceRupees': 200.0
-          }
-        ]
-      }
-    ];
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerSavedBundles);
-      if (res['data'] != null) return (res['data'] as List<dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: fetchSavedBundles failed, using fallback: $e');
-    }
-    return fallback;
-  }
+  Future<List<dynamic>> fetchSavedBundles() async => await ApiClient().get(ApiConfig.customerSavedBundles) as List<dynamic>;
 
   Future<void> deleteSavedBundle(String bundleId) async {
     try {
@@ -1817,25 +1485,7 @@ class BookingRepository {
   // ============================================================================
   // 4. CUSTOMER PREFERENCE PROFILE
   // ============================================================================
-  Future<Map<String, dynamic>> fetchPreferenceProfile() async {
-    final fallback = {
-      'appointmentTimePreference': 'MORNING_10_TO_1',
-      'preferredLanguage': 'English / Hindi',
-      'petsAtHome': false,
-      'petNotes': '',
-      'parkingAccessNotes': 'Visitor parking available at Tower C visitor gate.',
-      'communicationPreference': 'CALL_BEFORE_ARRIVAL',
-      'serviceInstructions': 'Please ring bell and wipe shoes outside before entering.',
-    };
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerPreferenceProfile);
-      if (res['data'] != null) return (res['data'] as Map<String, dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: fetchPreferenceProfile failed, using fallback: $e');
-    }
-    return fallback;
-  }
+  Future<Map<String, dynamic>> fetchPreferenceProfile() async => await ApiClient().get(ApiConfig.customerPreferenceProfile) as Map<String, dynamic>;
 
   Future<void> updatePreferenceProfile(Map<String, dynamic> body) async {
     try {
@@ -1849,11 +1499,7 @@ class BookingRepository {
   // 5. TRUST & SERVICE VERIFICATION CENTER
   // ============================================================================
   Future<Map<String, dynamic>> verifyAssignedWorker(String workerId) async {
-    final res = await ApiClient().get(ApiConfig.customerVerifyWorker(workerId));
-    if (res['data'] is Map<String, dynamic>) {
-      return res['data'] as Map<String, dynamic>;
-    }
-    return {};
+    return await ApiClient().get(ApiConfig.customerVerifyWorker(workerId)) as Map<String, dynamic>;
   }
 
   Future<void> reportSuspiciousWorker(String workerId, {required String reason, required String description}) async {
@@ -1902,6 +1548,17 @@ class BookingQuote {
     required this.items,
     this.address,
   });
+
+  /// The price to show, exactly as the server will charge it.
+  PriceBreakdown toBreakdown({String? couponCode}) => PriceBreakdown(
+        basePrice: subtotalRupees,
+        serviceFee: 0,
+        expressFee: expressFeeRupees,
+        discountAmount: discountRupees,
+        tax: taxRupees,
+        totalAmount: totalRupees,
+        appliedCouponCode: couponCode,
+      );
 
   factory BookingQuote.fromJson(Map<String, dynamic> json) {
     return BookingQuote(

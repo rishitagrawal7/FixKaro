@@ -5,7 +5,8 @@ export interface PaymentGateway {
   createOrder(bookingId: string, amountPaise: bigint, currency: string): Promise<{ gatewayOrderId: string }>;
   verifyWebhookSignature(rawBody: string, signature: string, secret: string): boolean;
   verifyPaymentSignature(razorpayOrderId: string, razorpayPaymentId: string, signature: string, secret: string): boolean;
-  createRefund(gatewayPaymentId: string, amountPaise: bigint, reason?: string): Promise<{ gatewayRefundId: string }>;
+  /** `idempotencyKey` (our refund row id) stops a retry after a timeout from refunding twice. */
+  createRefund(gatewayPaymentId: string, amountPaise: bigint, reason?: string, idempotencyKey?: string): Promise<{ gatewayRefundId: string }>;
 }
 
 export class DevPaymentGateway implements PaymentGateway {
@@ -136,7 +137,7 @@ export class RazorpayPaymentGateway implements PaymentGateway {
     );
   }
 
-  async createRefund(gatewayPaymentId: string, amountPaise: bigint, reason?: string, maxRetries = 2, timeoutMs = 5000): Promise<{ gatewayRefundId: string }> {
+  async createRefund(gatewayPaymentId: string, amountPaise: bigint, reason?: string, idempotencyKey?: string, maxRetries = 2, timeoutMs = 15000): Promise<{ gatewayRefundId: string }> {
     const env = getEnv();
     const authHeader = 'Basic ' + Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64');
     let lastError: Error | null = null;
@@ -147,7 +148,8 @@ export class RazorpayPaymentGateway implements PaymentGateway {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': authHeader
+            'Authorization': authHeader,
+            ...(idempotencyKey ? { 'X-Refund-Idempotency': idempotencyKey } : {})
           },
           body: JSON.stringify({
             amount: Number(amountPaise),

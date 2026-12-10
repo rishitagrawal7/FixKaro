@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -164,10 +165,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   final count = savedIds.length;
                   return IconButton(
                     tooltip:
-                        '${FixKaroLocalization.tr('saved_services')} ($count)',
+                        tr('home.fmt_saved_services_count', {'saved_services': FixKaroLocalization.tr('saved_services'), 'count': count}),
                     icon: Badge(
                       isLabelVisible: count > 0,
-                      label: Text('$count'),
+                      label: Text(tr('home.fmt_count', {'count': count})),
                       backgroundColor: FixKaroTheme.softFawn,
                       textColor: FixKaroDesignSystem.cardSurface,
                       child: const Icon(Icons.favorite_border_rounded),
@@ -225,6 +226,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   )
                 : LayoutBuilder(
                     builder: (context, constraints) {
+                      // Taller cards when the customer uses a larger system font
+                      final textScale = math.max(1.0, MediaQuery.textScalerOf(context).scale(16) / 16);
                       final crossAxisCount = constraints.maxWidth >= 900
                           ? 3
                           : (constraints.maxWidth >= 600 ? 2 : 1);
@@ -358,7 +361,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           suffixIcon:
                                               _searchController.text.isNotEmpty
                                               ? IconButton(
-                                                  tooltip: 'Clear search',
+                                                  tooltip: tr('home.clear_search'),
                                                   onPressed: () {
                                                     _searchDebounceTimer?.cancel();
                                                     _searchController.clear();
@@ -693,7 +696,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ? Column(
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
-                                                const Row(
+                                                Row(
                                                   children: [
                                                     Icon(
                                                       Icons.bolt_rounded,
@@ -703,7 +706,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                                     SizedBox(width: 8),
                                                     Expanded(
                                                       child: Text(
-                                                        'Express Repair — 60-Min Priority',
+                                                        tr('home.express_repair_60_min_priority'),
                                                         style: TextStyle(
                                                           color: Colors.white,
                                                           fontSize: 13,
@@ -715,8 +718,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                                   ],
                                                 ),
                                                 const SizedBox(height: 4),
-                                                const Text(
-                                                  '₹100 priority fee • In serviceable zones (subject to pro availability)',
+                                                Text(
+                                                  tr('home.100_priority_fee_in_serviceable'),
                                                   style: TextStyle(
                                                     color: Colors.white70,
                                                     fontSize: 11,
@@ -746,8 +749,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                                           FixKaroDesignSystem.radiusPill,
                                                         ),
                                                       ),
-                                                      child: const Text(
-                                                        'Book Express',
+                                                      child: Text(
+                                                        tr('home.book_express'),
                                                         style: TextStyle(
                                                           color: Colors.white,
                                                           fontSize: 11,
@@ -767,12 +770,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                                   size: 22,
                                                 ),
                                                 const SizedBox(width: 10),
-                                                const Expanded(
+                                                Expanded(
                                                   child: Column(
                                                     crossAxisAlignment: CrossAxisAlignment.start,
                                                     children: [
                                                       Text(
-                                                        'Express Repair — 60-Min Priority Service',
+                                                        tr('home.express_repair_60_min_priority_2'),
                                                         style: TextStyle(
                                                           color: Colors.white,
                                                           fontSize: 13,
@@ -782,7 +785,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                                       ),
                                                       SizedBox(height: 2),
                                                       Text(
-                                                        '₹100 priority fee • In serviceable zones (subject to pro availability)',
+                                                        tr('home.100_priority_fee_in_serviceable'),
                                                         style: TextStyle(
                                                           color: Colors.white70,
                                                           fontSize: 11,
@@ -815,8 +818,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                                           FixKaroDesignSystem.radiusPill,
                                                         ),
                                                       ),
-                                                      child: const Text(
-                                                        'Book Express',
+                                                      child: Text(
+                                                        tr('home.book_express'),
                                                         style: TextStyle(
                                                           color: Colors.white,
                                                           fontSize: 11,
@@ -849,22 +852,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                   )
                                 else if (_catalogError != null && services.isEmpty)
                                   FixKaroEmptyState(
-                                    title: 'Unable to load services',
+                                    title: tr('home.unable_to_load_services'),
                                     description: _catalogError!,
                                     action: ElevatedButton.icon(
                                       onPressed: _loadCatalog,
                                       icon: const Icon(Icons.refresh_rounded, size: 16),
-                                      label: const Text('Retry'),
+                                      label: Text(tr('home.retry')),
                                     ),
                                   )
                                 else if (services.isEmpty)
                                   FixKaroEmptyState(
-                                    title: 'No services available',
+                                    title: tr('home.no_services_available'),
                                     description: 'There are currently no active services in this catalog.',
                                     action: ElevatedButton.icon(
                                       onPressed: _loadCatalog,
                                       icon: const Icon(Icons.refresh_rounded, size: 16),
-                                      label: const Text('Refresh'),
+                                      label: Text(tr('home.refresh')),
                                     ),
                                   )
                                 else if (filteredServices.isEmpty)
@@ -904,7 +907,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           crossAxisCount: crossAxisCount,
                                           crossAxisSpacing: 12,
                                           mainAxisSpacing: 12,
-                                          childAspectRatio: childAspectRatio,
+                                          childAspectRatio: childAspectRatio / textScale,
                                         ),
                                     itemCount: filteredServices.length,
                                     itemBuilder: (context, index) {
@@ -931,7 +934,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         crossAxisCount: whyCrossAxisCount,
                                         crossAxisSpacing: 10,
                                         mainAxisSpacing: 10,
-                                        childAspectRatio: whyChildAspectRatio,
+                                        childAspectRatio: whyChildAspectRatio / textScale,
                                         shrinkWrap: true,
                                         physics: const NeverScrollableScrollPhysics(),
                                         children: [
@@ -952,12 +955,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                             tag: '30-Day',
                                             title: FixKaroLocalization.tr('secure'),
                                             text: FixKaroLocalization.tr('secure_desc'),
-                                          ),
-                                          _ValuePoint(
-                                            icon: Icons.support_agent_rounded,
-                                            tag: '24×7',
-                                            title: FixKaroLocalization.tr('support_24_7'),
-                                            text: FixKaroLocalization.tr('support_desc'),
                                           ),
                                         ],
                                       ),
@@ -1027,7 +1024,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                     return Badge(
                       isLabelVisible: count > 0,
-                      label: Text('$count'),
+                      label: Text(tr('home.fmt_count', {'count': count})),
                       backgroundColor: FixKaroTheme.softFawn,
                       textColor: FixKaroDesignSystem.cardSurface,
                       child: const Icon(Icons.shopping_cart_outlined),
@@ -1102,7 +1099,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   const Icon(Icons.history_rounded, size: 16, color: FixKaroTheme.mutedText),
                   const SizedBox(width: 8),
-                  const Text('Recent Searches', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
+                  Text(tr('home.recent_searches'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
                   const Spacer(),
                   TextButton(
                     onPressed: () async {
@@ -1110,7 +1107,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       setState(() => _showSearchSuggestions = false);
                     },
                     style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 28)),
-                    child: const Text('Clear', style: TextStyle(fontSize: 11)),
+                    child: Text(tr('home.clear'), style: TextStyle(fontSize: 11)),
                   ),
                 ],
               ),
@@ -1137,13 +1134,13 @@ class _HomeScreenState extends State<HomeScreen> {
             )),
           ],
           if (showSuggestions) ...[
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Row(
                 children: [
                   Icon(Icons.lightbulb_outline_rounded, size: 16, color: FixKaroTheme.mutedText),
                   SizedBox(width: 8),
-                  Text('Suggestions', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
+                  Text(tr('home.suggestions'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroTheme.mutedText)),
                 ],
               ),
             ),
@@ -1215,13 +1212,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Saved Services (${savedServices.length})',
+                      tr('home.saved_services', {'savedServices': savedServices.length}),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 12),
                     if (savedServices.isEmpty)
-                      const FixKaroEmptyState(
-                        title: 'No saved services',
+                      FixKaroEmptyState(
+                        title: tr('home.no_saved_services'),
                         description:
                             'Bookmark services to easily find them later.',
                       )
@@ -1303,17 +1300,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
   String? _selectedLocalityName;
   int _lookupRequestId = 0;
 
-  static const List<String> _popularCities = [
-    'Delhi',
-    'Mumbai',
-    'Bengaluru',
-    'Hyderabad',
-    'Pune',
-    'Chennai',
-    'Kolkata',
-    'Ahmedabad',
-    'Jaipur',
-  ];
+  static const List<String> _popularCities = ['Gwalior'];
 
   @override
   void dispose() {
@@ -1369,10 +1356,10 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
   Future<void> _detectGpsLocation() async {
     setState(() {
       _isDetectingGps = true;
-      _gpsState = const FixKaroLocationState(
+      _gpsState = FixKaroLocationState(
         status: FixKaroLocationStatus.loading,
         source: FixKaroLocationSource.gps,
-        message: 'Detecting your current location...',
+        message: tr('home.detecting_your_current_location'),
       );
     });
 
@@ -1396,14 +1383,14 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
     if (_pinResult.status == PinCodeStatus.success && _pinResult.city != null) {
       final state = FixKaroLocationState(
         label:
-            '${_selectedLocalityName ?? _pinResult.city}, ${_pinResult.city}',
+            tr('home.fmt_selectedlocalityname_city', {'_selectedLocalityName': _selectedLocalityName ?? _pinResult.city, 'city': _pinResult.city}),
         status: FixKaroLocationStatus.ready,
         source: FixKaroLocationSource.pinCode,
         cityName: _pinResult.city,
         stateName: _pinResult.state,
         localityName: _selectedLocalityName,
         pincode: _pinResult.pincode,
-        message: 'Location set via PIN ${_pinResult.pincode}.',
+        message: tr('home.location_set_via_pin', {'pincode': _pinResult.pincode}),
       );
       Navigator.of(context).pop(state);
     }
@@ -1415,7 +1402,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
       status: FixKaroLocationStatus.ready,
       source: FixKaroLocationSource.manualCity,
       cityName: city,
-      message: 'Location set to $city.',
+      message: tr('home.location_set_to', {'city': city}),
     );
     Navigator.of(context).pop(state);
   }
@@ -1439,7 +1426,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
             Row(
               children: [
                 Text(
-                  'Choose Your Location',
+                  tr('home.choose_your_location'),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const Spacer(),
@@ -1451,7 +1438,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Enter PIN code, use current GPS location, or pick a city.',
+              tr('home.enter_pin_code_use_current'),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: FixKaroDesignSystem.spacingMd),
@@ -1459,7 +1446,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
               children: [
                 Expanded(
                   child: _SegmentTab(
-                    label: 'PIN Code',
+                    label: tr('home.pin_code'),
                     icon: Icons.pin_drop_rounded,
                     isSelected: _selectedTab == 0,
                     onTap: () => setState(() => _selectedTab = 0),
@@ -1468,7 +1455,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: _SegmentTab(
-                    label: 'GPS Location',
+                    label: tr('home.gps_location'),
                     icon: Icons.my_location_rounded,
                     isSelected: _selectedTab == 1,
                     onTap: () => setState(() => _selectedTab = 1),
@@ -1477,7 +1464,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: _SegmentTab(
-                    label: 'Cities',
+                    label: tr('home.cities'),
                     icon: Icons.location_city_rounded,
                     isSelected: _selectedTab == 2,
                     onTap: () => setState(() => _selectedTab = 2),
@@ -1486,7 +1473,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: _SegmentTab(
-                    label: 'Saved',
+                    label: tr('home.saved'),
                     icon: Icons.home_work_rounded,
                     isSelected: _selectedTab == 3,
                     onTap: () => setState(() => _selectedTab = 3),
@@ -1498,15 +1485,15 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
 
             if (_selectedTab == 0) ...[
               Semantics(
-                label: 'Indian PIN code input',
+                label: tr('home.indian_pin_code_input'),
                 child: TextField(
                   controller: _pinController,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
                   onChanged: (value) => _performPinLookup(value),
                   decoration: InputDecoration(
-                    labelText: 'Enter 6-Digit Indian PIN Code',
-                    hintText: 'e.g. 600001 (Chennai), 110001 (Delhi)',
+                    labelText: tr('home.enter_6_digit_indian_pin'),
+                    hintText: tr('home.e_g_600001_chennai_110001'),
                     prefixIcon: const Icon(
                       Icons.tag_rounded,
                       color: FixKaroTheme.softFawn,
@@ -1543,7 +1530,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Location Resolved: ${_pinResult.city}, ${_pinResult.state}',
+                              tr('home.location_resolved', {'city': _pinResult.city, 'state': _pinResult.state}),
                               style: Theme.of(context).textTheme.titleMedium
                                   ?.copyWith(
                                     color: FixKaroDesignSystem.successGreen,
@@ -1555,7 +1542,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                       if (_pinResult.localities.length > 1) ...[
                         const SizedBox(height: 12),
                         Text(
-                          'Select Locality / Post Office:',
+                          tr('home.select_locality_post_office'),
                           style: Theme.of(context).textTheme.labelMedium,
                         ),
                         const SizedBox(height: 6),
@@ -1590,7 +1577,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                         child: ElevatedButton.icon(
                           onPressed: _applyPinLocation,
                           icon: const Icon(Icons.location_on_rounded),
-                          label: Text('Confirm Location (${_pinResult.city})'),
+                          label: Text(tr('home.confirm_location', {'city': _pinResult.city})),
                         ),
                       ),
                     ],
@@ -1627,7 +1614,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                       ),
                       TextButton(
                         onPressed: _performPinLookup,
-                        child: const Text('Retry'),
+                        child: Text(tr('home.retry')),
                       ),
                     ],
                   ),
@@ -1647,9 +1634,9 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                         color: FixKaroTheme.softFawn,
                         size: 28,
                       ),
-                      title: const Text('Use Current Location'),
-                      subtitle: const Text(
-                        'Automatically detect city using device GPS',
+                      title: Text(tr('home.use_current_location')),
+                      subtitle: Text(
+                        tr('home.automatically_detect_city_using_device'),
                       ),
                       trailing: _isDetectingGps
                           ? const SizedBox(
@@ -1695,8 +1682,8 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                 builder: (context) {
                   final addresses = BookingRepository.instance.getAddresses();
                   if (addresses.isEmpty) {
-                    return const FixKaroEmptyState(
-                      title: 'No saved addresses',
+                    return FixKaroEmptyState(
+                      title: tr('home.no_saved_addresses'),
                       description:
                           'Add an address in Profile or during checkout.',
                     );
@@ -1710,14 +1697,14 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                           child: InkWell(
                             onTap: () {
                               final state = FixKaroLocationState(
-                                label: '${addr.title} (${addr.city})',
+                                label: tr('home.fmt_title_city', {'title': addr.title, 'city': addr.city}),
                                 status: FixKaroLocationStatus.ready,
                                 source: FixKaroLocationSource.savedAddress,
                                 cityName: addr.city,
                                 stateName: addr.state,
                                 localityName: addr.area,
                                 pincode: addr.pincode,
-                                message: 'Location set to ${addr.title}.',
+                                message: tr('home.location_set_to_2', {'title': addr.title}),
                               );
                               Navigator.of(context).pop(state);
                             },
@@ -2012,8 +1999,8 @@ class _ServiceTileState extends State<_ServiceTile> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Starting from',
+                      Text(
+                        tr('home.starting_from'),
                         style: TextStyle(
                           fontSize: 10,
                           color: Color(0xFF94A3B8),
@@ -2074,10 +2061,10 @@ class _ServiceTileState extends State<_ServiceTile> {
                           ..hideCurrentSnackBar()
                           ..showSnackBar(
                             SnackBar(
-                              content: Text('${service.name} added to cart!'),
+                              content: Text(tr('home.added_to_cart', {'service': service.name})),
                               duration: const Duration(seconds: 2),
                               action: SnackBarAction(
-                                label: 'View Cart',
+                                label: tr('home.view_cart'),
                                 textColor: FixKaroTheme.softFawn,
                                 onPressed: () {
                                   ScaffoldMessenger.of(

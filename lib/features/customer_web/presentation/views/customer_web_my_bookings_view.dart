@@ -9,6 +9,7 @@ import '../views/customer_web_auth_modal.dart';
 import '../views/customer_web_booking_details_modal.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebMyBookingsView extends StatefulWidget {
   final ValueChanged<BookingModel>? onTrackBooking;
@@ -71,7 +72,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
       if (!mounted) return;
       setState(() {
         _isSyncing = false;
-        _syncError = 'Failed to sync latest bookings from server.';
+        _syncError = tr('web.my_bookings.failed_to_sync_latest_bookings');
       });
     }
   }
@@ -158,8 +159,8 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           child: const Icon(Icons.lock_outline_rounded, color: Colors.white, size: 40),
                         ),
                         const SizedBox(height: 20),
-                        const Text(
-                          'Log In to View Your Bookings',
+                        Text(
+                          tr('web.my_bookings.log_in_to_view_your'),
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
@@ -169,8 +170,8 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 8),
-                        const Text(
-                          'Track active repairs, view booking receipts, and connect directly with assigned specialists.',
+                        Text(
+                          tr('web.my_bookings.track_active_repairs_view_booking'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 13, height: 1.4),
                         ),
@@ -180,7 +181,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           child: ElevatedButton.icon(
                             onPressed: () => CustomerWebAuthModal.show(context),
                             icon: const Icon(Icons.login_rounded, size: 18),
-                            label: const Text('Log In Now', style: TextStyle(fontWeight: FontWeight.bold)),
+                            label: Text(tr('web.my_bookings.log_in_now'), style: TextStyle(fontWeight: FontWeight.bold)),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: FixKaroDesignSystem.brandOrange,
                               foregroundColor: Colors.white,
@@ -237,8 +238,8 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                               spacing: 10,
                               runSpacing: 6,
                               children: [
-                                const Text(
-                                  'My Service Bookings',
+                                Text(
+                                  tr('web.my_bookings.my_service_bookings'),
                                   style: TextStyle(
                                     fontSize: 26,
                                     fontWeight: FontWeight.w900,
@@ -261,7 +262,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                                       ],
                                     ),
                                     child: Text(
-                                      '${activeBookings.length} Active',
+                                      tr('web.my_bookings.active', {'activeBookingsCount': activeBookings.length}),
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 11,
@@ -272,8 +273,8 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                               ],
                             ),
                             const SizedBox(height: 4),
-                            const Text(
-                              'Track live progress, review invoices, and manage bookings.',
+                            Text(
+                              tr('web.my_bookings.track_live_progress_review_invoices'),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 13),
@@ -282,7 +283,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                         ),
                       ),
                       Tooltip(
-                        message: 'Sync latest status',
+                        message: tr('web.my_bookings.sync_latest_status'),
                         child: InkWell(
                           onTap: _isSyncing ? null : _handleSync,
                           borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
@@ -357,11 +358,11 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                       labelColor: Colors.white,
                       unselectedLabelColor: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.7),
                       labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                      tabs: const [
-                        Tab(text: 'Active'),
-                        Tab(text: 'Upcoming'),
-                        Tab(text: 'Completed'),
-                        Tab(text: 'All Bookings'),
+                      tabs: [
+                        Tab(text: tr('web.my_bookings.active_2')),
+                        Tab(text: tr('web.my_bookings.upcoming')),
+                        Tab(text: tr('completed')),
+                        Tab(text: tr('web.my_bookings.all_bookings')),
                       ],
                     ),
                   ),
@@ -412,8 +413,8 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                     child: const Icon(Icons.inbox_rounded, size: 44, color: FixKaroDesignSystem.brandNavy),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'No bookings in this tab',
+                  Text(
+                    tr('web.my_bookings.no_bookings_in_this_tab'),
                     style: TextStyle(
                       color: FixKaroDesignSystem.brandNavy,
                       fontSize: 16,
@@ -421,8 +422,8 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                     ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Need a home repair? Browse our catalog and book an expert today.',
+                  Text(
+                    tr('web.my_bookings.need_a_home_repair_browse'),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 13),
                   ),
@@ -430,7 +431,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                   ElevatedButton.icon(
                     onPressed: widget.onBrowseServices,
                     icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Book a Service', style: TextStyle(fontWeight: FontWeight.bold)),
+                    label: Text(tr('web.my_bookings.book_a_service'), style: TextStyle(fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: FixKaroDesignSystem.brandOrange,
                       foregroundColor: Colors.white,
@@ -520,7 +521,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                                 spacing: 4,
                                 children: [
                                   Text(
-                                    'ID: ${booking.id}',
+                                    tr('web.my_bookings.booking', {'displayReference': booking.displayReference}),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -533,7 +534,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                                     onTap: () {
                                       Clipboard.setData(ClipboardData(text: booking.id));
                                       ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Booking ID copied to clipboard!')),
+                                        SnackBar(content: Text(tr('web.my_bookings.booking_id_copied_to_clipboard'))),
                                       );
                                     },
                                     child: const Icon(Icons.copy_rounded, size: 12, color: FixKaroDesignSystem.mutedBrown),
@@ -563,7 +564,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           border: Border.all(color: FixKaroDesignSystem.cardBorder),
                         ),
                         child: Text(
-                          '₹${booking.totalPrice.toStringAsFixed(0)}',
+                          tr('web.my_bookings.text', {'totalPrice': booking.totalPrice.toStringAsFixed(2)}),
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w900,
@@ -678,7 +679,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Specialist: $workerName',
+                          tr('web.my_bookings.specialist', {'workerName': workerName}),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -699,14 +700,14 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                         color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.hourglass_top_rounded, size: 12, color: FixKaroDesignSystem.warningAmber),
                           SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              'Matching specialist...',
+                              tr('web.my_bookings.matching_specialist'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -744,7 +745,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'Specialist: $workerName',
+                            tr('web.my_bookings.specialist', {'workerName': workerName}),
                             style: const TextStyle(
                               color: FixKaroDesignSystem.brandNavy,
                               fontSize: 12,
@@ -760,14 +761,14 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                           color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusPill),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.hourglass_top_rounded, size: 12, color: FixKaroDesignSystem.warningAmber),
                             SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                'Matching specialist...',
+                                tr('web.my_bookings.matching_specialist'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -806,7 +807,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
           OutlinedButton.icon(
             onPressed: () => widget.onPayBooking?.call(booking),
             icon: const Icon(Icons.payment_rounded, size: 14),
-            label: const Text('Pay Now'),
+            label: Text(tr('web.my_bookings.pay_now')),
             style: OutlinedButton.styleFrom(
               foregroundColor: FixKaroDesignSystem.successGreen,
               side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -817,7 +818,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
         OutlinedButton.icon(
           onPressed: () => widget.onChatBooking?.call(booking),
           icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14),
-          label: const Text('Chat'),
+          label: Text(tr('web.my_bookings.chat')),
           style: OutlinedButton.styleFrom(
             foregroundColor: FixKaroDesignSystem.brandNavy,
             side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -828,7 +829,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
         ElevatedButton.icon(
           onPressed: () => widget.onTrackBooking?.call(booking),
           icon: const Icon(Icons.near_me_rounded, size: 14),
-          label: const Text('Track Live'),
+          label: Text(tr('web.my_bookings.track_live')),
           style: ElevatedButton.styleFrom(
             backgroundColor: FixKaroDesignSystem.brandOrange,
             foregroundColor: Colors.white,
@@ -842,7 +843,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
         OutlinedButton.icon(
           onPressed: () => widget.onPayBooking?.call(booking),
           icon: const Icon(Icons.receipt_outlined, size: 14),
-          label: Text(booking.paymentStatus == 'Paid Online' ? 'Receipt' : 'Pay Now'),
+          label: Text(booking.paymentStatus == 'Paid Online' ? tr('web.my_bookings.receipt') : tr('web.my_bookings.pay_now')),
           style: OutlinedButton.styleFrom(
             foregroundColor: booking.paymentStatus == 'Paid Online'
                 ? FixKaroDesignSystem.brandNavy
@@ -866,7 +867,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                 const Icon(Icons.star_rounded, size: 14, color: FixKaroDesignSystem.warningAmber),
                 const SizedBox(width: 4),
                 Text(
-                  '${booking.review!.rating.toStringAsFixed(1)} ★ Rated',
+                  tr('web.my_bookings.rated', {'rating': booking.review!.rating.toStringAsFixed(1)}),
                   style: const TextStyle(
                     color: FixKaroDesignSystem.brandNavy,
                     fontSize: 11,
@@ -880,7 +881,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
           ElevatedButton.icon(
             onPressed: () => widget.onRateBooking?.call(booking),
             icon: const Icon(Icons.star_outline_rounded, size: 14),
-            label: const Text('Rate Fix'),
+            label: Text(tr('web.my_bookings.rate_fix')),
             style: ElevatedButton.styleFrom(
               backgroundColor: FixKaroDesignSystem.warningAmber,
               foregroundColor: Colors.white,
@@ -897,7 +898,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
             widget.onRebook?.call(svc);
           },
           icon: const Icon(Icons.replay_rounded, size: 14),
-          label: const Text('Book Again'),
+          label: Text(tr('web.my_bookings.book_again')),
           style: ElevatedButton.styleFrom(
             backgroundColor: FixKaroDesignSystem.brandNavy,
             foregroundColor: Colors.white,
@@ -956,7 +957,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
         activeIdx = 0;
     }
 
-    final steps = ['Confirmed', 'Assigned', 'In Progress', 'Completed'];
+    final steps = [tr('web.my_bookings.step_confirmed'), tr('web.my_bookings.step_assigned'), tr('web.my_bookings.step_in_progress'), tr('completed')];
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -987,7 +988,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    'Status: ${steps[activeIdx]}',
+                    tr('web.my_bookings.status', {'steps': steps[activeIdx]}),
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -997,7 +998,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
                 ],
               ),
               Text(
-                'Step ${activeIdx + 1} of ${steps.length}',
+                tr('web.my_bookings.step_of', {'activeIdx': activeIdx + 1, 'stepsCount': steps.length}),
                 style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,

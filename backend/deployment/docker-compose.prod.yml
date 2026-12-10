@@ -50,15 +50,26 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       JWT_SECRET: ${JWT_SECRET}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://fixkaro.in,https://admin.fixkaro.in}
+      # Number of proxies in front (nginx = 1; add 1 for a CDN such as Cloudflare)
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
+      FIREBASE_STORAGE_BUCKET: ${FIREBASE_STORAGE_BUCKET:-}
       SMS_PROVIDER: ${SMS_PROVIDER:-production}
       SMS_GATEWAY_URL: ${SMS_GATEWAY_URL}
       SMS_API_KEY: ${SMS_API_KEY}
+      SMS_SENDER_ID: ${SMS_SENDER_ID:-FIXKRO}
+      SMS_DLT_ENTITY_ID: ${SMS_DLT_ENTITY_ID:-}
+      SMS_DLT_TEMPLATE_ID: ${SMS_DLT_TEMPLATE_ID:-}
+      SMS_OTP_TEMPLATE: ${SMS_OTP_TEMPLATE:-}
       PAYMENT_GATEWAY_PROVIDER: ${PAYMENT_GATEWAY_PROVIDER:-razorpay}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
+    # Local only: public traffic must come through nginx, which TRUST_PROXY relies on
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
       interval: 15s

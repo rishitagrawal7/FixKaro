@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RazorpayPaymentGateway } from '../src/services/razorpay.service.js';
-import { dispatchFcmHttpWithRetry } from '../src/controllers/customer-profile.controller.js';
 
-describe('Item 8: Timeouts and Limited Retries for Razorpay and FCM External Calls', () => {
+describe('Item 8: Timeouts and Limited Retries for Razorpay External Calls', () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
@@ -63,72 +62,8 @@ describe('Item 8: Timeouts and Limited Retries for Razorpay and FCM External Cal
         };
       });
 
-      const result = await gateway.createRefund('pay_123', 25000n, 'Customer cancellation', 2, 100);
+      const result = await gateway.createRefund('pay_123', 25000n, 'Customer cancellation', 'refund-row-1', 2, 100);
       expect(result.gatewayRefundId).toBe('rfnd_retry_success_456');
-      expect(callCount).toBe(2);
-    });
-  });
-
-  describe('FCM dispatch timeouts and retries', () => {
-    it('does not report delivery when the provider is not configured', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
-
-      const success = await dispatchFcmHttpWithRetry(
-        'fcm-target-token-xyz',
-        { title: 'Test Title', body: 'Test Body' },
-        2,
-        100,
-        ''
-      );
-
-      expect(success).toBe(false);
-      expect(fetchSpy).not.toHaveBeenCalled();
-    });
-
-    it('dispatchFcmHttpWithRetry retries on initial timeout and returns true on second attempt', async () => {
-      let callCount = 0;
-      globalThis.fetch = vi.fn().mockImplementation(async (_url: string, opts: any) => {
-        callCount++;
-        expect(opts.signal).toBeDefined();
-        if (callCount === 1) {
-          throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ success: 1, failure: 0 })
-        };
-      });
-
-      const success = await dispatchFcmHttpWithRetry(
-        'fcm-target-token-xyz',
-        { title: 'Test Title', body: 'Test Body' },
-        2,
-        100,
-        'mock-fcm-server-key'
-      );
-
-      expect(success).toBe(true);
-      expect(callCount).toBe(2);
-    });
-
-    it('dispatchFcmHttpWithRetry fails gracefully and returns false after retries exhaust', async () => {
-      let callCount = 0;
-      globalThis.fetch = vi.fn().mockImplementation(async (_url: string, opts: any) => {
-        callCount++;
-        expect(opts.signal).toBeDefined();
-        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
-      });
-
-      const success = await dispatchFcmHttpWithRetry(
-        'fcm-target-token-xyz',
-        { title: 'Test Title', body: 'Test Body' },
-        2,
-        50,
-        'mock-fcm-server-key'
-      );
-
-      expect(success).toBe(false);
       expect(callCount).toBe(2);
     });
   });

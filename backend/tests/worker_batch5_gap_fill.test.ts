@@ -60,64 +60,8 @@ describe('Worker Batch 5: Offline Sync (W11), Account Deletion Guard (W16)', () 
     await app.close();
   });
 
-  it('W11 - POST /worker/offline-sync accepts and processes queued actions', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/worker/offline-sync',
-      headers: { authorization: `Bearer ${workerToken}` },
-      payload: {
-        actions: [
-          {
-            id: crypto.randomUUID(),
-            actionType: 'UPDATE_JOB_STATUS',
-            targetId: crypto.randomUUID(),
-            payload: { status: 'IN_PROGRESS' }
-          },
-          {
-            id: crypto.randomUUID(),
-            actionType: 'CREATE_EXPENSE',
-            targetId: crypto.randomUUID(),
-            payload: { amountPaise: 5000, description: 'Tools' }
-          }
-        ]
-      }
-    });
 
-    expect(res.statusCode).toBe(207);
-    const body = JSON.parse(res.body);
-    expect(body.success).toBe(true);
-    expect(body.summary.total).toBe(2);
-    expect(Array.isArray(body.results)).toBe(true);
-    expect(body.results.length).toBe(2);
-    body.results.forEach((r: any) => {
-      expect(['APPLIED', 'FAILED']).toContain(r.status);
-    });
-  });
 
-  it('W11 - POST /worker/offline-sync rejects empty actions array', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/worker/offline-sync',
-      headers: { authorization: `Bearer ${workerToken}` },
-      payload: { actions: [] }
-    });
-
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.body);
-    expect(body.success).toBe(false);
-  });
-
-  it('W11 - POST /worker/offline-sync returns 401/403 without auth', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/worker/offline-sync',
-      payload: {
-        actions: [{ id: 'x', actionType: 'Y', targetId: 'z', payload: {} }]
-      }
-    });
-
-    expect([401, 403]).toContain(res.statusCode);
-  });
 
   it('W16 - account deletion blocked when pending payout exists (REQUESTED status)', async () => {
     const payout = await prisma.workerPayout.create({

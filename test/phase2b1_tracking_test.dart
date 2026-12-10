@@ -184,8 +184,12 @@ void main() {
       repo.updateBookingStatus(booking.id, BookingStatus.searchingForProfessional);
       repo.updateBookingStatus(booking.id, BookingStatus.professionalAssigned);
       repo.updateBookingStatus(booking.id, BookingStatus.professionalAccepted);
-      repo.updateBookingStatus(booking.id, BookingStatus.onTheWay);
 
+      // Assigned, perhaps for another day: no arrival time yet
+      await tester.pumpWidget(MaterialApp(home: ActiveBookingTrackingScreen(bookingId: booking.id)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Estimated Arrival: ~'), findsNothing);
+      repo.updateBookingStatus(booking.id, BookingStatus.onTheWay);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -197,15 +201,15 @@ void main() {
       // Professional details card
       expect(find.text('Assigned Service Specialist'), findsOneWidget);
       expect(find.text('Ramesh Sharma'), findsWidgets);
-      expect(find.text('Call Specialist'), findsOneWidget);
+      // No call button: there is no masked-number service to call through
+      expect(find.text('Call Specialist'), findsNothing);
       expect(find.text('In-App Chat'), findsOneWidget);
 
       // ETA card
       expect(find.textContaining('Estimated Arrival: ~18 mins'), findsOneWidget);
 
       // Static Map Boundary Placeholder
-      expect(find.textContaining('Boundary'), findsWidgets);
-      expect(find.textContaining('MAP'), findsWidgets);
+      expect(find.text('Map'), findsWidgets);
     });
 
     testWidgets('Displays neutral ETA text when no professional is on the way', (WidgetTester tester) async {
@@ -324,7 +328,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Post-Service Payment Due'), findsOneWidget);
-      expect(find.text('Pay via UPI QR'), findsOneWidget);
+      expect(find.text('Pay Online'), findsOneWidget);
       expect(find.text('Paid in Cash'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Paid in Cash'));

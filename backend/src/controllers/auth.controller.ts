@@ -182,7 +182,16 @@ export async function requestOtpHandler(request: FastifyRequest, reply: FastifyR
 
   // Dispatch via SMS Provider (Dev or Production abstraction)
   const smsProvider = getSmsProvider();
-  await smsProvider.sendOtp(phone, otp);
+  const sent = await smsProvider.sendOtp(phone, otp).catch(() => false);
+  if (!sent) {
+    // Forget the code, so the resend cooldown does not punish the user for our failure
+    await prisma.otpVerification.deleteMany({ where: { phone, otpHash } });
+    request.log.error({ requestId: request.id }, 'OTP SMS could not be sent');
+    return reply.status(503).send({
+      success: false,
+      error: { code: 'OTP_SEND_FAILED', message: 'We could not send the OTP. Please try again in a moment.', requestId: request.id }
+    });
+  }
 
   request.log.info({ phone, requestId: request.id }, 'OTP verification record generated');
 
@@ -332,6 +341,23 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
   let user = await prisma.user.findUnique({
     where: { phone }
   });
+
+  // Phone OTP alone must not grant admin access: that would skip the password and 2FA.
+  // The guarded local demo login is the only exception.
+  if (
+    user &&
+    (user.role === UserRole.ADMIN || user.role === UserRole.STAFF) &&
+    !shouldSkipOtpForDemoPhone(env, phone)
+  ) {
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'ADMIN_LOGIN_REQUIRED',
+        message: 'Administrative accounts must sign in to the admin console with a password.',
+        requestId: request.id
+      }
+    });
+  }
 
   if (!user) {
     const referralCode = 'FK' + generateRandomToken().substring(0, 8).toUpperCase();

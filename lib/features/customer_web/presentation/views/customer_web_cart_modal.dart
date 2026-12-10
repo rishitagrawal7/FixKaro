@@ -1,23 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../features/booking/domain/pricing_engine.dart';
+import '../../../booking/data/coupon_repository.dart';
 import '../../../cart/data/cart_repository.dart';
 import '../../../cart/domain/cart_item.dart';
 import '../../../home/data/home_repository.dart';
 import 'customer_web_offers_modal.dart';
-
-/// Service tier option definition.
-class _TierOption {
-  const _TierOption(this.label, this.extraCost);
-  final String label;
-  final double extraCost;
-}
-
-const List<_TierOption> _kTiers = [
-  _TierOption('Standard Service', 0),
-  _TierOption('Express Service (+₹100)', 100),
-  _TierOption('Premium Service (+₹149)', 149),
-];
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebCartModal extends StatefulWidget {
   final void Function(PopularService service, [List<CartItem>? cartItems])? onProceedToBooking;
@@ -78,45 +66,16 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
     );
   }
 
-  void _applyCoupon() {
+  Future<void> _applyCoupon() async {
     final code = _couponController.text.trim().toUpperCase();
     if (code.isEmpty) return;
-
-    final subtotal = _cartRepo.subtotal;
-    if (code == 'FIXKARO150') {
-      if (subtotal < 500) {
-        setState(() {
-          _couponError = 'FIXKARO150 requires a minimum order of ₹500';
-          _appliedCoupon = null;
-          _discountAmount = 0.0;
-        });
-        return;
-      }
-      setState(() {
-        _appliedCoupon = code;
-        _discountAmount = 150.0;
-        _couponError = null;
-      });
-    } else if (code == 'FIXKARO50') {
-      setState(() {
-        _appliedCoupon = code;
-        _discountAmount = 50.0;
-        _couponError = null;
-      });
-    } else if (code == 'WELCOME10') {
-      final discount = (subtotal * 0.10).clamp(0.0, 200.0);
-      setState(() {
-        _appliedCoupon = code;
-        _discountAmount = double.parse(discount.toStringAsFixed(2));
-        _couponError = null;
-      });
-    } else {
-      setState(() {
-        _couponError = 'Invalid coupon code. Try FIXKARO150 or FIXKARO50';
-        _appliedCoupon = null;
-        _discountAmount = 0.0;
-      });
-    }
+    final result = await CouponRepository.instance.validateCoupon(code, _cartRepo.subtotal);
+    if (!mounted) return;
+    setState(() {
+      _appliedCoupon = result.isValid ? code : null;
+      _discountAmount = result.isValid ? result.discountAmount : 0.0;
+      _couponError = result.isValid ? null : result.message;
+    });
   }
 
   void _removeCoupon() {
@@ -126,16 +85,6 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
       _couponError = null;
       _couponController.clear();
     });
-  }
-
-  void _changeOption(CartItem item, _TierOption tier) {
-    final basePrice = PricingEngine.parsePriceString(item.service.price);
-    _cartRepo.updateCartItem(
-      item.id,
-      selectedOption: tier.label.split(' (')[0], // strip pricing suffix
-      unitPrice: basePrice + tier.extraCost,
-    );
-    setState(() {});
   }
 
   void _toggleSaveForLater(CartItem item) {
@@ -202,7 +151,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Your Service Cart',
+                            tr('web.cart.your_service_cart'),
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
@@ -211,8 +160,8 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           ),
                           Text(
                             items.isEmpty
-                                ? 'No services added'
-                                : '${_cartRepo.totalItemCount} item${_cartRepo.totalItemCount == 1 ? '' : 's'} selected',
+                                ? tr('web.cart.no_services_added')
+                                : tr(_cartRepo.totalItemCount == 1 ? 'web.cart.item_selected_one' : 'web.cart.item_selected_many', {'count': _cartRepo.totalItemCount}),
                             style: const TextStyle(
                               fontSize: 12,
                               color: Color(0xFF64748B),
@@ -232,7 +181,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                             foregroundColor: FixKaroDesignSystem.errorRose,
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                           ),
-                          child: const Text('Clear All', style: TextStyle(fontSize: 12)),
+                          child: Text(tr('clear_all'), style: TextStyle(fontSize: 12)),
                         ),
                       IconButton(
                         icon: const Icon(Icons.close, color: Color(0xFF64748B)),
@@ -258,7 +207,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Your cart is empty',
+                          tr('web.cart.your_cart_is_empty'),
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -266,8 +215,8 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        const Text(
-                          'Explore our catalog and add repairs or maintenance services to your cart.',
+                        Text(
+                          tr('web.cart.explore_our_catalog_and_add'),
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                         ),
@@ -275,7 +224,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         ElevatedButton.icon(
                           onPressed: () => Navigator.of(context).pop(),
                           icon: const Icon(Icons.search, size: 16),
-                          label: const Text('Browse Services'),
+                          label: Text(tr('web.cart.browse_services')),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: FixKaroDesignSystem.brandNavy,
                             foregroundColor: Colors.white,
@@ -297,8 +246,8 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                       ...activeItems.map((item) => _buildCartItemRow(item)),
                       if (savedItems.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        const Text(
-                          'Saved for Later',
+                        Text(
+                          tr('web.cart.saved_for_later'),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -332,8 +281,8 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                           decoration: InputDecoration(
                             hintText: _appliedCoupon != null
-                                ? 'Coupon applied: $_appliedCoupon'
-                                : 'Enter coupon (e.g. FIXKARO150)',
+                                ? tr('web.cart.coupon_applied', {'appliedCoupon': _appliedCoupon})
+                                : tr('web.cart.enter_coupon'),
                             hintStyle: TextStyle(
                               color: _appliedCoupon != null
                                   ? FixKaroDesignSystem.successGreen
@@ -350,7 +299,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         IconButton(
                           icon: const Icon(Icons.close, size: 16, color: FixKaroDesignSystem.errorRose),
                           onPressed: _removeCoupon,
-                          tooltip: 'Remove Coupon',
+                          tooltip: tr('web.cart.remove_coupon'),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                         )
@@ -361,7 +310,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                             foregroundColor: FixKaroDesignSystem.brandOrange,
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
-                          child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          child: Text(tr('web.cart.apply'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                         ),
                     ],
                   ),
@@ -389,7 +338,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         const Icon(Icons.percent_rounded, size: 12, color: FixKaroDesignSystem.brandOrange),
                         const SizedBox(width: 4),
                         Text(
-                          'View Available Offers',
+                          tr('web.cart.view_available_offers'),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -413,25 +362,24 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                   ),
                   child: Column(
                     children: [
-                      _billRow('Items Subtotal', '₹${breakdown.basePrice.toStringAsFixed(0)}'),
-                      _billRow('Platform Convenience Fee', '₹${breakdown.serviceFee.toStringAsFixed(0)}'),
+                      _billRow(tr('web.cart.items_subtotal'), '₹${breakdown.basePrice.toStringAsFixed(0)}'),
                       if (breakdown.discountAmount > 0)
                         _billRow(
-                          'Promo Discount (${breakdown.appliedCouponCode ?? "Coupon"})',
+                          tr('web.cart.promo_discount', {'code': breakdown.appliedCouponCode ?? tr('web.cart.coupon')}),
                           '-₹${breakdown.discountAmount.toStringAsFixed(0)}',
                           isDiscount: true,
                         ),
-                      _billRow('Taxes & GST (5%)', '₹${breakdown.tax.toStringAsFixed(0)}'),
+                      _billRow(tr('web.cart.taxes_gst_18'), '₹${breakdown.tax.toStringAsFixed(0)}'),
                       const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Estimated Total',
+                            tr('web.cart.estimated_total'),
                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: FixKaroDesignSystem.brandNavy),
                           ),
                           Text(
-                            '₹${breakdown.totalAmount.toStringAsFixed(0)}',
+                            tr('web.cart.text', {'totalAmount': breakdown.totalAmount.toStringAsFixed(0)}),
                             style: TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 16,
@@ -466,8 +414,8 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                       children: [
                         Text(
                           activeItems.length > 1
-                              ? 'Book ${activeItems.length} Services'
-                              : 'Proceed to Book',
+                              ? tr('web.cart.book_services', {'activeItemsCount': activeItems.length})
+                              : tr('web.cart.proceed_to_book'),
                           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(width: 8),
@@ -532,26 +480,6 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        // Option selector
-                        InkWell(
-                          onTap: isSaved ? null : () => _showOptionPicker(item),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                item.selectedOption,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                              if (!isSaved) ...[
-                                const SizedBox(width: 4),
-                                const Icon(Icons.expand_more, size: 14, color: Color(0xFF64748B)),
-                              ],
-                            ],
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -619,7 +547,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                     ),
                   const SizedBox(width: 12),
                   Text(
-                    '₹${item.itemTotal.toStringAsFixed(0)}',
+                    tr('web.cart.text_2', {'itemTotal': item.itemTotal.toStringAsFixed(0)}),
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -658,7 +586,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         Text(
                           item.customNote?.isNotEmpty == true
                               ? item.customNote!
-                              : 'Add note',
+                              : tr('web.cart.add_note'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -685,7 +613,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          isSaved ? 'Saved' : 'Save for later',
+                          isSaved ? 'Saved' : tr('web.cart.save_for_later'),
                           style: TextStyle(
                             fontSize: 11,
                             color: isSaved ? FixKaroDesignSystem.brandOrange : const Color(0xFF64748B),
@@ -707,7 +635,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                   maxLength: 200,
                   style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.brandNavy),
                   decoration: InputDecoration(
-                    hintText: 'Any special instructions for this service...',
+                    hintText: tr('web.cart.any_special_instructions_for_this'),
                     hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                     filled: true,
                     fillColor: const Color(0xFFF8FAFC),
@@ -726,71 +654,6 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
               ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  void _showOptionPicker(CartItem item) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Select Service Tier',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: FixKaroDesignSystem.brandNavy,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              item.service.name,
-              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 16),
-            ..._kTiers.map((tier) {
-              final basePrice = PricingEngine.parsePriceString(item.service.price);
-              final total = basePrice + tier.extraCost;
-              final isSelected = item.selectedOption == tier.label.split(' (')[0];
-              return ListTile(
-                dense: true,
-                leading: Icon(
-                  isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                  color: isSelected ? FixKaroDesignSystem.brandOrange : const Color(0xFF64748B),
-                ),
-                title: Text(
-                  tier.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    color: isSelected ? FixKaroDesignSystem.brandNavy : const Color(0xFF334155),
-                  ),
-                ),
-                trailing: Text(
-                  '₹${total.toStringAsFixed(0)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                    color: FixKaroDesignSystem.brandNavy,
-                  ),
-                ),
-                onTap: () {
-                  _changeOption(item, tier);
-                  Navigator.of(ctx).pop();
-                },
-              );
-            }),
-          ],
         ),
       ),
     );

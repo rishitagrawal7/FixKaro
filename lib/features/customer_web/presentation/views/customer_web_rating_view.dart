@@ -8,6 +8,7 @@ import '../../../../features/booking/data/review_photo_upload_service.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebRatingView extends StatefulWidget {
   final BookingModel booking;
@@ -53,24 +54,24 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
   String get _ratingLabel {
     switch (_selectedRating) {
       case 5:
-        return '⭐ 5.0 — Excellent, exceeded expectations!';
+        return tr('web.rating.5_0_excellent_exceeded_expectations');
       case 4:
-        return '⭐ 4.0 — Good, satisfied with the repair';
+        return tr('web.rating.4_0_good_satisfied_with');
       case 3:
-        return '⭐ 3.0 — Average, could be improved';
+        return tr('web.rating.3_0_average_could_be');
       case 2:
-        return '⭐ 2.0 — Below expectations';
+        return tr('web.rating.2_0_below_expectations');
       case 1:
-        return '⭐ 1.0 — Unsatisfactory experience';
+        return tr('web.rating.1_0_unsatisfactory_experience');
       default:
-        return 'Tap a star to rate your specialist';
+        return tr('web.rating.tap_a_star_to_rate');
     }
   }
 
   Future<void> _pickPhoto() async {
     if (_photos.length >= _maxPhotos) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Maximum 3 photos allowed.')),
+        SnackBar(content: Text(tr('web.rating.maximum_3_photos_allowed'))),
       );
       return;
     }
@@ -87,7 +88,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not attach photo. Please try again.')),
+          SnackBar(content: Text(tr('web.rating.could_not_attach_photo_please'))),
         );
       }
     }
@@ -102,7 +103,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
   void _handleSubmit() async {
     if (_selectedRating == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a star rating.')),
+        SnackBar(content: Text(tr('web.rating.please_select_a_star_rating'))),
       );
       return;
     }
@@ -150,19 +151,19 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
 
       if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Thank you! Your rating and review have been submitted.')),
+          SnackBar(content: Text(tr('web.rating.thank_you_your_rating_and'))),
         );
         widget.onSubmitted?.call();
       } else {
         setState(() {
-          _errorMessage = 'Could not record review for this booking. Please try again.';
+          _errorMessage = tr('web.rating.could_not_record_review_for');
         });
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = 'An error occurred while submitting your review. Please try again.';
+        _errorMessage = tr('web.rating.an_error_occurred_while_submitting');
       });
     }
   }
@@ -215,7 +216,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                       ],
                       Expanded(
                         child: Text(
-                          'Rate Your Service',
+                          tr('web.rating.rate_your_service'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -241,7 +242,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                             const Icon(Icons.star_rounded, size: 13, color: FixKaroDesignSystem.brandOrange),
                             const SizedBox(width: 3),
                             Text(
-                              '$_selectedRating.0',
+                              tr('web.rating.0', {'selectedRating': _selectedRating}),
                               style: const TextStyle(
                                 color: FixKaroDesignSystem.brandOrange,
                                 fontWeight: FontWeight.bold,
@@ -293,7 +294,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'Specialist: $workerName',
+                                tr('web.rating.specialist', {'workerName': workerName}),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
@@ -366,10 +367,10 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                   const SizedBox(height: 22),
 
                   // ── Feedback Chips ("What went well?") ──────────────
-                  const Align(
+                  Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'What went well?',
+                      tr('web.rating.what_went_well'),
                       style: TextStyle(
                         color: FixKaroDesignSystem.brandNavy,
                         fontSize: 13,
@@ -447,10 +448,10 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                   const SizedBox(height: 20),
 
                   // ── Feedback TextField ──────────────────────────────
-                  const Align(
+                  Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Your Feedback (Optional)',
+                      tr('web.rating.your_feedback_optional'),
                       style: TextStyle(
                         color: FixKaroDesignSystem.brandNavy,
                         fontSize: 13,
@@ -465,7 +466,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                     enabled: !_isSubmitting,
                     style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13),
                     decoration: InputDecoration(
-                      hintText: 'Share your repair experience...',
+                      hintText: tr('web.rating.share_your_repair_experience'),
                       hintStyle: TextStyle(
                         color: FixKaroTheme.mutedText.withValues(alpha: 0.6),
                         fontSize: 12,
@@ -493,9 +494,9 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Attach Photos (Optional)',
+                          tr('web.rating.attach_photos_optional'),
                           style: TextStyle(
                             color: FixKaroDesignSystem.brandNavy,
                             fontSize: 13,
@@ -507,8 +508,8 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                         TextButton.icon(
                           onPressed: _isSubmitting ? null : _pickPhoto,
                           icon: const Icon(Icons.add_photo_alternate_outlined, size: 15, color: FixKaroDesignSystem.brandOrange),
-                          label: const Text(
-                            'Add Photo',
+                          label: Text(
+                            tr('web.rating.add_photo'),
                             style: TextStyle(
                               color: FixKaroDesignSystem.brandOrange,
                               fontSize: 12,
@@ -611,8 +612,8 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                             )
-                          : const Text(
-                              'Submit Rating & Review',
+                          : Text(
+                              tr('web.rating.submit_rating_review'),
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                             ),
                     ),

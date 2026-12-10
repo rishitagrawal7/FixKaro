@@ -1,12 +1,12 @@
 import 'dart:io';
 
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerKycScreen extends StatefulWidget {
   const WorkerKycScreen({super.key, this.initialKycStatus});
@@ -73,17 +73,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
     });
 
     try {
-      final workerId = _repository.profileNotifier.value.id.isNotEmpty
-          ? _repository.profileNotifier.value.id
-          : 'unknown';
-      final storageRef = FirebaseStorage.instance
-          .ref()
-          .child('kyc-documents')
-          .child(workerId)
-          .child('${_selectedDocType}_${DateTime.now().millisecondsSinceEpoch}.jpg');
-
-      await storageRef.putFile(File(file.path));
-      final url = await storageRef.getDownloadURL();
+      final url = await _repository.api.uploadFile('kyc', await file.readAsBytes());
 
       if (mounted) {
         setState(() {
@@ -97,7 +87,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
           _docImageFile = null;
           _uploadedDocUrl = null;
           _isUploading = false;
-          _uploadError = 'Upload failed. Please retry.';
+          _uploadError = tr('worker.kyc.upload_failed_please_retry');
         });
       }
     }
@@ -112,7 +102,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.camera_alt_rounded),
-              title: const Text('Take Photo'),
+              title: Text(tr('worker.common.take_photo')),
               onTap: () {
                 Navigator.pop(context);
                 _pickDocumentImage(ImageSource.camera);
@@ -120,7 +110,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_rounded),
-              title: const Text('Choose from Gallery'),
+              title: Text(tr('worker.common.choose_from_gallery')),
               onTap: () {
                 Navigator.pop(context);
                 _pickDocumentImage(ImageSource.gallery);
@@ -136,8 +126,8 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
     if (!_formKey.currentState!.validate()) return;
     if (_uploadedDocUrl == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please attach a photo of your document before submitting.'),
+        SnackBar(
+          content: Text(tr('worker.kyc.please_attach_a_photo')),
           backgroundColor: FixKaroDesignSystem.errorRose,
         ),
       );
@@ -161,16 +151,16 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
           _uploadedDocUrl = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('KYC document submitted for verification successfully.'),
+          SnackBar(
+            content: Text(tr('worker.kyc.kyc_document_submitted_for')),
             backgroundColor: FixKaroDesignSystem.successGreen,
           ),
         );
         _loadKycStatus();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to submit KYC document. Please check the document details.'),
+          SnackBar(
+            content: Text(tr('worker.kyc.failed_to_submit_kyc')),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );
@@ -178,8 +168,8 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Network error submitting document.'),
+          SnackBar(
+            content: Text(tr('worker.kyc.network_error_submitting_document')),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );
@@ -203,7 +193,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Partner Identity & KYC'),
+        title: Text(tr('worker.kyc.partner_identity_kyc')),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -223,7 +213,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                       ),
                       child: Text(
                         expiresAt.isBefore(DateTime.now())
-                            ? 'KYC document expired — please resubmit to continue receiving jobs. / दस्तावेज़ समाप्त हो गया है।'
+                            ? tr('worker.kyc.kyc_document_expired_please')
                             : 'KYC document expiring within 30 days (${expiresAt.toIso8601String().split("T").first}). Please renew soon.',
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                       ),
@@ -259,7 +249,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Verification Status',
+                                    tr('worker.common.verification_status'),
                                     style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
                                   ),
                                   Text(
@@ -284,7 +274,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                         if (maskedNumber != null && maskedNumber.isNotEmpty) ...[
                           const Divider(height: 24),
                           Text(
-                            'Active ID: $maskedNumber',
+                            tr('worker.kyc.active_id_maskednumber', {'maskedNumber': maskedNumber}),
                             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                           ),
                         ],
@@ -303,7 +293,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'Rejection Reason: $rejectionReason',
+                                    tr('worker.kyc.rejection_reason_rejectionreason', {'rejectionReason': rejectionReason}),
                                     style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13),
                                   ),
                                 ),
@@ -317,19 +307,19 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                   const SizedBox(height: 20),
 
                   if (isVerified)
-                    const FixKaroSectionCard(
+                    FixKaroSectionCard(
                       padding: EdgeInsets.all(20),
                       child: Column(
                         children: [
                           Icon(Icons.check_circle_outline_rounded, size: 48, color: FixKaroDesignSystem.successGreen),
                           SizedBox(height: 12),
                           Text(
-                            'KYC Document Verified',
+                            tr('worker.kyc.kyc_document_verified'),
                             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                           ),
                           SizedBox(height: 6),
                           Text(
-                            'Your identity documents have been verified by the FixKaro Partner Operations team. You are qualified for automated dispatch and job assignment.',
+                            tr('worker.kyc.your_identity_documents_have'),
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 13, color: FixKaroTheme.mutedText),
                           ),
@@ -337,19 +327,19 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                       ),
                     )
                   else if (isPending)
-                    const FixKaroSectionCard(
+                    FixKaroSectionCard(
                       padding: EdgeInsets.all(20),
                       child: Column(
                         children: [
                           Icon(Icons.access_time_rounded, size: 48, color: FixKaroDesignSystem.warningAmber),
                           SizedBox(height: 12),
                           Text(
-                            'Verification Under Review',
+                            tr('worker.kyc.verification_under_review'),
                             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                           ),
                           SizedBox(height: 6),
                           Text(
-                            'Your document is currently in the verification queue. Admin operations will review it shortly. You will be notified upon verification.',
+                            tr('worker.kyc.your_document_is_currently'),
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 13, color: FixKaroTheme.mutedText),
                           ),
@@ -358,7 +348,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                     )
                   else ...[
                     Text(
-                      isRejected ? 'Resubmit Verification Document' : 'Submit Identity Document',
+                      isRejected ? tr('worker.kyc.resubmit_verification_document') : tr('worker.kyc.submit_identity_document'),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 10),
@@ -371,12 +361,12 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                           children: [
                             DropdownButtonFormField<String>(
                               initialValue: _selectedDocType,
-                              decoration: const InputDecoration(labelText: 'Document Type'),
-                              items: const [
-                                DropdownMenuItem(value: 'AADHAAR', child: Text('Aadhaar Card')),
-                                DropdownMenuItem(value: 'PAN_CARD', child: Text('PAN Card')),
-                                DropdownMenuItem(value: 'DRIVING_LICENSE', child: Text('Driving License')),
-                                DropdownMenuItem(value: 'VOTER_ID', child: Text('Voter ID')),
+                              decoration: InputDecoration(labelText: tr('worker.kyc.document_type')),
+                              items: [
+                                DropdownMenuItem(value: 'AADHAAR', child: Text(tr('worker.kyc.aadhaar_card'))),
+                                DropdownMenuItem(value: 'PAN_CARD', child: Text(tr('worker.kyc.pan_card'))),
+                                DropdownMenuItem(value: 'DRIVING_LICENSE', child: Text(tr('worker.kyc.driving_license'))),
+                                DropdownMenuItem(value: 'VOTER_ID', child: Text(tr('worker.kyc.voter_id'))),
                               ],
                               onChanged: (val) => setState(() => _selectedDocType = val ?? 'AADHAAR'),
                             ),
@@ -385,20 +375,20 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                               controller: _docNumberController,
                               textCapitalization: TextCapitalization.characters,
                               decoration: InputDecoration(
-                                labelText: 'Document Number',
+                                labelText: tr('worker.kyc.document_number'),
                                 hintText: _selectedDocType == 'AADHAAR'
                                     ? '12-digit Aadhaar Number'
                                     : _selectedDocType == 'PAN_CARD'
                                         ? '10-character PAN (e.g. ABCDE1234F)'
-                                        : 'Valid document registration number',
+                                        : tr('worker.kyc.valid_document_registration_number'),
                               ),
                               validator: (val) {
-                                if (val == null || val.trim().isEmpty) return 'Document number is required';
+                                if (val == null || val.trim().isEmpty) return tr('worker.kyc.document_number_is_required');
                                 if (_selectedDocType == 'AADHAAR' && val.replaceAll(RegExp(r'\D'), '').length != 12) {
-                                  return 'Aadhaar must be 12 digits';
+                                  return tr('worker.kyc.aadhaar_must_be_12');
                                 }
                                 if (_selectedDocType == 'PAN_CARD' && val.trim().length != 10) {
-                                  return 'PAN card must be 10 characters';
+                                  return tr('worker.kyc.pan_card_must_be');
                                 }
                                 return null;
                               },
@@ -406,13 +396,13 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                             const SizedBox(height: 18),
 
                             // Document photo upload
-                            const Text(
-                              'Document Photo',
+                            Text(
+                              tr('worker.kyc.document_photo'),
                               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 6),
-                            const Text(
-                              'Capture or upload a clear photo of your document (front side).',
+                            Text(
+                              tr('worker.kyc.capture_or_upload_a'),
                               style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
                             ),
                             const SizedBox(height: 10),
@@ -438,12 +428,12 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                         color: Colors.black45,
                                         borderRadius: BorderRadius.circular(10),
                                       ),
-                                      child: const Column(
+                                      child: Column(
                                         mainAxisAlignment: MainAxisAlignment.center,
                                         children: [
                                           CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                                           SizedBox(height: 8),
-                                          Text('Uploading...', style: TextStyle(color: Colors.white, fontSize: 12)),
+                                          Text(tr('worker.common.uploading'), style: TextStyle(color: Colors.white, fontSize: 12)),
                                         ],
                                       ),
                                     )
@@ -482,8 +472,8 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                 _isUploading
                                     ? 'Uploading...'
                                     : _uploadedDocUrl != null
-                                        ? 'Change Document Photo'
-                                        : 'Add Document Photo',
+                                        ? tr('worker.kyc.change_document_photo')
+                                        : tr('worker.kyc.add_document_photo'),
                               ),
                               onPressed: _isUploading ? null : _showSourcePicker,
                             ),
@@ -493,7 +483,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                               onPressed: (_isSubmitting || _isUploading) ? null : _handleSubmit,
                               child: _isSubmitting
                                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                                  : Text(isRejected ? 'Resubmit Document' : 'Submit for Verification'),
+                                  : Text(isRejected ? tr('worker.kyc.resubmit_document') : 'Submit for Verification'),
                             ),
                           ],
                         ),

@@ -8,6 +8,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../booking/data/booking_repository.dart';
 import '../data/profile_repository.dart';
 import '../data/referral_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class RewardsWalletScreen extends StatefulWidget {
   const RewardsWalletScreen({super.key});
@@ -71,7 +72,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('Referral code $code copied to clipboard!'),
+          content: Text(tr('rewards_wallet.referral_code_copied_to_clipboard', {'code': code})),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -94,10 +95,10 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
     final isLoggedIn = ProfileRepository.instance.isLoggedInNotifier.value;
     if (!isLoggedIn) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Rewards & Wallet')),
-        body: const Center(
+        appBar: AppBar(title: Text(tr('rewards_wallet.rewards_wallet'))),
+        body: Center(
           child: FixKaroEmptyState(
-            title: 'Please Log In',
+            title: tr('rewards_wallet.please_log_in'),
             description:
                 'Log in to view your earned rewards, referral balance, and credits.',
           ),
@@ -107,11 +108,11 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Rewards & Wallet'),
+        title: Text(tr('rewards_wallet.rewards_wallet')),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
+            tooltip: tr('rewards_wallet.refresh'),
             onPressed: _isLoading ? null : _loadWalletData,
           ),
         ],
@@ -124,12 +125,12 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
                       child: FixKaroEmptyState(
-                        title: 'Unable to load wallet',
+                        title: tr('rewards_wallet.unable_to_load_wallet'),
                         description: _errorMessage!,
                         action: ElevatedButton.icon(
                           onPressed: _loadWalletData,
                           icon: const Icon(Icons.refresh_rounded, size: 16),
-                          label: const Text('Retry'),
+                          label: Text(tr('rewards_wallet.retry')),
                         ),
                       ),
                     ),
@@ -192,13 +193,13 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(Icons.account_balance_wallet_rounded,
                       color: FixKaroTheme.softFawn, size: 22),
                   SizedBox(width: 8),
                   Text(
-                    'Authoritative Rewards Balance',
+                    tr('rewards_wallet.rewards_balance'),
                     style: TextStyle(
                       color: Color(0xFFD4C5B9),
                       fontSize: 13,
@@ -216,8 +217,8 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                     color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.5),
                   ),
                 ),
-                child: const Text(
-                  'Verified',
+                child: Text(
+                  tr('rewards_wallet.verified'),
                   style: TextStyle(
                     color: FixKaroDesignSystem.successGreen,
                     fontSize: 11,
@@ -229,7 +230,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            '₹${totalRewardRupees.toStringAsFixed(0)}',
+            tr('rewards_wallet.fmt_amount_totalrewardrupees', {'totalRewardRupees': totalRewardRupees.toStringAsFixed(0)}),
             style: const TextStyle(
               fontSize: 36,
               fontWeight: FontWeight.bold,
@@ -239,7 +240,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Earn ₹${rewardPerReferralRupees.toStringAsFixed(0)} on every friend\'s first completed service.',
+            tr('rewards_wallet.earn_on_every_friend_s', {'rewardPerReferralRupees': rewardPerReferralRupees.toStringAsFixed(0)}),
             style: const TextStyle(
               color: Color(0xFFB8A99C),
               fontSize: 13,
@@ -301,14 +302,14 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                   color: FixKaroTheme.softFawn, size: 20),
               const SizedBox(width: 8),
               Text(
-                'Your Referral Code',
+                tr('rewards_wallet.your_referral_code'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            'Share this code with friends. When they complete their first service, you earn rewards.',
+            tr('rewards_wallet.share_this_code_with_friends'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
@@ -335,12 +336,12 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                   children: [
                     IconButton(
                       icon: const Icon(Icons.copy_rounded, size: 20),
-                      tooltip: 'Copy Code',
+                      tooltip: tr('rewards_wallet.copy_code'),
                       onPressed: () => _copyCode(code),
                     ),
                     IconButton(
                       icon: const Icon(Icons.share_outlined, size: 20),
-                      tooltip: 'Share Code',
+                      tooltip: tr('rewards_wallet.share_code'),
                       onPressed: () => _shareCode(code),
                     ),
                   ],
@@ -362,16 +363,16 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Referral History (${referrals.length})',
+            tr('rewards_wallet.referral_history', {'referrals': referrals.length}),
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 10),
           if (referrals.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Center(
                 child: Text(
-                  'No referrals yet. Share your code above to start earning!',
+                  tr('rewards_wallet.no_referrals_yet_share_your'),
                   style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
                   textAlign: TextAlign.center,
                 ),
@@ -448,7 +449,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
     final refundTxs = _paymentHistory
         .where((tx) =>
             (tx['status'] as String? ?? '').toUpperCase() == 'REFUNDED' ||
-            tx['refund'] != null)
+            (tx['refunds'] as List? ?? const []).any((r) => r['status'] != 'FAILED'))
         .toList();
 
     return FixKaroSectionCard(
@@ -460,22 +461,18 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Refunds & Credits (${refundTxs.length})',
+                tr('rewards_wallet.refunds_credits', {'refundTxs': refundTxs.length}),
                 style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const FixKaroStatusBadge(
-                label: 'Server Authoritative',
-                color: FixKaroTheme.softFawn,
               ),
             ],
           ),
           const SizedBox(height: 10),
           if (refundTxs.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Center(
                 child: Text(
-                  'No refunds or credit adjustments on your account.',
+                  tr('rewards_wallet.no_refunds_or_credit_adjustments'),
                   style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
                 ),
               ),
@@ -488,7 +485,10 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
               separatorBuilder: (_, _) => const Divider(height: 16),
               itemBuilder: (context, index) {
                 final tx = refundTxs[index];
-                final amountPaise = (tx['amountPaise'] as num?)?.toInt() ?? 0;
+                final amountPaise = (tx['refunds'] as List? ?? const [])
+                    .where((r) => r['status'] != 'FAILED')
+                    .fold<int>(0, (sum, r) => sum + (r['amountPaise'] as num).toInt());
+                final isPending = (tx['refunds'] as List? ?? const []).any((r) => r['status'] == 'PENDING');
                 final amountRupees = amountPaise / 100;
                 final bookingRef = tx['bookingReference'] ?? tx['bookingId'] ?? '';
 
@@ -506,19 +506,19 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Refund Processed',
+                            isPending ? 'Refund in progress' : 'Refund processed',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           if (bookingRef.toString().isNotEmpty)
                             Text(
-                              'Booking: $bookingRef',
+                              tr('rewards_wallet.booking', {'bookingRef': bookingRef}),
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                         ],
                       ),
                     ),
                     Text(
-                      '₹${amountRupees.toStringAsFixed(2)}',
+                      tr('rewards_wallet.fmt_amount_amountrupees', {'amountRupees': amountRupees.toStringAsFixed(2)}),
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: FixKaroDesignSystem.successGreen,

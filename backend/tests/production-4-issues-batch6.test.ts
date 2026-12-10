@@ -19,6 +19,8 @@ describe('Production 4 Issues Batch 6 Verification Suite', () => {
             bookingReference: 'BK-ASS-1',
             status: 'ASSIGNED',
             assignedWorkerId: 'test-worker-user-1',
+          workerId: 'prof-1',
+            workerId: 'prof-1',
             customer: { userId: 'test-cust-user-1' }
           };
         }
@@ -28,6 +30,7 @@ describe('Production 4 Issues Batch 6 Verification Suite', () => {
             bookingReference: 'BK-OTHER-1',
             status: 'ASSIGNED',
             assignedWorkerId: 'worker-busy-1',
+            workerId: 'prof-busy-1',
             customer: { userId: 'test-cust-user-1' }
           };
         }
@@ -47,6 +50,7 @@ describe('Production 4 Issues Batch 6 Verification Suite', () => {
           bookingReference: 'BK-ARRIVED-1',
           status: 'WORKER_ARRIVED',
           assignedWorkerId: 'test-worker-user-1',
+          workerId: 'prof-1',
           totalPaise: 49900,
           address: { houseFlat: '101', streetArea: 'Main St', city: 'Mumbai', pincode: '400001' },
           bookingItems: []

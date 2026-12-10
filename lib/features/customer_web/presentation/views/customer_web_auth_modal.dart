@@ -4,6 +4,7 @@ import '../../../../core/network/auth_repository.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebAuthModal extends StatefulWidget {
   final VoidCallback? onLoginSuccess;
@@ -65,7 +66,7 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
   Future<void> _handleSendOtp() async {
     final phone = _phoneController.text.trim();
     if (phone.isEmpty) {
-      setState(() => _errorMessage = 'Please enter your mobile number.');
+      setState(() => _errorMessage = tr('web.auth.please_enter_your_mobile_number'));
       return;
     }
 
@@ -81,7 +82,7 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
       setState(() {
         _otpSent = true;
         _isLoading = false;
-        _infoMessage = '6-digit OTP dispatched to $phone.';
+        _infoMessage = tr('web.auth.6_digit_otp_dispatched_to', {'phone': phone});
       });
     } catch (e) {
       if (!mounted) return;
@@ -89,8 +90,8 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
       setState(() {
         _isLoading = false;
         _errorMessage = msg.contains('rate') || msg.contains('many')
-            ? 'Too many attempts. Please wait a minute and retry.'
-            : 'Unable to send OTP. Please check your connection and retry.';
+            ? tr('web.auth.too_many_attempts_please_wait')
+            : tr('web.auth.unable_to_send_otp_please');
       });
     }
   }
@@ -100,7 +101,7 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
     final otp = _otpController.text.trim();
 
     if (otp.length != 6) {
-      setState(() => _errorMessage = 'Please enter a valid 6-digit OTP code.');
+      setState(() => _errorMessage = tr('web.auth.please_enter_a_valid_6'));
       return;
     }
 
@@ -120,8 +121,8 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
       setState(() {
         _isLoading = false;
         _errorMessage = msg.contains('timeout') || msg.contains('socket') || msg.contains('connection')
-            ? 'Network timeout during verification. Please retry.'
-            : 'Invalid or expired OTP code. Please check and retry.';
+            ? tr('web.auth.network_timeout_during_verification_please')
+            : tr('web.auth.invalid_or_expired_otp_code');
       });
     }
   }
@@ -163,9 +164,9 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
+                    children: [
                       Text(
-                        'Customer Login',
+                        tr('web.auth.customer_login'),
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -175,7 +176,7 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
                       ),
                       SizedBox(height: 2),
                       Text(
-                        'Secure OTP authentication',
+                        tr('web.auth.secure_otp_authentication'),
                         style: TextStyle(
                           fontSize: 11,
                           color: FixKaroDesignSystem.mutedBrown,
@@ -202,8 +203,8 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
             const SizedBox(height: 22),
 
             // ── Mobile Phone Number Field ────────────────────────
-            const Text(
-              'Mobile Phone Number',
+            Text(
+              tr('web.auth.mobile_phone_number'),
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
@@ -240,8 +241,8 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
                           padding: const EdgeInsets.only(right: 6),
                           child: TextButton(
                             onPressed: _isLoading ? null : _handleSendOtp,
-                            child: const Text(
-                              'Send OTP',
+                            child: Text(
+                              tr('web.auth.send_otp'),
                               style: TextStyle(
                                 color: FixKaroDesignSystem.brandOrange,
                                 fontWeight: FontWeight.bold,
@@ -261,8 +262,8 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    '6-Digit OTP Code',
+                  Text(
+                    tr('web.auth.6_digit_otp_code'),
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
@@ -271,8 +272,8 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
                   ),
                   TextButton(
                     onPressed: _isLoading ? null : _handleSendOtp,
-                    child: const Text(
-                      'Resend OTP',
+                    child: Text(
+                      tr('web.auth.resend_otp'),
                       style: TextStyle(color: FixKaroDesignSystem.brandOrange, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -396,7 +397,7 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
                         ),
                       )
                     : Text(
-                        _otpSent ? 'Verify & Log In' : 'Continue with Phone',
+                        _otpSent ? tr('web.auth.verify_log_in') : tr('web.auth.continue_with_phone'),
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -409,7 +410,7 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
             // ── Terms Footer ─────────────────────────────────────
             Center(
               child: Text(
-                'By continuing, you agree to FixKaro\'s Terms of Service and Privacy Policy.',
+                tr('web.auth.by_continuing_you_agree_to'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11,

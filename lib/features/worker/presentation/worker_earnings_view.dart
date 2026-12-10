@@ -3,13 +3,9 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_profile_model.dart';
-import 'worker_earnings_advance_screen.dart';
 import 'worker_earnings_payout_screen.dart';
-import 'worker_performance_bonus_screen.dart';
-import 'worker_smart_earnings_sheet.dart';
 import 'worker_tax_document_screen.dart';
-import 'worker_tips_screen.dart';
-import 'worker_earning_goal_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 enum EarningsPeriod { today, week, month }
 
@@ -27,8 +23,6 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
 
   Map<String, dynamic>? _paymentAccount;
   List<Map<String, dynamic>> _payoutHistory = [];
-  List<Map<String, dynamic>> _tipsHistory = [];
-  Map<String, dynamic>? _bonusStatus;
 
   @override
   void initState() {
@@ -41,15 +35,11 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
     try {
       final account = await _repository.fetchPaymentAccount();
       final payouts = await _repository.fetchPayouts();
-      final tipsRes = await _repository.fetchWorkerTips();
-      final bonus = await _repository.fetchPerformanceBonus();
 
       if (mounted) {
         setState(() {
           _paymentAccount = account;
           _payoutHistory = payouts;
-          _tipsHistory = List<Map<String, dynamic>>.from(tipsRes['tips'] ?? []);
-          _bonusStatus = bonus;
         });
       }
     } catch (_) {
@@ -114,8 +104,6 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           }
         }
 
-        final double totalTips = _tipsHistory.fold(0.0, (sum, t) => sum + (t['amountRupees'] as num? ?? 0));
-        final double bonusEarned = (_bonusStatus?['bonusAmountRupees'] as num? ?? 0).toDouble();
 
         return RefreshIndicator(
           onRefresh: _loadData,
@@ -152,10 +140,6 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                     _buildQuickFinancialActions(context),
                     const SizedBox(height: 20),
 
-                    // Supplementary Earnings (Tips & Bonuses)
-                    _buildIncentivesSection(context, totalTips: totalTips, bonusEarned: bonusEarned),
-                    const SizedBox(height: 20),
-
                     // Recent Settlements / Payout History
                     _buildRecentPayoutsSection(context),
                   ],
@@ -179,8 +163,8 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
       child: Row(
         children: [
           _buildPeriodButton('Today', EarningsPeriod.today),
-          _buildPeriodButton('This Week', EarningsPeriod.week),
-          _buildPeriodButton('This Month', EarningsPeriod.month),
+          _buildPeriodButton(tr('worker.earnings.this_week'), EarningsPeriod.week),
+          _buildPeriodButton(tr('worker.earnings.this_month'), EarningsPeriod.month),
         ],
       ),
     );
@@ -257,13 +241,13 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                   color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.verified_rounded, color: Colors.white, size: 14),
                     SizedBox(width: 4),
                     Text(
-                      'Verified Ledger',
+                      tr('worker.earnings.verified_ledger'),
                       style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                     ),
                   ],
@@ -273,7 +257,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           ),
           const SizedBox(height: 12),
           Text(
-            '₹${earned.toStringAsFixed(0)}',
+            tr('worker.earnings.earned', {'earned': earned.toStringAsFixed(0)}),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 34,
@@ -296,35 +280,13 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                   ),
                 ),
                 icon: const Icon(Icons.account_balance_wallet_rounded, size: 18),
-                label: const Text(
-                  'Withdraw Payout',
+                label: Text(
+                  tr('worker.earnings.withdraw_payout'),
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const WorkerEarningsPayoutScreen()),
-                  );
-                },
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white70),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-                  ),
-                ),
-                icon: const Icon(Icons.calculate_outlined, size: 18),
-                label: const Text(
-                  'Smart Preview',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                onPressed: () {
-                  WorkerSmartEarningsPreviewSheet.show(
-                    context,
-                    bookingId: 'SAMPLE-PREVIEW',
-                    taskTitle: 'Standard Home Service (₹450 Base)',
                   );
                 },
               ),
@@ -338,11 +300,11 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
   String _periodTitle() {
     switch (_selectedPeriod) {
       case EarningsPeriod.today:
-        return "TODAY'S NET EARNED";
+        return tr('worker.earnings.today_s_net_earned');
       case EarningsPeriod.week:
-        return 'THIS WEEK NET EARNED';
+        return tr('worker.earnings.this_week_net_earned');
       case EarningsPeriod.month:
-        return 'THIS MONTH NET EARNED';
+        return tr('worker.earnings.this_month_net_earned');
     }
   }
 
@@ -351,7 +313,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
       children: [
         Expanded(
           child: _buildStatusCard(
-            title: 'Earned',
+            title: tr('worker.earnings.earned_2'),
             amount: earned,
             color: FixKaroDesignSystem.successGreen,
             icon: Icons.check_circle_outline_rounded,
@@ -360,7 +322,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
         const SizedBox(width: 8),
         Expanded(
           child: _buildStatusCard(
-            title: 'Pending',
+            title: tr('worker.earnings.pending'),
             amount: pending,
             color: FixKaroDesignSystem.warningAmber,
             icon: Icons.hourglass_top_rounded,
@@ -369,7 +331,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
         const SizedBox(width: 8),
         Expanded(
           child: _buildStatusCard(
-            title: 'Paid Out',
+            title: tr('worker.earnings.paid_out'),
             amount: paid,
             color: FixKaroDesignSystem.successGreen,
             icon: Icons.receipt_long_rounded,
@@ -414,7 +376,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              '₹${amount.toStringAsFixed(0)}',
+              tr('worker.earnings.amount', {'amount': amount.toStringAsFixed(0)}),
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color),
             ),
           ),
@@ -434,72 +396,23 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Financial Services',
+          Text(
+            tr('worker.earnings.financial_services'),
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _buildActionTile(
-                  title: 'Tax & GST Docs',
-                  subtitle: 'Download statements',
-                  icon: Icons.description_outlined,
-                  color: FixKaroDesignSystem.successGreen,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const WorkerTaxDocumentScreen()),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildActionTile(
-                  title: 'Earnings Advance',
-                  subtitle: 'Instant early cash',
-                  icon: Icons.bolt_rounded,
-                  color: FixKaroDesignSystem.warningAmber,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const WorkerEarningsAdvanceScreen()),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // Earning Goal — full-width CTA tile
-          InkWell(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerEarningGoalScreen()),
-            ),
-            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF2563EB).withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
-                border: Border.all(color: const Color(0xFF2563EB).withValues(alpha: 0.25)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.flag_outlined, color: Color(0xFF2563EB), size: 22),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Earning Goals', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                        Text('Daily & weekly targets · live progress', style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, size: 18, color: FixKaroTheme.mutedText),
-                ],
-              ),
+          SizedBox(
+            width: double.infinity,
+            child: _buildActionTile(
+              title: tr('worker.earnings.tax_gst_docs'),
+              subtitle: tr('worker.earnings.download_statements'),
+              icon: Icons.description_outlined,
+              color: FixKaroDesignSystem.successGreen,
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const WorkerTaxDocumentScreen()),
+                );
+              },
             ),
           ),
         ],
@@ -538,86 +451,6 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
     );
   }
 
-  Widget _buildIncentivesSection(BuildContext context, {required double totalTips, required double bonusEarned}) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: FixKaroDesignSystem.cardSurface,
-        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-        border: Border.all(color: FixKaroDesignSystem.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Tips & Performance Bonuses',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Text(
-                  '100% Retained',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Material(
-            color: Colors.transparent,
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: FixKaroDesignSystem.successGreen.withValues(alpha: 0.15),
-                child: const Icon(Icons.favorite_rounded, color: FixKaroDesignSystem.successGreen, size: 20),
-              ),
-              title: const Text('Customer Tips', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: const Text('Direct customer appreciation with zero commission', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
-              trailing: Text(
-                '₹${totalTips.toStringAsFixed(0)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: FixKaroDesignSystem.successGreen),
-              ),
-              onTap: () {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WorkerTipsScreen()));
-              },
-            ),
-          ),
-          const Divider(height: 16),
-          Material(
-            color: Colors.transparent,
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.15),
-                child: const Icon(Icons.star_rounded, color: FixKaroDesignSystem.warningAmber, size: 20),
-              ),
-              title: const Text('Performance Target Bonus', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: const Text('Quality score & on-time arrival incentives', style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
-              trailing: Text(
-                '₹${bonusEarned.toStringAsFixed(0)}',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: FixKaroDesignSystem.warningAmber),
-              ),
-              onTap: () {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WorkerPerformanceBonusScreen()));
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildRecentPayoutsSection(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -632,9 +465,9 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Flexible(
+              Flexible(
                 child: Text(
-                  'Recent Settlements',
+                  tr('worker.earnings.recent_settlements'),
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -645,7 +478,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                     MaterialPageRoute(builder: (_) => const WorkerEarningsPayoutScreen()),
                   );
                 },
-                child: const Text('View All', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                child: Text(tr('worker.earnings.view_all'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -658,7 +491,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                   children: [
                     Icon(Icons.receipt_outlined, size: 36, color: FixKaroTheme.mutedText.withValues(alpha: 0.5)),
                     const SizedBox(height: 8),
-                    const Text('No recent payouts yet.', style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13)),
+                    Text(tr('worker.earnings.no_recent_payouts_yet'), style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13)),
                   ],
                 ),
               ),
@@ -685,14 +518,14 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Bank Payout', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                            Text(tr('worker.earnings.bank_payout'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                             Text(status, style: TextStyle(fontSize: 11, color: isProcessed ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.warningAmber)),
                           ],
                         ),
                       ],
                     ),
                     Text(
-                      '₹$amount',
+                      tr('worker.earnings.amount', {'amount': amount}),
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                   ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../home/data/home_repository.dart';
 import '../../../home/data/saved_services_repository.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebSavedServicesModal extends StatelessWidget {
   final ValueChanged<PopularService>? onBookService;
@@ -60,8 +61,8 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Text(
-                    'Saved Services',
+                  Text(
+                    tr('saved_services'),
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -97,8 +98,8 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                             color: const Color(0xFF64748B).withValues(alpha: 0.35),
                           ),
                           const SizedBox(height: 14),
-                          const Text(
-                            'No saved services yet',
+                          Text(
+                            tr('web.saved_services.no_saved_services_yet'),
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -106,8 +107,8 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
-                            'Bookmark repairs and services to easily find and book them later.',
+                          Text(
+                            tr('web.saved_services.bookmark_repairs_and_services_to'),
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                           ),
@@ -154,7 +155,7 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${service.categoryId.toUpperCase()} • ${service.price}',
+                                  tr('web.saved_services.text', {'duration': service.duration, 'price': service.price}),
                                   style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                                 ),
                               ],
@@ -163,7 +164,7 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
 
                           IconButton(
                             icon: const Icon(Icons.favorite_rounded, size: 18, color: FixKaroDesignSystem.errorRose),
-                            tooltip: 'Remove from Saved',
+                            tooltip: tr('web.saved_services.remove_from_saved'),
                             onPressed: () => savedRepo.toggleSave(service),
                           ),
                           const SizedBox(width: 4),
@@ -180,7 +181,7 @@ class CustomerWebSavedServicesModal extends StatelessWidget {
                               elevation: 2,
                               shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
                             ),
-                            child: const Text('Book', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            child: Text(tr('web.saved_services.book'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                           ),
                         ],
                       ),

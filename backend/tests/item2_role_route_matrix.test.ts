@@ -392,8 +392,8 @@ describe('Item 2: Role x Route Matrix (Real DB)', () => {
     await prisma.cashSettlement.deleteMany({ where: { workerId: WRK_PRF_ID } }).catch(() => {});
     await prisma.cashCollection.upsert({
       where: { id: CASH_COL_ID },
-      update: { status: 'PENDING_CONFIRMATION', amountPaise: 10000 },
-      create: { id: CASH_COL_ID, bookingId: BOOKING_ID, workerId: WRK_PRF_ID, amountPaise: 10000, status: 'PENDING_CONFIRMATION' },
+      update: { status: 'CONFIRMED', amountPaise: 10000 },
+      create: { id: CASH_COL_ID, bookingId: BOOKING_ID, workerId: WRK_PRF_ID, amountPaise: 10000, status: 'CONFIRMED' },
     });
   });
 

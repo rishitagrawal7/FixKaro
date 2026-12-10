@@ -12,7 +12,11 @@ import '../domain/user_profile_model.dart';
 import '../services/customer_fcm_service.dart';
 
 class ProfileRepository {
-  ProfileRepository._internal();
+  ProfileRepository._internal() {
+    ApiClient.sessionExpired.addListener(() {
+      if (isLoggedInNotifier.value) logout();
+    });
+  }
 
   static final ProfileRepository instance = ProfileRepository._internal();
 
@@ -175,27 +179,15 @@ class ProfileRepository {
 
   Future<Map<String, dynamic>> deleteAccount() async {
     try {
-      final res = await ApiClient().delete(ApiConfig.customerProfile);
-      if (res is Map<String, dynamic>) {
-        if (res['success'] == true) {
-          logout();
-          return {
-            'success': true,
-            'message': res['message'] as String? ?? 'Account deletion request processed successfully.',
-          };
-        } else {
-          final err = res['error'];
-          final msg = err is Map ? (err['message']?.toString() ?? 'Failed to delete account') : 'Failed to delete account';
-          return {
-            'success': false,
-            'message': msg,
-          };
-        }
-      }
-      return {'success': false, 'message': 'Unexpected response from server'};
+      await ApiClient().delete(ApiConfig.customerProfile);
+      logout();
+      return {'success': true, 'message': 'Your account has been deleted.'};
     } catch (e) {
       debugPrint('ProfileRepository: deleteAccount error: $e');
-      return {'success': false, 'message': e.toString()};
+      return {
+        'success': false,
+        'message': e is ApiException ? e.message : 'Could not delete your account. Please try again.',
+      };
     }
   }
 

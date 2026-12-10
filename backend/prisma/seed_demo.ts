@@ -10,6 +10,7 @@ import dotenv from 'dotenv';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertSafeLocalDevEnvironment } from '../src/utils/dev-db-guard.js';
 
 dotenv.config();
 
@@ -64,17 +65,7 @@ const DEMO_CUSTOMERS = [
 ];
 
 function assertSafeLocalDb() {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('SAFETY GUARD: seed_demo.ts cannot run in production mode.');
-  }
-  const dbUrl = process.env.DATABASE_URL || '';
-  const parsed = new URL(dbUrl.replace(/^postgresql:\/\//i, 'http://'));
-  const dbName = parsed.pathname.replace(/^\//, '').split('?')[0].toLowerCase();
-  if (dbName !== 'fixkaro_test_b') {
-    throw new Error(
-      `SAFETY GUARD: Refusing to seed DB "${dbName}". Demo seed is restricted to local dev DB "fixkaro_test_b".`
-    );
-  }
+  assertSafeLocalDevEnvironment({ allowedDbNames: ['fixkaro_test_b'] });
 }
 
 async function main() {
@@ -96,6 +87,12 @@ async function main() {
   const prisma = new PrismaClient();
   try {
     // 2. Approved, KYC-verified, online-ready Worker with Gwalior service areas
+    const activeServices = await prisma.service.findMany({
+      where: { isActive: true, isArchived: false },
+      select: { id: true },
+    });
+    const serviceIds = activeServices.map((s) => s.id);
+
     const workerUser = await prisma.user.upsert({
       where: { phone: DEMO_WORKER.phone },
       update: { role: UserRole.WORKER, isActive: true },
@@ -108,7 +105,7 @@ async function main() {
         fullName: DEMO_WORKER.fullName,
         city: DEMO_WORKER.city,
         pincode: DEMO_WORKER.pincode,
-        selectedServices: ['ac', 'plumbing', 'electrical'],
+        selectedServices: serviceIds,
         verificationStatus: VerificationStatus.VERIFIED,
         isOnline: true,
         accountStatus: 'ACTIVE',
@@ -128,7 +125,7 @@ async function main() {
         fullName: DEMO_WORKER.fullName,
         city: DEMO_WORKER.city,
         pincode: DEMO_WORKER.pincode,
-        selectedServices: ['ac', 'plumbing', 'electrical'],
+        selectedServices: serviceIds,
         verificationStatus: VerificationStatus.VERIFIED,
         isOnline: true,
         accountStatus: 'ACTIVE',

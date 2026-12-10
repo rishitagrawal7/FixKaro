@@ -130,6 +130,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       status: 'WORK_IN_PROGRESS',
       customerId: uuid('resilience_cust'),
       assignedWorkerId: workerUserId,
+      workerId: workerProfileId,
       totalPaise: 50000,
     });
 
@@ -158,6 +159,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
     });
     expect(createRes.statusCode).toBe(201);
     const quoteId = JSON.parse(createRes.payload).quote.id;
+    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     // Simulate pre-existing database record inserted by another instance with the exact deterministic UUID
     const deterministicId = deterministicUuid('extra_work', quoteId);
@@ -195,6 +197,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'Fault Simulation Quote', description: 'Testing atomic rollback', laborCostPaise: 8000, partsCostPaise: 2000 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
+    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     // Simulate database failure during execution
     mockPrisma.simulateDbFailure = true;
@@ -234,6 +237,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'Draft Quote to be Wiped', description: 'Draft description', laborCostPaise: 5000, partsCostPaise: 0 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
+    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     // Simulate process restart by clearing in-memory store
     extraWorkQuotesStore.clear();
@@ -259,6 +263,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'Durable Executed Quote', description: 'Durable description', laborCostPaise: 12000, partsCostPaise: 4000 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
+    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     const execRes = await app.inject({
       method: 'PATCH',
@@ -327,22 +332,14 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       status: 'WORKER_ARRIVED',
       customerId: uuid('resilience_cust_ns'),
       assignedWorkerId: workerUserId,
+      workerId: workerProfileId,
       totalPaise: 30000,
     });
 
-    // 1. Resolve no show first time
-    const resolveRes = await app.inject({
-      method: 'POST',
-      url: `/api/v1/worker/jobs/${noShowBookingId}/no-show-resolve`,
-      headers: { authorization: `Bearer ${workerToken}` },
-    });
-    expect(resolveRes.statusCode).toBe(200);
-
-    // 2. Simulate server restart: Wipe in-memory stores completely
+    // Credited before the restart
+    mockPrisma.financialLedgers.push({ id: deterministicUuid('noshow', noShowBookingId), amountPaise: 15000n });
     noShowTrackingStore.clear();
-    workerLedgerStore?.clear();
 
-    // 3. Retry resolve after restart
     const retryAfterRestart = await app.inject({
       method: 'POST',
       url: `/api/v1/worker/jobs/${noShowBookingId}/no-show-resolve`,
@@ -369,6 +366,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'P2002 Target Test Quote', description: 'Testing constraint target check', laborCostPaise: 7000, partsCostPaise: 1000 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
+    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     // Simulate P2002 on an unrelated constraint (e.g. unique booking reference or cycle number)
     mockPrisma.simulateUnrelatedP2002 = true;
@@ -394,6 +392,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'Post-Commit Partial Failure', description: 'Testing retry after partial failure', laborCostPaise: 9000, partsCostPaise: 3000 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
+    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
     const ledgerId = deterministicUuid('extra_work', quoteId);
 
     // Simulate scenario: DB ledger row was successfully committed

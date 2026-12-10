@@ -57,8 +57,12 @@ describe('Production 4 Issues Verification Suite', () => {
     payment: {
       update: async () => ({})
     },
+    workerPaymentMethod: {
+      count: async () => 1,
+      findFirst: async () => null
+    },
     financialLedger: {
-      findMany: async () => [],
+      findMany: async () => [{ amountPaise: 50000n }],
       create: async ({ data }: any) => {
         mockLedgers.push(data);
         return { id: `fl-${mockLedgers.length}`, ...data };

@@ -6,6 +6,7 @@ import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
+import '../../../../core/services/localization_service.dart';
 
 class CustomerWebChatView extends StatefulWidget {
   final BookingModel? booking;
@@ -81,7 +82,7 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
         setState(() {
           if (!silent) _isLoading = false;
           if (!silent && _messages.isEmpty) {
-            _errorMessage = 'Unable to load chat messages. Tap to retry.';
+            _errorMessage = tr('web.chat.unable_to_load_chat_messages');
           }
         });
       }
@@ -138,13 +139,13 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
           await _loadMessages(silent: true);
         } else if (mounted) {
           setState(() {
-            _errorMessage = 'Message failed to deliver. Please check your connection and retry.';
+            _errorMessage = tr('web.chat.message_failed_to_deliver_please');
           });
         }
       } catch (_) {
         if (mounted) {
           setState(() {
-            _errorMessage = 'Network error while sending message. Please retry.';
+            _errorMessage = tr('web.chat.network_error_while_sending_message');
           });
         }
       }
@@ -265,8 +266,8 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
                             Expanded(
                               child: Text(
                                 widget.booking != null
-                                    ? 'Online • Job #${widget.booking!.id}'
-                                    : 'Online • Active Job Chat',
+                                    ? tr('web.chat.booking', {'displayReference': widget.booking!.displayReference})
+                                    : tr('web.chat.job_chat'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -282,7 +283,7 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Refresh Chat',
+                    tooltip: tr('web.chat.refresh_chat'),
                     onPressed: _isLoading ? null : () => _loadMessages(),
                     icon: _isLoading
                         ? const SizedBox(
@@ -334,10 +335,10 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
                                   setState(() => _errorMessage = null);
                                   _loadMessages();
                                 },
-                                child: const Padding(
+                                child: Padding(
                                   padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   child: Text(
-                                    'Retry',
+                                    tr('web.chat.retry'),
                                     style: TextStyle(
                                       color: FixKaroDesignSystem.brandNavy,
                                       fontSize: 12,
@@ -384,8 +385,8 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
                                             ),
                                           ),
                                           const SizedBox(height: 12),
-                                          const Text(
-                                            'No messages yet',
+                                          Text(
+                                            tr('web.chat.no_messages_yet'),
                                             style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               color: FixKaroDesignSystem.brandNavy,
@@ -394,7 +395,7 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
                                           ),
                                           const SizedBox(height: 4),
                                           Text(
-                                            'Coordinate instructions or arrival details with $workerName.',
+                                            tr('web.chat.coordinate_instructions_or_arrival_details', {'workerName': workerName}),
                                             textAlign: TextAlign.center,
                                             style: const TextStyle(
                                               color: FixKaroDesignSystem.mutedBrown,
@@ -493,11 +494,11 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
-                              'Please call when you arrive',
-                              'I am at home',
-                              'Please ring bell',
-                              'What is your current ETA?',
-                              'Flat / House instructions',
+                              tr('web.chat.please_message_when_you_arrive'),
+                              tr('web.chat.i_am_at_home'),
+                              tr('web.chat.please_ring_bell'),
+                              tr('web.chat.what_is_your_current_eta'),
+                              tr('web.chat.flat_house_instructions'),
                             ].map((quickText) {
                               return Padding(
                                 padding: const EdgeInsets.only(right: 6),
@@ -553,7 +554,7 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
                                   fontSize: 13,
                                 ),
                                 decoration: InputDecoration(
-                                  hintText: 'Type a message to your specialist...',
+                                  hintText: tr('web.chat.type_a_message_to_your'),
                                   hintStyle: TextStyle(
                                     color: FixKaroTheme.mutedText.withValues(alpha: 0.6),
                                     fontSize: 13,

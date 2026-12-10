@@ -395,7 +395,6 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       decoration: const InputDecoration(labelText: 'Refund Destination', labelStyle: TextStyle(color: Colors.white70)),
                       items: const [
                         DropdownMenuItem(value: 'ORIGINAL', child: Text('Original Payment Method')),
-                        DropdownMenuItem(value: 'WALLET', child: Text('Customer Wallet Credit')),
                         DropdownMenuItem(value: 'NONE', child: Text('No Refund')),
                       ],
                       onChanged: (v) => setD(() => refundChoice = v ?? 'ORIGINAL'),

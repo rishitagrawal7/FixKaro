@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/worker_language_voice_service.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerLanguageVoiceScreen extends StatefulWidget {
   const WorkerLanguageVoiceScreen({super.key});
@@ -33,14 +34,14 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
     } else if (parsed != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Executed safe command: ${parsed['label']}'),
+          content: Text(tr('worker.language_voice.executed_safe', {'label': parsed['label']})),
           backgroundColor: Colors.green,
         ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unrecognized command. Try saying "Accept", "Start", or "Earnings"'),
+        SnackBar(
+          content: Text(tr('worker.language_voice.unrecognized_command_try_saying')),
           backgroundColor: Colors.orange,
         ),
       );
@@ -56,7 +57,7 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
             children: [
               const Icon(Icons.record_voice_over, color: Colors.indigo),
               const SizedBox(width: 8),
-              const Text('Voice Confirmation'),
+              Text(tr('worker.language_voice.voice_confirmation')),
             ],
           ),
           content: Column(
@@ -77,7 +78,7 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Action: ${command['label']}',
+                        tr('worker.language_voice.action_label', {'label': command['label']}),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
@@ -85,8 +86,8 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'High-stakes operational actions require manual visual tap to prevent accidental triggers.',
+              Text(
+                tr('worker.language_voice.high_stakes_operational_actions'),
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
             ],
@@ -94,19 +95,19 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(tr('worker.common.cancel')),
             ),
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Confirmed & Triggered: ${command['label']}'),
+                    content: Text(tr('worker.language_voice.confirmed_triggered', {'label': command['label']})),
                     backgroundColor: Colors.green,
                   ),
                 );
               },
-              child: const Text('Confirm Action'),
+              child: Text(tr('worker.language_voice.confirm_action')),
             ),
           ],
         );
@@ -118,7 +119,7 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Language & Voice Assist'),
+        title: Text(tr('worker.language_voice.language_voice_assist')),
       ),
       body: ValueListenableBuilder<WorkerLanguage>(
         valueListenable: _service.currentLanguageNotifier,
@@ -129,13 +130,13 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  const Text(
-                    'Operational Language',
+                  Text(
+                    tr('worker.language_voice.operational_language'),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Choose your preferred language for all worker action buttons, alerts, and instructions.',
+                  Text(
+                    tr('worker.language_voice.choose_your_preferred_language'),
                     style: TextStyle(color: Colors.grey, fontSize: 13),
                   ),
                   const SizedBox(height: 12),
@@ -150,9 +151,9 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                           return RadioListTile<WorkerLanguage>(
                             title: Text(lang.label),
                             subtitle: Text(
-                              lang == WorkerLanguage.hinglish
-                                  ? 'Mix of Hindi & English for easy understanding'
-                                  : 'Standard ${lang.name} interface',
+                              lang == WorkerLanguage.hindi
+                                  ? tr('worker.language_voice.use_hindi')
+                                  : tr('worker.language_voice.use_english'),
                               style: const TextStyle(fontSize: 12),
                             ),
                             value: lang,
@@ -163,8 +164,8 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  const Text(
-                    'Hands-Free Voice Assist',
+                  Text(
+                    tr('worker.language_voice.hands_free_voice_assist'),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
@@ -172,9 +173,9 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                     child: Column(
                       children: [
                         SwitchListTile(
-                          title: const Text('Enable Voice Commands'),
-                          subtitle: const Text(
-                            'Control app flow with voice while driving or working with equipment.',
+                          title: Text(tr('worker.language_voice.enable_voice_commands')),
+                          subtitle: Text(
+                            tr('worker.language_voice.control_app_flow_with'),
                           ),
                           value: voiceEnabled,
                           onChanged: (val) => _service.setVoiceAssistEnabled(val),
@@ -185,8 +186,8 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                             valueListenable: _service.voiceFeedbackNotifier,
                             builder: (context, audioFeedback, _) {
                               return SwitchListTile(
-                                title: const Text('Audio Speech Confirmation'),
-                                subtitle: const Text('Speak audio acknowledgment after actions.'),
+                                title: Text(tr('worker.language_voice.audio_speech_confirmation')),
+                                subtitle: Text(tr('worker.language_voice.speak_audio_acknowledgment_after')),
                                 value: audioFeedback,
                                 onChanged: (val) =>
                                     _service.setVoiceFeedbackEnabled(val),
@@ -200,8 +201,8 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                   const SizedBox(height: 24),
 
                   // Simulation & Live Preview Section
-                  const Text(
-                    'Voice Assist Test & Visual Preview',
+                  Text(
+                    tr('worker.language_voice.voice_assist_test_visual'),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
@@ -212,19 +213,19 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Supported Voice Phrases:',
+                          Text(
+                            tr('worker.language_voice.supported_voice_phrases'),
                             style: TextStyle(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 6),
-                          const Text('• English: "Accept", "Navigate", "Start service", "Complete", "Earnings"'),
-                          const Text('• Hindi/Hinglish: "Swikar karo", "Rasta dikhao", "Kaam shuru", "Kamai"'),
+                          Text(tr('worker.language_voice.english_accept_navigate_start')),
+                          Text(tr('worker.language_voice.hindi_hinglish_swikar_karo')),
                           const SizedBox(height: 16),
                           TextField(
                             controller: _testCommandController,
                             decoration: InputDecoration(
-                              labelText: 'Type or simulate voice input',
-                              hintText: 'e.g. "Arrived at location" or "Kaam shuru"',
+                              labelText: tr('worker.language_voice.type_or_simulate_voice'),
+                              hintText: tr('worker.language_voice.e_g_arrived_at'),
                               suffixIcon: IconButton(
                                 icon: const Icon(Icons.mic, color: Colors.indigo),
                                 onPressed: () {
@@ -241,11 +242,11 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                           const SizedBox(height: 12),
                           ElevatedButton.icon(
                             icon: const Icon(Icons.play_arrow),
-                            label: const Text('Test Simulated Voice Command'),
+                            label: Text(tr('worker.language_voice.test_simulated_voice_command')),
                             onPressed: () {
                               final text = _testCommandController.text.isNotEmpty
                                   ? _testCommandController.text
-                                  : 'Accept job';
+                                  : tr('worker.language_voice.accept_job');
                               _handleSimulateVoiceInput(text);
                             },
                           ),
@@ -258,7 +259,7 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                'Recognized Intent: ${_lastParsedCommand!['intent']} • Requires Confirmation: ${_lastParsedCommand!['requiresVisualConfirmation']}',
+                                tr('worker.language_voice.recognized_intent', {'intent': _lastParsedCommand!['intent'], 'confirm': _lastParsedCommand!['requiresVisualConfirmation']}),
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                               ),
                             )

@@ -90,8 +90,8 @@ class AppConfigService {
       final url = '${ApiConfig.baseUrl}/api/v1/app-config/${clientType.target.toLowerCase()}';
       final res = await ApiClient().get(url);
 
-      if (res is Map && res['data'] is Map && res['data']['config'] is Map) {
-        final cfg = Map<String, dynamic>.from(res['data']['config'] as Map);
+      if (res is Map && res['config'] is Map) {
+        final cfg = Map<String, dynamic>.from(res['config'] as Map);
         configNotifier.value = cfg;
         _evaluateGates(cfg, currentVersion);
         return;
@@ -372,8 +372,8 @@ class AppConfigService {
   Future<List<Map<String, dynamic>>> fetchPublicPaymentRules({String appId = 'CUSTOMER_APP'}) async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/public/payment-rules/$appId');
-      if (res is Map && res['data'] is List) {
-        return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (_) {}
     return [Map<String, dynamic>.from(defaultCheckoutRules)];
@@ -382,8 +382,8 @@ class AppConfigService {
   Future<Map<String, dynamic>> fetchPublicBookingRules({String appId = 'CUSTOMER_APP'}) async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/public/booking-rules/$appId');
-      if (res is Map && res['data'] is Map && (res['data'] as Map).isNotEmpty) {
-        return Map<String, dynamic>.from(res['data'] as Map);
+      if (res is Map && res.isNotEmpty) {
+        return Map<String, dynamic>.from(res);
       }
     } catch (_) {}
     return Map<String, dynamic>.from(defaultBookingRules);
@@ -392,8 +392,8 @@ class AppConfigService {
   Future<Map<String, dynamic>> fetchPublicTrustDisplayRules() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/public/trust-display-rules');
-      if (res is Map && res['data'] is Map) {
-        return Map<String, dynamic>.from(res['data'] as Map);
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
       }
     } catch (_) {}
     return {'show_photo': true, 'show_rating': true, 'show_job_count': true, 'show_badges': true, 'show_kyc_verified': true, 'min_rating_to_display': 3.0};
@@ -402,8 +402,8 @@ class AppConfigService {
   Future<Map<String, dynamic>> fetchPublicJobOfferConfig() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/public/job-offer-config');
-      if (res is Map && res['data'] is Map) {
-        return Map<String, dynamic>.from(res['data'] as Map);
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
       }
     } catch (_) {}
     return Map<String, dynamic>.from(defaultJobOfferRules);
@@ -412,8 +412,8 @@ class AppConfigService {
   Future<Map<String, dynamic>> fetchPublicWorkerSafetyConfig() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/public/worker-safety-config');
-      if (res is Map && res['data'] is Map) {
-        return Map<String, dynamic>.from(res['data'] as Map);
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
       }
     } catch (_) {}
     return Map<String, dynamic>.from(defaultWorkerSafetyRules);
@@ -422,8 +422,8 @@ class AppConfigService {
   Future<Map<String, dynamic>> fetchPublicWorkerContent() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/public/worker-content');
-      if (res is Map && res['data'] is Map) {
-        return Map<String, dynamic>.from(res['data'] as Map);
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
       }
     } catch (_) {}
     return {'announcements': [], 'videos': [], 'sops': [], 'faqs': []};
@@ -432,8 +432,8 @@ class AppConfigService {
   Future<Map<String, dynamic>> fetchPublicDiscoveryControl() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/public/discovery-control');
-      if (res is Map && res['data'] is Map) {
-        return Map<String, dynamic>.from(res['data'] as Map);
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
       }
     } catch (_) {}
     return {'popular_searches': ['AC Service', 'Plumber', 'Electrician'], 'trending_searches': []};
@@ -449,8 +449,8 @@ class AppConfigService {
         if (cohort != null) 'cohort=$cohort',
       ].join('&');
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/public/feature-flags/evaluate?$q');
-      if (res is Map && res['data'] is Map) {
-        return (res['data'] as Map).map((k, v) => MapEntry(k.toString(), v == true));
+      if (res is Map) {
+        return res.map((k, v) => MapEntry(k.toString(), v == true));
       }
     } catch (_) {}
     return {};

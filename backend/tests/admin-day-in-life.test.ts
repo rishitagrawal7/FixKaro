@@ -7,7 +7,7 @@ import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
-import { applyCouponToBooking, reverseCouponForBooking } from '../src/controllers/coupon.controller.js';
+import { evaluateCoupon, redeemCoupon, reverseCouponForBooking } from '../src/controllers/coupon.controller.js';
 
 const prisma = new PrismaClient();
 const app = buildApp(prisma);
@@ -267,7 +267,8 @@ describe('Real-DB admin day-in-the-life', () => {
       where: { bookingId: todayLateBookingId },
     });
     expect(cashRequest?.status).toBe('PENDING_CONFIRMATION');
-    expect(cashRequest?.amountPaise).toBe(6000);
+    // The server's booking total is recorded, not the amount the client sent
+    expect(cashRequest?.amountPaise).toBe(10000);
     expect(await prisma.auditLog.findFirst({
       where: {
         actorId: customerId,
@@ -297,14 +298,13 @@ describe('Real-DB admin day-in-the-life', () => {
       where: { actorId: adminId, action: 'CREATE_COUPON', entityId: couponId },
     })).not.toBeNull();
 
-    const couponApplication = await applyCouponToBooking(
-      prisma,
-      couponCode,
-      customerId,
-      todayUnassignedBookingId,
-      10000,
-    );
-    expect(couponApplication?.discountPaise).toBe(1000);
+    const evaluated = await evaluateCoupon(prisma, couponCode, {
+      userId: customerId, subtotalPaise: 10000, serviceIds: [], pincode: '474001',
+    });
+    expect(evaluated).toMatchObject({ ok: true, couponId, discountPaise: 1000 });
+    await prisma.$transaction((tx) => redeemCoupon(tx, couponCode, {
+      userId: customerId, bookingId: todayUnassignedBookingId, subtotalPaise: 10000, discountPaise: 1000,
+    }));
     expect(await prisma.couponRedemption.count({
       where: { bookingId: todayUnassignedBookingId, reversedAt: null },
     })).toBe(1);
@@ -407,7 +407,7 @@ describe('Real-DB admin day-in-the-life', () => {
       },
     });
     await prisma.cashCollection.create({
-      data: { bookingId: unassignedBookingId, workerId: workerProfileId, amountPaise: 8000 },
+      data: { bookingId: unassignedBookingId, workerId: workerProfileId, amountPaise: 8000, status: 'CONFIRMED' },
     });
 
     const assignResponse = await request('POST', `/api/v1/admin/bookings/${assignedBookingId}/assign`, {

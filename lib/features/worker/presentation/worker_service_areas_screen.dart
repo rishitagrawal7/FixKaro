@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerServiceAreasScreen extends StatefulWidget {
   const WorkerServiceAreasScreen({super.key});
@@ -31,7 +32,7 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
   }
 
   void _showAddAreaSheet() {
-    final cityController = TextEditingController(text: 'Delhi');
+    final cityController = TextEditingController(text: tr('worker.service_areas.delhi'));
     final areaController = TextEditingController();
     final pincodeController = TextEditingController();
     final formKey = GlobalKey<FormState>();
@@ -59,45 +60,45 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Add Service Operating Area',
+                    tr('worker.service_areas.add_service_operating_area'),
                     style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Receive automated job dispatches from customers located in this locality or pincode.',
+                  Text(
+                    tr('worker.service_areas.receive_automated_job_dispatches'),
                     style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: cityController,
-                    decoration: const InputDecoration(
-                      labelText: 'City',
-                      hintText: 'e.g. Delhi, Mumbai, Bengaluru',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.common.city'),
+                      hintText: tr('worker.service_areas.e_g_delhi_mumbai'),
                     ),
-                    validator: (v) => v == null || v.trim().isEmpty ? 'City is required' : null,
+                    validator: (v) => v == null || v.trim().isEmpty ? tr('worker.service_areas.city_is_required') : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: areaController,
-                    decoration: const InputDecoration(
-                      labelText: 'Area / Locality Name',
-                      hintText: 'e.g. Connaught Place, Rohini Sector 9',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.service_areas.area_locality_name'),
+                      hintText: tr('worker.service_areas.e_g_connaught_place'),
                     ),
-                    validator: (v) => v == null || v.trim().isEmpty ? 'Area name is required' : null,
+                    validator: (v) => v == null || v.trim().isEmpty ? tr('worker.service_areas.area_name_is_required') : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: pincodeController,
                     keyboardType: TextInputType.number,
                     maxLength: 6,
-                    decoration: const InputDecoration(
-                      labelText: '6-digit Pincode',
-                      hintText: 'e.g. 110001',
+                    decoration: InputDecoration(
+                      labelText: tr('worker.service_areas.6_digit_pincode'),
+                      hintText: tr('worker.service_areas.e_g_110001'),
                     ),
                     validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Pincode is required';
+                      if (v == null || v.trim().isEmpty) return tr('worker.service_areas.pincode_is_required');
                       if (v.trim().replaceAll(RegExp(r'\D'), '').length != 6) {
-                        return 'Enter a valid 6-digit Indian pincode';
+                        return tr('worker.service_areas.enter_a_valid_6');
                       }
                       return null;
                     },
@@ -122,16 +123,16 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
                               if (mounted) {
                                 if (success) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Service area added successfully!'),
+                                    SnackBar(
+                                      content: Text(tr('worker.service_areas.service_area_added_successfully')),
                                       backgroundColor: FixKaroDesignSystem.successGreen,
                                     ),
                                   );
                                   _loadServiceAreas();
                                 } else {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Failed to add service area. Please try again.'),
+                                    SnackBar(
+                                      content: Text(tr('worker.service_areas.failed_to_add_service')),
                                       backgroundColor: FixKaroDesignSystem.errorRose,
                                     ),
                                   );
@@ -141,7 +142,7 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
 
                       child: isSaving
                           ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Text('Add Service Area'),
+                          : Text(tr('worker.service_areas.add_service_area')),
                     ),
                   ),
                 ],
@@ -157,14 +158,14 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Remove Service Area'),
-        content: Text('Are you sure you want to stop receiving job dispatches from $areaName?'),
+        title: Text(tr('worker.service_areas.remove_service_area')),
+        content: Text(tr('worker.service_areas.are_you_sure_you', {'areaName': areaName})),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('worker.common.cancel'))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Remove'),
+            child: Text(tr('worker.service_areas.remove')),
           ),
         ],
       ),
@@ -175,13 +176,13 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
       if (mounted) {
         if (success) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Removed $areaName from your service areas.')),
+            SnackBar(content: Text(tr('worker.service_areas.removed_areaname_from_your', {'areaName': areaName}))),
           );
           _loadServiceAreas();
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Failed to remove service area.'),
+            SnackBar(
+              content: Text(tr('worker.service_areas.failed_to_remove_service')),
               backgroundColor: FixKaroDesignSystem.errorRose,
             ),
           );
@@ -194,11 +195,11 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Operating Service Areas'),
+        title: Text(tr('worker.service_areas.operating_service_areas')),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_location_alt_rounded),
-            tooltip: 'Add Area',
+            tooltip: tr('worker.service_areas.add_area'),
             onPressed: _showAddAreaSheet,
           ),
         ],
@@ -212,14 +213,14 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const FixKaroEmptyState(
-                          title: 'No service areas set',
-                          description: 'Add your operating localities and pincodes to start receiving automated job dispatches nearby.',
+                        FixKaroEmptyState(
+                          title: tr('worker.service_areas.no_service_areas_set'),
+                          description: tr('worker.service_areas.add_your_operating_localities'),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
                           icon: const Icon(Icons.add_rounded),
-                          label: const Text('Add Operating Area'),
+                          label: Text(tr('worker.service_areas.add_operating_area')),
                           onPressed: _showAddAreaSheet,
                         ),
                       ],
@@ -248,10 +249,10 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
                           child: const Icon(Icons.location_on_rounded, color: FixKaroTheme.softFawn, size: 20),
                         ),
                         title: Text(areaName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('$city • Pincode: $pincode'),
+                        subtitle: Text(tr('worker.service_areas.city_pincode_pincode', {'city': city, 'pincode': pincode})),
                         trailing: IconButton(
                           icon: const Icon(Icons.delete_outline_rounded, color: FixKaroDesignSystem.errorRose),
-                          tooltip: 'Remove',
+                          tooltip: tr('worker.service_areas.remove'),
                           onPressed: () => _handleRemoveArea(areaId, areaName),
                         ),
                       ),

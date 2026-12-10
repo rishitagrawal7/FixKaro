@@ -9,13 +9,12 @@ import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_booking_view.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_chat_view.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
-import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_location_modal.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_payment_view.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_tracking_view.dart';
-import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_upi_qr_dialog.dart';
-import 'package:fixkaro_app/features/customer_web/data/loyalty_repository.dart';
 import 'package:fixkaro_app/features/booking/data/tracking_repository.dart';
 import 'package:fixkaro_app/features/profile/data/notification_repository.dart';
+
+import 'support/fake_server.dart';
 
 void main() {
   setUp(() {
@@ -152,7 +151,7 @@ void main() {
     expect(find.text('All Services'), findsOneWidget);
 
     // Filter by Electrical
-    await tester.tap(find.text('Electrician').first);
+    await tester.tap(find.text('Electrical').first);
     await tester.pumpAndSettle();
 
     // Live search
@@ -211,7 +210,7 @@ void main() {
       '110001',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('City')),
       'Delhi',
     );
     await tester.pumpAndSettle();
@@ -334,7 +333,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Service Overview'), findsOneWidget);
-    expect(find.text("What's Included"), findsOneWidget);
 
     // 3. Click 'Book This Service' to launch Booking Wizard
     await tester.tap(find.text('Book This Service').first);
@@ -344,7 +342,7 @@ void main() {
     expect(find.text('1. Select Service Tier'), findsOneWidget);
 
     // 4. Select Express Service tier
-    await tester.tap(find.text('Express Priority (+₹100)').first);
+    await tester.tap(find.text('Express Priority').first);
     await tester.pumpAndSettle();
 
     // 5. Navigate to Step 2: Address
@@ -362,7 +360,7 @@ void main() {
       '110001',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('City')),
       'Delhi',
     );
     await tester.pumpAndSettle();
@@ -381,7 +379,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('4. Booking Review & Quote'), findsOneWidget);
     expect(find.text('Base Service Price'), findsOneWidget);
-    expect(find.text('Convenience & Safety Fee'), findsOneWidget);
+    expect(find.text('Taxes & GST'), findsOneWidget);
 
     // 8. Confirm Booking
     await tester.tap(find.text('Confirm & Request Specialist'));
@@ -484,39 +482,32 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
-  testWidgets('Customer Web Location: Modal opens, lists popular cities, and updates location notifier',
-      (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1.0;
+  testWidgets('Customer Web Location: a PIN code is checked with our own server', (tester) => withServer({
+        '/service-areas/474001': {'pincode': '474001', 'cityName': 'Gwalior', 'isServiceable': true},
+      }, () async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(const FixKaroCustomerWebApp());
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Choose your location'));
+        await tester.pumpAndSettle();
 
-    await tester.pumpWidget(const FixKaroCustomerWebApp());
-    await tester.pumpAndSettle();
+        final pin = find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('474001'));
+        await tester.enterText(pin, '999999');
+        await tester.tap(find.text('Check'));
+        await tester.pumpAndSettle();
+        expect(find.text('We do not serve this PIN code yet.'), findsOneWidget);
 
-    // Find and tap Location button on Navbar
-    final locationPill = find.byTooltip('Selected Service City & PIN: Vasant Kunj, Delhi NCR (110070)');
-    expect(locationPill, findsOneWidget);
-    await tester.tap(locationPill);
-    await tester.pumpAndSettle();
+        await tester.enterText(pin, '474001');
+        await tester.tap(find.text('Check'));
+        await tester.pumpAndSettle();
+        expect(find.text('Good news: we serve Gwalior.'), findsOneWidget);
+      }));
 
-    // Verify modal appeared
-    expect(find.text('Select Service Location'), findsOneWidget);
-    expect(find.text('Bengaluru'), findsOneWidget);
-    expect(find.text('Mumbai'), findsOneWidget);
-
-    // Tap on Bengaluru chip
-    await tester.tap(find.text('Bengaluru'));
-    await tester.pumpAndSettle();
-
-    // Verify location updated in notifier
-    expect(CustomerWebLocationNotifier.instance.locationNotifier.value.cityName, 'Bengaluru');
-    expect(CustomerWebLocationNotifier.instance.locationNotifier.value.pincode, '560001');
-
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
-  });
 
   testWidgets('Customer Web Booking Flow: Coupon code applies discount on review summary and reflects on booking',
-      (WidgetTester tester) async {
+      (WidgetTester tester) => withServer(testCouponAnswers, () async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
 
@@ -558,7 +549,7 @@ void main() {
       '110001',
     );
     await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
+      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('City')),
       'Delhi',
     );
     await tester.pumpAndSettle();
@@ -594,11 +585,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(confirmedBooking, isNotNull);
-    expect(confirmedBooking!.instructions.houseNotes, contains('FIXKARO50'));
+    expect(confirmedBooking!.couponCode, 'FIXKARO50');
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
-  });
+  }));
 
   testWidgets('Customer Web Bookings: Book Again button resolves service and triggers rebooking',
       (WidgetTester tester) async {
@@ -761,95 +752,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Modal closes and tracking view opens
-    expect(find.text('Booking Confirmed - Specialist Assigned'), findsOneWidget);
-
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
-  });
-
-  // ==========================================
-  // FEATURE 1: DESKTOP UPI QR PAYMENT TESTS
-  // ==========================================
-  test('Customer Web UPI QR: Generates dynamic UPI URI with amount, booking ID and merchant config', () {
-    final uri = CustomerWebUpiQrDialog.generateUpiUri(
-      payeeVpa: 'pay.fixkaro@icici',
-      payeeName: 'FixKaro Home Services',
-      amount: 499.50,
-      bookingId: 'BK-QR-123',
-      transactionRef: 'TXN-QR-999',
-    );
-
-    expect(uri.startsWith('upi://pay?'), isTrue);
-    expect(uri.contains('am=499.50'), isTrue);
-    expect(uri.contains('cu=INR'), isTrue);
-    expect(uri.contains('tr=TXN-QR-999'), isTrue);
-    expect(uri.contains('BK-QR-123'), isTrue);
-    expect(uri.contains('pa=pay.fixkaro%40icici') || uri.contains('pa=pay.fixkaro@icici'), isTrue);
-    expect(uri.contains('pn='), isTrue);
-  });
-
-  testWidgets('Customer Web UPI QR: Payment view renders Scan & Pay button and opens QR modal',
-      (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1.0;
-
-    final testBooking = BookingModel(
-      id: 'BK-UPI-TEST-1',
-      service: const PopularService(
-        id: 'srv-upi',
-        name: 'AC Filter Clean',
-        categoryId: 'ac',
-        price: '₹349',
-        rating: 4.8,
-        duration: '30 mins',
-        description: 'AC deep filter clean.',
-      ),
-      address: const UserAddress(
-        id: 'addr-upi',
-        title: 'Home',
-        street: 'MG Road',
-        area: 'Indiranagar',
-        city: 'Delhi',
-        pincode: '110070',
-      ),
-      date: DateTime.now().add(const Duration(days: 1)),
-      timeSlot: '10:00 AM - 12:00 PM',
-      basePrice: 349.0,
-      serviceFee: 49.0,
-      tax: 39.80,
-      totalPrice: 437.80,
-      status: 'Confirmed',
-      createdAt: DateTime.now(),
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: CustomerWebPaymentView(booking: testBooking),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Verify "Scan & Pay with UPI QR (Desktop)" button exists
-    final qrButton = find.text('Scan & Pay with UPI QR (Desktop)');
-    expect(qrButton, findsOneWidget);
-
-    // Tap the UPI QR button
-    await tester.tap(qrButton);
-    await tester.pumpAndSettle();
-
-    // Verify QR Dialog opened
-    expect(find.text('Scan & Pay with UPI'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(CustomerWebUpiQrDialog),
-        matching: find.text('₹437.80'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('I Have Paid • Verify Payment'), findsOneWidget);
-    expect(find.text('Booking #BK-UPI-TEST-1'), findsOneWidget);
+    expect(find.text('Your Specialist is Assigned'), findsOneWidget);
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
@@ -932,9 +835,7 @@ void main() {
 
     // Verify coordinates card rendered
     expect(find.text('Vikram Singh'), findsWidgets);
-    expect(find.textContaining('28.55620, 77.15780'), findsOneWidget);
-    expect(find.text('31 km/h'), findsOneWidget); // 8.5 * 3.6 = 30.6 -> 31 km/h
-    expect(find.text('±12m'), findsOneWidget);
+    expect(find.text('Open in Google Maps'), findsOneWidget);
 
     // Test worker offline transition
     WorkerTrackingRepository.instance.setWorkerOffline(workerName: 'Vikram Singh');
@@ -946,88 +847,5 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
-  // ==========================================
-  // FEATURE 3: LOYALTY COIN CHECKOUT REDEMPTION TESTS
-  // ==========================================
-  testWidgets('Customer Web Booking: FixKaro loyalty coins balance renders and discounts payable amount',
-      (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1.0;
 
-    // Set known coins balance
-    LoyaltyRepository.instance.pointsBalanceNotifier.value = 250;
-
-    const testService = PopularService(
-      id: 'srv-loyalty-test',
-      name: 'Water Purifier RO Service',
-      categoryId: 'appliances',
-      price: 'Starting ₹499',
-      rating: 4.8,
-      duration: '45 mins',
-      description: 'Complete RO filter replacement and TDS calibration.',
-    );
-
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: CustomerWebBookingView(service: testService),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Step 1: Tier -> Step 2
-    await tester.tap(find.text('Next: Choose Address'));
-    await tester.pumpAndSettle();
-
-    // Step 2: Address — enter required fields then advance
-    await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('Flat 402')),
-      'Block C, Rainbow Apartments',
-    );
-    await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('560038')),
-      '110001',
-    );
-    await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').contains('e.g. Delhi')),
-      'Delhi',
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Next: Choose Date & Time'));
-    await tester.pumpAndSettle();
-
-    // Step 3: Date & Time -> Step 4
-    await tester.tap(find.text('Next: Review Summary'));
-    await tester.pumpAndSettle();
-
-    // Step 4: Verify Loyalty coins container is rendered with balance
-    expect(find.text('4. Booking Review & Quote'), findsOneWidget);
-    expect(find.textContaining('FixKaro Coins  •  Balance: 250 coins = ₹250'), findsOneWidget);
-
-    // Initial grand total before coin redemption
-    expect(find.text('Base Service Price'), findsOneWidget);
-
-    // Redeem 100 coins directly on the repository / slider
-    final slider = find.byType(Slider);
-    expect(slider, findsOneWidget);
-
-    // Drag slider or set state
-    await tester.drag(slider, const Offset(60, 0));
-    await tester.pumpAndSettle();
-
-    // Verify discount row or clear button appears if coins redeemed
-    if (find.text('Clear').evaluate().isNotEmpty) {
-      expect(find.text('Clear'), findsOneWidget);
-      expect(find.text('FixKaro Coins Discount'), findsOneWidget);
-
-      // Tap clear
-      await tester.tap(find.text('Clear'));
-      await tester.pumpAndSettle();
-      expect(find.text('Clear'), findsNothing);
-    }
-
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
-  });
 }

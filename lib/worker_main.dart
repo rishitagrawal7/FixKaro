@@ -1,16 +1,21 @@
 ﻿import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import 'app.dart' show FixKaroApp;
 import 'firebase_options.dart';
 import 'l10n/app_localizations.dart';
 import 'features/worker/presentation/worker_main_navigation.dart';
+import 'features/worker/presentation/worker_login_screen.dart';
+import 'features/worker/data/worker_repository.dart';
 import 'features/worker/presentation/worker_maintenance_screen.dart';
 import 'core/theme/fixkaro_theme.dart';
 
+import 'core/services/localization_service.dart';
 import 'core/services/storage_service.dart';
 import 'dart:ui' show PlatformDispatcher;
 import 'core/services/app_config_service.dart';
 import 'core/services/crash_reporting_service.dart';
+import 'core/services/firebase_crash_reporting.dart';
 import 'features/worker/services/worker_connectivity_service.dart';
 import 'features/worker/services/worker_fcm_service.dart';
 import 'features/worker/services/worker_language_voice_service.dart';
@@ -18,8 +23,11 @@ import 'features/worker/services/worker_language_voice_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await FixKaroStorageService.instance.init();
+  // Loads the saved language so the first frame already shows it
+  WorkerLanguageVoiceService.instance;
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    FirebaseCrashReporting.enable();
     await WorkerFcmService.instance.initialize();
   } catch (e) {
     debugPrint('Firebase init error: $e');
@@ -48,11 +56,15 @@ class WorkerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<WorkerLanguage>(
-      valueListenable: WorkerLanguageVoiceService.instance.currentLanguageNotifier,
-      builder: (context, lang, _) {
-        final locale = lang == WorkerLanguage.hindi ? const Locale('hi') : const Locale('en');
+    // One language setting for the whole app, like the customer app.
+    return ValueListenableBuilder<String>(
+      valueListenable: FixKaroLocalization.instance.currentLanguageNotifier,
+      builder: (context, language, _) {
+        final locale = Locale(FixKaroLocalization.instance.languageCode);
         return MaterialApp(
+          key: ValueKey(language),
+          // Lets a tapped notification open the job
+          navigatorKey: FixKaroApp.navigatorKey,
           debugShowCheckedModeBanner: false,
           title: 'FixKaro Worker',
           theme: FixKaroTheme.lightTheme,
@@ -83,7 +95,10 @@ class WorkerApp extends StatelessWidget {
           },
         );
       },
-      home: const WorkerMainNavigation(),
+      // Workers must sign in: the app does nothing useful without their account
+      home: WorkerRepository.instance.isLoggedInNotifier.value
+          ? const WorkerMainNavigation()
+          : const WorkerLoginScreen(),
     );
       },
     );

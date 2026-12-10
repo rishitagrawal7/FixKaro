@@ -52,21 +52,21 @@ void main() {
         longitude: 77.2090,
         accuracy: 8.5,
       );
-      expect(live.statusDisplay, contains('±9m'));
+      expect(live.statusDisplay, contains('±9 m'));
       expect(live.isLive, isTrue);
 
       const disabled = WorkerGpsTelemetry(status: WorkerGpsStatus.gpsDisabled);
-      expect(disabled.statusDisplay, equals('Device GPS Turned Off'));
+      expect(disabled.statusDisplay, equals('Phone GPS is off'));
       expect(disabled.isLive, isFalse);
 
       const denied = WorkerGpsTelemetry(status: WorkerGpsStatus.permissionDenied);
-      expect(denied.statusDisplay, equals('Location Permission Denied'));
+      expect(denied.statusDisplay, equals('Location permission denied'));
 
       const blocked = WorkerGpsTelemetry(status: WorkerGpsStatus.permissionDeniedForever);
-      expect(blocked.statusDisplay, equals('Location Blocked (Open Settings)'));
+      expect(blocked.statusDisplay, equals('Location blocked (open Settings)'));
 
       const offline = WorkerGpsTelemetry(status: WorkerGpsStatus.networkOffline);
-      expect(offline.statusDisplay, equals('Offline (Queued)'));
+      expect(offline.statusDisplay, equals('Offline (will send later)'));
     });
 
     test('WorkerLocationService stops tracking cleanly and resets state', () {

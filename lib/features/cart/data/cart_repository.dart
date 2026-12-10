@@ -58,6 +58,9 @@ class CartRepository {
     return itemsNotifier.value.any((item) => item.service.id == serviceId);
   }
 
+  /// The server's limit per service in one booking.
+  static const int maxQuantity = 10;
+
   int getServiceQuantity(String serviceId) {
     return itemsNotifier.value
         .where((item) => item.service.id == serviceId)
@@ -105,7 +108,7 @@ class CartRepository {
         final existing = currentList[index];
         final updatedQuantity = existing.quantity + quantity;
         currentList[index] = existing.copyWith(
-          quantity: updatedQuantity > 99 ? 99 : updatedQuantity,
+          quantity: updatedQuantity > maxQuantity ? maxQuantity : updatedQuantity,
           customNote: customNote ?? existing.customNote,
           unitPrice: unitPrice,
         );
@@ -142,7 +145,7 @@ class CartRepository {
 
     if (index != -1) {
       currentList[index] = currentList[index].copyWith(
-        quantity: newQuantity > 99 ? 99 : newQuantity,
+        quantity: newQuantity > maxQuantity ? maxQuantity : newQuantity,
       );
       itemsNotifier.value = currentList;
       _saveToStorage();

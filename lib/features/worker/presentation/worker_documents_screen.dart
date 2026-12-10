@@ -4,6 +4,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import 'worker_kyc_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerDocumentsScreen extends StatefulWidget {
   const WorkerDocumentsScreen({super.key});
@@ -16,6 +17,13 @@ class _WorkerDocumentsScreenState extends State<WorkerDocumentsScreen> {
   String? _error;
   List<Map<String, dynamic>> _docs = [];
   String _status = 'Not Started';
+
+  // Document type names are sent to the server as is; only the label is translated.
+  String _typeLabel(String t) => switch (t) {
+        'Address Proof' => tr('worker.documents.address_proof'),
+        'Bank / Payment Proof' => tr('worker.documents.bank_payment_proof'),
+        _ => t,
+      };
 
   final List<String> _types = ['Aadhaar','PAN','Address Proof','Bank / Payment Proof','Other'];
 
@@ -31,7 +39,7 @@ class _WorkerDocumentsScreenState extends State<WorkerDocumentsScreen> {
         _status = res['overallStatus']?.toString() ?? 'Not Started';
       }
       setState(() => _error = null);
-    } catch (_) { setState(() => _error = 'Failed to load documents.'); }
+    } catch (_) { setState(() => _error = tr('worker.documents.failed_to_load_documents')); }
     finally { setState(() => _loading = false); }
   }
 
@@ -47,13 +55,13 @@ class _WorkerDocumentsScreenState extends State<WorkerDocumentsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My Documents / Verification')),
+      appBar: AppBar(title: Text(tr('worker.documents.my_documents_verification'))),
       body: _loading ? const Center(child: CircularProgressIndicator())
-        : _error != null ? Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(_error!), ElevatedButton(onPressed: _load, child: const Text('Retry'))]))
+        : _error != null ? Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(_error!), ElevatedButton(onPressed: _load, child: Text(tr('worker.common.retry')))]))
         : SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // Overall status
             FixKaroSectionCard(child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              const Text('Verification Status', style: TextStyle(fontWeight: FontWeight.bold)),
+              Text(tr('worker.common.verification_status'), style: TextStyle(fontWeight: FontWeight.bold)),
               Chip(label: Text(_status), backgroundColor: _status == 'Verified' ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15) : FixKaroTheme.softFawn.withValues(alpha: 0.15)),
             ])),
             const SizedBox(height: 16),
@@ -64,10 +72,10 @@ class _WorkerDocumentsScreenState extends State<WorkerDocumentsScreen> {
               final rejected = status == 'REJECTED';
               final approved = status == 'APPROVED';
               return Card(child: ListTile(
-                title: Text(t),
+                title: Text(_typeLabel(t)),
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Status: $status'),
-                  if (rejected && doc['rejectionReason'] != null) Text('Reason: ${doc['rejectionReason']}', style: const TextStyle(color: Colors.red, fontSize: 12)),
+                  Text(tr('worker.common.status_status', {'status': status})),
+                  if (rejected && doc['rejectionReason'] != null) Text(tr('worker.common.reason_value', {'reason': doc['rejectionReason']}), style: const TextStyle(color: Colors.red, fontSize: 12)),
                 ]),
                 trailing: ElevatedButton(
                   onPressed: (approved) ? null : () => _upload(t),
@@ -77,7 +85,7 @@ class _WorkerDocumentsScreenState extends State<WorkerDocumentsScreen> {
             }),
             const SizedBox(height: 16),
             // Empty / info
-            if (_docs.isEmpty) const FixKaroEmptyState(title: 'No documents uploaded', description: 'Upload Aadhaar, PAN and address proof to get verified.'),
+            if (_docs.isEmpty) FixKaroEmptyState(title: tr('worker.documents.no_documents_uploaded'), description: 'Upload Aadhaar, PAN and address proof to get verified.'),
           ])),
     );
   }

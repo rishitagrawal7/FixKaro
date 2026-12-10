@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../../core/services/localization_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -10,6 +12,7 @@ import '../domain/worker_notification_model.dart';
 import '../domain/worker_profile_model.dart';
 import '../domain/worker_task_model.dart';
 import '../domain/worker_validators.dart';
+import '../services/worker_fcm_service.dart';
 import '../services/worker_location_service.dart';
 import '../services/worker_offline_sync_service.dart';
 import '../services/worker_connectivity_service.dart';
@@ -29,11 +32,13 @@ class WorkerRepository {
   @visibleForTesting
   factory WorkerRepository.forTesting(WorkerApiClient apiClient) =>
       WorkerRepository._internal(apiClient: apiClient);
+  /// A separate repository talking to [apiClient], for tests.
+  @visibleForTesting
+  factory WorkerRepository.withApi(WorkerApiClient apiClient) => WorkerRepository._internal(apiClient: apiClient);
 
   static const String _keyProfile = 'worker_profile_data';
   static const String _keyRegistered = 'worker_registration_complete';
   static const String _keyPendingPhone = 'worker_pending_phone';
-  static const String _mockOtp = '123456';
 
   late final WorkerApiClient _api;
   WorkerApiClient get api => _api;
@@ -46,6 +51,9 @@ class WorkerRepository {
 
   final Set<String> _inFlightActions = <String>{};
   String? lastAcceptError;
+
+  /// Why the last decline or cancel did not go through; null when it did.
+  String? lastActionError;
 
   Future<void> purgeOfflineData() async {
     await WorkerOfflineSyncService.instance.purgeAll();
@@ -111,18 +119,12 @@ class WorkerRepository {
     await _storage.setJson(_keyProfile, profile.toJson());
   }
 
-  bool _canUseMockFallback(ApiException error) {
-    if (kReleaseMode) return false;
-    final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-    if (isFlutterTest && error.statusCode == 400) {
-      // In Flutter test harness without custom MockClient, TestWidgetsFlutterBinding forces HTTP 400.
-      return true;
-    }
-    // On real device/emulator, 400 is an authoritative rejection from the server.
-    // Only genuine network failures (offline 0 or timeout 408) use fallback.
-    return error.statusCode == 0 || error.statusCode == 408;
-  }
+  /// The server answered and said no (wrong code, job reassigned, server error).
+  /// Only a lost connection or timeout may be queued and shown as done.
+  bool _isServerRefusal(Object error) =>
+      error is ApiException &&
+      error.statusCode != 0 &&
+      error.statusCode != 408;
 
   String _deriveWorkerCode(String id) {
     final digits = id.replaceAll(RegExp(r'\D'), '').padLeft(4, '0');
@@ -143,11 +145,6 @@ class WorkerRepository {
       await _storage.setString(_keyPendingPhone, formatted);
       return true;
     } on ApiException catch (e) {
-      if (_canUseMockFallback(e)) {
-        await Future.delayed(const Duration(milliseconds: 400));
-        await _storage.setString(_keyPendingPhone, formatted);
-        return true;
-      }
       debugPrint('WorkerRepository: requestOtp failed: $e');
       return false;
     }
@@ -179,6 +176,8 @@ class WorkerRepository {
         refreshToken: tokensJson['refreshToken'] as String,
       );
       isLoggedInNotifier.value = true;
+      // Register this device for job alerts now that we know whose it is
+      unawaited(WorkerFcmService.instance.initialize());
 
       if (user.role == 'WORKER') {
         await refreshProfileFromBackend();
@@ -195,39 +194,9 @@ class WorkerRepository {
 
       return true;
     } on ApiException catch (e) {
-      if (_canUseMockFallback(e)) {
-        return _verifyOtpMock(formatted: formatted, otp: otp.trim());
-      }
       debugPrint('WorkerRepository: verifyOtp failed: $e');
       return false;
     }
-  }
-
-  Future<bool> _verifyOtpMock({
-    required String formatted,
-    required String otp,
-  }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-    if (otp != _mockOtp) return false;
-
-    await _storage.setString(WorkerApiClient.keyAccessToken, 'wrk_mock_session_token');
-    await _storage.setString(WorkerApiClient.keyUserId, 'wrk-mock-${formatted.replaceAll(RegExp(r'\D'), '').substring(2)}');
-    isLoggedInNotifier.value = true;
-
-    if (isRegistered) {
-      _loadProfileFromStorage();
-      if (profileNotifier.value.phone.isEmpty) {
-        await _persistProfile(
-          profileNotifier.value.copyWith(phone: formatted),
-        );
-      }
-    } else {
-      await _persistProfile(
-        profileNotifier.value.copyWith(phone: formatted),
-      );
-    }
-
-    return true;
   }
 
   Future<void> refreshProfileFromBackend() async {
@@ -290,6 +259,8 @@ class WorkerRepository {
       pendingJobCount: (data['pendingJobCount'] as num?)?.toInt() ?? local.pendingJobCount,
       unreadNotifCount: (data['unreadNotifCount'] as num?)?.toInt() ?? local.unreadNotifCount,
       monthEarnings: (data['monthEarnings'] as num?)?.toDouble() ?? local.monthEarnings,
+      verificationStatus: data['verificationStatus'] as String? ?? local.verificationStatus,
+      serviceAreaCount: (data['serviceAreaCount'] as num?)?.toInt() ?? local.serviceAreaCount,
       lastCacheUpdatedAt: DateTime.now(),
       isRegistrationComplete: true,
     );
@@ -374,13 +345,13 @@ class WorkerRepository {
     isLoggedInNotifier.value = false;
   }
 
-  Future<Map<String, dynamic>?> initiateMaskedCall(String taskId) async {
-    try {
-      return await _api.initiateMaskedCall(taskId);
-    } catch (e) {
-      debugPrint('WorkerRepository: initiateMaskedCall failed: $e');
-      return null;
-    }
+  /// Cash (in paise) the worker still has to collect for this job, 0 if none.
+  /// Throws when the server cannot be reached, so "unknown" is never shown as "nothing due".
+  Future<int> fetchCashDuePaise(String taskId) async {
+    final res = await _api.fetchJobDetails(taskId);
+    final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : res;
+    if (data['paymentStatus'] != 'CASH_DUE') return 0;
+    return ((data['cashDuePaise'] ?? data['totalAmountPaise']) as num?)?.toInt() ?? 0;
   }
 
   Future<bool> confirmCashCollection(String taskId, int amountPaise) async {
@@ -561,14 +532,9 @@ class WorkerRepository {
         final withoutThis = tasksNotifier.value.where((t) => t.id != activeTask.id).toList();
         tasksNotifier.value = [activeTask, ...withoutThis];
         return activeTask;
-      } else {
-        // If server confirms no active job, clear any active/assigned task from local state
-        tasksNotifier.value = tasksNotifier.value.where((t) =>
-            t.status != WorkerTaskStatus.accepted &&
-            t.status != WorkerTaskStatus.onTheWay &&
-            t.status != WorkerTaskStatus.inProgress).toList();
-        return null;
       }
+      // Which jobs are this worker's is decided by fetchAssignedJobsFromBackend
+      return null;
     } catch (e) {
       debugPrint('WorkerRepository: fetchActiveJobFromBackend failed: $e');
       return null;
@@ -587,16 +553,9 @@ class WorkerRepository {
     }
     lastGpsTestBookingError = null;
 
-    // In dev mode, if the worker is not authenticated yet, perform development auto-login
-    if (!isLoggedInNotifier.value || _api.accessToken == null || _api.accessToken!.isEmpty) {
-      try {
-        debugPrint('WorkerRepository: Logging in dev test worker before creating test booking...');
-        const testPhone = '+919876543210';
-        await requestOtp(testPhone);
-        await verifyOtp(phone: testPhone, otp: '123456');
-      } catch (e) {
-        debugPrint('WorkerRepository: Dev test worker login attempt failed: $e');
-      }
+    if (!isLoggedInNotifier.value) {
+      lastGpsTestBookingError = 'Sign in first';
+      return null;
     }
 
     try {
@@ -638,8 +597,37 @@ class WorkerRepository {
 
   Future<void> refreshTasksFromBackend() async {
     if (!isLoggedInNotifier.value) return;
+    await fetchAssignedJobsFromBackend();
     await fetchActiveJobFromBackend();
     await fetchEligibleJobsFromBackend();
+    await _mergeHistory();
+  }
+
+  /// Finished and cancelled jobs, for the Completed tab, receipts and cash collection.
+  Future<void> _mergeHistory() async {
+    final history = await fetchJobHistoryFromBackend();
+    if (history.isEmpty) return;
+    final ids = history.map((t) => t.id).toSet();
+    tasksNotifier.value = [...tasksNotifier.value.where((t) => !ids.contains(t.id)), ...history];
+  }
+
+  /// Every unfinished job the server has given this worker, by them or by dispatch.
+  Future<List<WorkerTask>> fetchAssignedJobsFromBackend() async {
+    if (!isLoggedInNotifier.value) return tasksNotifier.value;
+    try {
+      final res = await _api.fetchAssignedJobs();
+      final assigned = (res['data'] as List<dynamic>? ?? [])
+          .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
+          .toList();
+      final ids = assigned.map((t) => t.id).toSet();
+      // Jobs the server no longer lists as this worker's (finished, cancelled, moved) leave the active lists
+      final stale = {WorkerTaskStatus.accepted, WorkerTaskStatus.onTheWay, WorkerTaskStatus.inProgress};
+      final others = tasksNotifier.value.where((t) => !ids.contains(t.id) && !stale.contains(t.status)).toList();
+      tasksNotifier.value = [...assigned, ...others];
+    } catch (e) {
+      debugPrint('WorkerRepository: fetchAssignedJobsFromBackend failed: $e');
+    }
+    return tasksNotifier.value;
   }
 
   Future<List<WorkerTask>> fetchEligibleJobsFromBackend() async {
@@ -690,12 +678,17 @@ class WorkerRepository {
     }
   }
 
-  Future<bool> acceptTask(String taskId) async {
+  final Map<String, Future<bool>> _acceptsInFlight = {};
+
+  /// A second tap while the first is still going gets the first one's answer.
+  Future<bool> acceptTask(String taskId) =>
+      _acceptsInFlight[taskId] ??= _acceptTask(taskId).whenComplete(() {
+        _acceptsInFlight.remove(taskId);
+      });
+
+  Future<bool> _acceptTask(String taskId) async {
     final lockKey = 'accept_$taskId';
-    if (!_inFlightActions.add(lockKey)) {
-      debugPrint('WorkerRepository: duplicate acceptTask in flight for $taskId');
-      return true;
-    }
+    _inFlightActions.add(lockKey);
     lastAcceptError = null;
     try {
       final now = DateTime.now();
@@ -703,14 +696,13 @@ class WorkerRepository {
       if (isLoggedInNotifier.value) {
         try {
           await _api.acceptJob(taskId);
-        } on ApiException catch (e) {
-          if (e.statusCode == 409 || e.statusCode == 403) {
-            lastAcceptError = e.message;
-            return false;
-          }
-          debugPrint('WorkerRepository: acceptTask API failed: $e');
         } catch (e) {
+          // Only the server can give a job: never show it as accepted when it has not
           debugPrint('WorkerRepository: acceptTask API failed: $e');
+          lastAcceptError = e is ApiException && (e.statusCode == 409 || e.statusCode == 403)
+              ? e.message
+              : tr('worker.task_details.could_not_reach_server');
+          return false;
         }
       }
 
@@ -753,12 +745,18 @@ class WorkerRepository {
 
   Future<bool> rejectTask(String taskId, String reason) async {
     final now = DateTime.now();
+    lastActionError = null;
 
-    if (isLoggedInNotifier.value) {
+    // An open offer is only hidden on this phone; a job already given to this worker goes back
+    // to dispatch, which only the server can do
+    final isOpenOffer = getTaskById(taskId)?.status == WorkerTaskStatus.pending;
+    if (!isOpenOffer && isLoggedInNotifier.value) {
       try {
         await _api.declineJob(taskId);
       } catch (e) {
         debugPrint('WorkerRepository: declineJob API failed: $e');
+        lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
+        return false;
       }
     }
 
@@ -793,10 +791,13 @@ class WorkerRepository {
     final now = DateTime.now();
 
     if (isLoggedInNotifier.value) {
+      lastActionError = null;
       try {
         await _api.cancelJob(taskId, reason: reason);
       } catch (e) {
         debugPrint('WorkerRepository: cancelJob API failed: $e');
+        lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
+        return false;
       }
     }
 
@@ -862,7 +863,7 @@ class WorkerRepository {
     return true;
   }
 
-  Future<bool> startTask(String taskId, {String startJobOtp = '1234'}) async {
+  Future<bool> startTask(String taskId, {String startJobOtp = ''}) async {
     final lockKey = 'start_$taskId';
     if (!_inFlightActions.add(lockKey)) {
       debugPrint('WorkerRepository: duplicate startTask in flight for $taskId');
@@ -876,10 +877,7 @@ class WorkerRepository {
           await _api.updateJobStatus(taskId, 'WORK_IN_PROGRESS', startJobOtp: startJobOtp);
         } catch (e) {
           debugPrint('WorkerRepository: startTask API failed: $e');
-          if (e is ApiException && !_canUseMockFallback(e)) {
-            // If server rejected with a business validation error (e.g. invalid OTP), don't queue
-            if (e.statusCode == 400) return false;
-          }
+          if (_isServerRefusal(e)) return false;
           // Network offline or timeout: queue action for automatic sync
           WorkerOfflineSyncService.instance.enqueueAction(
             actionType: 'UPDATE_JOB_STATUS',
@@ -934,14 +932,18 @@ class WorkerRepository {
 
       if (isLoggedInNotifier.value) {
         try {
-          await _api.updateJobStatus(taskId, 'COMPLETED');
+          await _api.updateJobStatus(taskId, 'COMPLETED', completionPin: completionPin);
         } catch (e) {
           debugPrint('WorkerRepository: completeTask API failed: $e');
+          if (_isServerRefusal(e)) return false;
           // Queue action for automatic sync
           WorkerOfflineSyncService.instance.enqueueAction(
             actionType: 'UPDATE_JOB_STATUS',
             targetId: taskId,
-            payload: {'status': 'COMPLETED'},
+            payload: {
+              'status': 'COMPLETED',
+              if (completionPin != null && completionPin.isNotEmpty) 'completionPin': completionPin,
+            },
           );
         }
       }
@@ -2088,1287 +2090,9 @@ class WorkerRepository {
   // 5. Worker App Feedback
   // =========================================================================
 
-  // Local in-memory caches for resilient offline fallback
-  final List<Map<String, dynamic>> _localInventory = [
-    {
-      'id': 'inv-local-1',
-      'name': 'Teflon Sealing Tape',
-      'category': 'Plumbing',
-      'quantity': 8,
-      'unit': 'Rolls',
-      'lowStockThreshold': 3,
-      'costRupees': 25.0,
-    },
-    {
-      'id': 'inv-local-2',
-      'name': 'PVC Pipe 0.5-inch',
-      'category': 'Plumbing',
-      'quantity': 4,
-      'unit': 'Pieces',
-      'lowStockThreshold': 5,
-      'costRupees': 120.0,
-    }
-  ];
-
-  final List<Map<String, dynamic>> _localTools = [
-    {
-      'id': 'tool-local-1',
-      'name': 'Rotary Hammer Drill',
-      'category': 'Power Tools',
-      'condition': 'GOOD',
-      'status': 'AVAILABLE',
-      'serialNumber': 'RHD-8829-X',
-      'nextMaintenanceDate': '2026-11-15',
-    },
-    {
-      'id': 'tool-local-2',
-      'name': 'Digital Multimeter',
-      'category': 'Electrical',
-      'condition': 'EXCELLENT',
-      'status': 'AVAILABLE',
-      'serialNumber': 'DMM-4010',
-      'nextMaintenanceDate': '2026-10-30',
-    }
-  ];
-
-  final List<Map<String, dynamic>> _localFeedback = [];
-
-  // 1. Shift & Attendance Tracker
-  final ValueNotifier<Map<String, dynamic>?> activeShiftNotifier = ValueNotifier<Map<String, dynamic>?>(null);
-
-  Future<Map<String, dynamic>?> fetchShiftStatus() async {
-    if (_api.accessToken == null || _api.accessToken!.isEmpty) {
-      return {
-        'currentShift': activeShiftNotifier.value,
-        'weeklyHistory': <Map<String, dynamic>>[],
-      };
-    }
-    try {
-      final res = await _api.getShiftStatus();
-      final data = res['data'] as Map<String, dynamic>?;
-      if (data != null) {
-        activeShiftNotifier.value = data['currentShift'] as Map<String, dynamic>?;
-        return data;
-      }
-    } catch (e) {
-      debugPrint('WorkerRepository: fetchShiftStatus failed, using local session state: $e');
-    }
-    return {
-      'currentShift': activeShiftNotifier.value,
-      'weeklyHistory': <Map<String, dynamic>>[],
-    };
-  }
-
-  Future<bool> startShift() async {
-    activeShiftNotifier.value = {
-      'id': 'shift-${DateTime.now().millisecondsSinceEpoch}',
-      'date': DateTime.now().toIso8601String().split('T')[0],
-      'shiftStartTime': DateTime.now().toIso8601String(),
-      'isActive': true,
-      'isOnBreak': false,
-      'totalBreakMinutes': 0,
-      'jobsCompleted': 0,
-      'jobsCancelled': 0,
-    };
-    toggleAvailability(true);
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.startShift();
-        final data = res['data'] as Map<String, dynamic>?;
-        if (data != null) activeShiftNotifier.value = data;
-      } catch (e) {
-        debugPrint('WorkerRepository: startShift remote failed, maintained local: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> endShift() async {
-    activeShiftNotifier.value = null;
-    toggleAvailability(false);
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.endShift();
-      } catch (e) {
-        debugPrint('WorkerRepository: endShift remote failed, maintained local: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> toggleShiftBreak({required bool isStartingBreak}) async {
-    final current = Map<String, dynamic>.from(activeShiftNotifier.value ?? {});
-    current['isOnBreak'] = isStartingBreak;
-    if (isStartingBreak) {
-      current['currentBreakStartTime'] = DateTime.now().toIso8601String();
-    } else {
-      current['totalBreakMinutes'] = ((current['totalBreakMinutes'] as int?) ?? 0) + 15;
-      current['currentBreakStartTime'] = null;
-    }
-    activeShiftNotifier.value = current;
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.toggleShiftBreak(isStartingBreak: isStartingBreak);
-        final data = res['data'] as Map<String, dynamic>?;
-        if (data != null) activeShiftNotifier.value = data;
-      } catch (e) {
-        debugPrint('WorkerRepository: toggleShiftBreak remote failed, maintained local: $e');
-      }
-    }
-    return true;
-  }
-
-  // 2. Personal Inventory Stock
-  Future<List<Map<String, dynamic>>> fetchInventory() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final list = await _api.getInventory();
-        if (list.isNotEmpty) {
-          final res = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-          _localInventory.clear();
-          _localInventory.addAll(res);
-          return res;
-        }
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchInventory remote failed, using local cache: $e');
-      }
-    }
-    return List<Map<String, dynamic>>.from(_localInventory);
-  }
-
-  Future<bool> addInventoryItem({
-    required String name,
-    required String category,
-    required int quantity,
-    required String unit,
-    int lowStockThreshold = 2,
-    double? costRupees,
-  }) async {
-    final newItem = {
-      'id': 'inv-${DateTime.now().millisecondsSinceEpoch}',
-      'name': name,
-      'category': category,
-      'quantity': quantity,
-      'unit': unit,
-      'lowStockThreshold': lowStockThreshold,
-      'costRupees': costRupees,
-    };
-    _localInventory.insert(0, newItem);
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.addInventoryItem(
-          name: name,
-          category: category,
-          quantity: quantity,
-          unit: unit,
-          lowStockThreshold: lowStockThreshold,
-          costRupees: costRupees,
-        );
-      } catch (e) {
-        debugPrint('WorkerRepository: addInventoryItem remote failed, kept locally: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> updateInventoryItem({
-    required String id,
-    int? quantity,
-    String? name,
-    int? lowStockThreshold,
-    double? costRupees,
-  }) async {
-    final idx = _localInventory.indexWhere((it) => it['id'] == id);
-    if (idx != -1) {
-      if (quantity != null) _localInventory[idx]['quantity'] = quantity;
-      if (name != null) _localInventory[idx]['name'] = name;
-      if (lowStockThreshold != null) _localInventory[idx]['lowStockThreshold'] = lowStockThreshold;
-      if (costRupees != null) _localInventory[idx]['costRupees'] = costRupees;
-    }
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.updateInventoryItem(
-          id: id,
-          quantity: quantity,
-          name: name,
-          lowStockThreshold: lowStockThreshold,
-          costRupees: costRupees,
-        );
-      } catch (e) {
-        debugPrint('WorkerRepository: updateInventoryItem remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> deleteInventoryItem(String id) async {
-    _localInventory.removeWhere((it) => it['id'] == id);
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.deleteInventoryItem(id);
-      } catch (e) {
-        debugPrint('WorkerRepository: deleteInventoryItem remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  // 3. Tool & Equipment Management
-  Future<List<Map<String, dynamic>>> fetchTools() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final list = await _api.getTools();
-        if (list.isNotEmpty) {
-          final res = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-          _localTools.clear();
-          _localTools.addAll(res);
-          return res;
-        }
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchTools remote failed, using local: $e');
-      }
-    }
-    return List<Map<String, dynamic>>.from(_localTools);
-  }
-
-  Future<bool> registerTool({
-    required String name,
-    required String category,
-    String condition = 'GOOD',
-    String status = 'AVAILABLE',
-    String? serialNumber,
-    String? nextMaintenanceDate,
-    String? notes,
-  }) async {
-    final newTool = {
-      'id': 'tool-${DateTime.now().millisecondsSinceEpoch}',
-      'name': name,
-      'category': category,
-      'condition': condition,
-      'status': status,
-      'serialNumber': serialNumber,
-      'nextMaintenanceDate': nextMaintenanceDate,
-      'notes': notes,
-    };
-    _localTools.insert(0, newTool);
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.registerTool(
-          name: name,
-          category: category,
-          condition: condition,
-          status: status,
-          serialNumber: serialNumber,
-          nextMaintenanceDate: nextMaintenanceDate,
-          notes: notes,
-        );
-      } catch (e) {
-        debugPrint('WorkerRepository: registerTool remote failed, kept locally: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> updateTool({
-    required String id,
-    String? condition,
-    String? status,
-    String? nextMaintenanceDate,
-    String? notes,
-  }) async {
-    final idx = _localTools.indexWhere((it) => it['id'] == id);
-    if (idx != -1) {
-      if (condition != null) _localTools[idx]['condition'] = condition;
-      if (status != null) _localTools[idx]['status'] = status;
-      if (nextMaintenanceDate != null) _localTools[idx]['nextMaintenanceDate'] = nextMaintenanceDate;
-      if (notes != null) _localTools[idx]['notes'] = notes;
-    }
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.updateTool(
-          id: id,
-          condition: condition,
-          status: status,
-          nextMaintenanceDate: nextMaintenanceDate,
-          notes: notes,
-        );
-      } catch (e) {
-        debugPrint('WorkerRepository: updateTool remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  // 4. Service SOP Guides
-  Future<List<Map<String, dynamic>>> fetchServiceGuides({String? query, String? category}) async {
-    final staticGuides = [
-      {
-        'id': 'sop-tap-pipe-repair',
-        'category': 'Plumbing',
-        'serviceName': 'Tap & Pipe Repair',
-        'estimatedMinutes': 45,
-        'safetyPrecautions': ['Turn off main water valve', 'Wear grip gloves'],
-        'requiredTools': ['Pipe Wrench', 'Teflon Tape'],
-        'beforeSteps': ['Locate shutoff valve'],
-        'duringSteps': ['Inspect and replace damaged washer'],
-        'completionSteps': ['Check for seepage under full pressure'],
-      },
-      {
-        'id': 'sop-fan-repair',
-        'category': 'Electrical',
-        'serviceName': 'Ceiling Fan Repair & Installation',
-        'estimatedMinutes': 60,
-        'safetyPrecautions': ['Isolate MCB', 'Test 0V voltage'],
-        'requiredTools': ['Insulated Screwdrivers', 'Multimeter'],
-        'beforeSteps': ['Verify zero current at switch'],
-        'duringSteps': ['Replace capacitor'],
-        'completionSteps': ['Verify regulator speeds 1 to 5'],
-      }
-    ];
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final list = await _api.getServiceGuides(query: query, category: category);
-        if (list.isNotEmpty) {
-          return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        }
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchServiceGuides remote failed, using static: $e');
-      }
-    }
-
-    var filtered = staticGuides;
-    if (category != null && category.isNotEmpty && category != 'ALL') {
-      filtered = filtered.where((g) => g['category'] == category).toList();
-    }
-    if (query != null && query.isNotEmpty) {
-      final q = query.toLowerCase();
-      filtered = filtered.where((g) => (g['serviceName'] as String).toLowerCase().contains(q)).toList();
-    }
-    return filtered;
-  }
-
-  // 5. Worker App Feedback
-  Future<Map<String, dynamic>?> submitFeedback({
-    required String category,
-    required String title,
-    required String description,
-    String? screenshotUrl,
-  }) async {
-    final newFeedback = {
-      'id': 'FBK-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      'category': category,
-      'title': title,
-      'description': description,
-      'screenshotUrl': screenshotUrl,
-      'status': 'SUBMITTED',
-      'createdAt': DateTime.now().toIso8601String(),
-    };
-    _localFeedback.insert(0, newFeedback);
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.submitFeedback(
-          category: category,
-          title: title,
-          description: description,
-          screenshotUrl: screenshotUrl,
-        );
-        return res['data'] as Map<String, dynamic>? ?? newFeedback;
-      } catch (e) {
-        debugPrint('WorkerRepository: submitFeedback remote failed, saved locally: $e');
-      }
-    }
-    return newFeedback;
-  }
-
-  Future<List<Map<String, dynamic>>> fetchFeedbackList() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final list = await _api.getFeedbackList();
-        if (list.isNotEmpty) {
-          final res = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-          _localFeedback.clear();
-          _localFeedback.addAll(res);
-          return res;
-        }
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchFeedbackList remote failed, using local: $e');
-      }
-    }
-    return List<Map<String, dynamic>>.from(_localFeedback);
-  }
-
   // =========================================================================
   // 5 COMPLETELY NEW WORKER APP FEATURES
   // =========================================================================
-
-  // 1. Service Warranty & Revisit Management
-  final List<Map<String, dynamic>> _localWarranties = [
-    {
-      'id': 'war-sample-1',
-      'bookingId': 'BK-OCT-9901',
-      'serviceName': 'Tap & Pipe Repair',
-      'completionDate': '2026-10-13',
-      'warrantyDays': 30,
-      'warrantyExpiry': '2026-11-12',
-      'status': 'ACTIVE',
-    },
-    {
-      'id': 'war-sample-2',
-      'bookingId': 'BK-SEP-8422',
-      'serviceName': 'Bathroom Fitting Installation',
-      'completionDate': '2026-08-25',
-      'warrantyDays': 30,
-      'warrantyExpiry': '2026-09-24',
-      'status': 'EXPIRED',
-    }
-  ];
-
-  final List<Map<String, dynamic>> _localWarrantyRevisits = [
-    {
-      'id': 'rev-101',
-      'originalBookingId': 'BK-OCT-9901',
-      'serviceName': 'Tap & Pipe Repair',
-      'originalCompletionDate': '2026-10-13',
-      'warrantyExpiry': '2026-11-12',
-      'customerIssue': 'Minor dripping from main mixer valve installed during repair',
-      'customerName': 'Priya Sharma',
-      'customerAddress': 'Flat 402, Lotus Heights, Sector 14',
-      'revisitStatus': 'REQUESTED',
-      'updatedAt': '2026-10-18T10:30:00Z',
-    }
-  ];
-
-  Future<List<Map<String, dynamic>>> fetchWarranties() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final list = await _api.getWarranties();
-        if (list.isNotEmpty) {
-          final res = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-          _localWarranties.clear();
-          _localWarranties.addAll(res);
-          return res;
-        }
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchWarranties remote failed, using local: $e');
-      }
-    }
-    return List<Map<String, dynamic>>.from(_localWarranties);
-  }
-
-  Future<List<Map<String, dynamic>>> fetchWarrantyRevisits() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final list = await _api.getWarrantyRevisits();
-        if (list.isNotEmpty) {
-          final res = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-          _localWarrantyRevisits.clear();
-          _localWarrantyRevisits.addAll(res);
-          return res;
-        }
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchWarrantyRevisits remote failed, using local: $e');
-      }
-    }
-    return List<Map<String, dynamic>>.from(_localWarrantyRevisits);
-  }
-
-  Future<bool> createWarrantyRevisit({
-    required String originalBookingId,
-    required String customerIssue,
-    String? customerName,
-    String? customerAddress,
-  }) async {
-    final matchedWarranty = _localWarranties.firstWhere(
-      (w) => w['bookingId'] == originalBookingId,
-      orElse: () => <String, dynamic>{},
-    );
-
-    final newRevisit = {
-      'id': 'rev-${DateTime.now().millisecondsSinceEpoch}',
-      'originalBookingId': originalBookingId,
-      'serviceName': matchedWarranty['serviceName'] ?? 'General Service',
-      'originalCompletionDate': matchedWarranty['completionDate'] ?? DateTime.now().toIso8601String().split('T')[0],
-      'warrantyExpiry': matchedWarranty['warrantyExpiry'] ?? DateTime.now().add(const Duration(days: 30)).toIso8601String().split('T')[0],
-      'customerIssue': customerIssue,
-      'customerName': customerName ?? 'Customer',
-      'customerAddress': customerAddress ?? 'Service Address',
-      'revisitStatus': 'REQUESTED',
-      'updatedAt': DateTime.now().toIso8601String(),
-    };
-    _localWarrantyRevisits.insert(0, newRevisit);
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.createWarrantyRevisit(
-          originalBookingId: originalBookingId,
-          customerIssue: customerIssue,
-          customerName: customerName,
-          customerAddress: customerAddress,
-        );
-      } catch (e) {
-        debugPrint('WorkerRepository: createWarrantyRevisit remote failed, saved locally: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> updateWarrantyRevisitStatus(
-    String id,
-    String status, {
-    String? invalidReason,
-  }) async {
-    final idx = _localWarrantyRevisits.indexWhere((r) => r['id'] == id);
-    if (idx != -1) {
-      _localWarrantyRevisits[idx]['revisitStatus'] = status;
-      if (invalidReason != null) {
-        _localWarrantyRevisits[idx]['invalidReason'] = invalidReason;
-      }
-      _localWarrantyRevisits[idx]['updatedAt'] = DateTime.now().toIso8601String();
-    }
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.updateWarrantyRevisitStatus(id, status: status, invalidReason: invalidReason);
-      } catch (e) {
-        debugPrint('WorkerRepository: updateWarrantyRevisitStatus remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  // 2. AMC & Recurring Services
-  final List<Map<String, dynamic>> _localAmc = [
-    {
-      'id': 'amc-101',
-      'customerName': 'Rahul Sharma',
-      'customerPhone': '+91 98765 43210',
-      'serviceName': 'AC Maintenance & Filter Cleaning',
-      'planName': 'Quarterly CoolCare AMC',
-      'frequency': 'QUARTERLY',
-      'nextServiceDate': '2027-01-15',
-      'lastCompletedDate': '2026-10-15',
-      'status': 'ACTIVE',
-      'address': 'B-304, Green Park Residency, Indirapuram',
-      'cyclesCompleted': 3,
-      'totalCycles': 4,
-      'notes': 'Split AC 1.5 Ton in master bedroom.'
-    },
-    {
-      'id': 'amc-102',
-      'customerName': 'Ananya Verma',
-      'customerPhone': '+91 98112 23344',
-      'serviceName': 'RO Water Purifier Service',
-      'planName': 'Bi-Annual PureFlow AMC',
-      'frequency': 'BI_ANNUAL',
-      'nextServiceDate': '2027-03-10',
-      'lastCompletedDate': '2026-09-10',
-      'status': 'ACTIVE',
-      'address': 'Flat 12A, Tower 3, Prestige Palms',
-      'cyclesCompleted': 1,
-      'totalCycles': 2,
-      'notes': 'Sediment filter replacement required on next visit.'
-    }
-  ];
-
-  Future<List<Map<String, dynamic>>> fetchAmcSubscriptions() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final list = await _api.getAmcSubscriptions();
-        if (list.isNotEmpty) {
-          final res = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-          _localAmc.clear();
-          _localAmc.addAll(res);
-          return res;
-        }
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchAmcSubscriptions remote failed, using local: $e');
-      }
-    }
-    return List<Map<String, dynamic>>.from(_localAmc);
-  }
-
-  Future<bool> updateAmcStatus(String id, String status) async {
-    final idx = _localAmc.indexWhere((a) => a['id'] == id);
-    if (idx != -1) {
-      _localAmc[idx]['status'] = status;
-    }
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.updateAmcStatus(id, status: status);
-      } catch (e) {
-        debugPrint('WorkerRepository: updateAmcStatus remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> completeAmcCycle(String id) async {
-    final idx = _localAmc.indexWhere((a) => a['id'] == id);
-    if (idx != -1) {
-      final amc = _localAmc[idx];
-      final cycles = ((amc['cyclesCompleted'] as int?) ?? 0) + 1;
-      final total = (amc['totalCycles'] as int?) ?? 4;
-      amc['cyclesCompleted'] = cycles;
-      amc['lastCompletedDate'] = DateTime.now().toIso8601String().split('T')[0];
-      if (cycles >= total) {
-        amc['status'] = 'EXPIRED';
-      } else {
-        final nextDate = DateTime.now().add(const Duration(days: 90));
-        amc['nextServiceDate'] = nextDate.toIso8601String().split('T')[0];
-      }
-    }
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.completeAmcCycle(id);
-      } catch (e) {
-        debugPrint('WorkerRepository: completeAmcCycle remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> requestAmcChange(String id, String requestedDate, {String? reason}) async {
-    final idx = _localAmc.indexWhere((a) => a['id'] == id);
-    if (idx != -1) {
-      _localAmc[idx]['nextServiceDate'] = requestedDate;
-      if (reason != null) {
-        final curNotes = _localAmc[idx]['notes'] as String? ?? '';
-        _localAmc[idx]['notes'] = '$curNotes | Rescheduled: $reason';
-      }
-    }
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.requestAmcChange(id, requestedDate: requestedDate, reason: reason);
-      } catch (e) {
-        debugPrint('WorkerRepository: requestAmcChange remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  // 3. Worker Professional Portfolio
-  final Map<String, dynamic> _localPortfolio = {
-    'aboutMe': 'Professional technician with 6+ years of specialized experience in residential & commercial plumbing and sanitary installations.',
-    'experienceYears': 6,
-    'specializations': ['Bathroom plumbing', 'Pipe fitting', 'Leak detection', 'Sanitary fixtures'],
-    'languages': ['Hindi', 'English'],
-    'workExperience': [
-      {
-        'company': 'Apex Plumbing Solutions',
-        'role': 'Senior Technician',
-        'years': '2020 - 2024',
-        'description': 'Managed domestic plumbing repairs and multi-unit apartment installations.'
-      }
-    ],
-    'certifications': [
-      {
-        'title': 'Certified Plumbing Professional (NSDC Level 4)',
-        'issuer': 'National Skill Development Corp',
-        'year': '2022',
-        'verified': true
-      }
-    ],
-    'items': [
-      {
-        'id': 'port-1',
-        'title': 'Complete Bathroom Pipeline Overhaul',
-        'service': 'Plumbing',
-        'description': 'Replaced corroded iron supply pipes with high-durability CPVC piping with zero wall leakage.',
-        'photoUrls': <String>[],
-        'completedDate': '2026-09-20',
-        'achievement': 'Completed within 4 hours with 100% pressure test pass',
-        'order': 0
-      },
-      {
-        'id': 'port-2',
-        'title': 'Dual Flush Concealed Cistern Installation',
-        'service': 'Sanitary Fittings',
-        'description': 'Fitted wall-hung commode and concealed pneumatic dual flush cistern with flawless alignment.',
-        'photoUrls': <String>[],
-        'completedDate': '2026-10-02',
-        'achievement': 'Conserves 40% water per flush cycle',
-        'order': 1
-      }
-    ]
-  };
-
-  Future<Map<String, dynamic>> fetchPortfolio() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.getPortfolio();
-        if (res.isNotEmpty) {
-          _localPortfolio.clear();
-          _localPortfolio.addAll(res);
-          return res;
-        }
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchPortfolio remote failed, using local: $e');
-      }
-    }
-    return Map<String, dynamic>.from(_localPortfolio);
-  }
-
-  Future<bool> updatePortfolioProfile({
-    String? aboutMe,
-    int? experienceYears,
-    List<String>? specializations,
-    List<String>? languages,
-  }) async {
-    if (aboutMe != null) _localPortfolio['aboutMe'] = aboutMe;
-    if (experienceYears != null) _localPortfolio['experienceYears'] = experienceYears;
-    if (specializations != null) _localPortfolio['specializations'] = specializations;
-    if (languages != null) _localPortfolio['languages'] = languages;
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.updatePortfolioProfile(
-          aboutMe: aboutMe,
-          experienceYears: experienceYears,
-          specializations: specializations,
-          languages: languages,
-        );
-      } catch (e) {
-        debugPrint('WorkerRepository: updatePortfolioProfile remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> addPortfolioItem({
-    required String title,
-    required String service,
-    required String description,
-    List<String>? photoUrls,
-    String? completedDate,
-    String? achievement,
-  }) async {
-    final items = List<Map<String, dynamic>>.from((_localPortfolio['items'] as List?) ?? []);
-    final newItem = {
-      'id': 'port-${DateTime.now().millisecondsSinceEpoch}',
-      'title': title,
-      'service': service,
-      'description': description,
-      'photoUrls': photoUrls ?? <String>[],
-      'completedDate': completedDate ?? DateTime.now().toIso8601String().split('T')[0],
-      'achievement': achievement,
-      'order': items.length,
-    };
-    items.insert(0, newItem);
-    _localPortfolio['items'] = items;
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.addPortfolioItem(
-          title: title,
-          service: service,
-          description: description,
-          photoUrls: photoUrls,
-          completedDate: completedDate,
-          achievement: achievement,
-        );
-      } catch (e) {
-        debugPrint('WorkerRepository: addPortfolioItem remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> updatePortfolioItem(
-    String id, {
-    String? title,
-    String? service,
-    String? description,
-    List<String>? photoUrls,
-    String? completedDate,
-    String? achievement,
-  }) async {
-    final items = List<Map<String, dynamic>>.from((_localPortfolio['items'] as List?) ?? []);
-    final idx = items.indexWhere((it) => it['id'] == id);
-    if (idx != -1) {
-      if (title != null) items[idx]['title'] = title;
-      if (service != null) items[idx]['service'] = service;
-      if (description != null) items[idx]['description'] = description;
-      if (photoUrls != null) items[idx]['photoUrls'] = photoUrls;
-      if (completedDate != null) items[idx]['completedDate'] = completedDate;
-      if (achievement != null) items[idx]['achievement'] = achievement;
-      _localPortfolio['items'] = items;
-    }
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.updatePortfolioItem(
-          id,
-          title: title,
-          service: service,
-          description: description,
-          photoUrls: photoUrls,
-          completedDate: completedDate,
-          achievement: achievement,
-        );
-      } catch (e) {
-        debugPrint('WorkerRepository: updatePortfolioItem remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> deletePortfolioItem(String id) async {
-    final items = List<Map<String, dynamic>>.from((_localPortfolio['items'] as List?) ?? []);
-    items.removeWhere((it) => it['id'] == id);
-    _localPortfolio['items'] = items;
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.deletePortfolioItem(id);
-      } catch (e) {
-        debugPrint('WorkerRepository: deletePortfolioItem remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> reorderPortfolioItems(List<String> itemIds) async {
-    final items = List<Map<String, dynamic>>.from((_localPortfolio['items'] as List?) ?? []);
-    final itemMap = {for (var it in items) it['id']: it};
-    final reordered = <Map<String, dynamic>>[];
-    for (var i = 0; i < itemIds.length; i++) {
-      final it = itemMap.remove(itemIds[i]);
-      if (it != null) {
-        it['order'] = i;
-        reordered.add(it);
-      }
-    }
-    for (var rem in itemMap.values) {
-      rem['order'] = reordered.length;
-      reordered.add(rem);
-    }
-    _localPortfolio['items'] = reordered;
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.reorderPortfolioItems(itemIds);
-      } catch (e) {
-        debugPrint('WorkerRepository: reorderPortfolioItems remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  // 4. Digital Worker ID & Verification Card
-  Future<Map<String, dynamic>> fetchWorkerIdCard() async {
-    final profile = profileNotifier.value;
-    final workerCode = profile.id.isNotEmpty ? profile.id : '--';
-    final fallbackCard = {
-      'workerId': workerCode,
-      'workerName': profile.name.isNotEmpty ? profile.name : 'Verified FixKaro Partner',
-      'avatarUrl': profile.avatarUrl,
-      'isIdentityVerified': true,
-      'isFixKaroPartner': true,
-      'experienceYears': 0,
-      'primaryServices': profile.selectedServices,
-      'rating': profile.rating,
-      'jobsCompleted': profile.totalJobsCompleted,
-      'verificationUrl': 'https://fixkaro.in/verify/worker/$workerCode',
-      'issuedAt': '2024-01-10T00:00:00.000Z',
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.getIdCard();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchWorkerIdCard remote failed, using local: $e');
-      }
-    }
-    return fallbackCard;
-  }
-
-  Future<Map<String, dynamic>> getWorkerVerificationPublic(String workerId) async {
-    final fallbackPublic = {
-      'workerId': workerId,
-      'workerName': 'FixKaro Verified Partner',
-      'isIdentityVerified': false,
-      'isFixKaroPartner': false,
-      'status': 'UNKNOWN',
-      'rating': 0.0,
-      'totalJobsCompleted': 0,
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.verifyWorkerPublic(workerId);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: getWorkerVerificationPublic remote failed, using local: $e');
-      }
-    }
-    return fallbackPublic;
-  }
-
-  // 5. Privacy & Data Control Center
-  final Map<String, dynamic> _localPrivacy = {
-    'profileVisibility': 'PUBLIC',
-    'customerContactVisibility': 'MASKED_RELAY',
-    'locationSharingStatus': 'PRECISE_EN_ROUTE_ONLY',
-    'marketingOptIn': false,
-  };
-
-  Future<Map<String, dynamic>> fetchPrivacySettings() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.getPrivacySettings();
-        if (res.isNotEmpty) {
-          _localPrivacy.clear();
-          _localPrivacy.addAll(res);
-          return res;
-        }
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchPrivacySettings remote failed, using local: $e');
-      }
-    }
-    return Map<String, dynamic>.from(_localPrivacy);
-  }
-
-  Future<bool> updatePrivacySettings({
-    String? profileVisibility,
-    String? customerContactVisibility,
-    String? locationSharingStatus,
-    bool? marketingOptIn,
-  }) async {
-    if (profileVisibility != null) _localPrivacy['profileVisibility'] = profileVisibility;
-    if (customerContactVisibility != null) _localPrivacy['customerContactVisibility'] = customerContactVisibility;
-    if (locationSharingStatus != null) _localPrivacy['locationSharingStatus'] = locationSharingStatus;
-    if (marketingOptIn != null) _localPrivacy['marketingOptIn'] = marketingOptIn;
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.updatePrivacySettings(
-          profileVisibility: profileVisibility,
-          customerContactVisibility: customerContactVisibility,
-          locationSharingStatus: locationSharingStatus,
-          marketingOptIn: marketingOptIn,
-        );
-      } catch (e) {
-        debugPrint('WorkerRepository: updatePrivacySettings remote failed: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<Map<String, dynamic>> fetchStoredDataSummary() async {
-    final fallbackSummary = {
-      'profileRecordCount': 1,
-      'jobHistoryRecords': 124,
-      'earningsTransactions': 86,
-      'payoutAccountsRegistered': 1,
-      'kycDocumentsStored': 2,
-      'serviceLocationsCached': 4,
-      'storedCategories': [
-        'Identity & Government Proof (Encrypted)',
-        'Bank Account Number (Masked Tokenized)',
-        'Service History & Customer Ratings',
-        'Device Push Notification Identifiers',
-        'Live Dispatch Geolocation (Transient)'
-      ]
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.getStoredDataSummary();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchStoredDataSummary remote failed: $e');
-      }
-    }
-    return fallbackSummary;
-  }
-
-  Future<Map<String, dynamic>> requestDataArchive() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.requestDataArchive();
-        return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: requestDataArchive remote failed: $e');
-      }
-    }
-    return {
-      'success': true,
-      'message': 'Personal data archive export requested. A download link will be sent to your registered contact within 24 hours.',
-      'status': 'PROCESSING'
-    };
-  }
-
-  Future<bool> deactivateAccount(String confirmationText, {String? reason}) async {
-    if (confirmationText.trim().toUpperCase() != 'DELETE') return false;
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.deactivateAccount(confirmationText: confirmationText, reason: reason);
-      } catch (e) {
-        debugPrint('WorkerRepository: deactivateAccount remote failed: $e');
-      }
-    }
-    await logout();
-    return true;
-  }
-
-  // ============================================================================
-  // 33. SMART JOB EARNINGS PREVIEW
-  // ============================================================================
-  Future<Map<String, dynamic>> fetchSmartEarningsPreview(String bookingId) async {
-    final fallback = {
-      'bookingId': bookingId,
-      'serviceEarning': 450.0,
-      'travelAllowance': 50.0,
-      'estimatedPlatformFee': 90.0,
-      'estimatedNetEarning': 410.0,
-      'estimatedDistanceKm': 6.2,
-      'estimatedTravelTimeMinutes': 18,
-      'estimatedServiceTimeMinutes': 62,
-      'estimatedTotalTimeMinutes': 80,
-      'effectiveHourlyRate': 307.0,
-      'isEstimateAvailable': true,
-      'pricingNotes': 'Transparent preview: 20% platform fee, ₹8/km travel allowance calculated.'
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.getSmartEarningsPreview(bookingId);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchSmartEarningsPreview remote failed, using local: $e');
-      }
-    }
-    return fallback;
-  }
-
-  // ============================================================================
-  // 34. SMART ROUTE PLANNER
-  // ============================================================================
-  Future<Map<String, dynamic>> fetchSmartRoutePlan() async {
-    final fallback = {
-      'workerId': 'current-worker',
-      'plannedDate': DateTime.now().toIso8601String().split('T')[0],
-      'totalJobsCount': 3,
-      'estimatedTotalTravelKm': 10.7,
-      'recommendedOrder': [
-        {
-          'sequenceNumber': 1,
-          'jobId': 'job-A',
-          'title': 'Job A - Tap & Pipe Repair',
-          'scheduledTime': '09:00',
-          'address': 'Sector 4, City Center',
-          'distanceKm': 2.4,
-          'estimatedDurationMinutes': 50,
-          'estimatedTravelMinutes': 12
-        },
-        {
-          'sequenceNumber': 2,
-          'jobId': 'job-B',
-          'title': 'Job B - AC Filter Cleaning',
-          'scheduledTime': '11:30',
-          'address': 'Pocket C, Green View',
-          'distanceKm': 5.1,
-          'estimatedDurationMinutes': 75,
-          'estimatedTravelMinutes': 24
-        },
-        {
-          'sequenceNumber': 3,
-          'jobId': 'job-C',
-          'title': 'Job C - Water Heater Check',
-          'scheduledTime': '14:00',
-          'address': 'Main Market Road',
-          'distanceKm': 3.2,
-          'estimatedDurationMinutes': 45,
-          'estimatedTravelMinutes': 16
-        }
-      ],
-      'warnings': [
-        'Job B may be difficult to reach if Job A runs more than 20 minutes late.'
-      ],
-      'isOptimizationFeasible': true,
-      'note': 'Route recommendation is planning advice only. Booking appointment times remain authoritative.'
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.getSmartRoutePlan();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchSmartRoutePlan remote failed, using local: $e');
-      }
-    }
-    return fallback;
-  }
-
-  // ============================================================================
-  // 35. CUSTOMER PREFERENCES & SERVICE NOTES
-  // ============================================================================
-  final Map<String, List<Map<String, dynamic>>> _localNotesStore = {};
-
-  Future<Map<String, dynamic>> fetchCustomerPreferencesAndNotes(String bookingId) async {
-    final defaultNotes = _localNotesStore[bookingId] ?? [
-      {
-        'id': 'note-init-1',
-        'authorId': 'customer',
-        'note': 'Customer reported leakage near kitchen sink.',
-        'createdAt': DateTime.now().subtract(const Duration(hours: 1)).toIso8601String()
-      }
-    ];
-
-    final fallback = {
-      'bookingId': bookingId,
-      'callBeforeArrival': true,
-      'useShoeCovers': true,
-      'gateCodeRequired': true,
-      'gateCode': '4821',
-      'preferredLanguage': 'Hindi',
-      'petAtHome': true,
-      'petDetails': 'Golden Retriever (Friendly, kept indoors)',
-      'parkingAvailable': true,
-      'parkingType': 'Visitor parking bay outside gate',
-      'operationalNotes': defaultNotes
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.getCustomerPreferencesAndNotes(bookingId);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchCustomerPreferencesAndNotes remote failed, using local: $e');
-      }
-    }
-    return fallback;
-  }
-
-  Future<bool> addCustomerServiceNote(String bookingId, String note) async {
-    final currentList = _localNotesStore[bookingId] ?? [
-      {
-        'id': 'note-init-1',
-        'authorId': 'customer',
-        'note': 'Customer reported leakage near kitchen sink.',
-        'createdAt': DateTime.now().subtract(const Duration(hours: 1)).toIso8601String()
-      }
-    ];
-
-    currentList.add({
-      'id': 'note-${DateTime.now().millisecondsSinceEpoch}',
-      'authorId': 'current-worker',
-      'note': note,
-      'createdAt': DateTime.now().toIso8601String()
-    });
-    _localNotesStore[bookingId] = currentList;
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        await _api.addCustomerServiceNote(bookingId, note);
-      } catch (e) {
-        debugPrint('WorkerRepository: addCustomerServiceNote remote failed, saved locally: $e');
-      }
-    }
-    return true;
-  }
-
-  // ============================================================================
-  // 36. SMART JOB CONFLICT & DOUBLE-BOOKING GUARD
-  // ============================================================================
-  Future<Map<String, dynamic>> checkJobConflict({
-    required String targetBookingId,
-    String? scheduledTime,
-    int? durationMinutes,
-    String? locality,
-  }) async {
-    final conflicts = <Map<String, dynamic>>[];
-    final timeStr = scheduledTime ?? '14:15';
-
-    if (timeStr.startsWith('14:')) {
-      conflicts.add({
-        'conflictType': 'INSUFFICIENT_TRAVEL_GAP',
-        'existingJobTitle': 'Main Pipe Joint Sealing',
-        'existingTime': '14:00',
-        'locality': 'City Centre',
-        'message': 'You have another job at 2:00 PM in City Centre. This job starts at 2:15 PM in S.P. Ashram. Estimated travel: 32 min.',
-        'estimatedTravelMinutes': 32
-      });
-    }
-
-    final fallback = {
-      'targetBookingId': targetBookingId,
-      'hasConflict': conflicts.isNotEmpty,
-      'canAcceptWithOverride': true,
-      'conflicts': conflicts,
-      'message': conflicts.isNotEmpty
-          ? 'Potential schedule or travel overlap detected. Review before accepting.'
-          : 'No scheduling conflicts detected. Safe to accept.'
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.checkJobConflict(
-          targetBookingId: targetBookingId,
-          scheduledTime: scheduledTime,
-          durationMinutes: durationMinutes,
-          locality: locality,
-        );
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: checkJobConflict remote failed, using local: $e');
-      }
-    }
-    return fallback;
-  }
-
-  // ============================================================================
-  // 37. WORKER RELIABILITY & TRUST SCORE
-  // ============================================================================
-  Future<Map<String, dynamic>> fetchWorkerReliabilityScore() async {
-    final fallback = {
-      'workerId': 'current-worker',
-      'overallScore': 92,
-      'hasSufficientData': true,
-      'lastCalculatedAt': DateTime.now().toIso8601String(),
-      'components': {
-        'onTimeArrival': 96,
-        'jobCompletion': 94,
-        'acceptedJobs': 91,
-        'cancellationControl': 88,
-        'customerExperience': 95
-      },
-      'explanations': {
-        'summary': 'Your score is based on recent operational activity across fulfilled bookings.',
-        'onTimeArrivalDesc': 'Calculated from GPS arrival timestamp matching customer slot window.',
-        'jobCompletionDesc': 'Ratio of accepted tasks executed to final completion without dropoffs.',
-        'acceptedJobsDesc': 'Responsiveness to incoming requests in your chosen service areas.',
-        'cancellationControlDesc': 'Zero penalty for customer or platform system cancellations. Only unexcused partner cancellations impact this metric.',
-        'customerExperienceDesc': 'Aggregate quality feedback score given by verified service customers.'
-      },
-      'protectedEventsNotice': 'Customer cancellations, platform system issues, and approved medical emergencies are automatically excluded from your reliability calculation.'
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.getWorkerReliabilityScore();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchWorkerReliabilityScore remote failed, using local: $e');
-      }
-    }
-    return fallback;
-  }
 
   // ============================================================================
   // 38. WORKER TAX & FINANCIAL DOCUMENT CENTER
@@ -3503,800 +2227,8 @@ class WorkerRepository {
     return fallback;
   }
 
-  // ============================================================================
-  // 40. APP STATUS & UPDATE CENTER
-  // ============================================================================
-  Future<Map<String, dynamic>> fetchAppStatus() async {
-    final fallback = {
-      'minimumSupportedVersion': '1.0.0',
-      'latestVersion': '1.2.5',
-      'currentClientVersion': '1.0.0',
-      'isForceUpdateRequired': false,
-      'isOptionalUpdateAvailable': true,
-      'isMaintenanceMode': false,
-      'maintenanceMessage': 'FixKaro services are operating smoothly.',
-      'updateUrl': 'https://play.google.com/store/apps/details?id=com.fixkaro.worker',
-      'releaseNotes': 'Performance enhancements, digital receipt downloads, and tax center.'
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchAppStatus();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchAppStatus failed, using fallback: $e');
-      }
-    }
-    return fallback;
-  }
-
-  // ============================================================================
-  // 41. CUSTOMER TIPS SYSTEM (FEATURE 1)
-  // ============================================================================
-  Future<Map<String, dynamic>> submitTip(String bookingId, int amountPaise, {String? idempotencyKey}) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.submitTip(bookingId, amountPaise, idempotencyKey: idempotencyKey);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: submitTip remote failed: $e');
-      }
-    }
-    return {
-      'id': 'TIP-$bookingId-LOCAL',
-      'bookingId': bookingId,
-      'amountPaise': amountPaise,
-      'amountRupees': amountPaise / 100,
-      'status': 'RECORDED'
-    };
-  }
-
-  Future<Map<String, dynamic>> fetchWorkerTips() async {
-    final fallback = {
-      'totalTipsCount': 14,
-      'totalTipsPaise': 285000,
-      'totalTipsRupees': 2850.0,
-      'tips': [
-        {
-          'id': 'TIP-001',
-          'bookingId': 'BK-991',
-          'amountPaise': 20000,
-          'amountRupees': 200.0,
-          'customerMasked': 'A*** K***',
-          'serviceTitle': 'AC Deep Cleaning',
-          'createdAt': DateTime.now().subtract(const Duration(hours: 4)).toIso8601String()
-        },
-        {
-          'id': 'TIP-002',
-          'bookingId': 'BK-872',
-          'amountPaise': 15000,
-          'amountRupees': 150.0,
-          'customerMasked': 'P*** S***',
-          'serviceTitle': 'Electrical Board Fix',
-          'createdAt': DateTime.now().subtract(const Duration(days: 1)).toIso8601String()
-        }
-      ]
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchWorkerTips();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchWorkerTips failed, using fallback: $e');
-      }
-    }
-    return fallback;
-  }
-
-  // ============================================================================
-  // 42. PERFORMANCE BONUS ENGINE (FEATURE 2)
-  // ============================================================================
-  Future<Map<String, dynamic>> fetchPerformanceBonus() async {
-    final fallback = {
-      'currentPeriod': 'October 2026',
-      'criteria': {
-        'targetCompletedJobs': 20,
-        'minRating': 4.5,
-        'minReliabilityScore': 90,
-        'rewardAmountPaise': 150000,
-        'rewardAmountRupees': 1500.0
-      },
-      'workerProgress': {
-        'completedJobs': 22,
-        'rating': 4.8,
-        'reliabilityScore': 94,
-        'progressPercent': 100
-      },
-      'isEligible': true,
-      'canClaimBonus': true,
-      'bonusHistory': [
-        {
-          'id': 'BONUS-SEP-2026',
-          'period': 'September 2026',
-          'amountRupees': 1500.0,
-          'status': 'CREDITED',
-          'awardedAt': '2026-09-30T23:59:59.000Z'
-        }
-      ]
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchPerformanceBonus();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchPerformanceBonus failed, using fallback: $e');
-      }
-    }
-    return fallback;
-  }
-
-  Future<Map<String, dynamic>> claimPerformanceBonus() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.claimPerformanceBonus();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: claimPerformanceBonus failed: $e');
-      }
-    }
-    return {
-      'period': 'October 2026',
-      'amountRupees': 1500.0,
-      'status': 'CREDITED',
-      'message': 'Bonus credited to your balance!'
-    };
-  }
-
-  // ============================================================================
-  // 43. EMERGENCY JOB REPLACEMENT (FEATURE 3)
-  // ============================================================================
-  Future<Map<String, dynamic>> requestEmergencyReplacement(String bookingId, {required String reason, String? notes}) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.requestEmergencyReplacement(bookingId, reason: reason, notes: notes);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: requestEmergencyReplacement remote failed: $e');
-      }
-    }
-    return {
-      'id': 'EMG-REP-$bookingId-LOCAL',
-      'bookingId': bookingId,
-      'reason': reason,
-      'status': 'PENDING_APPROVAL',
-      'requestedAt': DateTime.now().toIso8601String()
-    };
-  }
-
-  Future<Map<String, dynamic>> fetchEmergencyReplacementStatus(String bookingId) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchEmergencyReplacementStatus(bookingId);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchEmergencyReplacementStatus failed: $e');
-      }
-    }
-    return {
-      'bookingId': bookingId,
-      'status': 'NOT_REQUESTED'
-    };
-  }
-
-  // ============================================================================
-  // 44. JOB QUALITY REPORT (FEATURE 4)
-  // ============================================================================
-  Future<Map<String, dynamic>> submitJobQualityReport(String bookingId, {
-    required String category,
-    required String description,
-    String? photoUrl,
-  }) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.submitJobQualityReport(bookingId, category: category, description: description, photoUrl: photoUrl);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: submitJobQualityReport failed: $e');
-      }
-    }
-    return {
-      'id': 'JQR-$bookingId-LOCAL',
-      'bookingId': bookingId,
-      'category': category,
-      'description': description,
-      'status': 'SUBMITTED',
-      'submittedAt': DateTime.now().toIso8601String()
-    };
-  }
-
-  Future<List<dynamic>> fetchJobQualityReports(String bookingId) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchJobQualityReports(bookingId);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchJobQualityReports failed: $e');
-      }
-    }
-    return [];
-  }
-
-  // ============================================================================
-  // 45. WORKER EARNINGS ADVANCE (FEATURE 5)
-  // ============================================================================
-  Future<Map<String, dynamic>> fetchEarningsAdvanceEligibility() async {
-    final fallback = {
-      'completedUnpaidEarningsRupees': 18000.0,
-      'maxAdvanceAllowedRupees': 9000.0,
-      'processingFeeRupees': 20.0,
-      'hasActivePendingAdvance': false,
-      'isEligible': true,
-      'advanceHistory': [
-        {
-          'id': 'ADV-001',
-          'requestedAmountRupees': 4500.0,
-          'processingFeeRupees': 20.0,
-          'netDisbursedRupees': 4480.0,
-          'status': 'PAID',
-          'createdAt': DateTime.now().subtract(const Duration(days: 12)).toIso8601String()
-        }
-      ]
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchEarningsAdvanceEligibility();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchEarningsAdvanceEligibility failed, using fallback: $e');
-      }
-    }
-    return fallback;
-  }
-
-  Future<Map<String, dynamic>> requestEarningsAdvance(int amountPaise) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.requestEarningsAdvance(amountPaise);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: requestEarningsAdvance failed: $e');
-      }
-    }
-    return {
-      'requestedAmountRupees': amountPaise / 100,
-      'processingFeeRupees': 20.0,
-      'netDisbursedRupees': (amountPaise - 2000) / 100,
-      'status': 'REQUESTED',
-      'createdAt': DateTime.now().toIso8601String()
-    };
-  }
-
-  // 46. Demand Heatmap
-  Future<Map<String, dynamic>> fetchDemandHeatmap({String? city}) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchDemandHeatmap(city: city);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchDemandHeatmap failed, using fallback: $e');
-      }
-    }
-    return {
-      'city': city ?? 'Delhi NCR',
-      'totalActiveOpportunities': 92,
-      'peakOpportunityZone': 'Central Sector & Tech Hub',
-      'hotspots': [
-        {
-          'id': 'HM-Z1',
-          'zoneName': 'Central Sector & Tech Hub',
-          'city': city ?? 'Delhi NCR',
-          'primaryCategory': 'Appliance & AC Repair',
-          'demandLevel': 'VERY_HIGH',
-          'opportunityScore': 96,
-          'demandMultiplier': 1.45,
-          'activeBookingsCount': 38,
-          'expectedHourlyEarningsRupees': '₹750 - ₹1,350',
-          'recommendedTimeSlots': ['09:00 - 12:00', '16:00 - 20:00'],
-        },
-        {
-          'id': 'HM-Z2',
-          'zoneName': 'Residential Towers & High-Rise Enclave',
-          'city': city ?? 'Delhi NCR',
-          'primaryCategory': 'Electrical & Inverter Servicing',
-          'demandLevel': 'HIGH',
-          'opportunityScore': 88,
-          'demandMultiplier': 1.25,
-          'activeBookingsCount': 24,
-          'expectedHourlyEarningsRupees': '₹600 - ₹1,100',
-          'recommendedTimeSlots': ['10:00 - 13:00', '18:00 - 21:00'],
-        },
-        {
-          'id': 'HM-Z3',
-          'zoneName': 'Market Hub & Commercial Boulevard',
-          'city': city ?? 'Delhi NCR',
-          'primaryCategory': 'Plumbing & Drainage',
-          'demandLevel': 'HIGH',
-          'opportunityScore': 82,
-          'demandMultiplier': 1.20,
-          'activeBookingsCount': 19,
-          'expectedHourlyEarningsRupees': '₹550 - ₹950',
-          'recommendedTimeSlots': ['08:00 - 11:00', '15:00 - 18:00'],
-        }
-      ]
-    };
-  }
-
-  // 47. Peak Pay / Surge
-  Future<Map<String, dynamic>> fetchPeakPayZones() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchPeakPayZones();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchPeakPayZones failed, using fallback: $e');
-      }
-    }
-    return {
-      'currentHour': DateTime.now().hour,
-      'activeSurgeCount': 2,
-      'rules': [
-        {
-          'id': 'SURGE-EVENING-RUSH',
-          'title': 'Evening Peak Demand Surge',
-          'zone': 'All Central Zones',
-          'bonusRupees': 150.0,
-          'multiplier': 1.3,
-          'reason': 'High density post-work customer appointment bookings',
-          'isCurrentlyActive': true,
-          'activeWindow': '17:00 - 22:00'
-        },
-        {
-          'id': 'SURGE-WEEKEND-AC',
-          'title': 'Weekend AC Cleaning Rush',
-          'zone': 'Sector 62 & High-Rise Hub',
-          'bonusRupees': 200.0,
-          'multiplier': 1.4,
-          'reason': 'Surge weekend demand for seasonal HVAC and cooling maintenance',
-          'isCurrentlyActive': false,
-          'activeWindow': '08:00 - 14:00'
-        }
-      ]
-    };
-  }
-
-  Future<Map<String, dynamic>> fetchJobPeakPay(String jobId) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchJobPeakPay(jobId);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchJobPeakPay failed: $e');
-      }
-    }
-    return {
-      'jobId': jobId,
-      'hasPeakPay': false,
-      'surgeBonusRupees': 0.0,
-      'multiplier': 1.0,
-      'surgeTitle': null,
-      'surgeReason': 'Standard scheduled rate applies'
-    };
-  }
-
-  // 48. Worker Referrals (Enhanced)
-  Future<Map<String, dynamic>> fetchEnhancedReferrals() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchEnhancedReferrals();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchEnhancedReferrals failed, using fallback: $e');
-      }
-    }
-    final code = 'FK${profileNotifier.value.workerCode.replaceAll(RegExp(r'\D'), '')}';
-    return {
-      'code': code.isNotEmpty ? code : 'FKPARTNER99',
-      'referralLink': 'https://fixkaro.in/join-partner?ref=${code.isNotEmpty ? code : "FKPARTNER99"}',
-      'rewardPerQualifiedPartnerRupees': 500.0,
-      'requiredJobsToQualify': 5,
-      'totalInvited': 3,
-      'unclaimedRewardRupees': 0.0,
-      'totalEarnedRupees': 500.0,
-      'invitedWorkers': [
-        {
-          'id': 'REF-001',
-          'name': 'Sunil Kumar (Electrician)',
-          'phoneMasked': '+91 98*** 12345',
-          'status': 'QUALIFIED',
-          'jobsCompleted': 5,
-          'jobsRequired': 5,
-          'qualificationProgress': 1.0,
-          'rewardRupees': 500.0,
-          'rewardClaimed': true
-        },
-        {
-          'id': 'REF-002',
-          'name': 'Mohd. Imran (AC Tech)',
-          'phoneMasked': '+91 97*** 88990',
-          'status': 'QUALIFYING',
-          'jobsCompleted': 3,
-          'jobsRequired': 5,
-          'qualificationProgress': 0.6,
-          'rewardRupees': 500.0,
-          'rewardClaimed': false
-        },
-        {
-          'id': 'REF-003',
-          'name': 'Pardeep Sharma (Plumber)',
-          'phoneMasked': '+91 91*** 44556',
-          'status': 'KYC_VERIFIED',
-          'jobsCompleted': 0,
-          'jobsRequired': 5,
-          'qualificationProgress': 0.0,
-          'rewardRupees': 500.0,
-          'rewardClaimed': false
-        }
-      ],
-      'rewardHistory': [
-        {
-          'id': 'REW-HIST-1',
-          'date': DateTime.now().subtract(const Duration(days: 7)).toIso8601String(),
-          'amountRupees': 500.0,
-          'referredPartner': 'Sunil Kumar (Electrician)',
-          'status': 'CREDITED_TO_WALLET'
-        }
-      ]
-    };
-  }
-
-  Future<Map<String, dynamic>> claimReferralReward() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.claimReferralReward();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: claimReferralReward failed: $e');
-      }
-    }
-    return {
-      'success': true,
-      'message': 'Referral rewards claimed to wallet.'
-    };
-  }
-
-  // 49. Insurance & Claims Center
-  Future<Map<String, dynamic>> fetchInsurancePolicy() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchInsurancePolicy();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchInsurancePolicy failed, using fallback: $e');
-      }
-    }
-    return {
-      'policy': {
-        'policyNumber': 'FK-INS-2026-TEC889',
-        'providerName': 'Care Health & National General Insurance Co-op',
-        'planName': 'FixKaro Active Field Technician Comprehensive Cover',
-        'status': 'ACTIVE_COVERAGE',
-        'validUntil': '2026-12-31T23:59:59.000Z',
-        'coverageBreakdown': [
-          {
-            'benefit': 'Accidental Death & Permanent Total Disability',
-            'sumInsuredRupees': 500000.0,
-            'deductibleRupees': 0.0,
-            'status': 'FULL_COVER'
-          },
-          {
-            'benefit': 'Emergency Hospital Cash / OPD Allowance',
-            'sumInsuredRupees': 25000.0,
-            'deductibleRupees': 500.0,
-            'status': 'PER_INCIDENT_COVER'
-          },
-          {
-            'benefit': 'Tool & Equipment Damage in Transit',
-            'sumInsuredRupees': 15000.0,
-            'deductibleRupees': 1000.0,
-            'status': 'ON_DUTY_COVER'
-          }
-        ],
-        'helplinePhone': '1800-419-7700',
-        'claimsEmail': 'claims@fixkaro.in',
-        'termsDocumentUrl': 'https://fixkaro.in/docs/partner_insurance_policy_terms_2026.pdf'
-      }
-    };
-  }
-
-  Future<List<Map<String, dynamic>>> fetchInsuranceClaims() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchInsuranceClaims();
-        final list = res['claims'] as List<dynamic>? ?? [];
-        return list.cast<Map<String, dynamic>>();
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchInsuranceClaims failed, using fallback: $e');
-      }
-    }
-    return [
-      {
-        'id': 'CLM-001',
-        'claimNumber': 'CLM-FK-2026-091',
-        'claimType': 'TOOL_DAMAGE_TRANSIT',
-        'incidentDate': DateTime.now().subtract(const Duration(days: 30)).toIso8601String(),
-        'description': 'Multimeter and AC manifold gauge set crushed during transit to booking site',
-        'hospitalOrVendorName': 'Metro Hardware & Electricals',
-        'requestedAmountRupees': 6500.0,
-        'approvedAmountRupees': 6000.0,
-        'status': 'SETTLED',
-        'timeline': [
-          {'title': 'Claim Submitted', 'note': 'Proof bill & incident report uploaded'},
-          {'title': 'TPA Verification Complete', 'note': 'Vendor invoice validated by surveyor'},
-          {'title': 'Disbursement Settled', 'note': 'NEFT credit sent to registered bank account'}
-        ]
-      }
-    ];
-  }
-
-  Future<bool> createInsuranceClaim({
-    required String claimType,
-    required String incidentDate,
-    required String description,
-    required String hospitalOrVendorName,
-    required double requestedAmountRupees,
-    List<String>? proofDocuments,
-  }) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.createInsuranceClaim(
-          claimType: claimType,
-          incidentDate: incidentDate,
-          description: description,
-          hospitalOrVendorName: hospitalOrVendorName,
-          requestedAmountRupees: requestedAmountRupees,
-          proofDocuments: proofDocuments,
-        );
-        return res['success'] == true;
-      } catch (e) {
-        debugPrint('WorkerRepository: createInsuranceClaim failed: $e');
-      }
-    }
-    return true;
-  }
-
-  // 50. Benefits Hub
-  Future<List<Map<String, dynamic>>> fetchBenefitsHub() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchBenefitsHub();
-        final list = res['benefits'] as List<dynamic>? ?? [];
-        return list.cast<Map<String, dynamic>>();
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchBenefitsHub failed, using fallback: $e');
-      }
-    }
-    return [
-      {
-        'id': 'BEN-HLT-01',
-        'category': 'HEALTHCARE',
-        'title': 'Free 24x7 Doctor Teleconsultation',
-        'provider': 'Practo HealthCare Direct',
-        'description': 'Unlimited general physician & pediatrician consultations for you and immediate family.',
-        'status': 'ACTIVE',
-        'rankRequired': 'BRONZE',
-        'actionTitle': 'Book Video Consultation',
-      },
-      {
-        'id': 'BEN-INS-02',
-        'category': 'INSURANCE',
-        'title': '₹5,00,000 Group Accident Insurance',
-        'provider': 'Care Health Insurance',
-        'description': 'Zero premium accident and on-duty injury coverage automatically active for all verified partners.',
-        'status': 'ACTIVE',
-        'rankRequired': 'BRONZE',
-        'actionTitle': 'View Policy & Claims',
-      },
-      {
-        'id': 'BEN-TOOL-03',
-        'category': 'EQUIPMENT',
-        'title': 'Bosch & Stanley Tool Kit 15% Cashback',
-        'provider': 'Industrybuying Partner Perks',
-        'description': 'Get verified partner cashback voucher on professional drills, multimeters, and tool sets.',
-        'status': 'UNLOCKED',
-        'rankRequired': 'SILVER',
-        'actionTitle': 'Redeem Voucher Code',
-      },
-      {
-        'id': 'BEN-MOB-04',
-        'category': 'MOBILITY',
-        'title': 'Fuel & EV Charging 5% Monthly Rebate',
-        'provider': 'HPCL & Jio-bp Fleet Card',
-        'description': 'Exclusive fuel fleet discount at designated petrol pumps across metro clusters.',
-        'status': 'UNLOCKED',
-        'rankRequired': 'SILVER',
-        'actionTitle': 'Apply Fleet Card',
-      },
-      {
-        'id': 'BEN-WLF-05',
-        'category': 'WELFARE',
-        'title': 'Children Higher Education Annual Scholarship',
-        'provider': 'FixKaro Foundation Trust',
-        'description': 'Annual educational assistance grant of ₹15,000 for children of Gold & Platinum rank partners.',
-        'status': 'LOCKED',
-        'rankRequired': 'GOLD',
-        'actionTitle': 'Check Eligibility Criteria',
-      }
-    ];
-  }
-
-  // 51. Training Academy
-  Future<List<Map<String, dynamic>>> fetchAcademyCourses() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchAcademyCourses();
-        final list = res['courses'] as List<dynamic>? ?? [];
-        return list.cast<Map<String, dynamic>>();
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchAcademyCourses failed, using fallback: $e');
-      }
-    }
-    return [
-      {
-        'id': 'CRS-SFT-101',
-        'title': 'Customer Experience & Field Service Etiquette',
-        'category': 'Soft Skills & SOP',
-        'durationMinutes': 25,
-        'totalLessons': 4,
-        'rewardBadge': 'Customer Champion',
-        'certificateEligible': true,
-        'completedLessons': 4,
-        'isCompleted': true,
-        'progressPercent': 100,
-        'certificateId': 'CERT-ACA-TECH9-4412'
-      },
-      {
-        'id': 'CRS-ELE-201',
-        'title': 'High-Voltage Safety & Inverter Diagnostics',
-        'category': 'Technical Mastery',
-        'durationMinutes': 35,
-        'totalLessons': 5,
-        'rewardBadge': 'Master Electrical Specialist',
-        'certificateEligible': true,
-        'completedLessons': 2,
-        'isCompleted': false,
-        'progressPercent': 40,
-      }
-    ];
-  }
-
-  Future<Map<String, dynamic>?> fetchAcademyCourseDetails(String courseId) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchAcademyCourseDetails(courseId);
-        return res['course'] as Map<String, dynamic>?;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchAcademyCourseDetails failed: $e');
-      }
-    }
-    return null;
-  }
-
-  Future<Map<String, dynamic>> submitAcademyQuiz(String courseId, List<int> answers) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.submitAcademyQuiz(courseId, answers);
-        return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: submitAcademyQuiz failed: $e');
-      }
-    }
-    return {
-      'passed': true,
-      'scorePercent': 100,
-      'message': 'Quiz completed successfully! Certificate issued.',
-      'certificateId': 'CERT-ACA-LOCAL-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}'
-    };
-  }
-
-  // 52. Career Ranks
-  Future<Map<String, dynamic>> fetchCareerRanks() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchCareerRanks();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchCareerRanks failed, using fallback: $e');
-      }
-    }
-    return {
-      'currentRank': 'UNRANKED',
-      'rankColorHex': '#94A3B8',
-      'nextRank': 'SILVER',
-      'progressPercent': 0,
-      'currentMetrics': {
-        'completedJobs': 0,
-        'avgRating': 0.0,
-        'reliabilityScore': 0,
-        'academyCertifications': 0
-      },
-      'nextRequirements': <Map<String, dynamic>>[],
-      'rankPerks': <Map<String, dynamic>>[],
-    };
-  }
-
-  // 53. Worker Community
-  Future<List<Map<String, dynamic>>> fetchCommunityFeed() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      final res = await _api.fetchCommunityFeed();
-      final list = res['posts'] as List<dynamic>? ?? [];
-      return list.cast<Map<String, dynamic>>();
-    }
-    return [];
-  }
-
-  Future<bool> reactCommunityPost(String postId, String reaction) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.reactCommunityPost(postId, reaction);
-        return res['success'] == true;
-      } catch (e) {
-        debugPrint('WorkerRepository: reactCommunityPost failed: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<bool> markCommunityPostRead(String postId) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.markCommunityPostRead(postId);
-        return res['success'] == true;
-      } catch (e) {
-        debugPrint('WorkerRepository: markCommunityPostRead failed: $e');
-      }
-    }
-    return true;
-  }
-
   // 54. Job Preference
   final ValueNotifier<Set<String>> preferredJobIdsNotifier = ValueNotifier<Set<String>>({});
-
-  Future<bool> setJobPreference(String jobId, bool isPreferred, {String? preferenceNote}) async {
-    final updated = Set<String>.from(preferredJobIdsNotifier.value);
-    if (isPreferred) {
-      updated.add(jobId);
-    } else {
-      updated.remove(jobId);
-    }
-    preferredJobIdsNotifier.value = updated;
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.setJobPreference(jobId, isPreferred, preferenceNote: preferenceNote);
-        return res['success'] == true;
-      } catch (e) {
-        debugPrint('WorkerRepository: setJobPreference failed, using local: $e');
-      }
-    }
-    return true;
-  }
-
-  Future<List<String>> fetchJobPreferences() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchJobPreferences();
-        final list = (res['preferredJobIds'] as List<dynamic>?)?.cast<String>() ?? [];
-        preferredJobIdsNotifier.value = Set<String>.from(list);
-        return list;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchJobPreferences failed, using local: $e');
-      }
-    }
-    return preferredJobIdsNotifier.value.toList();
-  }
 
   // 55. Job Chat + Safe Photos
   Future<bool> sendJobChatPhoto(String jobId, String photoUrl, {String? caption}) async {
@@ -4332,7 +2264,8 @@ class WorkerRepository {
         );
         return res['quote'] as Map<String, dynamic>?;
       } catch (e) {
-        debugPrint('WorkerRepository: createExtraWorkQuote failed, fallback: $e');
+        debugPrint('WorkerRepository: createExtraWorkQuote failed: $e');
+        return null;
       }
     }
     return {
@@ -4368,6 +2301,7 @@ class WorkerRepository {
         return res['success'] == true;
       } catch (e) {
         debugPrint('WorkerRepository: updateExtraWorkQuoteStatus failed: $e');
+        return false;
       }
     }
     return true;
@@ -4447,93 +2381,6 @@ class WorkerRepository {
     return true;
   }
 
-  // 58. Before / After Proof
-  Future<Map<String, dynamic>?> submitBeforeAfterProof(String jobId, {
-    required List<String> beforePhotos,
-    required List<String> afterPhotos,
-    required List<Map<String, dynamic>> checklistCompleted,
-    required String workSummary,
-  }) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.submitBeforeAfterProof(
-          jobId,
-          beforePhotos: beforePhotos,
-          afterPhotos: afterPhotos,
-          checklistCompleted: checklistCompleted,
-          workSummary: workSummary,
-        );
-        return res['proof'] as Map<String, dynamic>?;
-      } catch (e) {
-        debugPrint('WorkerRepository: submitBeforeAfterProof failed: $e');
-      }
-    }
-    return {
-      'id': 'PRF-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      'bookingId': jobId,
-      'beforePhotos': beforePhotos,
-      'afterPhotos': afterPhotos,
-      'checklistCompleted': checklistCompleted,
-      'workSummary': workSummary,
-      'passportReferenceId': 'PSP-${jobId.replaceAll(RegExp(r'\D'), '')}',
-      'receiptReferenceId': 'RCP-${jobId.replaceAll(RegExp(r'\D'), '')}',
-      'submittedAt': DateTime.now().toIso8601String(),
-    };
-  }
-
-  Future<Map<String, dynamic>?> fetchBeforeAfterProof(String jobId) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchBeforeAfterProof(jobId);
-        return res['proof'] as Map<String, dynamic>?;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchBeforeAfterProof failed: $e');
-      }
-    }
-    return null;
-  }
-
-  // 59. Job Time Tracker
-  Future<Map<String, dynamic>> recordJobTimeTrackerAction(String jobId, String action, {String? note}) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.recordJobTimeTrackerAction(jobId, action, note: note);
-        if (res['tracker'] != null) return res['tracker'] as Map<String, dynamic>;
-      } catch (e) {
-        debugPrint('WorkerRepository: recordJobTimeTrackerAction failed: $e');
-      }
-    }
-    return {
-      'bookingId': jobId,
-      'status': action == 'START' || action == 'RESUME' ? 'RUNNING' : (action == 'PAUSE' ? 'PAUSED' : 'COMPLETED'),
-      'activeSeconds': 1200,
-      'pausedSeconds': 180,
-      'lastStateChangeTime': DateTime.now().toIso8601String(),
-      'logs': [
-        {'action': action, 'timestamp': DateTime.now().toIso8601String(), 'note': note}
-      ]
-    };
-  }
-
-  Future<Map<String, dynamic>> fetchJobTimeTracker(String jobId) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchJobTimeTracker(jobId);
-        if (res['tracker'] != null) return res['tracker'] as Map<String, dynamic>;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchJobTimeTracker failed: $e');
-      }
-    }
-    return {
-      'bookingId': jobId,
-      'status': 'NOT_STARTED',
-      'activeSeconds': 0,
-      'pausedSeconds': 0,
-      'lastStateChangeTime': DateTime.now().toIso8601String(),
-      'logs': []
-    };
-  }
-
   // 60. Customer No-Show
   Future<bool> recordNoShowContactAttempt(String jobId, String channel, {String? note}) async {
     if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
@@ -4542,6 +2389,7 @@ class WorkerRepository {
         return res['success'] == true;
       } catch (e) {
         debugPrint('WorkerRepository: recordNoShowContactAttempt failed: $e');
+        return false;
       }
     }
     return true;
@@ -4554,6 +2402,7 @@ class WorkerRepository {
         if (res.isNotEmpty) return res;
       } catch (e) {
         debugPrint('WorkerRepository: fetchNoShowStatus failed: $e');
+        rethrow;
       }
     }
     return {
@@ -4575,6 +2424,7 @@ class WorkerRepository {
         if (res.isNotEmpty) return res;
       } catch (e) {
         debugPrint('WorkerRepository: resolveCustomerNoShow failed: $e');
+        rethrow;
       }
     }
     return {
@@ -4584,45 +2434,6 @@ class WorkerRepository {
     };
   }
 
-  // 61. Earning Goals
-  Future<Map<String, dynamic>> fetchWorkerEarningGoals() async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchWorkerEarningGoals();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchWorkerEarningGoals failed: $e');
-      }
-    }
-    return {
-      'dailyTargetPaise': 200000,
-      'dailyEarnedPaise': 155000,
-      'dailyProgressPercent': 77,
-      'remainingDailyPaise': 45000,
-      'weeklyTargetPaise': 1200000,
-      'weeklyEarnedPaise': 890000,
-      'weeklyProgressPercent': 74,
-      'remainingWeeklyPaise': 310000,
-      'projectedJobsNeeded': 1
-    };
-  }
-
-  Future<bool> setWorkerEarningGoals({double? dailyTargetRupees, double? weeklyTargetRupees}) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final dPaise = dailyTargetRupees != null ? (dailyTargetRupees * 100).round() : null;
-        final wPaise = weeklyTargetRupees != null ? (weeklyTargetRupees * 100).round() : null;
-        final res = await _api.setWorkerEarningGoals(
-          dailyTargetPaise: dPaise,
-          weeklyTargetPaise: wPaise,
-        );
-        return res['success'] == true;
-      } catch (e) {
-        debugPrint('WorkerRepository: setWorkerEarningGoals failed: $e');
-      }
-    }
-    return true;
-  }
 }
 
 

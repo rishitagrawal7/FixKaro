@@ -76,6 +76,7 @@ describe('Worker Batch 1 Gap-Fill: KYC Acceptance Gate, Cash Hold Limit, Custome
         workerProfile: {
           create: {
             fullName: 'Batch 1 Worker',
+            city: 'Bengaluru',
             isOnline: true,
             verificationStatus: VerificationStatus.PENDING
           }
@@ -199,7 +200,7 @@ describe('Worker Batch 1 Gap-Fill: KYC Acceptance Gate, Cash Hold Limit, Custome
         bookingId: booking1.id,
         workerId: workerProfile.id,
         amountPaise: 500000,
-        status: 'PENDING_CONFIRMATION'
+        status: 'CONFIRMED'
       }
     });
 
@@ -217,6 +218,8 @@ describe('Worker Batch 1 Gap-Fill: KYC Acceptance Gate, Cash Hold Limit, Custome
   });
 
   it('allows customer to retrieve and approve worker extra work quotes with bill increment', async () => {
+    // The bill closes once cash is confirmed, so clear the previous test's collection
+    await prisma.cashCollection.deleteMany({ where: { bookingId: booking1.id } });
     const quoteId = `EQ-TEST-${Date.now().toString().slice(-4)}`;
     await (prisma as any).workerExtraWorkQuote.create({
       data: {

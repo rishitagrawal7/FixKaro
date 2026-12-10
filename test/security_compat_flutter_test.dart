@@ -163,7 +163,7 @@ void main() {
           );
         }
 
-        if (request.url.toString() == ApiConfig.workerTools) {
+        if (request.url.toString() == ApiConfig.workerServiceAreas) {
           callCount++;
           if (callCount == 1) {
             expect(request.headers['authorization'], 'Bearer worker-initial-access');
@@ -175,7 +175,7 @@ void main() {
           } else {
             expect(request.headers['authorization'], 'Bearer worker-rotated-access');
             return http.Response(
-              jsonEncode({'success': true, 'data': [{'id': 'tool-1', 'name': 'Drill'}]}),
+              jsonEncode({'success': true, 'data': {'areas': [{'id': 'area-1'}]}}),
               200,
               headers: {'content-type': 'application/json'},
             );
@@ -186,9 +186,9 @@ void main() {
       });
 
       final workerApi = WorkerApiClient(httpClient: mockClient, storage: storage);
-      final tools = await workerApi.getTools();
+      final areas = await workerApi.fetchServiceAreas();
 
-      expect(tools.length, 1);
+      expect(((areas['data'] as Map)['areas'] as List).length, 1);
       expect(callCount, 2);
       expect(refreshCalled, isTrue);
       expect(storage.getString(WorkerApiClient.keyAccessToken), 'worker-rotated-access');
@@ -227,7 +227,7 @@ void main() {
       );
 
       await expectLater(
-        () => workerApi.getTools(),
+        () => workerApi.fetchServiceAreas(),
         throwsA(isA<ApiException>()),
       );
       expect(sessionExpiredFired, isTrue);

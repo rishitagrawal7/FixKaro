@@ -116,10 +116,13 @@ if (Test-Path $EnvFile) {
   $missingVars = $requiredVars | Where-Object { -not $envMap.ContainsKey($_) -or [string]::IsNullOrWhiteSpace($envMap[$_]) }
   if ($missingVars.Count -eq 0) {
     $dbUrl = $envMap['DATABASE_URL']
-    if ($dbUrl -match '/fixkaro(\?|$)') {
-      Write-CheckResult -Name 'backend/.env' -Passed $false -Detail 'DATABASE_URL points to live DB "fixkaro"; must use local dev DB (e.g. fixkaro_test_b)' -FixCommand 'Edit backend/.env and set DATABASE_URL to ...localhost:5432/fixkaro_test_b?schema=public'
+    $nodeEnvVal = $envMap['NODE_ENV'].ToLower()
+    if ($nodeEnvVal -eq 'production') {
+      Write-CheckResult -Name 'backend/.env' -Passed $false -Detail 'NODE_ENV=production is forbidden for local dev scripts' -FixCommand 'Edit backend/.env and set NODE_ENV=development'
+    } elseif ($dbUrl -notmatch '/fixkaro_test_b(\?|$)') {
+      Write-CheckResult -Name 'backend/.env' -Passed $false -Detail 'DATABASE_URL must point to expected local dev DB "fixkaro_test_b"' -FixCommand 'Edit backend/.env and set DATABASE_URL to ...localhost:5432/fixkaro_test_b?schema=public'
     } else {
-      Write-CheckResult -Name 'backend/.env' -Passed $true -Detail 'Present with required dev variables'
+      Write-CheckResult -Name 'backend/.env' -Passed $true -Detail 'Present with required dev variables (NODE_ENV=development, DB=fixkaro_test_b)'
     }
   } else {
     Write-CheckResult -Name 'backend/.env' -Passed $false -Detail ("Missing required vars: {0}" -f ($missingVars -join ', ')) -FixCommand ("Add {0} to backend/.env (see backend/.env.example)" -f ($missingVars -join ', '))

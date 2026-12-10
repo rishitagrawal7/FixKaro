@@ -6,6 +6,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
+import '../../../core/services/localization_service.dart';
 
 class ReportIssueSheet extends StatefulWidget {
   final BookingModel booking;
@@ -131,9 +132,9 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
         if (res != null) {
           Navigator.of(context).pop();
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Your issue has been reported successfully.',
+                tr('report_issue.your_issue_has_been_reported'),
               ),
               backgroundColor: FixKaroDesignSystem.successGreen,
               duration: Duration(seconds: 4),
@@ -181,8 +182,8 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
         if (success) {
           _followUpController.clear();
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Follow-up message added to ticket.'),
+            SnackBar(
+              content: Text(tr('report_issue.follow_up_message_added_to')),
               duration: Duration(seconds: 2),
             ),
           );
@@ -195,8 +196,8 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
           _isSubmitting = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to add message. Please try again.'),
+          SnackBar(
+            content: Text(tr('report_issue.failed_to_add_message_please')),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );
@@ -230,7 +231,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Report an Issue',
+                      tr('report_issue.report_an_issue'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -242,7 +243,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Service: ${widget.booking.service.name} • ${widget.booking.formattedDate}',
+                tr('report_issue.service', {'service': widget.booking.service.name, 'formattedDate': widget.booking.formattedDate}),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const Divider(height: 20),
@@ -328,15 +329,15 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
         ),
         const SizedBox(height: 16),
         Text(
-          'Support Thread (${messages.length})',
+          tr('report_issue.support_thread', {'messages': messages.length}),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
         if (messages.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Text(
-              'A support executive will review your ticket and update here.',
+              tr('report_issue.a_support_executive_will_review'),
               style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
             ),
           )
@@ -392,8 +393,8 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
               Expanded(
                 child: TextField(
                   controller: _followUpController,
-                  decoration: const InputDecoration(
-                    hintText: 'Add follow-up information...',
+                  decoration: InputDecoration(
+                    hintText: tr('report_issue.add_follow_up_information'),
                     contentPadding:
                         EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   ),
@@ -408,7 +409,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('Send'),
+                    : Text(tr('report_issue.send')),
               ),
             ],
           ),
@@ -451,7 +452,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
             ),
             const SizedBox(height: 12),
           ],
-          Text('Issue Category', style: Theme.of(context).textTheme.labelLarge),
+          Text(tr('report_issue.issue_category'), style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
             key: const Key('issue_category_dropdown'),
@@ -481,7 +482,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
           ),
           if (_selectedCategory == 'OTHER') ...[
             const SizedBox(height: 14),
-            Text('Describe Your Issue', style: Theme.of(context).textTheme.labelLarge),
+            Text(tr('report_issue.describe_your_issue'), style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 6),
             TextField(
               key: const Key('other_complaint_description_field'),
@@ -490,7 +491,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
               maxLines: 5,
               maxLength: 500,
               decoration: InputDecoration(
-                hintText: 'Please describe what went wrong...',
+                hintText: tr('report_issue.please_describe_what_went_wrong'),
                 errorText: _descriptionError,
                 contentPadding: const EdgeInsets.all(14),
                 border: const OutlineInputBorder(),

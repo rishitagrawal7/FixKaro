@@ -64,7 +64,9 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
       updateMany: async () => ({ count: 1 }),
       create: async ({ data }: any) => ({ id: 'worker-prof-new', ...data })
     },
+    serviceArea: { findUnique: async () => ({ pincode: '110001', isServiceable: true, isActive: true }) },
     service: {
+      findUnique: async () => ({ id: '550e8400-e29b-41d4-a716-446655440000', title: 'AC Service', basePricePaise: 50000n, taxRateBasisPoints: 1800, isActive: true, durationMinutes: 60 }),
       findMany: async () => [
         { id: '550e8400-e29b-41d4-a716-446655440000', name: 'AC Service', basePriceRupees: 500, durationMinutes: 60 }
       ]
@@ -142,7 +144,7 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
       findMany: async () => [],
       findUnique: async ({ where }: any) => {
         if (where.id === '550e8400-e29b-41d4-a716-446655440001') {
-          return { id: '550e8400-e29b-41d4-a716-446655440001', customerId: 'cust-prof-1', city: 'Delhi', pincode: '110001' };
+          return { id: '550e8400-e29b-41d4-a716-446655440001', customerId: 'cust-prof-1', customer: { userId: 'cust-user-1' }, city: 'Delhi', pincode: '110001' };
         }
         return null;
       },
@@ -351,7 +353,7 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
       }
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json().error?.code).toBe('COUPON_NOT_FOUND');
+    expect(res.json().error).toMatchObject({ code: 'COUPON_NOT_FOUND' });
   });
 
   // Issue 23: FCM Device Token Eviction on Logout

@@ -24,6 +24,12 @@ class WorkerProfile {
   final DateTime? lastCacheUpdatedAt;
   final bool isRegistrationComplete;
 
+  /// From the server: 'VERIFIED' once KYC is approved.
+  final String verificationStatus;
+
+  /// Active service areas; -1 until the server has said.
+  final int serviceAreaCount;
+
   const WorkerProfile({
     this.id = '',
     this.workerCode = '',
@@ -49,6 +55,8 @@ class WorkerProfile {
     this.monthEarnings = 0,
     this.lastCacheUpdatedAt,
     this.isRegistrationComplete = false,
+    this.verificationStatus = '',
+    this.serviceAreaCount = -1,
   });
 
   /// Backward-compatible alias used by existing task/workflow code.
@@ -97,6 +105,8 @@ class WorkerProfile {
     double? monthEarnings,
     DateTime? lastCacheUpdatedAt,
     bool? isRegistrationComplete,
+    String? verificationStatus,
+    int? serviceAreaCount,
   }) {
     return WorkerProfile(
       id: id ?? this.id,
@@ -124,6 +134,8 @@ class WorkerProfile {
       lastCacheUpdatedAt: lastCacheUpdatedAt ?? this.lastCacheUpdatedAt,
       isRegistrationComplete:
           isRegistrationComplete ?? this.isRegistrationComplete,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+      serviceAreaCount: serviceAreaCount ?? this.serviceAreaCount,
     );
   }
 
@@ -152,6 +164,8 @@ class WorkerProfile {
         'monthEarnings': monthEarnings,
         'lastCacheUpdatedAt': lastCacheUpdatedAt?.toIso8601String(),
         'isRegistrationComplete': isRegistrationComplete,
+        'verificationStatus': verificationStatus,
+        'serviceAreaCount': serviceAreaCount,
       };
 
   factory WorkerProfile.fromBackendJson(Map<String, dynamic> json) {
@@ -198,6 +212,8 @@ class WorkerProfile {
           ? DateTime.tryParse(json['lastCacheUpdatedAt'].toString())
           : DateTime.now(),
       isRegistrationComplete: true,
+      verificationStatus: json['verificationStatus'] as String? ?? '',
+      serviceAreaCount: (json['serviceAreaCount'] as num?)?.toInt() ?? -1,
     );
   }
 
@@ -238,6 +254,8 @@ class WorkerProfile {
           : null,
       isRegistrationComplete:
           json['isRegistrationComplete'] as bool? ?? false,
+      verificationStatus: json['verificationStatus'] as String? ?? '',
+      serviceAreaCount: (json['serviceAreaCount'] as num?)?.toInt() ?? -1,
     );
   }
 }

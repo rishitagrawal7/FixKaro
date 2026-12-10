@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerReviewsScreen extends StatefulWidget {
   const WorkerReviewsScreen({super.key});
@@ -42,7 +43,7 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Customer Ratings & Feedback'),
+        title: Text(tr('worker.reviews.customer_ratings_feedback')),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -86,7 +87,7 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '$totalRatings total reviews',
+                                  tr('worker.reviews.totalratings_total_reviews', {'totalRatings': totalRatings}),
                                   style: const TextStyle(
                                     color: FixKaroTheme.mutedText,
                                     fontSize: 13,
@@ -111,7 +112,7 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
 
                   // Reviews List Section Header
                   Text(
-                    'Recent Customer Reviews (${_reviews.length})',
+                    tr('worker.reviews.recent_customer_reviews_reviews', {'reviews': _reviews.length}),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -119,12 +120,12 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                   const SizedBox(height: 12),
 
                   if (_reviews.isEmpty)
-                    const Center(
+                    Center(
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: 40),
                         child: FixKaroEmptyState(
-                          title: 'No customer reviews yet',
-                          description: 'Complete more service jobs to receive verified customer ratings and compliments.',
+                          title: tr('worker.reviews.no_customer_reviews_yet'),
+                          description: tr('worker.reviews.complete_more_service_jobs'),
                         ),
                       ),
                     )
@@ -167,7 +168,7 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '$serviceName • $dateStr',
+                                tr('worker.reviews.servicename_datestr', {'serviceName': serviceName, 'dateStr': dateStr}),
                                 style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
                               ),
                               const SizedBox(height: 10),
@@ -214,7 +215,7 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
           SizedBox(
             width: 24,
             child: Text(
-              '$count',
+              tr('worker.common.count', {'count': count}),
               textAlign: TextAlign.end,
               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
             ),

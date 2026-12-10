@@ -193,10 +193,11 @@ class AdminGovernanceRepository extends AdminBaseRepository {
     }
   }
 
-  Future<void> disableTotp() async {
+  /// [code] is a current authenticator code; the server requires it to turn 2FA off.
+  Future<void> disableTotp({String code = ''}) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/governance/totp';
-      await apiClient.delete(url);
+      await apiClient.delete(url, body: {'token': code});
     } catch (e) {
       debugPrint('AdminGovernanceRepository: disableTotp failed: $e');
       rethrow;

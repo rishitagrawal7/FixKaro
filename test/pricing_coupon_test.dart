@@ -11,11 +11,11 @@ void main() {
     test('Calculates standard breakdown correctly', () {
       final breakdown = PricingEngine.calculate(basePrice: 299.0);
       expect(breakdown.basePrice, 299.0);
-      expect(breakdown.serviceFee, 49.0);
-      expect(breakdown.subtotal, 348.0);
+      expect(breakdown.serviceFee, 0);
+      expect(breakdown.subtotal, 299.0);
       expect(breakdown.discountAmount, 0.0);
-      expect(breakdown.tax, 17.4); // 5% of 348
-      expect(breakdown.totalAmount, 365.4);
+      expect(breakdown.tax, 53.82); // 18% of 299, as the server charges
+      expect(breakdown.totalAmount, 352.82);
     });
 
     test('Calculates discount breakdown correctly with flat coupon', () {
@@ -28,8 +28,8 @@ void main() {
 
       expect(breakdown.subtotal, 350.0);
       expect(breakdown.discountAmount, 50.0);
-      expect(breakdown.tax, 15.0); // 5% of (350 - 50 = 300)
-      expect(breakdown.totalAmount, 315.0);
+      expect(breakdown.tax, 63.0); // 18% of 350: GST is on the price before discount
+      expect(breakdown.totalAmount, 363.0);
     });
   });
 

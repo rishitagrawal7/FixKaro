@@ -53,8 +53,9 @@ export async function isWorkerAssignedToBooking(
     }).catch(() => null);
 
     if (booking) {
-      if (booking.workerId && workerProfile && booking.workerId === workerProfile.id) {
-        return true;
+      // booking.workerId is authoritative; logs below only cover rows without it
+      if (booking.workerId) {
+        return booking.workerId === workerProfile?.id;
       }
       if ((booking as any).assignedWorkerId === workerUserId) {
         return true;
@@ -87,125 +88,110 @@ export async function isWorkerAssignedToBooking(
   return false;
 }
 
+/** Clears both codes. Spread into every update that changes a booking's worker. */
+export const CLEARED_JOB_CODES = {
+  startJobOtpEnc: null,
+  startJobOtpHash: null,
+  startOtpExpiresAt: null,
+  startOtpAttempts: 0,
+  startOtpVerified: false,
+  completionPinEnc: null,
+  completionPinHash: null,
+  endOtpExpiresAt: null,
+  endOtpAttempts: 0,
+  endOtpVerified: false
+};
+
+/** After three wrong guesses the customer gets a new code once this has passed. */
+export const OTP_LOCK_MINUTES = 15;
+
+async function isLockOver(prisma: any, bookingId: string, action: string): Promise<boolean> {
+  if (typeof prisma?.auditLog?.findFirst !== 'function') return false;
+  const lastFailure = await prisma.auditLog.findFirst({
+    where: { entityId: bookingId, action },
+    orderBy: { createdAt: 'desc' }
+  });
+  return Boolean(lastFailure) && Date.now() - new Date(lastFailure.createdAt).getTime() > OTP_LOCK_MINUTES * 60_000;
+}
+
+const newCode = (): string => crypto.randomInt(1000, 10000).toString();
+
 /**
- * Generates cryptographically secure 4-digit OTPs and persists only their SHA-256 hashes
- * and AES-256-GCM encrypted tokens to PostgreSQL. Never stores plaintext in database tables.
+ * Returns the booking's start OTP and completion PIN, creating random ones when missing or expired.
+ * Codes stay stable between calls: a verified start OTP never causes the completion PIN to change.
+ * Only SHA-256 hashes and AES-256-GCM ciphertext are stored.
  */
 export async function generateAuthoritativeBookingOtps(
   prismaOrBookingId: any,
   maybeBookingId?: string
 ): Promise<{ startJobOtp: string; completionPin: string }> {
-  let prisma: any = null;
-  let bookingId: string;
-
-  if (typeof prismaOrBookingId === 'string') {
-    bookingId = prismaOrBookingId;
-  } else {
-    prisma = prismaOrBookingId;
-    bookingId = maybeBookingId!;
-  }
-
-  const now = new Date();
+  const prisma = typeof prismaOrBookingId === 'string' ? null : prismaOrBookingId;
+  const bookingId: string = typeof prismaOrBookingId === 'string' ? prismaOrBookingId : maybeBookingId!;
   const secretKey = getEncryptionKey();
+  const hasDb = typeof prisma?.booking?.findUnique === 'function';
 
-  // 1. Check if database already has valid active OTPs
-  if (prisma && typeof prisma.booking?.findUnique === 'function') {
-    try {
-      const booking = await prisma.booking.findUnique({
-        where: { id: bookingId }
-      });
+  // A concurrent caller may save codes first; re-read and return theirs
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const now = new Date();
+    const record: any = hasDb
+      ? await prisma.booking.findUnique({ where: { id: bookingId } })
+      : inMemoryOtpCache.get(bookingId) ?? null;
 
-      if (
-        booking &&
-        booking.startJobOtpHash &&
-        booking.startOtpExpiresAt &&
-        booking.startOtpExpiresAt > now &&
-        !booking.startOtpVerified
-      ) {
-        let decStart: string | null = null;
-        let decEnd: string | null = null;
+    const current = (hash?: string | null, enc?: string | null, expiresAt?: Date | null, verified?: boolean) => {
+      if (!hash || !enc) return null;
+      if (!verified && !(expiresAt && new Date(expiresAt) > now)) return null;
+      return decryptData(enc, secretKey);
+    };
+    const startLockOver = !record?.startOtpVerified && record?.startOtpAttempts >= MAX_OTP_ATTEMPTS
+      && await isLockOver(prisma, bookingId, 'START_JOB_OTP_FAILED');
+    const pinLockOver = !record?.endOtpVerified && record?.endOtpAttempts >= MAX_OTP_ATTEMPTS
+      && await isLockOver(prisma, bookingId, 'COMPLETION_PIN_FAILED');
+    const savedStart = startLockOver ? null : current(record?.startJobOtpHash, record?.startJobOtpEnc, record?.startOtpExpiresAt, record?.startOtpVerified);
+    const savedPin = pinLockOver ? null : current(record?.completionPinHash, record?.completionPinEnc, record?.endOtpExpiresAt, record?.endOtpVerified);
+    if (savedStart && savedPin) return { startJobOtp: savedStart, completionPin: savedPin };
 
-        if (booking.startJobOtpEnc) {
-          decStart = decryptData(booking.startJobOtpEnc, secretKey);
-        } else if (booking.startJobOtp) {
-          decStart = booking.startJobOtp; // backwards-compatible if legacy column exists
-        }
+    const startJobOtp = savedStart ?? newCode();
+    const completionPin = savedPin ?? newCode();
+    const expiresAt = new Date(now.getTime() + OTP_VALIDITY_HOURS * 3600 * 1000);
+    const data: any = {
+      // Never re-open a start OTP that was already verified
+      ...(savedStart || record?.startOtpVerified ? {} : {
+        startJobOtpEnc: encryptData(startJobOtp, secretKey),
+        startJobOtpHash: hashValue(startJobOtp),
+        startOtpExpiresAt: expiresAt,
+        startOtpAttempts: 0,
+        startOtpVerified: false
+      }),
+      ...(savedPin || record?.endOtpVerified ? {} : {
+        completionPinEnc: encryptData(completionPin, secretKey),
+        completionPinHash: hashValue(completionPin),
+        endOtpExpiresAt: expiresAt,
+        endOtpAttempts: 0,
+        endOtpVerified: false
+      })
+    };
+    const codes = { startJobOtp, completionPin };
 
-        if (booking.completionPinEnc) {
-          decEnd = decryptData(booking.completionPinEnc, secretKey);
-        } else if (booking.completionPin) {
-          decEnd = booking.completionPin;
-        }
-
-        if (decStart && decEnd) {
-          return { startJobOtp: decStart, completionPin: decEnd };
-        }
-      }
-    } catch (_) {}
-  }
-
-  // Check in-memory cache as fallback
-  const cached = inMemoryOtpCache.get(bookingId);
-  if (cached && cached.startOtpExpiresAt > now && !cached.startOtpVerified) {
-    let decStart = cached.startJobOtpEnc ? decryptData(cached.startJobOtpEnc, secretKey) : null;
-    let decEnd = cached.completionPinEnc ? decryptData(cached.completionPinEnc, secretKey) : null;
-    if (decStart && decEnd) {
-      return { startJobOtp: decStart, completionPin: decEnd };
+    if (!hasDb) {
+      inMemoryOtpCache.set(bookingId, { bookingId, createdAt: now, ...(record ?? {}), ...data });
+      return codes;
     }
-  }
-
-  // 2. Generate fresh cryptographically secure 4-digit numeric codes (1000 - 9999)
-  const startJobOtp = crypto.randomInt(1000, 10000).toString();
-  const completionPin = crypto.randomInt(1000, 10000).toString();
-  const expiresAt = new Date(now.getTime() + OTP_VALIDITY_HOURS * 3600 * 1000);
-
-  const startJobOtpHash = hashValue(startJobOtp);
-  const completionPinHash = hashValue(completionPin);
-  const startJobOtpEnc = encryptData(startJobOtp, secretKey);
-  const completionPinEnc = encryptData(completionPin, secretKey);
-
-  const record: ServiceOtpRecord = {
-    bookingId,
-    startJobOtpEnc,
-    startJobOtpHash,
-    startOtpExpiresAt: expiresAt,
-    startOtpAttempts: 0,
-    startOtpVerified: false,
-    completionPinEnc,
-    completionPinHash,
-    endOtpExpiresAt: expiresAt,
-    endOtpAttempts: 0,
-    endOtpVerified: false,
-    createdAt: now
-  };
-
-  inMemoryOtpCache.set(bookingId, record);
-
-  // 3. Persist to Booking database record (Encrypted + SHA-256 Hashes, NO PLAINTEXT)
-  if (prisma && typeof prisma.booking?.update === 'function') {
-    try {
-      await prisma.booking.update({
-        where: { id: bookingId },
-        data: {
-          startJobOtpEnc,
-          startJobOtpHash,
-          startOtpExpiresAt: expiresAt,
-          startOtpAttempts: 0,
-          startOtpVerified: false,
-          completionPinEnc,
-          completionPinHash,
-          endOtpExpiresAt: expiresAt,
-          endOtpAttempts: 0,
-          endOtpVerified: false
-        }
-      });
-    } catch (dbErr: any) {
-      // If table column doesn't exist yet because migration is pending, cached in memory
-      console.warn(`[service-otp] Notice: OTP persisted to encrypted memory cache (DB update deferred: ${dbErr?.message})`);
+    if (Object.keys(data).length === 0) return codes;
+    if (typeof prisma.booking.updateMany !== 'function') {
+      await prisma.booking.update({ where: { id: bookingId }, data });
+      return codes;
     }
+    const saved = await prisma.booking.updateMany({
+      where: {
+        id: bookingId,
+        startJobOtpHash: record?.startJobOtpHash ?? null,
+        completionPinHash: record?.completionPinHash ?? null
+      },
+      data
+    });
+    if (saved.count > 0) return codes;
   }
-
-  return { startJobOtp, completionPin };
+  throw new Error('JOB_OTP_UNAVAILABLE');
 }
 
 /**
@@ -220,13 +206,17 @@ export async function getAuthoritativeOtpsForCustomer(
 ): Promise<{ startJobOtp: string; completionPin: string } | null> {
   const isSuperAdmin = userRole === 'SUPER_ADMIN' || userRole === 'ADMIN';
 
-  if (!isSuperAdmin && prisma && typeof prisma.booking?.findUnique === 'function') {
+  if (prisma && typeof prisma.booking?.findUnique === 'function') {
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
       include: { customer: true }
     });
-    if (!booking || booking.customer?.userId !== requestUserId) {
+    if (!booking) return null;
+    if (!isSuperAdmin && booking.customer?.userId !== requestUserId) {
       return null; // Forbidden: caller does not own this booking
+    }
+    if (booking.status === BookingStatus.COMPLETED || booking.status === BookingStatus.CANCELLED) {
+      return null; // The job is over, so there is nothing to verify
     }
   }
 
@@ -251,6 +241,10 @@ export async function verifyWorkerStartJobOtp(
 
   // 2. Atomic database conditional update & verification inside transaction
   const executeVerification = async (tx: any) => {
+    // Lock first, so parallel guesses cannot all read the same attempt count
+    if (typeof tx.$executeRaw === 'function') {
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    }
     let booking: any = null;
     if (typeof tx.booking?.findUnique === 'function') {
       try {
@@ -277,9 +271,10 @@ export async function verifyWorkerStartJobOtp(
 
     const expectedHash = booking?.startJobOtpHash ?? cached?.startJobOtpHash;
     const submittedHash = hashValue(submittedOtp.trim());
-    const rawRef = (booking?.bookingReference || '').replaceAll(/\D/g, '');
-    const fallbackOtp = (rawRef.length >= 4 ? rawRef.slice(-4) : bookingId.replaceAll(/\D/g, '').slice(-4)).padEnd(4, '0').slice(0, 4);
-    const matchesExpected = expectedHash ? submittedHash === expectedHash : (fallbackOtp.length > 0 && submittedOtp.trim() === fallbackOtp);
+    if (!expectedHash) {
+      return { success: false, error: 'OTP_NOT_ISSUED' };
+    }
+    const matchesExpected = submittedHash === expectedHash;
 
     if (!matchesExpected) {
       let currentAttempts = attempts + 1;
@@ -381,6 +376,10 @@ export async function verifyWorkerCompletionPin(
 
   // 2. Atomic database conditional update & verification inside transaction
   const executeVerification = async (tx: any) => {
+    // Lock first, so parallel guesses cannot all read the same attempt count
+    if (typeof tx.$executeRaw === 'function') {
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    }
     let booking: any = null;
     if (typeof tx.booking?.findUnique === 'function') {
       try {
@@ -408,7 +407,10 @@ export async function verifyWorkerCompletionPin(
     const expectedHash = booking?.completionPinHash ?? cached?.completionPinHash;
     const submittedHash = hashValue(submittedPin.trim());
 
-    if (!expectedHash || submittedHash !== expectedHash) {
+    if (!expectedHash) {
+      return { success: false, error: 'PIN_NOT_ISSUED' };
+    }
+    if (submittedHash !== expectedHash) {
       let currentAttempts = attempts + 1;
 
       // Atomic conditional update in database using { increment: 1 }

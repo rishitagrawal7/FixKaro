@@ -715,6 +715,14 @@ describe('Worker Notifications/Event Inbox API Integration Tests', () => {
 
   // Payout Tests
   it('Payout API - requests payout and fetches payout history', async () => {
+    const addMethod = await app.inject({
+      method: 'POST',
+      url: '/api/v1/worker/payments/methods',
+      headers: { authorization: `Bearer ${worker1Token}` },
+      payload: { type: 'UPI', details: 'worker1@upi', isDefault: true }
+    });
+    expect(addMethod.statusCode).toBe(201);
+    (mockPrisma as any).financialLedger = { findMany: async () => [{ amountPaise: 100000n }] };
     const reqRes = await app.inject({
       method: 'POST',
       url: '/api/v1/worker/payouts/request',
@@ -734,6 +742,7 @@ describe('Worker Notifications/Event Inbox API Integration Tests', () => {
 
     expect(listRes.statusCode).toBe(200);
     expect(listRes.json().data.length).toBeGreaterThan(0);
+    delete (mockPrisma as any).financialLedger;
   });
 
   // Comprehensive Worker Payment System Tests
@@ -1715,10 +1724,13 @@ describe('Job-Scoped Worker <-> Customer Communication', () => {
       { id: unrelatedWorkerUserId, phone: '+919766666666', role: 'WORKER' }
     );
 
+    mockPrisma.workerProfiles.push({ id: 'chat-wprof1-id', userId: workerUserId, fullName: 'Chat Worker', verificationStatus: 'VERIFIED' });
+
     mockPrisma._bookings.push({
       id: bookingId,
       customerId: customerUserId,
       assignedWorkerId: workerUserId,
+      workerId: 'chat-wprof1-id',
       status: 'IN_PROGRESS'
     });
 
@@ -1768,6 +1780,7 @@ describe('Job-Scoped Worker <-> Customer Communication', () => {
       id: cancelledBookingId,
       customerId: customerUserId,
       assignedWorkerId: workerUserId,
+      workerId: 'chat-wprof1-id',
       status: 'CANCELLED'
     });
 

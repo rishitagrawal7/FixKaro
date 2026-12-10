@@ -52,7 +52,7 @@ void main() {
       'lib/features/customer_web/presentation/views/customer_web_offers_modal.dart',
       'lib/features/customer_web/presentation/views/customer_web_referral_modal.dart',
       'lib/features/customer_web/presentation/views/customer_web_support_modal.dart',
-      'lib/features/customer_web/presentation/views/customer_web_upi_qr_dialog.dart',
+
       'lib/features/home/data/location_service_web.dart',
       'lib/features/home/data/pin_code_service.dart',
       'lib/features/profile/data/referral_repository.dart',

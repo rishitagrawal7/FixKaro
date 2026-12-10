@@ -9,6 +9,7 @@ import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
 import '../../booking/presentation/report_issue_sheet.dart';
 import 'refund_policy_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class CustomerSupportScreen extends StatelessWidget {
   const CustomerSupportScreen({super.key});
@@ -19,11 +20,11 @@ class CustomerSupportScreen extends StatelessWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Customer Help & Support'),
-          bottom: const TabBar(
+          title: Text(tr('customer_support.customer_help_support')),
+          bottom: TabBar(
             tabs: [
-              Tab(text: 'Help & FAQ'),
-              Tab(text: 'My Tickets'),
+              Tab(text: tr('customer_support.help_faq')),
+              Tab(text: tr('customer_support.my_tickets')),
             ],
           ),
         ),
@@ -47,12 +48,12 @@ class CustomerSupportScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'How can we help you?',
+                  tr('customer_support.how_can_we_help_you'),
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Select a category below to get quick resolution or contact our support team.',
+                  tr('customer_support.select_a_category_below_to'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingLg),
@@ -61,11 +62,11 @@ class CustomerSupportScreen extends StatelessWidget {
                 _buildCategoryTile(
                   context,
                   icon: Icons.calendar_today_rounded,
-                  title: 'Booking Issue',
-                  subtitle: 'Rescheduling, address change, worker delay, or slot issues',
+                  title: tr('customer_support.booking_issue'),
+                  subtitle: tr('customer_support.rescheduling_address_change_worker_delay'),
                   onTap: () => _showIssueDetailModal(
                     context,
-                    title: 'Booking Issues & Rescheduling',
+                    title: tr('customer_support.booking_issues_rescheduling'),
                     items: [
                       'How to reschedule a booking before worker arrival',
                       'Changing service address after booking creation',
@@ -80,11 +81,11 @@ class CustomerSupportScreen extends StatelessWidget {
                 _buildCategoryTile(
                   context,
                   icon: Icons.payment_rounded,
-                  title: 'Payment & Refund Issue',
-                  subtitle: 'Double debit, failed transaction, or refund status query',
+                  title: tr('customer_support.payment_refund_issue'),
+                  subtitle: tr('customer_support.double_debit_failed_transaction_or'),
                   onTap: () => _showIssueDetailModal(
                     context,
-                    title: 'Payment & Refund Assistance',
+                    title: tr('customer_support.payment_refund_assistance'),
                     items: [
                       'Payment debited but booking status shows unconfirmed',
                       'Razorpay payment failure troubleshooting',
@@ -99,14 +100,14 @@ class CustomerSupportScreen extends StatelessWidget {
                 _buildCategoryTile(
                   context,
                   icon: Icons.cancel_outlined,
-                  title: 'Cancellation Issue',
-                  subtitle: 'Cancellation policies, fees, or dispute resolution',
+                  title: tr('customer_support.cancellation_issue'),
+                  subtitle: tr('customer_support.cancellation_policies_fees_or_dispute'),
                   onTap: () => _showIssueDetailModal(
                     context,
-                    title: 'Cancellation Policy & Support',
+                    title: tr('customer_support.cancellation_policy_support'),
                     items: [
-                      'Free cancellation window (Up to 2 hours before slot)',
-                      'Cancellation fee policy for last-minute cancellations',
+                      'Cancelling is free until your professional is on the way',
+                      'After that, the fee is shown before you confirm',
                       'Disputing an unexpected booking cancellation by worker'
                     ],
                   ),
@@ -117,11 +118,11 @@ class CustomerSupportScreen extends StatelessWidget {
                 _buildCategoryTile(
                   context,
                   icon: Icons.verified_rounded,
-                  title: '30-Day FixKaro Guarantee',
-                  subtitle: 'Free rework warranty if issue recurs within 30 days',
+                  title: tr('customer_support.30_day_fixkaro_guarantee'),
+                  subtitle: tr('customer_support.free_rework_warranty_if_issue'),
                   onTap: () => _showIssueDetailModal(
                     context,
-                    title: '30-Day Service Warranty Guarantee',
+                    title: tr('customer_support.30_day_service_warranty_guarantee'),
                     items: [
                       'How to claim free rework within 30 days of service',
                       'Coverage details for AC, plumbing, and electrical repairs',
@@ -135,8 +136,8 @@ class CustomerSupportScreen extends StatelessWidget {
                 _buildCategoryTile(
                   context,
                   icon: Icons.policy_outlined,
-                  title: 'Cancellation & Refund Policy',
-                  subtitle: 'Read our transparent cancellation tiers, fees, and refund timelines',
+                  title: tr('customer_support.cancellation_refund_policy'),
+                  subtitle: tr('customer_support.read_our_transparent_cancellation_tiers'),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const RefundPolicyScreen()),
                   ),
@@ -149,7 +150,7 @@ class CustomerSupportScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Direct Support Contacts',
+                        tr('customer_support.direct_support_contacts'),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
@@ -166,8 +167,8 @@ class CustomerSupportScreen extends StatelessWidget {
                       if (SupportConfig.supportWhatsapp.isNotEmpty) ...[
                         ListTile(
                           leading: const Icon(Icons.chat_bubble_rounded, color: FixKaroTheme.softFawn),
-                          title: Text('WhatsApp: ${SupportConfig.supportWhatsappDisplay}'),
-                          subtitle: const Text('Direct messaging support'),
+                          title: Text(tr('customer_support.whatsapp', {'supportWhatsappDisplay': SupportConfig.supportWhatsappDisplay})),
+                          subtitle: Text(tr('customer_support.direct_messaging_support')),
                           trailing: const Icon(Icons.open_in_new, size: 20),
                           onTap: () => SupportService.launchWhatsapp(),
                         ),
@@ -177,7 +178,7 @@ class CustomerSupportScreen extends StatelessWidget {
                         ListTile(
                           leading: const Icon(Icons.email_outlined, color: FixKaroTheme.softFawn),
                           title: Text(SupportConfig.supportEmail),
-                          subtitle: const Text('Email response within 4 hours'),
+                          subtitle: Text(tr('customer_support.email_response_within_4_hours')),
                           trailing: const Icon(Icons.mail_outline, size: 20),
                           onTap: () => SupportService.launchEmail(subject: 'FixKaro Support Request'),
                         ),
@@ -267,7 +268,7 @@ class CustomerSupportScreen extends StatelessWidget {
                       Navigator.of(context).pop();
                       _handleRaiseTicket(context, title);
                     },
-                    child: const Text('Raise Support Ticket'),
+                    child: Text(tr('customer_support.raise_support_ticket')),
                   ),
                 ),
               ],
@@ -285,15 +286,14 @@ class CustomerSupportScreen extends StatelessWidget {
       showDialog(
         context: context,
         builder: (_) => AlertDialog(
-          title: const Text('Booking-Linked Support'),
+          title: Text(tr('customer_support.booking_linked_support')),
           content: Text(
-            'Official support tickets are linked to service bookings for tracking and technician accountability.\n\n'
-            'Since you do not have any active bookings, please call our toll-free support line at 1800-123-FIXKARO or email support@fixkaro.in for assistance regarding "$categoryTitle".',
+            tr('customer_support.official_support_tickets_are_linked', {'categoryTitle': categoryTitle}),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Understood'),
+              child: Text(tr('customer_support.understood')),
             ),
           ],
         ),
@@ -316,12 +316,12 @@ class CustomerSupportScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Select Booking for Issue',
+                  tr('customer_support.select_booking_for_issue'),
                   style: Theme.of(ctx).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Select the booking related to "$categoryTitle" to raise an official dispute ticket.',
+                  tr('customer_support.select_the_booking_related_to', {'categoryTitle': categoryTitle}),
                   style: Theme.of(ctx).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),
@@ -349,7 +349,7 @@ class CustomerSupportScreen extends StatelessWidget {
                           ),
                           title: Text(booking.service.name),
                           subtitle: Text(
-                            'ID: ${booking.id} • ${booking.formattedDate}\nStatus: ${booking.statusEnum.displayName}',
+                            tr('customer_support.id_status', {'id': booking.id, 'formattedDate': booking.formattedDate, 'statusEnum': booking.statusEnum.displayName}),
                             style: const TextStyle(fontSize: 12),
                           ),
                           trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
@@ -392,7 +392,7 @@ class CustomerSupportScreen extends StatelessWidget {
               children: [
                 const Icon(Icons.error_outline_rounded, size: 48, color: FixKaroDesignSystem.errorRose),
                 const SizedBox(height: 12),
-                Text('Could not load tickets', style: Theme.of(context).textTheme.titleMedium),
+                Text(tr('customer_support.could_not_load_tickets'), style: Theme.of(context).textTheme.titleMedium),
               ],
             ),
           );
@@ -415,9 +415,9 @@ class CustomerSupportScreen extends StatelessWidget {
               children: [
                 const Icon(Icons.inbox_rounded, size: 56, color: FixKaroTheme.mutedText),
                 const SizedBox(height: 12),
-                Text('No support tickets raised yet', style: Theme.of(context).textTheme.titleMedium),
+                Text(tr('customer_support.no_support_tickets_raised_yet'), style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 6),
-                Text('Tickets for disputes and warranty claims will appear here.', style: Theme.of(context).textTheme.bodySmall),
+                Text(tr('customer_support.tickets_for_disputes_and_warranty'), style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
           );
@@ -478,7 +478,7 @@ class CustomerSupportScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Category: $category${ticket['bookingId'] != null ? " • Booking #${ticket['bookingId']}" : ""}',
+                    tr('customer_support.category', {'category': category, 'ticket': ticket['bookingId'] != null ? tr('customer_support.ticket_booking', {'id': ticket['bookingId']}) : ""}),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroTheme.mutedText),
                   ),
                   if (description.isNotEmpty) ...[
@@ -499,10 +499,10 @@ class CustomerSupportScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            children: const [
+                            children: [
                               Icon(Icons.reply_rounded, size: 16, color: FixKaroTheme.softFawn),
                               SizedBox(width: 4),
-                              Text('Latest Admin Response', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                              Text(tr('customer_support.latest_admin_response'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                             ],
                           ),
                           const SizedBox(height: 4),

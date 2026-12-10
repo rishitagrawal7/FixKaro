@@ -4,8 +4,9 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
 import 'worker_task_details_screen.dart';
+import '../../../core/services/localization_service.dart';
 
-enum ActivityFilter { all, jobs, tips, payouts }
+enum ActivityFilter { all, jobs, payouts }
 
 class WorkerActivityItem {
   final String id;
@@ -46,7 +47,6 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
   bool _isLoading = false;
 
   List<Map<String, dynamic>> _payouts = [];
-  List<Map<String, dynamic>> _tips = [];
 
   @override
   void initState() {
@@ -58,11 +58,9 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
     setState(() => _isLoading = true);
     try {
       final p = await _repository.fetchPayouts();
-      final t = await _repository.fetchWorkerTips();
       if (mounted) {
         setState(() {
           _payouts = p;
-          _tips = List<Map<String, dynamic>>.from(t['tips'] ?? []);
         });
       }
     } catch (_) {
@@ -88,7 +86,7 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
               WorkerActivityItem(
                 id: 'task_${task.id}',
                 title: task.title,
-                subtitle: 'Completed service for ${task.clientName} • ${task.city}',
+                subtitle: tr('worker.activity.completed_service_for_clientname', {'clientName': task.clientName, 'city': task.city}),
                 amountFormatted: '+₹${task.estimatedEarnings.toStringAsFixed(0)}',
                 isPositiveAmount: true,
                 timestamp: task.scheduledDate,
@@ -102,8 +100,8 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
             allItems.add(
               WorkerActivityItem(
                 id: 'task_cancel_${task.id}',
-                title: '${task.title} (Declined)',
-                subtitle: 'Declined service request',
+                title: tr('worker.activity.title_declined', {'title': task.title}),
+                subtitle: tr('worker.activity.declined_service_request'),
                 amountFormatted: null,
                 timestamp: task.scheduledDate,
                 icon: Icons.cancel_outlined,
@@ -115,29 +113,7 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
           }
         }
 
-        // 2. Customer Tips
-        for (final tip in _tips) {
-          final amt = (tip['amountRupees'] as num? ?? 0).toDouble();
-          final bookingRef = tip['bookingReference'] as String? ?? 'Service';
-          final dateStr = tip['createdAt'] as String?;
-          final date = dateStr != null ? (DateTime.tryParse(dateStr) ?? DateTime.now()) : DateTime.now();
-
-          allItems.add(
-            WorkerActivityItem(
-              id: 'tip_${tip['id'] ?? date.millisecondsSinceEpoch}',
-              title: 'Customer Tip Received',
-              subtitle: 'From booking #$bookingRef • 100% credited to your balance',
-              amountFormatted: '+₹${amt.toStringAsFixed(0)}',
-              isPositiveAmount: true,
-              timestamp: date,
-              icon: Icons.favorite_rounded,
-              iconColor: FixKaroDesignSystem.successGreen,
-              type: ActivityFilter.tips,
-            ),
-          );
-        }
-
-        // 3. Bank Payout Settlements
+        // 2. Bank Payout Settlements
         for (final p in _payouts) {
           final amt = ((p['amountPaise'] as num? ?? 0) / 100.0).toDouble();
           final status = (p['status'] as String? ?? 'PROCESSED').toUpperCase();
@@ -147,8 +123,8 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
           allItems.add(
             WorkerActivityItem(
               id: 'payout_${p['id'] ?? date.millisecondsSinceEpoch}',
-              title: 'Bank Transfer Settlement',
-              subtitle: 'Status: $status • Sent to registered bank account',
+              title: tr('worker.activity.bank_transfer_settlement'),
+              subtitle: tr('worker.activity.status_status_sent_to', {'status': status}),
               amountFormatted: '-₹${amt.toStringAsFixed(0)}',
               isPositiveAmount: false,
               timestamp: date,
@@ -188,20 +164,15 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      _buildFilterChip('All Events (${allItems.length})', ActivityFilter.all),
+                      _buildFilterChip(tr('worker.activity.all_events_allitems', {'allItems': allItems.length}), ActivityFilter.all),
                       const SizedBox(width: 8),
                       _buildFilterChip(
-                        'Jobs (${allItems.where((i) => i.type == ActivityFilter.jobs).length})',
+                        tr('worker.activity.jobs_count', {'count': allItems.where((i) => i.type == ActivityFilter.jobs).length}),
                         ActivityFilter.jobs,
                       ),
                       const SizedBox(width: 8),
                       _buildFilterChip(
-                        'Tips (${allItems.where((i) => i.type == ActivityFilter.tips).length})',
-                        ActivityFilter.tips,
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(
-                        'Payouts (${allItems.where((i) => i.type == ActivityFilter.payouts).length})',
+                        tr('worker.activity.payouts_count', {'count': allItems.where((i) => i.type == ActivityFilter.payouts).length}),
                         ActivityFilter.payouts,
                       ),
                     ],
@@ -327,13 +298,13 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
               color: FixKaroTheme.mutedText.withValues(alpha: 0.4),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'No Activity Yet',
+            Text(
+              tr('worker.activity.no_activity_yet'),
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Completed jobs, customer tips, performance incentives, and payout settlements will appear here automatically.',
+            Text(
+              tr('worker.activity.completed_jobs_performance_incentives'),
               textAlign: TextAlign.center,
               style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13, height: 1.4),
             ),
@@ -346,7 +317,7 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Refresh Activity'),
+              label: Text(tr('worker.activity.refresh_activity')),
               onPressed: () {
                 _loadActivityData();
                 _repository.refreshTasksFromBackend();

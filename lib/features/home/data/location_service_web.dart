@@ -129,38 +129,9 @@ class WebFixKaroLocationService {
         }
       }
     } catch (_) {
-      // Safe fallback to coordinate matching
+      // Without a name, the customer chooses their own location
     }
 
-    return estimateCityFromCoordinates(latitude, longitude);
-  }
-
-  String estimateCityFromCoordinates(double lat, double lon) {
-    final cities = <String, Map<String, double>>{
-      'Chennai': {'lat': 13.0827, 'lon': 80.2707},
-      'Delhi': {'lat': 28.6139, 'lon': 77.2090},
-      'Mumbai': {'lat': 19.0760, 'lon': 72.8777},
-      'Bengaluru': {'lat': 12.9716, 'lon': 77.5946},
-      'Hyderabad': {'lat': 17.3850, 'lon': 78.4867},
-      'Pune': {'lat': 18.5204, 'lon': 73.8567},
-      'Kolkata': {'lat': 22.5726, 'lon': 88.3639},
-      'Ahmedabad': {'lat': 23.0225, 'lon': 72.5714},
-      'Jaipur': {'lat': 26.9124, 'lon': 75.7873},
-    };
-
-    String closestCity = 'Delhi';
-    double minDistanceSq = double.infinity;
-
-    cities.forEach((city, coords) {
-      final dLat = lat - coords['lat']!;
-      final dLon = lon - coords['lon']!;
-      final distSq = dLat * dLat + dLon * dLon;
-      if (distSq < minDistanceSq) {
-        minDistanceSq = distSq;
-        closestCity = city;
-      }
-    });
-
-    return closestCity;
+    return '';
   }
 }

@@ -1,11 +1,13 @@
 import { Prisma, PrismaClient, BookingStatus } from '@prisma/client';
+import { isPushConfigured } from './push.service.js';
 import { sendFcmNotificationToCustomer } from '../controllers/customer-profile.controller.js';
 
 // Allowed State Transitions Map
 const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   [BookingStatus.CREATED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.PAYMENT_FAILED, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
   [BookingStatus.PENDING_PAYMENT]: [BookingStatus.CONFIRMED, BookingStatus.PAYMENT_FAILED, BookingStatus.CANCELLED],
-  [BookingStatus.PAYMENT_FAILED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CANCELLED],
+  // CONFIRMED: a late or retried capture on an expired/failed order must still confirm the booking
+  [BookingStatus.PAYMENT_FAILED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
   [BookingStatus.CONFIRMED]: [BookingStatus.ASSIGNING_WORKER, BookingStatus.ASSIGNED, BookingStatus.CANCELLED],
   [BookingStatus.ASSIGNING_WORKER]: [BookingStatus.ASSIGNED, BookingStatus.CANCELLED],
   [BookingStatus.ASSIGNED]: [BookingStatus.WORKER_EN_ROUTE, BookingStatus.ASSIGNING_WORKER, BookingStatus.CANCELLED],
@@ -22,6 +24,69 @@ export function isValidTransition(currentStatus: BookingStatus, targetStatus: Bo
   return allowed.includes(targetStatus);
 }
 
+/**
+ * DB-only transition for use inside an existing transaction. Sends no push, so no network
+ * call holds the transaction open; call notifyBookingStatus after commit.
+ */
+export async function applyBookingTransition(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+  targetStatus: BookingStatus,
+  actorUserId?: string,
+  reason?: string,
+  postTransitionTx?: (tx: Prisma.TransactionClient) => Promise<void>
+) {
+  if (typeof tx.$executeRaw === 'function') {
+    await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+  }
+
+  const booking = await tx.booking.findUnique({
+    where: { id: bookingId },
+    include: { customer: true }
+  });
+
+  if (!booking) {
+    throw new Error(`Booking with ID ${bookingId} not found`);
+  }
+
+  const currentStatus = booking.status;
+  if (currentStatus === targetStatus) {
+    return booking; // Already in target status
+  }
+
+  if (!isValidTransition(currentStatus, targetStatus)) {
+    throw new Error(`Illegal booking status transition from '${currentStatus}' to '${targetStatus}'`);
+  }
+
+  const updatedBooking = await tx.booking.update({
+    where: { id: bookingId },
+    data: {
+      status: targetStatus,
+      ...(reason ? { cancellationReason: reason } : {})
+    },
+    include: { customer: true }
+  });
+
+  // Create Audit Log Entry for transition
+  await tx.auditLog.create({
+    data: {
+      actorId: actorUserId || null,
+      action: 'BOOKING_STATUS_TRANSITION',
+      entityType: 'Booking',
+      entityId: bookingId,
+      oldState: { status: currentStatus },
+      newState: { status: targetStatus, reason: reason || null }
+    }
+  });
+
+  // Run atomic post-transition callback inside same database transaction
+  if (postTransitionTx) {
+    await postTransitionTx(tx);
+  }
+
+  return updatedBooking;
+}
+
 export async function transitionBookingStatus(
   prisma: PrismaClient | Prisma.TransactionClient,
   bookingId: string,
@@ -30,62 +95,28 @@ export async function transitionBookingStatus(
   reason?: string,
   postTransitionTx?: (tx: Prisma.TransactionClient) => Promise<void>
 ) {
-  const executeTransition = async (tx: Prisma.TransactionClient) => {
-    if (typeof tx.$executeRaw === 'function') {
-      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
-    }
+  const execute = (tx: Prisma.TransactionClient) =>
+    applyBookingTransition(tx, bookingId, targetStatus, actorUserId, reason, postTransitionTx);
 
-    const booking = await tx.booking.findUnique({
-      where: { id: bookingId },
-      include: { customer: true }
-    });
+  // Inside a caller's transaction the push must wait for commit: that caller notifies
+  if (!('$transaction' in prisma)) return execute(prisma);
 
-    if (!booking) {
-      throw new Error(`Booking with ID ${bookingId} not found`);
-    }
+  const result = await prisma.$transaction(execute);
+  const notified = notifyBookingStatus(prisma, result, bookingId, targetStatus, reason);
+  // A slow push provider must not hold up the request
+  if (isPushConfigured()) void notified;
+  else await notified;
+  return result;
+}
 
-    const currentStatus = booking.status;
-    if (currentStatus === targetStatus) {
-      return booking; // Already in target status
-    }
-
-    if (!isValidTransition(currentStatus, targetStatus)) {
-      throw new Error(`Illegal booking status transition from '${currentStatus}' to '${targetStatus}'`);
-    }
-
-    const updatedBooking = await tx.booking.update({
-      where: { id: bookingId },
-      data: {
-        status: targetStatus,
-        ...(reason ? { cancellationReason: reason } : {})
-      },
-      include: { customer: true }
-    });
-
-    // Create Audit Log Entry for transition
-    await tx.auditLog.create({
-      data: {
-        actorId: actorUserId || null,
-        action: 'BOOKING_STATUS_TRANSITION',
-        entityType: 'Booking',
-        entityId: bookingId,
-        oldState: { status: currentStatus },
-        newState: { status: targetStatus, reason: reason || null }
-      }
-    });
-
-    // Run atomic post-transition callback inside same database transaction
-    if (postTransitionTx) {
-      await postTransitionTx(tx);
-    }
-
-    return updatedBooking;
-  };
-
-  const result = '$transaction' in prisma
-    ? await prisma.$transaction(executeTransition)
-    : await executeTransition(prisma);
-
+/** Best-effort customer push for a lifecycle event; never throws. */
+export async function notifyBookingStatus(
+  prisma: PrismaClient | Prisma.TransactionClient,
+  result: { customer?: { userId: string } | null },
+  bookingId: string,
+  targetStatus: BookingStatus,
+  reason?: string
+): Promise<void> {
   // Push notification to customer on lifecycle events
   if (result.customer?.userId) {
     const customerUserId = result.customer.userId;
@@ -140,6 +171,4 @@ export async function transitionBookingStatus(
       }
     }
   }
-
-  return result;
 }

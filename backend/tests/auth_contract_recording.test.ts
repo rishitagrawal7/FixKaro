@@ -244,7 +244,7 @@ describe('Auth & Profile Contract Recording (Real app.inject)', () => {
 
     if (process.env.RECORD_AUTH_FIXTURES === '1' || !fs.existsSync(FIXTURE_PATH)) {
       fs.mkdirSync(path.dirname(FIXTURE_PATH), { recursive: true });
-      fs.writeFileSync(FIXTURE_PATH, JSON.stringify(recorded, null, 2) + '\n', 'utf8');
+      fs.writeFileSync(FIXTURE_PATH, JSON.stringify(recorded, (k, v) => (k === 'accessToken' || k === 'refreshToken' ? `test-${k}` : v), 2) + '\n', 'utf8');
     }
 
     const saved = JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8'));

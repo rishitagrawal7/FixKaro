@@ -8,16 +8,19 @@ import '../../profile/data/notification_repository.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
 import 'booking_summary_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class SelectScheduleScreen extends StatefulWidget {
   const SelectScheduleScreen({
     super.key,
     required this.service,
+    this.quantity = 1,
     required this.address,
     this.recipient = const BookingRecipient(),
   });
 
   final PopularService service;
+  final int quantity;
   final UserAddress address;
   final BookingRecipient recipient;
 
@@ -94,9 +97,9 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Custom time must be at least 2 hours from now. Please choose a later time.',
+              tr('select_schedule.custom_time_must_be_at'),
             ),
           ),
         );
@@ -181,7 +184,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select Date & Time'),
+        title: Text(tr('select_schedule.select_date_time')),
       ),
       body: SafeArea(
         child: Column(
@@ -219,7 +222,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                                               .titleLarge,
                                         ),
                                         Text(
-                                          'Duration: ${widget.service.duration}',
+                                          tr('select_schedule.duration', {'duration': widget.service.duration}),
                                           style: Theme.of(context)
                                               .textTheme
                                               .bodyMedium,
@@ -240,7 +243,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
-                                      'Booking for: ${widget.recipient.displaySummary}',
+                                      tr('select_schedule.booking_for', {'displaySummary': widget.recipient.displaySummary}),
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodyMedium
@@ -258,7 +261,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
 
                         // Date Selection Header
                         Text(
-                          'Choose Date',
+                          tr('select_schedule.choose_date'),
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const SizedBox(height: 12),
@@ -358,7 +361,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                'Choose Time Slot',
+                                tr('select_schedule.choose_time_slot'),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                             ),
@@ -366,7 +369,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'Flexible',
+                                  tr('select_schedule.flexible'),
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                                 Switch(
@@ -399,12 +402,12 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                               border: Border.all(color: FixKaroTheme.softFawn),
                             ),
                             child: Row(
-                              children: const [
+                              children: [
                                 Icon(Icons.schedule_rounded, color: FixKaroTheme.carbonBlack),
                                 SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    'Flexible Schedule: Technician will coordinate and visit anytime on your chosen date.',
+                                    tr('select_schedule.flexible_schedule_technician_will_coordinate'),
                                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                                   ),
                                 ),
@@ -412,8 +415,8 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                             ),
                           )
                         else if (validSlots.isEmpty)
-                          const FixKaroEmptyState(
-                            title: 'No slots left for today',
+                          FixKaroEmptyState(
+                            title: tr('select_schedule.no_slots_left_for_today'),
                             description: 'Please select a future date to view available time slots.',
                           )
                         else
@@ -508,33 +511,33 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Access & Entry Instructions (Optional)',
+                                tr('select_schedule.access_entry_instructions_optional'),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 8),
                               CheckboxListTile(
                                 contentPadding: EdgeInsets.zero,
                                 activeColor: FixKaroTheme.softFawn,
-                                title: const Text('Call before arriving'),
-                                subtitle: const Text('Technician will call 15 mins prior to arrival'),
+                                title: Text(tr('select_schedule.message_me_before_arriving')),
+                                subtitle: Text(tr('select_schedule.your_professional_will_send_a')),
                                 value: _callBeforeArriving,
                                 onChanged: (val) =>
                                     setState(() => _callBeforeArriving = val ?? false),
                               ),
                               TextField(
                                 controller: _gateController,
-                                decoration: const InputDecoration(
-                                  labelText: 'Gate / Security Instructions',
-                                  hintText: 'e.g. Passcode at gate, intercom #402',
+                                decoration: InputDecoration(
+                                  labelText: tr('select_schedule.gate_security_instructions'),
+                                  hintText: tr('select_schedule.e_g_passcode_at_gate'),
                                   prefixIcon: Icon(Icons.security_rounded, color: FixKaroTheme.softFawn),
                                 ),
                               ),
                               const SizedBox(height: 10),
                               TextField(
                                 controller: _houseNotesController,
-                                decoration: const InputDecoration(
-                                  labelText: 'Special House Notes',
-                                  hintText: 'e.g. Ring doorbell twice, pets on premise',
+                                decoration: InputDecoration(
+                                  labelText: tr('select_schedule.special_house_notes'),
+                                  hintText: tr('select_schedule.e_g_ring_doorbell_twice'),
                                   prefixIcon: Icon(Icons.notes_rounded, color: FixKaroTheme.softFawn),
                                 ),
                               ),
@@ -557,7 +560,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Service Address (${widget.address.title})',
+                                      tr('select_schedule.service_address', {'title': widget.address.title}),
                                       style: Theme.of(context)
                                           .textTheme
                                           .labelLarge,
@@ -633,6 +636,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                                   MaterialPageRoute(
                                     builder: (_) => BookingSummaryScreen(
                                       service: widget.service,
+                                      quantity: widget.quantity,
                                       address: widget.address,
                                       date: bookingDate,
                                       timeSlot: _selectedSlot!,
@@ -648,7 +652,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                               }
                             },
                       icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                      label: const Text('Proceed to Summary'),
+                      label: Text(tr('select_schedule.proceed_to_summary')),
                     ),
                   ),
                 ),

@@ -1,7 +1,9 @@
-import { PrismaClient, BookingStatus, VerificationStatus } from '@prisma/client';
-import { transitionBookingStatus } from './booking-state.service.js';
+import { isPushConfigured } from './push.service.js';
+import { CLEARED_JOB_CODES } from './service-otp.service.js';
+import { Prisma, PrismaClient, BookingStatus, VerificationStatus } from '@prisma/client';
+import { applyBookingTransition, notifyBookingStatus, transitionBookingStatus } from './booking-state.service.js';
 import { checkWorkerLocationEligibility } from './location-distance.service.js';
-import { sendFcmNotificationToWorker } from '../controllers/worker.controller.js';
+import { claimedJobIds, sendFcmNotificationToWorker } from '../controllers/worker.controller.js';
 
 export interface MatchedWorkerCandidate {
   id: string;
@@ -21,6 +23,51 @@ export interface DispatchResult {
   reason?: string;
   assignedWorker?: MatchedWorkerCandidate;
   booking?: any;
+}
+
+/** Booking fields the job-matching rule reads. */
+type MatchableBooking = {
+  address?: { pincode: string; latitude?: number | null; longitude?: number | null; [key: string]: any } | null;
+  bookingItems?: Array<{ serviceId?: string | null; service?: { title?: string | null; categoryId?: string | null; category?: { id?: string; name?: string | null; slug?: string | null } | null } | null }>;
+};
+
+/**
+ * Whether a worker may do this job: one of their skills matches a booked service (when they list any),
+ * and the address is in one of their service areas or close enough. Used for dispatch, the job list and accepting.
+ */
+export async function checkWorkerFitsBooking(
+  prisma: PrismaClient,
+  worker: { userId: string; selectedServices?: string[] | null },
+  booking: MatchableBooking
+): Promise<{ fits: boolean; distanceKm: number | null; reason?: 'SKILL_MISMATCH' | 'OUT_OF_AREA' }> {
+  const requiredCategories: string[] = [];
+  const requiredTitles: string[] = [];
+  const requiredServiceIds: string[] = [];
+  for (const item of booking.bookingItems ?? []) {
+    if (item.serviceId) requiredServiceIds.push(item.serviceId.toLowerCase());
+    if (item.service?.title) requiredTitles.push(item.service.title.toLowerCase());
+    if (item.service?.category?.name) requiredCategories.push(item.service.category.name.toLowerCase());
+    if (item.service?.category?.slug) requiredCategories.push(item.service.category.slug.toLowerCase());
+    // Skills are stored as category ids by the worker app
+    const categoryId = item.service?.categoryId ?? item.service?.category?.id;
+    if (categoryId) requiredServiceIds.push(categoryId.toLowerCase());
+  }
+
+  const skills = (worker.selectedServices ?? []).map((s) => s.toLowerCase());
+  if (skills.length > 0 && (requiredCategories.length > 0 || requiredTitles.length > 0)) {
+    const hasMatchingSkill = skills.some((skill) =>
+      requiredCategories.some((cat) => cat.includes(skill) || skill.includes(cat)) ||
+      requiredTitles.some((title) => title.includes(skill) || skill.includes(title)) ||
+      requiredServiceIds.some((sid) => sid === skill)
+    );
+    if (!hasMatchingSkill) return { fits: false, distanceKm: null, reason: 'SKILL_MISMATCH' };
+  }
+
+  if (!booking.address) return { fits: true, distanceKm: null };
+  const location = await checkWorkerLocationEligibility(prisma, worker.userId, booking.address as any);
+  return location.eligible
+    ? { fits: true, distanceKm: location.distanceKm }
+    : { fits: false, distanceKm: null, reason: 'OUT_OF_AREA' };
 }
 
 /**
@@ -50,20 +97,6 @@ export async function findEligibleWorkersForBooking(
     return [];
   }
 
-  // Extract required skills/categories from booking items
-  const requiredCategories: string[] = [];
-  const requiredTitles: string[] = [];
-  const requiredServiceIds: string[] = [];
-
-  if (booking.bookingItems) {
-    for (const item of booking.bookingItems) {
-      if (item.serviceId) requiredServiceIds.push(item.serviceId.toLowerCase());
-      if (item.service?.title) requiredTitles.push(item.service.title.toLowerCase());
-      if (item.service?.category?.name) requiredCategories.push(item.service.category.name.toLowerCase());
-      if (item.service?.category?.slug) requiredCategories.push(item.service.category.slug.toLowerCase());
-    }
-  }
-
   // 1. Query online, verified workers
   const onlineVerifiedWorkers = await prisma.workerProfile.findMany({
     where: {
@@ -90,9 +123,11 @@ export async function findEligibleWorkersForBooking(
   });
 
   // Find busy worker user IDs from audit logs of active bookings
+  // booking.workerId is authoritative; audit logs cover only bookings that lack it
   const busyWorkerUserIds = new Set<string>();
-  if (activeBookings.length > 0) {
-    const activeBookingIds = activeBookings.map(b => b.id);
+  const busyWorkerProfileIds = new Set(activeBookings.map(b => b.workerId).filter(Boolean));
+  const activeBookingIds = activeBookings.filter(b => !b.workerId).map(b => b.id);
+  if (activeBookingIds.length > 0) {
     const assignmentLogs = await prisma.auditLog.findMany({
       where: {
         entityId: { in: activeBookingIds },
@@ -115,33 +150,15 @@ export async function findEligibleWorkersForBooking(
 
   for (const worker of onlineVerifiedWorkers) {
     // Skip busy workers
-    if (busyWorkerUserIds.has(worker.userId)) {
+    if (busyWorkerUserIds.has(worker.userId) || busyWorkerProfileIds.has(worker.id)) {
       continue;
     }
 
-    // Check service compatibility if worker has selectedServices
-    if (worker.selectedServices && worker.selectedServices.length > 0 && (requiredCategories.length > 0 || requiredTitles.length > 0)) {
-      const workerSkills = worker.selectedServices.map(s => s.toLowerCase());
-      const hasMatchingSkill = workerSkills.some(skill =>
-        requiredCategories.some(cat => cat.includes(skill) || skill.includes(cat)) ||
-        requiredTitles.some(title => title.includes(skill) || skill.includes(title)) ||
-        requiredServiceIds.some(sid => sid === skill)
-      );
-
-      if (!hasMatchingSkill) {
-        continue;
-      }
+    const eligibility = await checkWorkerFitsBooking(prisma, worker, booking);
+    if (!eligibility.fits) {
+      continue;
     }
-
-    // Location & Service Area Eligibility Check
-    let distanceKm: number | null = null;
-    if (booking.address) {
-      const eligibility = await checkWorkerLocationEligibility(prisma, worker.userId, booking.address);
-      if (!eligibility.eligible) {
-        continue;
-      }
-      distanceKm = eligibility.distanceKm;
-    }
+    const distanceKm = eligibility.distanceKm;
 
     eligibleCandidates.push({
       id: worker.id,
@@ -247,6 +264,10 @@ export async function dispatchBookingToCandidate(
       topCandidate.userId,
       'SERVER_DISPATCH_ASSIGNMENT'
     );
+    await tx.booking.update({
+      where: { id: bookingId },
+      data: { workerId: topCandidate.id, ...CLEARED_JOB_CODES }
+    });
 
     await tx.auditLog.create({
       data: {
@@ -265,6 +286,7 @@ export async function dispatchBookingToCandidate(
     return {
       success: true,
       matched: true,
+      transitioned: assignedBooking,
       assignedWorker: topCandidate,
       booking: {
         id: assignedBooking.id,
@@ -275,6 +297,7 @@ export async function dispatchBookingToCandidate(
   });
 
   if (result.success && result.matched && result.assignedWorker && result.booking) {
+    if (result.transitioned) void notifyBookingStatus(prisma, result.transitioned, bookingId, BookingStatus.ASSIGNED);
     sendFcmNotificationToWorker(result.assignedWorker.userId, {
       title: 'New Service Job Assigned! 🛠️',
       body: `Booking #${result.booking.bookingReference} has been assigned to you. Tap to review.`,
@@ -287,6 +310,29 @@ export async function dispatchBookingToCandidate(
   }
 
   return result;
+}
+
+/** True when the booking's latest assignment is an automatic offer the worker has not accepted. */
+export async function isUnacceptedOffer(
+  db: PrismaClient | Prisma.TransactionClient,
+  bookingId: string
+): Promise<boolean> {
+  const lastAssignment = await db.auditLog.findFirst({
+    where: {
+      entityId: bookingId,
+      action: {
+        in: [
+          'WORKER_ACCEPTED_JOB',
+          'ADMIN_WORKER_ASSIGNED',
+          'ADMIN_WORKER_REASSIGNED',
+          'WORKER_DISPATCH_ASSIGNED',
+          'WORKER_REASSIGNED'
+        ]
+      }
+    },
+    orderBy: { createdAt: 'desc' }
+  });
+  return ['WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'].includes(lastAssignment?.action ?? '');
 }
 
 /**
@@ -340,16 +386,50 @@ export async function reassignBookingToNextCandidate(
   // Exclude previously attempted workers
   const nextCandidates = eligibleWorkers.filter(w => !attemptedWorkerUserIds.has(w.userId));
 
+  const runInTx = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
+    '$transaction' in prisma ? prisma.$transaction(fn) : fn(prisma as Prisma.TransactionClient);
+
+  // Locks the booking and returns false if it was claimed, moved or accepted while we searched
+  const lockAndCheckUnchanged = async (tx: Prisma.TransactionClient): Promise<boolean> => {
+    if (typeof tx.$executeRaw === 'function') {
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    }
+    const current = await tx.booking.findUnique({ where: { id: bookingId } });
+    if (!current || current.status !== booking.status || current.workerId !== booking.workerId) return false;
+    if (reassignmentReason === 'ASSIGNMENT_TIMEOUT' && current.status === BookingStatus.ASSIGNED) {
+      return isUnacceptedOffer(tx, bookingId);
+    }
+    return true;
+  };
+
   if (nextCandidates.length === 0) {
-    // If no more candidates, keep booking safely in ASSIGNING_WORKER state
+    // If no more candidates, release the booking back to the queue
     try {
-      await transitionBookingStatus(
-        prisma,
-        bookingId,
-        BookingStatus.ASSIGNING_WORKER,
-        undefined,
-        'Auto-reassignment: No additional eligible candidates available'
-      );
+      const released = await runInTx(async (tx) => {
+        if (booking.status !== BookingStatus.ASSIGNED || !(await lockAndCheckUnchanged(tx))) return null;
+        const updated = await applyBookingTransition(
+          tx,
+          bookingId,
+          BookingStatus.ASSIGNING_WORKER,
+          undefined,
+          'Auto-reassignment: No additional eligible candidates available'
+        );
+        await tx.booking.update({ where: { id: bookingId }, data: { workerId: null, ...CLEARED_JOB_CODES } });
+        // Records that the offer was taken back, so the earlier assignment record grants nothing
+        await tx.auditLog.create({
+          data: {
+            action: 'DISPATCH_OFFER_RELEASED',
+            entityType: 'Booking',
+            entityId: bookingId,
+            newState: { previousWorkerProfileId: booking.workerId ?? null, status: BookingStatus.ASSIGNING_WORKER }
+          }
+        });
+        return updated;
+      });
+      if (released) {
+        claimedJobIds.delete(bookingId);
+        await notifyBookingStatus(prisma, released, bookingId, BookingStatus.ASSIGNING_WORKER);
+      }
     } catch (_) {}
 
     return {
@@ -361,18 +441,23 @@ export async function reassignBookingToNextCandidate(
 
   const nextCandidate = nextCandidates[0];
 
-  const assignedBooking = await transitionBookingStatus(
-    prisma,
-    bookingId,
-    BookingStatus.ASSIGNED,
-    nextCandidate.userId,
-    `REASSIGNMENT_${reassignmentReason}`
-  );
+  // Status, worker and audit trail change together, so a job is never ASSIGNED to nobody
+  const assignedBooking = await runInTx(async (tx) => {
+    if (!(await lockAndCheckUnchanged(tx))) return null;
 
-  if ((prisma as any).auditLog) {
-    await prisma.auditLog.create({ data: {
+    const updated = await applyBookingTransition(
+      tx,
+      bookingId,
+      BookingStatus.ASSIGNED,
+      nextCandidate.userId,
+      `REASSIGNMENT_${reassignmentReason}`
+    );
+    await tx.booking.update({ where: { id: bookingId }, data: { workerId: nextCandidate.id, ...CLEARED_JOB_CODES } });
+    await tx.auditLog.create({
+      data: {
         action: 'WORKER_REASSIGNED',
         entityType: 'Booking',
+        entityId: bookingId,
         actorId: nextCandidate.userId || null,
         newState: {
           workerProfileId: nextCandidate.id,
@@ -380,8 +465,16 @@ export async function reassignBookingToNextCandidate(
           status: BookingStatus.ASSIGNED,
           reason: reassignmentReason
         }
-      } });
+      }
+    });
+    return updated;
+  });
+
+  if (!assignedBooking) {
+    return { success: false, matched: false, reason: 'BOOKING_STATE_CHANGED_CONCURRENTLY' };
   }
+
+  await notifyBookingStatus(prisma, assignedBooking, bookingId, BookingStatus.ASSIGNED);
 
   if (nextCandidate?.userId && assignedBooking) {
     sendFcmNotificationToWorker(nextCandidate.userId, {
@@ -405,4 +498,26 @@ export async function reassignBookingToNextCandidate(
       status: assignedBooking.status
     }
   };
+}
+
+/**
+ * Tells free, suitable workers that a confirmed booking is waiting to be claimed.
+ * Best effort: never throws and does nothing when push is off.
+ */
+export async function notifyEligibleWorkers(prisma: PrismaClient, bookingId: string): Promise<void> {
+  if (!isPushConfigured()) return;
+  try {
+    const workers = (await findEligibleWorkersForBooking(prisma, bookingId)).slice(0, 20);
+    await Promise.all(
+      workers.map((worker) =>
+        sendFcmNotificationToWorker(worker.userId, {
+          title: 'New job available',
+          body: 'A new job near you is waiting. Tap to view and accept.',
+          data: { type: 'NEW_TASK', bookingId }
+        })
+      )
+    );
+  } catch {
+    // A failed alert must not affect the booking
+  }
 }

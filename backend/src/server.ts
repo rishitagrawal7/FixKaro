@@ -53,6 +53,10 @@ async function start() {
     app.log.warn(warnMsg);
   }
 
+  if (env.NODE_ENV === 'production' && !(env.FIREBASE_PROJECT_ID && env.FIREBASE_CLIENT_EMAIL && env.FIREBASE_PRIVATE_KEY && env.FIREBASE_STORAGE_BUCKET)) {
+    app.log.error('FIREBASE_* is not fully set: push notifications and/or file uploads are OFF');
+  }
+
   // Connect Database
   try {
     await prisma.$connect();

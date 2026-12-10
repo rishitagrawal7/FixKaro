@@ -84,6 +84,7 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
       data: {
         userId: workerUser.id,
         fullName: 'Lifecycle Worker',
+        city: 'New Delhi',
         verificationStatus: 'PENDING',
         isOnline: false,
       },
@@ -179,11 +180,6 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
     expect(payRes.statusCode).toBe(200);
     expect(JSON.parse(payRes.body).data.status).toBe('CAPTURED');
 
-    // Generate authoritative OTPs for job start / completion
-    const otps = await generateAuthoritativeBookingOtps(prisma, testBookingId);
-    startJobOtp = otps.startJobOtp;
-    completionPin = otps.completionPin;
-
     // 7. Admin approves worker KYC
     const kycRes = await app.inject({
       method: 'PATCH',
@@ -209,6 +205,11 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
       headers: { authorization: `Bearer ${workerToken}` },
     });
     expect(acceptRes.statusCode).toBe(200);
+
+    // Generate authoritative OTPs for job start / completion (accepting a job issues fresh codes)
+    const otps = await generateAuthoritativeBookingOtps(prisma, testBookingId);
+    startJobOtp = otps.startJobOtp;
+    completionPin = otps.completionPin;
 
     // 10. En route -> 11. Start with OTP -> 12. Complete with PIN
     for (const step of [
@@ -249,6 +250,13 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
     expect(earnBody.data.summary.availableBalancePaise).toBeGreaterThan(0);
 
     // 16. Worker payout request
+    const methodRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/worker/payments/methods',
+      headers: { authorization: `Bearer ${workerToken}` },
+      payload: { type: 'UPI', details: `e2e${uniqueSuffix}@upi`, isDefault: true },
+    });
+    expect(methodRes.statusCode).toBe(201);
     const payoutAmountPaise = Math.min(25000, earnBody.data.summary.availableBalancePaise);
     const payoutReq = await app.inject({
       method: 'POST',
@@ -275,5 +283,6 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
       orderBy: { createdAt: 'desc' },
     });
     expect(audits.length).toBeGreaterThanOrEqual(1);
+    await prisma.workerPaymentMethod.deleteMany({ where: { details: `e2e${uniqueSuffix}@upi` } });
   });
 });

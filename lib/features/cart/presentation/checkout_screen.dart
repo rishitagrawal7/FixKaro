@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -14,6 +13,7 @@ import '../data/cart_repository.dart';
 import '../domain/cart_item.dart';
 import 'review_order_screen.dart';
 import '../../customer_web/presentation/views/customer_web_offers_modal.dart';
+import '../../../core/services/localization_service.dart';
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
   @override
@@ -24,7 +24,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final CartRepository _cartRepository = CartRepository.instance;
   final CouponRepository _couponRepository = CouponRepository.instance;
   UserAddress? _selectedAddress;
-  DateTime _selectedDate = DateTime.now();
+  DateTime _selectedDate = BookingRepository.instance.getAvailableDates().first;
   String _selectedTimeSlot = '09:00 AM - 11:00 AM';
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
   // Recipient state
@@ -164,51 +164,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       });
       return;
     }
-    // Security Check: If backend returns isValid=false, reject immediately.
-    // Offline / test fallback allowed ONLY in debug mode (!kReleaseMode) and ONLY on genuine network errors.
-    final msgLower = (result.message ?? '').toLowerCase();
-    final isGenuineNetworkError = msgLower.contains('network') || msgLower.contains('internet') || msgLower.contains('connection') || msgLower.contains('socketexception') || msgLower.contains('request failed') || msgLower.contains('unable to');
-    if (!kReleaseMode && isGenuineNetworkError) {
-      if (cleanCode == 'FIXKARO150') {
-        if (subtotal < 500) {
-          setState(() {
-            _couponMessage = 'FIXKARO150 requires a minimum order of ₹500';
-            _isCouponValid = false;
-            _appliedCouponCode = null;
-            _discountAmount = 0.0;
-          });
-          return;
-        }
-        setState(() {
-          _couponMessage = 'Coupon FIXKARO150 applied! Saved ₹150.';
-          _isCouponValid = true;
-          _appliedCouponCode = cleanCode;
-          _discountAmount = 150.0;
-        });
-        return;
-      } else if (cleanCode == 'FIXKARO50') {
-        setState(() {
-          _couponMessage = 'Coupon FIXKARO50 applied! Saved ₹50.';
-          _isCouponValid = true;
-          _appliedCouponCode = cleanCode;
-          _discountAmount = 50.0;
-        });
-        return;
-      } else if (cleanCode == 'WELCOME10') {
-        final discount = (subtotal * 0.10).clamp(0.0, 100.0);
-        setState(() {
-          _couponMessage = 'Welcome coupon applied! Saved ₹${discount.toStringAsFixed(0)}.';
-          _isCouponValid = true;
-          _appliedCouponCode = cleanCode;
-          _discountAmount = double.parse(discount.toStringAsFixed(2));
-        });
-        return;
-      }
-    }
-    // Authoritative Server Rejection OR Release Mode: Never apply hardcoded coupon discounts
-    if (!mounted) return;
     setState(() {
-      _couponMessage = (result.message != null && result.message!.isNotEmpty) ? result.message : 'Invalid or expired coupon code.';
+      _couponMessage = (result.message != null && result.message!.isNotEmpty) ? result.message : tr('checkout.invalid_or_expired_coupon_code');
       _isCouponValid = false;
       _appliedCouponCode = null;
       _discountAmount = 0.0;
@@ -227,16 +184,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Checkout'),
+        title: Text(tr('checkout.checkout')),
       ),
       body: SafeArea(
         child: ValueListenableBuilder<List<CartItem>>(
           valueListenable: _cartRepository.itemsNotifier,
           builder: (context, cartItems, _) {
             if (cartItems.isEmpty) {
-              return const Center(
+              return Center(
                 child: FixKaroEmptyState(
-                  title: 'Your cart is empty',
+                  title: tr('checkout.your_cart_is_empty'),
                   description: 'Add services to your cart before proceeding to checkout.',
                 ),
               );
@@ -258,7 +215,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           children: [
                             // Header Section
                             Text(
-                              'Review Selected Services (${cartItems.length})',
+                              tr('checkout.review_selected_services', {'cartItems': cartItems.length}),
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 8),
@@ -304,7 +261,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                   color: FixKaroTheme.softFawn,
                                                 ),
                                                 FixKaroStatusBadge(
-                                                  label: 'Qty: ${item.quantity}',
+                                                  label: tr('checkout.qty', {'quantity': item.quantity}),
                                                   color: FixKaroTheme.mutedText,
                                                 ),
                                                 if (item.estimatedDuration.isNotEmpty)
@@ -321,7 +278,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.end,
                                         children: [
                                           Text(
-                                            '₹${item.itemTotal.toStringAsFixed(2)}',
+                                            tr('checkout.fmt_amount_itemtotal', {'itemTotal': item.itemTotal.toStringAsFixed(2)}),
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleMedium
@@ -356,7 +313,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          'Service Address',
+                                          tr('checkout.service_address'),
                                           style: Theme.of(context)
                                               .textTheme
                                               .titleLarge,
@@ -375,7 +332,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           }
                                         },
                                         icon: const Icon(Icons.add_rounded, size: 16),
-                                        label: const Text('Add New'),
+                                        label: Text(tr('checkout.add_new')),
                                       ),
                                     ],
                                   ),
@@ -399,12 +356,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                   size: 32, color: FixKaroTheme.mutedText),
                                               const SizedBox(height: 8),
                                               Text(
-                                                'No saved addresses found',
+                                                tr('checkout.no_saved_addresses_found'),
                                                 style: Theme.of(context).textTheme.titleMedium,
                                               ),
                                               const SizedBox(height: 4),
                                               Text(
-                                                'Please add a service delivery address to proceed.',
+                                                tr('checkout.please_add_a_service_delivery'),
                                                 style: Theme.of(context).textTheme.bodySmall,
                                                 textAlign: TextAlign.center,
                                               ),
@@ -421,7 +378,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                   }
                                                 },
                                                 icon: const Icon(Icons.add_rounded, size: 16),
-                                                label: const Text('Add Address'),
+                                                label: Text(tr('checkout.add_address')),
                                               ),
                                             ],
                                           ),
@@ -510,7 +467,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                                             4),
                                                                   ),
                                                                   child: Text(
-                                                                    'Default',
+                                                                    tr('checkout.default'),
                                                                     style: Theme.of(context)
                                                                         .textTheme
                                                                         .labelSmall
@@ -578,7 +535,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                           if (addr.landmark != null &&
                                                               addr.landmark!.isNotEmpty)
                                                             Text(
-                                                              'Landmark: ${addr.landmark}',
+                                                              tr('checkout.landmark', {'landmark': addr.landmark}),
                                                               style: Theme.of(context)
                                                                   .textTheme
                                                                   .bodySmall
@@ -635,7 +592,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                               icon: const Icon(
                                                                   Icons.edit_outlined,
                                                                   size: 14),
-                                                              label: const Text('Edit',
+                                                              label: Text(tr('checkout.edit'),
                                                                   style: TextStyle(
                                                                       fontSize: 12)),
                                                             ),
@@ -656,7 +613,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   if (_selectedAddress != null) ...[ 
                                     const SizedBox(height: 8),
                                     if (_isCheckingServiceability)
-                                      const Row(
+                                      Row(
                                         children: [
                                           SizedBox(
                                             width: 14,
@@ -665,7 +622,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                 strokeWidth: 2),
                                           ),
                                           SizedBox(width: 8),
-                                          Text('Checking service availability…'),
+                                          Text(tr('checkout.checking_service_availability')),
                                         ],
                                       )
                                     else if (_serviceabilityMessage != null)
@@ -750,20 +707,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Booking For',
+                                    tr('checkout.booking_for'),
                                     style: Theme.of(context).textTheme.titleLarge,
                                   ),
                                   const SizedBox(height: 8),
                                   SegmentedButton<bool>(
-                                    segments: const [
+                                    segments: [
                                       ButtonSegment(
                                         value: true,
-                                        label: Text('Myself'),
+                                        label: Text(tr('checkout.myself')),
                                         icon: Icon(Icons.person_rounded),
                                       ),
                                       ButtonSegment(
                                         value: false,
-                                        label: Text('Someone Else'),
+                                        label: Text(tr('checkout.someone_else')),
                                         icon: Icon(Icons.people_alt_rounded),
                                       ),
                                     ],
@@ -778,9 +735,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     const SizedBox(height: 12),
                                     TextField(
                                       controller: _recipientNameController,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Recipient Name *',
-                                        hintText: 'e.g. Priya Sharma',
+                                      decoration: InputDecoration(
+                                        labelText: tr('checkout.recipient_name'),
+                                        hintText: tr('checkout.e_g_priya_sharma'),
                                         prefixIcon: Icon(Icons.person_outline),
                                       ),
                                     ),
@@ -800,7 +757,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         }
                                       },
                                       decoration: InputDecoration(
-                                        labelText: 'Recipient Mobile Number *',
+                                        labelText: tr('checkout.recipient_mobile_number'),
                                         hintText: '98765 00000',
                                         prefixText: '+91 ',
                                         prefixIcon: const Icon(Icons.phone_outlined),
@@ -810,8 +767,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     const SizedBox(height: 10),
                                     DropdownButtonFormField<String>(
                                       initialValue: _relationship,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Relationship',
+                                      decoration: InputDecoration(
+                                        labelText: tr('checkout.relationship'),
                                         prefixIcon: Icon(Icons.people_outline),
                                       ),
                                       items: _relationshipOptions.map((rel) {
@@ -837,8 +794,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                       TextField(
                                         controller: _customRelationshipController,
                                         decoration: InputDecoration(
-                                          labelText: 'Specify Relationship *',
-                                          hintText: 'e.g. Brother, Sister, Colleague',
+                                          labelText: tr('checkout.specify_relationship'),
+                                          hintText: tr('checkout.e_g_brother_sister_colleague'),
                                           prefixIcon: const Icon(Icons.edit_outlined),
                                           errorText: _customRelationshipError,
                                         ),
@@ -861,12 +818,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Preferred Date & Time',
+                                    tr('checkout.preferred_date_time'),
                                     style: Theme.of(context).textTheme.titleLarge,
                                   ),
                                   const SizedBox(height: 12),
                                   Text(
-                                    'Select Date:',
+                                    tr('checkout.select_date'),
                                     style: Theme.of(context).textTheme.labelLarge,
                                   ),
                                   const SizedBox(height: 6),
@@ -897,7 +854,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           padding: const EdgeInsets.only(right: 8),
                                           child: ChoiceChip(
                                             label: Text(
-                                                '${d.day} ${months[d.month - 1]}'),
+                                                tr('checkout.fmt_day_months', {'day': d.day, 'months': months[d.month - 1]})),
                                             selected: isSelected,
                                             selectedColor: FixKaroTheme.softFawn,
                                             labelStyle: TextStyle(
@@ -920,7 +877,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          'Select Time Slot:',
+                                          tr('checkout.select_time_slot'),
                                           style: Theme.of(context).textTheme.labelLarge,
                                         ),
                                       ),
@@ -948,9 +905,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                               ScaffoldMessenger.of(this.context)
                                                 ..hideCurrentSnackBar()
                                                 ..showSnackBar(
-                                                  const SnackBar(
+                                                  SnackBar(
                                                     content: Text(
-                                                      'Custom time must be at least 2 hours from now. Please choose a later time.',
+                                                      tr('checkout.custom_time_must_be_at'),
                                                     ),
                                                   ),
                                                 );
@@ -963,7 +920,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           }
                                         },
                                         icon: const Icon(Icons.access_time_rounded, size: 16),
-                                        label: const Text('Custom Time'),
+                                        label: Text(tr('checkout.custom_time')),
                                       ),
                                     ],
                                   ),
@@ -973,7 +930,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         ? _selectedTimeSlot
                                         : null,
                                     decoration: InputDecoration(
-                                      labelText: 'Time Slot',
+                                      labelText: tr('checkout.time_slot'),
                                       hintText: _selectedTimeSlot.startsWith('Custom Slot')
                                           ? _selectedTimeSlot
                                           : 'Select slot',
@@ -995,7 +952,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     const SizedBox(height: 8),
                                     Chip(
                                       avatar: const Icon(Icons.star_rounded, size: 16, color: FixKaroTheme.softFawn),
-                                      label: Text('Requested Custom Time: ${_selectedTimeSlot.replaceAll('Custom Slot (', '').replaceAll(')', '')}'),
+                                      label: Text(tr('checkout.requested_custom_time', {'replaceAll': _selectedTimeSlot.replaceAll('Custom Slot (', '').replaceAll(')', '')})),
                                       onDeleted: () {
                                         setState(() {
                                           _selectedTimeSlot = _bookingRepository.getAvailableTimeSlots().first;
@@ -1014,19 +971,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Special Instructions & Access Notes',
+                                    tr('checkout.special_instructions_access_notes'),
                                     style: Theme.of(context).textTheme.titleLarge,
                                   ),
                                   const SizedBox(height: 8),
                                   CheckboxListTile(
-                                    title: const Text('Call before arriving'),
+                                    title: Text(tr('checkout.message_me_before_arriving')),
                                     value: _callBeforeArriving,
                                     onChanged: (val) => setState(
                                       () => _callBeforeArriving = val ?? false,
                                     ),
                                   ),
                                   CheckboxListTile(
-                                    title: const Text('Flexible timing (+/- 1 hr)'),
+                                    title: Text(tr('checkout.flexible_timing_1_hr')),
                                     value: _isFlexibleTiming,
                                     onChanged: (val) => setState(
                                       () => _isFlexibleTiming = val ?? false,
@@ -1035,17 +992,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   const SizedBox(height: 8),
                                   TextField(
                                     controller: _gateInstructionsController,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Gate / Security Code',
-                                      hintText: 'e.g. Code 4920 or tell guard Flat 402',
+                                    decoration: InputDecoration(
+                                      labelText: tr('checkout.gate_security_code'),
+                                      hintText: tr('checkout.e_g_code_4920_or'),
                                     ),
                                   ),
                                   const SizedBox(height: 10),
                                   TextField(
                                     controller: _houseNotesController,
-                                    decoration: const InputDecoration(
-                                      labelText: 'House / Service Notes',
-                                      hintText: 'e.g. Ring bell twice, beware of dog',
+                                    decoration: InputDecoration(
+                                      labelText: tr('checkout.house_service_notes'),
+                                      hintText: tr('checkout.e_g_ring_bell_twice'),
                                     ),
                                   ),
                                 ],
@@ -1058,11 +1015,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
                                     children: [
                                       Text(
-                                        'Apply Coupon',
+                                        tr('checkout.apply_coupon'),
                                         style: Theme.of(context).textTheme.titleLarge,
                                       ),
                                       TextButton.icon(
@@ -1076,7 +1034,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           );
                                         },
                                         icon: const Icon(Icons.local_offer_outlined, size: 16),
-                                        label: const Text('View Offers'),
+                                        label: Text(tr('checkout.view_offers')),
                                         style: TextButton.styleFrom(
                                           foregroundColor: FixKaroTheme.softFawn,
                                           visualDensity: VisualDensity.compact,
@@ -1092,16 +1050,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           controller: _couponCodeController,
                                           textCapitalization:
                                               TextCapitalization.characters,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Coupon Code',
-                                            hintText: 'e.g. FIXKARO50, WELCOME10',
+                                          decoration: InputDecoration(
+                                            labelText: tr('checkout.coupon_code'),
+                                            hintText: tr('checkout.coupon_code_2'),
                                           ),
                                         ),
                                       ),
                                       const SizedBox(width: 8),
                                       ElevatedButton(
                                         onPressed: _applyCoupon,
-                                        child: const Text('Apply'),
+                                        child: Text(tr('checkout.apply')),
                                       ),
                                     ],
                                   ),
@@ -1133,7 +1091,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         if (_isCouponValid)
                                           TextButton(
                                             onPressed: _removeCoupon,
-                                            child: const Text('Remove'),
+                                            child: Text(tr('checkout.remove')),
                                           ),
                                       ],
                                     ),
@@ -1161,13 +1119,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        'Taxes & Fees Breakdown',
+                                        tr('checkout.taxes_fees_breakdown'),
                                         style: Theme.of(context).textTheme.titleLarge,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                     Text(
-                                      '₹${pricing.totalAmount.toStringAsFixed(2)}',
+                                      tr('checkout.fmt_amount_totalamount', {'totalAmount': pricing.totalAmount.toStringAsFixed(2)}),
                                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                                             fontWeight: FontWeight.bold,
                                             color: FixKaroTheme.carbonBlack,
@@ -1184,12 +1142,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           children: [
                                             Expanded(
                                               child: Text(
-                                                'Item Subtotal (${_cartRepository.totalItemCount} items)',
+                                                tr('checkout.item_subtotal_items', {'totalItemCount': _cartRepository.totalItemCount}),
                                                 style: Theme.of(context).textTheme.bodyMedium,
                                               ),
                                             ),
                                             Text(
-                                              '₹${pricing.basePrice.toStringAsFixed(2)}',
+                                              tr('checkout.fmt_amount_baseprice', {'basePrice': pricing.basePrice.toStringAsFixed(2)}),
                                               style: Theme.of(context).textTheme.bodyMedium,
                                             ),
                                           ],
@@ -1199,27 +1157,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           children: [
                                             Expanded(
                                               child: Text(
-                                                'Service / Platform Fee',
+                                                tr('checkout.taxes_gst_18'),
                                                 style: Theme.of(context).textTheme.bodyMedium,
                                               ),
                                             ),
                                             Text(
-                                              '₹${pricing.serviceFee.toStringAsFixed(2)}',
-                                              style: Theme.of(context).textTheme.bodyMedium,
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                'Taxes (5% GST)',
-                                                style: Theme.of(context).textTheme.bodyMedium,
-                                              ),
-                                            ),
-                                            Text(
-                                              '₹${pricing.tax.toStringAsFixed(2)}',
+                                              tr('checkout.fmt_amount_tax', {'tax': pricing.tax.toStringAsFixed(2)}),
                                               style: Theme.of(context).textTheme.bodyMedium,
                                             ),
                                           ],
@@ -1230,7 +1173,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                             children: [
                                               Expanded(
                                                 child: Text(
-                                                  'Coupon Discount ($_appliedCouponCode)',
+                                                  tr('checkout.coupon_discount', {'_appliedCouponCode': _appliedCouponCode}),
                                                   style: Theme.of(context)
                                                       .textTheme
                                                       .bodyMedium
@@ -1240,7 +1183,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                 ),
                                               ),
                                               Text(
-                                                '-₹${_discountAmount.toStringAsFixed(2)}',
+                                                tr('checkout.fmt_amount_discountamount', {'_discountAmount': _discountAmount.toStringAsFixed(2)}),
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .bodyMedium
@@ -1257,7 +1200,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           children: [
                                             Expanded(
                                               child: Text(
-                                                'Final Payable Amount',
+                                                tr('checkout.final_payable_amount'),
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .titleLarge
@@ -1268,7 +1211,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                               ),
                                             ),
                                             Text(
-                                              '₹${pricing.totalAmount.toStringAsFixed(2)}',
+                                              tr('checkout.fmt_amount_totalamount', {'totalAmount': pricing.totalAmount.toStringAsFixed(2)}),
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .headlineMedium
@@ -1317,7 +1260,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(
-                                        'Service not available at selected address.',
+                                        tr('checkout.service_not_available_at_selected'),
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall
@@ -1338,8 +1281,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     : () {
                             if (_selectedAddress == null) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Please select a service address.'),
+                                SnackBar(
+                                  content: Text(tr('checkout.please_select_a_service_address')),
                                 ),
                               );
                               return;
@@ -1351,8 +1294,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               final phone = _recipientPhoneController.text.trim();
                               if (name.isEmpty) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Please enter recipient name.'),
+                                  SnackBar(
+                                    content: Text(tr('checkout.please_enter_recipient_name')),
                                   ),
                                 );
                                 return;

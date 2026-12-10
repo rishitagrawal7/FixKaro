@@ -56,7 +56,7 @@ void main() {
     expect(find.text('Invoice & Checkout'), findsOneWidget);
     expect(find.text('Cost Breakdown'), findsOneWidget);
     expect(find.text('Select Payment Method'), findsOneWidget);
-    expect(find.text('Scan & Pay with UPI QR (Desktop)'), findsOneWidget);
+    expect(find.text('Scan & Pay with UPI QR (Desktop)'), findsNothing);
     expect(tester.takeException(), isNull);
 
     tester.view.resetPhysicalSize();
@@ -125,7 +125,7 @@ void main() {
     expect(find.text('Payment Receipt'), findsOneWidget);
     expect(find.text('PAID'), findsOneWidget);
     expect(find.text('Back to My Bookings'), findsOneWidget);
-    expect(find.text('Download / View Tax Invoice'), findsOneWidget);
+    expect(find.text('View receipt'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     tester.view.resetPhysicalSize();

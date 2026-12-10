@@ -152,5 +152,14 @@ describe('DEV_SKIP_OTP guard & behavior', () => {
     process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/fixkaro_prod?schema=public';
     const { getEnv: getEnvOtherDb } = await import('../src/config/env.js');
     expect(() => getEnvOtherDb()).toThrow(/SAFETY GUARD/i);
+
+    // The live database is refused too
+    vi.resetModules();
+    process.env.NODE_ENV = 'development';
+    process.env.CI = 'false';
+    process.env.DEV_SKIP_OTP = 'true';
+    process.env.DATABASE_URL = 'postgresql://postgres:test@localhost:5432/fixkaro?schema=public';
+    const { getEnv: getEnvWrongDb } = await import('../src/config/env.js');
+    expect(() => getEnvWrongDb()).toThrow(/SAFETY GUARD/i);
   });
 });

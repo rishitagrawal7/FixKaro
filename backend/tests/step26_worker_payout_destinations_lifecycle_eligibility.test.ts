@@ -32,7 +32,7 @@ class Step26MockPrisma {
   financialLedger = {
     findMany: async ({ where }: any) => this.financialLedgers.filter(l => {
       if (where.actorId && l.actorId !== where.actorId) return false;
-      if (where.accountType && l.accountType !== where.accountType) return false;
+      if (where.accountType?.in && !where.accountType.in.includes(l.accountType)) return false;
       if (where.entryType && l.entryType !== where.entryType) return false;
       return true;
     }),
@@ -78,7 +78,7 @@ beforeAll(async () => {
     id: uuid("led-1"),
     actorId: verifiedWorkerUserId,
     entryType: "CREDIT",
-    accountType: "WORKER_PAYOUT",
+    accountType: "WORKER_EARNING",
     amountPaise: BigInt(100000),
     referenceType: "BOOKING_COMPLETION",
     createdAt: new Date()

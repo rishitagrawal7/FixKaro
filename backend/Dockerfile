@@ -6,7 +6,7 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 
 # Install dependencies required for Prisma & Native Compilation
-RUN apk add --no-libc --no-cache openssl
+RUN apk add --no-cache openssl
 
 # Install dependencies
 COPY package*.json ./
@@ -36,10 +36,14 @@ COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
+# For admin commands such as: docker exec -it fixkaro_backend_prod npm run admin:set-password
+COPY --from=builder /app/scripts ./scripts
+COPY --from=builder /app/src ./src
 
 # Copy startup script
 COPY deployment/entrypoint.sh ./entrypoint.sh
-RUN chmod +x entrypoint.sh
+# Windows checkouts can add CRs, which break the script
+RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh
 
 USER fastify
 

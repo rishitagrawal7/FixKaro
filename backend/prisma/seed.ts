@@ -1,8 +1,12 @@
 import { PrismaClient } from '@prisma/client';
+import { assertSafeLocalDevEnvironment } from '../src/utils/dev-db-guard.js';
 
 const prisma = new PrismaClient();
 
 async function main() {
+  assertSafeLocalDevEnvironment({
+    allowedDbNames: ['fixkaro_test_b', 'fixkaro_test', 'fixkaro_ci'],
+  });
   console.log('Seeding FixKaro development data...');
 
   // 1. Service Categories with deterministic UUIDs

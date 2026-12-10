@@ -1,14 +1,27 @@
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/app_config_service.dart';
+
 class SupportConfig {
   SupportConfig._();
 
-  static const String supportPhone = String.fromEnvironment('SUPPORT_PHONE', defaultValue: '+9118003495276');
-  static const String supportPhoneDisplay = String.fromEnvironment('SUPPORT_PHONE_DISPLAY', defaultValue: '1800-349-5276');
-  static const String supportWhatsapp = String.fromEnvironment('SUPPORT_WHATSAPP', defaultValue: '+919876543210');
-  static const String supportWhatsappDisplay = String.fromEnvironment('SUPPORT_WHATSAPP_DISPLAY', defaultValue: '+91 98765 43210');
-  static const String supportEmail = String.fromEnvironment('SUPPORT_EMAIL', defaultValue: 'support@fixkaro.in');
+  static const String _phone = String.fromEnvironment('SUPPORT_PHONE');
+  static const String _whatsapp = String.fromEnvironment('SUPPORT_WHATSAPP');
+  static const String _email = String.fromEnvironment('SUPPORT_EMAIL', defaultValue: 'support@fixkaro.in');
+
+  /// What admin has published, else what the app was built with. Empty hides the contact.
+  static String _published(String key, String fallback) {
+    final support = AppConfigService.instance.currentConfig?['support'];
+    final value = support is Map ? support[key]?.toString().trim() ?? '' : '';
+    return value.isEmpty ? fallback : value;
+  }
+
+  static String get supportPhone => _published('phone', _phone);
+  static String get supportPhoneDisplay => supportPhone;
+  static String get supportWhatsapp => _published('whatsapp', _whatsapp);
+  static String get supportWhatsappDisplay => supportWhatsapp;
+  static String get supportEmail => _published('email', _email);
   static const String supportHours = String.fromEnvironment('SUPPORT_HOURS', defaultValue: '8:00 AM – 9:00 PM IST (Mon-Sun)');
   static const bool is24x7 = bool.fromEnvironment('SUPPORT_24X7', defaultValue: false);
 }

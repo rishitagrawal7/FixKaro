@@ -228,7 +228,7 @@ void main() {
       final services = await homeRepo.fetchServicesFromApi(categoryId: 'cat-plumbing', apiClient: apiClient);
       expect(services.length, equals(1));
       expect(services.first.name, equals('Tap Leaking Fix'));
-      expect(services.first.price, equals('Starting ₹299.0'));
+      expect(services.first.price, equals('₹299'));
     });
 
     test('HomeRepository checks service area pincode availability', () async {
@@ -441,7 +441,7 @@ void main() {
       expect(services.length, equals(1));
       expect(services.first.name, equals('Minimal Service'));
       expect(services.first.description, equals(''));
-      expect(services.first.price, equals('Starting ₹0'));
+      expect(services.first.price, equals('₹0'));
     });
 
     test('PaymentRepository refreshes authoritative booking status from backend after payment flow', () async {
