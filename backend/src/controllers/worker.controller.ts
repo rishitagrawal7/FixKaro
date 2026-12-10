@@ -12,6 +12,7 @@ import { recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { verifyWorkerStartJobOtp, verifyWorkerCompletionPin } from '../services/service-otp.service.js';
 import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
+import { shouldSkipOtpForDemoPhone } from '../utils/dev-skip-otp.util.js';
 import { dispatchSosWithRetry } from '../services/sos-alert.service.js';
 
 let prismaClient: PrismaClient | null = null;
@@ -264,79 +265,81 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
     });
   }
 
-  const otpRecord = await prisma.otpVerification.findFirst({
-    where: {
-      phone,
-      isUsed: false,
-      expiresAt: { gt: new Date() }
-    },
-    orderBy: { createdAt: 'desc' }
-  });
-
-  if (!otpRecord) {
-    return reply.status(400).send({
-      success: false,
-      error: {
-        code: 'OTP_EXPIRED_OR_INVALID',
-        message: 'OTP has expired or is invalid. Please request a new OTP.',
-        requestId: request.id
-      }
+  if (!shouldSkipOtpForDemoPhone(env, phone)) {
+    const otpRecord = await prisma.otpVerification.findFirst({
+      where: {
+        phone,
+        isUsed: false,
+        expiresAt: { gt: new Date() }
+      },
+      orderBy: { createdAt: 'desc' }
     });
-  }
 
-  if (otpRecord.attempts >= env.MAX_OTP_ATTEMPTS) {
-    await prisma.otpVerification.update({
-      where: { id: otpRecord.id },
+    if (!otpRecord) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'OTP_EXPIRED_OR_INVALID',
+          message: 'OTP has expired or is invalid. Please request a new OTP.',
+          requestId: request.id
+        }
+      });
+    }
+
+    if (otpRecord.attempts >= env.MAX_OTP_ATTEMPTS) {
+      await prisma.otpVerification.update({
+        where: { id: otpRecord.id },
+        data: { isUsed: true }
+      });
+
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'MAX_ATTEMPTS_EXCEEDED',
+          message: 'Maximum invalid OTP attempts reached. Please request a new OTP.',
+          requestId: request.id
+        }
+      });
+    }
+
+    const providedOtpHash = hashValue(otp);
+    if (!constantTimeCompare(providedOtpHash, otpRecord.otpHash)) {
+      const updatedAttempts = otpRecord.attempts + 1;
+      await prisma.otpVerification.update({
+        where: { id: otpRecord.id },
+        data: {
+          attempts: updatedAttempts,
+          isUsed: updatedAttempts >= env.MAX_OTP_ATTEMPTS
+        }
+      });
+
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: updatedAttempts >= env.MAX_OTP_ATTEMPTS ? 'MAX_ATTEMPTS_EXCEEDED' : 'INVALID_OTP',
+          message: updatedAttempts >= env.MAX_OTP_ATTEMPTS
+            ? 'Maximum invalid OTP attempts reached. Please request a new OTP.'
+            : 'Incorrect OTP. Please check and try again.',
+          requestId: request.id
+        }
+      });
+    }
+
+    const markResult = await prisma.otpVerification.updateMany({
+      where: { id: otpRecord.id, isUsed: false },
       data: { isUsed: true }
     });
 
-    return reply.status(400).send({
-      success: false,
-      error: {
-        code: 'MAX_ATTEMPTS_EXCEEDED',
-        message: 'Maximum invalid OTP attempts reached. Please request a new OTP.',
-        requestId: request.id
-      }
-    });
-  }
-
-  const providedOtpHash = hashValue(otp);
-  if (!constantTimeCompare(providedOtpHash, otpRecord.otpHash)) {
-    const updatedAttempts = otpRecord.attempts + 1;
-    await prisma.otpVerification.update({
-      where: { id: otpRecord.id },
-      data: {
-        attempts: updatedAttempts,
-        isUsed: updatedAttempts >= env.MAX_OTP_ATTEMPTS
-      }
-    });
-
-    return reply.status(400).send({
-      success: false,
-      error: {
-        code: updatedAttempts >= env.MAX_OTP_ATTEMPTS ? 'MAX_ATTEMPTS_EXCEEDED' : 'INVALID_OTP',
-        message: updatedAttempts >= env.MAX_OTP_ATTEMPTS
-          ? 'Maximum invalid OTP attempts reached. Please request a new OTP.'
-          : 'Incorrect OTP. Please check and try again.',
-        requestId: request.id
-      }
-    });
-  }
-
-  const markResult = await prisma.otpVerification.updateMany({
-    where: { id: otpRecord.id, isUsed: false },
-    data: { isUsed: true }
-  });
-
-  if (markResult.count === 0) {
-    return reply.status(400).send({
-      success: false,
-      error: {
-        code: 'OTP_ALREADY_USED',
-        message: 'This OTP has already been verified.',
-        requestId: request.id
-      }
-    });
+    if (markResult.count === 0) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'OTP_ALREADY_USED',
+          message: 'This OTP has already been verified.',
+          requestId: request.id
+        }
+      });
+    }
   }
 
   let user = await prisma.user.findUnique({
@@ -1820,6 +1823,7 @@ export async function getActiveJobHandler(request: FastifyRequest, reply: Fastif
         ]
       }
     },
+    orderBy: { updatedAt: 'desc' },
     include: {
       address: true,
       bookingItems: {
@@ -3763,21 +3767,46 @@ export async function createWorkerJobExpenseHandler(request: FastifyRequest, rep
     });
   }
 
-  // Ensure worker is assigned to this booking
-  let isAssigned = booking.assignedWorkerId === workerUserId;
-  if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
+async function isWorkerAssignedToBooking(
+  prisma: any,
+  booking: any,
+  workerUserId: string
+): Promise<boolean> {
+  if (booking.assignedWorkerId === workerUserId) return true;
+  if (booking.workerId && typeof prisma.workerProfile?.findUnique === 'function') {
+    const profile = await prisma.workerProfile.findUnique({
+      where: { userId: workerUserId },
+      select: { id: true }
+    });
+    if (profile && booking.workerId === profile.id) return true;
+  }
+  if (typeof prisma.auditLog?.findFirst === 'function') {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
-        entityId: jobId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+        entityId: booking.id,
+        action: {
+          in: [
+            'WORKER_ACCEPTED_JOB',
+            'ADMIN_WORKER_ASSIGNED',
+            'WORKER_DISPATCH_ASSIGNED',
+            'WORKER_REASSIGNED'
+          ]
+        }
       },
       orderBy: { createdAt: 'desc' }
     });
     if (assignmentLog) {
       const newState = assignmentLog.newState as any;
-      isAssigned = assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId;
+      if (assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId) {
+        return true;
+      }
     }
   }
+  return false;
+}
+
+  // Ensure worker is assigned to this booking
+  const isAssigned = await isWorkerAssignedToBooking(prisma, booking, workerUserId);
 
   if (!isAssigned) {
     return reply.status(403).send({
@@ -3885,21 +3914,46 @@ export async function getWorkerJobChecklistHandler(request: FastifyRequest, repl
     });
   }
 
-  // Ensure worker is assigned to this booking
-  let isAssigned = booking.assignedWorkerId === workerUserId;
-  if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
+async function isWorkerAssignedToBooking(
+  prisma: any,
+  booking: any,
+  workerUserId: string
+): Promise<boolean> {
+  if (booking.assignedWorkerId === workerUserId) return true;
+  if (booking.workerId && typeof prisma.workerProfile?.findUnique === 'function') {
+    const profile = await prisma.workerProfile.findUnique({
+      where: { userId: workerUserId },
+      select: { id: true }
+    });
+    if (profile && booking.workerId === profile.id) return true;
+  }
+  if (typeof prisma.auditLog?.findFirst === 'function') {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
-        entityId: jobId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+        entityId: booking.id,
+        action: {
+          in: [
+            'WORKER_ACCEPTED_JOB',
+            'ADMIN_WORKER_ASSIGNED',
+            'WORKER_DISPATCH_ASSIGNED',
+            'WORKER_REASSIGNED'
+          ]
+        }
       },
       orderBy: { createdAt: 'desc' }
     });
     if (assignmentLog) {
       const newState = assignmentLog.newState as any;
-      isAssigned = assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId;
+      if (assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId) {
+        return true;
+      }
     }
   }
+  return false;
+}
+
+  // Ensure worker is assigned to this booking
+  const isAssigned = await isWorkerAssignedToBooking(prisma, booking, workerUserId);
 
   if (!isAssigned) {
     return reply.status(403).send({
@@ -3959,21 +4013,46 @@ export async function updateWorkerJobChecklistItemHandler(request: FastifyReques
     });
   }
 
-  // Ensure worker is assigned to this booking
-  let isAssigned = booking.assignedWorkerId === workerUserId;
-  if (!isAssigned && typeof (prisma.auditLog as any)?.findFirst === 'function') {
+async function isWorkerAssignedToBooking(
+  prisma: any,
+  booking: any,
+  workerUserId: string
+): Promise<boolean> {
+  if (booking.assignedWorkerId === workerUserId) return true;
+  if (booking.workerId && typeof prisma.workerProfile?.findUnique === 'function') {
+    const profile = await prisma.workerProfile.findUnique({
+      where: { userId: workerUserId },
+      select: { id: true }
+    });
+    if (profile && booking.workerId === profile.id) return true;
+  }
+  if (typeof prisma.auditLog?.findFirst === 'function') {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
-        entityId: jobId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED'] }
+        entityId: booking.id,
+        action: {
+          in: [
+            'WORKER_ACCEPTED_JOB',
+            'ADMIN_WORKER_ASSIGNED',
+            'WORKER_DISPATCH_ASSIGNED',
+            'WORKER_REASSIGNED'
+          ]
+        }
       },
       orderBy: { createdAt: 'desc' }
     });
     if (assignmentLog) {
       const newState = assignmentLog.newState as any;
-      isAssigned = assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId;
+      if (assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId) {
+        return true;
+      }
     }
   }
+  return false;
+}
+
+  // Ensure worker is assigned to this booking
+  const isAssigned = await isWorkerAssignedToBooking(prisma, booking, workerUserId);
 
   if (!isAssigned) {
     return reply.status(403).send({

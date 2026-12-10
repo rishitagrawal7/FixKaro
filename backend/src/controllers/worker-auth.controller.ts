@@ -5,6 +5,7 @@ import { getEnv } from '../config/env.js';
 import { hashValue, generateOtp, generateRandomToken, signJwt } from '../utils/crypto.js';
 import { getSmsProvider } from '../services/sms.service.js';
 import { normalizeIndianPhone } from './auth.controller.js';
+import { shouldSkipOtpForDemoPhone } from '../utils/dev-skip-otp.util.js';
 
 const requestOtpSchema = z.object({
   phone: z.string().transform((val, ctx) => {
@@ -150,54 +151,56 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
   const prisma = getPrisma();
   const env = getEnv();
 
-  const otpRecord = await prisma.otpVerification.findFirst({
-    where: { phone, isUsed: false, expiresAt: { gt: new Date() } },
-    orderBy: { createdAt: 'desc' }
-  });
-
-  if (!otpRecord) {
-    return reply.status(400).send({
-      success: false,
-      error: {
-        code: 'OTP_EXPIRED_OR_INVALID',
-        message: 'OTP has expired or is invalid. Please request a new OTP.',
-        requestId: request.id
-      }
+  if (!shouldSkipOtpForDemoPhone(env, phone)) {
+    const otpRecord = await prisma.otpVerification.findFirst({
+      where: { phone, isUsed: false, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' }
     });
-  }
 
-  if (otpRecord.attempts >= env.MAX_OTP_ATTEMPTS) {
-    return reply.status(400).send({
-      success: false,
-      error: {
-        code: 'MAX_ATTEMPTS_EXCEEDED',
-        message: 'Maximum invalid OTP attempts reached. Please request a new OTP.',
-        requestId: request.id
-      }
-    });
-  }
+    if (!otpRecord) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'OTP_EXPIRED_OR_INVALID',
+          message: 'OTP has expired or is invalid. Please request a new OTP.',
+          requestId: request.id
+        }
+      });
+    }
 
-  const providedOtpHash = hashValue(otp);
-  if (providedOtpHash !== otpRecord.otpHash) {
+    if (otpRecord.attempts >= env.MAX_OTP_ATTEMPTS) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'MAX_ATTEMPTS_EXCEEDED',
+          message: 'Maximum invalid OTP attempts reached. Please request a new OTP.',
+          requestId: request.id
+        }
+      });
+    }
+
+    const providedOtpHash = hashValue(otp);
+    if (providedOtpHash !== otpRecord.otpHash) {
+      await prisma.otpVerification.update({
+        where: { id: otpRecord.id },
+        data: { attempts: { increment: 1 } }
+      });
+
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: 'INVALID_OTP',
+          message: 'Incorrect OTP. Please check and try again.',
+          requestId: request.id
+        }
+      });
+    }
+
     await prisma.otpVerification.update({
       where: { id: otpRecord.id },
-      data: { attempts: { increment: 1 } }
-    });
-
-    return reply.status(400).send({
-      success: false,
-      error: {
-        code: 'INVALID_OTP',
-        message: 'Incorrect OTP. Please check and try again.',
-        requestId: request.id
-      }
+      data: { isUsed: true }
     });
   }
-
-  await prisma.otpVerification.update({
-    where: { id: otpRecord.id },
-    data: { isUsed: true }
-  });
 
   let user = await prisma.user.findUnique({ where: { phone } });
 

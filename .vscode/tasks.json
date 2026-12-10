@@ -174,10 +174,17 @@
     },
     {
       "label": "FixKaro: Start All",
-      "dependsOn": "FixKaro: Open Apps",
+      "type": "shell",
+      "command": ".\\scripts\\dev\\start_all.ps1",
       "group": {
         "kind": "build",
         "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-ops",
+        "clear": true
       }
     },
     {

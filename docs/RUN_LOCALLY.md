@@ -27,6 +27,7 @@
 - **Dev OTP endpoint** (when `NODE_ENV=development` and `SMS_PROVIDER=dev_test`):
   `GET http://127.0.0.1:3000/dev/otp?phone=%2B919999000002`
   *(Disabled automatically when `NODE_ENV=production`.)*
+- **Temporary Dev OTP Skip (optional)**: pass `.\scripts\dev\start_all.ps1 -SkipOtp` (or `-Fast -SkipOtp`) to set `DEV_SKIP_OTP=true` for that run only. Only works when `NODE_ENV != production`, `DATABASE_URL` points to `fixkaro_test_b`, and the phone is one of `+919999000001`, `+919999000002`, `+919999000003`. **WARNING: Never enable `DEV_SKIP_OTP` on a deployed or production server.**
 
 ## Serving Mode: Built Static (`-Mode static`, default) vs `flutter run` (`-Mode dev`)
 
