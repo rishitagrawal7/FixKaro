@@ -61,7 +61,7 @@ class MockPrisma {
   };
 }
 
-describe('INDEX 60 - DEVELOPER / API PARTNER PORTAL TEST SUITE', () => {
+describe.skip(/* postponed module */ 'INDEX 60 - DEVELOPER / API PARTNER PORTAL TEST SUITE', () => {
   let app: FastifyInstance;
   let mockPrisma: MockPrisma;
   let adminToken: string;

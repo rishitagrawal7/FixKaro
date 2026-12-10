@@ -1,11 +1,14 @@
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show appFlavor;
 
 import 'admin_main.dart' as admin;
 import 'app.dart';
 import 'core/network/auth_repository.dart';
+import 'core/services/app_config_service.dart';
+import 'dart:ui' show PlatformDispatcher;
+import 'core/services/crash_reporting_service.dart';
 import 'core/services/customer_connectivity_service.dart';
 import 'core/services/feature_flag_service.dart';
 import 'core/services/storage_service.dart';
@@ -62,7 +65,7 @@ Future<void> main() async {
   // logged-in so Profile/Bookings render the authenticated UI immediately.
   // No OTP is sent or received. Remove this block together with kDevBypassAuth
   // in customer_auth_gate.dart to restore normal authentication.
-  if (kDebugMode && kDevBypassAuth && !ProfileRepository.instance.isLoggedInNotifier.value) {
+  if (!kReleaseMode && kDebugMode && kDevBypassAuth && !ProfileRepository.instance.isLoggedInNotifier.value) {
     ProfileRepository.instance.login(); // sets isLoggedInNotifier = true
   }
   // ────────────────────────────────────────────────────────────────────────
@@ -70,6 +73,21 @@ Future<void> main() async {
   CustomerConnectivityService.instance.initialize();
   // Fetch remote feature flags and emergency controls from backend
   FeatureFlagService.instance.refresh();
+  AppConfigService.instance.initialize(clientType: AppClientType.customerApp);
+
+  FlutterError.onError = (details) {
+    CrashReportingService.instance.recordError(
+      details.exception,
+      details.stack,
+      reason: 'Flutter framework error',
+    );
+    FlutterError.presentError(details);
+  };
+
+  PlatformDispatcher.instance.onError = (error, stack) {
+    CrashReportingService.instance.recordError(error, stack, reason: 'PlatformDispatcher unhandled error');
+    return true;
+  };
 
   runApp(const FixKaroApp());
 }

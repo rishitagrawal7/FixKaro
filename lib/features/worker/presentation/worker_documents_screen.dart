@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import 'worker_kyc_screen.dart';
 
 class WorkerDocumentsScreen extends StatefulWidget {
   const WorkerDocumentsScreen({super.key});
@@ -35,12 +36,12 @@ class _WorkerDocumentsScreenState extends State<WorkerDocumentsScreen> {
   }
 
   Future<void> _upload(String type) async {
-    setState(() => _loading = true);
-    try {
-      // Reuse existing KYC submit endpoint; backend handles upload/verification flow
-      await WorkerRepository.instance.submitKycDocument(documentType: type, documentNumber: 'uploaded');
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
+    );
+    if (mounted) {
       await _load();
-    } catch (_) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Upload failed'))); setState(() => _loading = false); }
+    }
   }
 
   @override
@@ -53,7 +54,7 @@ class _WorkerDocumentsScreenState extends State<WorkerDocumentsScreen> {
             // Overall status
             FixKaroSectionCard(child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               const Text('Verification Status', style: TextStyle(fontWeight: FontWeight.bold)),
-              Chip(label: Text(_status), backgroundColor: _status == 'Verified' ? FixKaroDesignSystem.successGreen.withOpacity(0.15) : FixKaroTheme.softFawn.withOpacity(0.15)),
+              Chip(label: Text(_status), backgroundColor: _status == 'Verified' ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15) : FixKaroTheme.softFawn.withValues(alpha: 0.15)),
             ])),
             const SizedBox(height: 16),
             // Document list

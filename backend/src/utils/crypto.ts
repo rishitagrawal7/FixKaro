@@ -1,6 +1,14 @@
 import crypto from 'node:crypto';
 
+export function constantTimeCompare(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 export function hashValue(value: string): string {
+
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
@@ -29,6 +37,7 @@ export interface JwtPayload {
   role: string;
   iat: number;
   exp: number;
+  [key: string]: any;
 }
 
 function base64UrlEncode(str: string): string {
@@ -47,10 +56,13 @@ function base64UrlDecode(str: string): string {
   return Buffer.from(base64, 'base64').toString('utf8');
 }
 
-export function signJwt(payload: { userId: string; role: string }, secret: string, expiresInSeconds = 900): string {
+export function signJwt(payload: { userId: string; role: string; [key: string]: any }, secret: string, expiresInSeconds = 900): string {
   const header = { alg: 'HS256', typ: 'JWT' };
   const now = Math.floor(Date.now() / 1000);
   const fullPayload: JwtPayload = {
+    iss: 'fixkaro-auth',
+    aud: 'fixkaro-api',
+    ...payload,
     sub: payload.userId,
     role: payload.role,
     iat: now,
@@ -76,13 +88,25 @@ export function verifyJwt(token: string, secret: string): JwtPayload {
   }
 
   const [encodedHeader, encodedPayload, signature] = parts;
+
+  let header: { alg?: string; typ?: string };
+  try {
+    header = JSON.parse(base64UrlDecode(encodedHeader));
+  } catch {
+    throw new Error('Invalid JWT header');
+  }
+
+  if (!header || header.alg !== 'HS256' || header.typ !== 'JWT') {
+    throw new Error('Invalid or unpinned JWT algorithm');
+  }
+
   const signatureInput = `${encodedHeader}.${encodedPayload}`;
   const expectedSignature = crypto
     .createHmac('sha256', secret)
     .update(signatureInput)
     .digest('base64url');
 
-  if (signature !== expectedSignature) {
+  if (!constantTimeCompare(signature, expectedSignature)) {
     throw new Error('Invalid JWT signature');
   }
 
@@ -91,6 +115,14 @@ export function verifyJwt(token: string, secret: string): JwtPayload {
 
   if (payload.exp && payload.exp < now) {
     throw new Error('JWT token expired');
+  }
+
+  if (payload.iss && payload.iss !== 'fixkaro-auth') {
+    throw new Error('Invalid JWT issuer');
+  }
+
+  if (payload.aud && payload.aud !== 'fixkaro-api') {
+    throw new Error('Invalid JWT audience');
   }
 
   return payload;
@@ -112,4 +144,68 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Authenticated AES-256-GCM Encryption with random 12-byte IV and 16-byte auth tag.
+ * Key derived via SHA-256 from environment secret.
+ */
+export function encryptData(plaintext: string, secretKey: string): string {
+  const iv = crypto.randomBytes(12);
+  const key = crypto.createHash('sha256').update(secretKey).digest();
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  let encrypted = cipher.update(plaintext, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  const authTag = cipher.getAuthTag().toString('hex');
+  return `${iv.toString('hex')}:${authTag}:${encrypted}`;
+}
+
+/**
+ * Authenticated AES-256-GCM Decryption.
+ * Verifies auth tag and returns null if ciphertext was tampered with or invalid.
+ */
+export function decryptData(ciphertext: string, secretKey: string): string | null {
+  try {
+    const parts = ciphertext.split(':');
+    if (parts.length !== 3) return null;
+    const [ivHex, authTagHex, encryptedHex] = parts;
+    const iv = Buffer.from(ivHex, 'hex');
+    const authTag = Buffer.from(authTagHex, 'hex');
+    if (authTag.length !== 16) return null;
+    const key = crypto.createHash('sha256').update(secretKey).digest();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
+    decipher.setAuthTag(authTag);
+    let decrypted = decipher.update(encryptedHex, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+  } catch {
+    return null;
+  }
+}
+
+export function maskPhone(phone: string): string {
+  if (!phone || phone.length < 4) return '***';
+  const clean = phone.trim();
+  const visible = clean.slice(-4);
+  const prefix = clean.startsWith('+91') ? '+91' : clean.startsWith('+') ? clean.slice(0, 3) : '';
+  const digitsToMask = clean.slice(prefix.length, clean.length - 4);
+  return `${prefix}${'X'.repeat(digitsToMask.length)}${visible}`;
+}
+
+export function maskAadhaar(aadhaar: string): string {
+  const digits = aadhaar.replace(/\D/g, '');
+  if (digits.length !== 12) return 'XXXX-XXXX-XXXX';
+  return `XXXX-XXXX-${digits.slice(-4)}`;
+}
+
+export function maskPan(pan: string): string {
+  const clean = pan.trim().toUpperCase();
+  if (clean.length !== 10) return 'XXXXXXXXXX';
+  return `${clean.slice(0, 2)}XXXXX${clean.slice(-3)}`;
+}
+
+export function maskBankAccount(account: string): string {
+  const clean = account.trim();
+  if (clean.length < 4) return '****';
+  return `${'X'.repeat(Math.max(0, clean.length - 4))}${clean.slice(-4)}`;
 }

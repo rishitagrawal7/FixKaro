@@ -56,7 +56,7 @@ class _AdminInvoiceTaxDocumentViewState extends State<AdminInvoiceTaxDocumentVie
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     dropdownColor: const Color(0xFF1E293B),
-                    value: correctionType,
+                    initialValue: correctionType,
                     style: const TextStyle(color: Colors.white),
                     decoration: const InputDecoration(labelText: 'Correction Type', labelStyle: TextStyle(color: Colors.white70)),
                     items: const [
@@ -190,7 +190,7 @@ class _AdminInvoiceTaxDocumentViewState extends State<AdminInvoiceTaxDocumentVie
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: _invoices.length,
-                      separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
+                      separatorBuilder: (_, _) => const Divider(color: Colors.white10, height: 1),
                       itemBuilder: (ctx, i) {
                         final inv = _invoices[i];
                         final total = (inv['totalAmountPaise'] ?? 0) / 100;

@@ -75,6 +75,18 @@ class Step29MockPrisma {
       const r = { id: uuid("rfnd"), ...data, createdAt: new Date() };
       this.paymentRefunds.push(r);
       return r;
+    },
+    findMany: async ({ where }: any) => this.paymentRefunds.filter(r => {
+      if (where?.paymentId && r.paymentId !== where.paymentId) return false;
+      if (where?.status && typeof where.status === "string" && r.status !== where.status) return false;
+      if (where?.status?.in && !where.status.in.includes(r.status)) return false;
+      return true;
+    }),
+    update: async ({ where, data }: any) => {
+      const refund = this.paymentRefunds.find(r => r.id === where.id);
+      if (!refund) return null;
+      Object.assign(refund, data);
+      return refund;
     }
   };
   financialLedger = {
@@ -159,6 +171,7 @@ beforeAll(async () => {
     id: paymentId,
     bookingId,
     status: "CAPTURED",
+    gatewayPaymentId: "pay_dev_step29",
     amountPaise: BigInt(75000),
     createdAt: new Date()
   });

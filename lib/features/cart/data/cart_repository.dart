@@ -38,12 +38,17 @@ class CartRepository {
     return double.parse(rawSubtotal.toStringAsFixed(2));
   }
 
+  /// Calculates full pricing breakdown for all active (non-saved) cart items.
+  ///
+  /// Delegates to [PricingEngine.calculateForItems] so both mobile and web
+  /// checkout always produce identical platform-fee, GST and coupon results.
   PriceBreakdown calculatePricing({
     double discountAmount = 0.0,
     String? couponCode,
   }) {
-    return PricingEngine.calculate(
-      basePrice: subtotal,
+    final activeItems = itemsNotifier.value.where((i) => !i.isSavedForLater);
+    return PricingEngine.calculateForItems(
+      activeItems.map((i) => (itemTotal: i.itemTotal)),
       discountAmount: discountAmount,
       couponCode: couponCode,
     );

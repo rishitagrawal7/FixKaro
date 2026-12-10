@@ -11,6 +11,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/worker_repository.dart';
+import 'widgets/worker_masked_call_widget.dart';
 import '../domain/worker_task_model.dart';
 import 'worker_job_chat_screen.dart';
 import 'worker_smart_earnings_sheet.dart';
@@ -23,6 +24,7 @@ import 'worker_material_requests_screen.dart';
 import 'worker_customer_no_show_screen.dart';
 import '../services/worker_offline_sync_service.dart';
 import '../services/worker_location_service.dart';
+import '../services/worker_language_voice_service.dart';
 import 'package:geolocator/geolocator.dart';
 
 
@@ -41,6 +43,7 @@ class WorkerTaskDetailsScreen extends StatefulWidget {
 class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   final WorkerRepository _repository = WorkerRepository.instance;
   final Set<String> _checkedChecklistItems = {};
+  List<Map<String, dynamic>>? _serverChecklist;
   bool _isActionInProgress = false;
 
   @override
@@ -48,6 +51,21 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     super.initState();
     _syncLocationTracking();
     _repository.tasksNotifier.addListener(_syncLocationTracking);
+    _loadServerChecklist();
+  }
+
+  Future<void> _loadServerChecklist() async {
+    final items = await _repository.fetchJobChecklist(widget.taskId);
+    if (mounted && items.isNotEmpty) {
+      setState(() {
+        _serverChecklist = items;
+        for (final item in items) {
+          if (item['completed'] == true) {
+            _checkedChecklistItems.add(item['id']?.toString() ?? item['title']?.toString() ?? '');
+          }
+        }
+      });
+    }
   }
 
   @override
@@ -627,37 +645,38 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.clientName,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-                    Text(
-                      task.clientPhone,
-                      style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filledTonal(
-                icon: const Icon(Icons.call_rounded, size: 20),
-                onPressed: () async {
-                  final uri = Uri(scheme: 'tel', path: task.clientPhone);
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri);
-                  } else {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Could not open dialer for ${task.clientPhone}'),
-                          backgroundColor: FixKaroDesignSystem.errorRose,
-                        ),
-                      );
+                child: WorkerMaskedCallWidget(
+                  task: task,
+                  onCallPressed: () async {
+                    if (task.status == WorkerTaskStatus.onTheWay ||
+                        task.status == WorkerTaskStatus.inProgress) {
+                      final uri = Uri(scheme: 'tel', path: task.clientPhone);
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri);
+                      } else if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Could not open dialer.'),
+                            backgroundColor: FixKaroDesignSystem.errorRose,
+                          ),
+                        );
+                      }
+                    } else {
+                      final res = await _repository.initiateMaskedCall(task.id);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              res != null
+                                  ? 'Masked call initiated via FixKaro.'
+                                  : 'Number hidden until job is active.',
+                            ),
+                          ),
+                        );
+                      }
                     }
-                  }
-                },
+                  },
+                ),
               ),
               IconButton.filledTonal(
                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
@@ -697,6 +716,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
       '5. Work Area Clean-up & Client Sign-off',
     ];
 
+    final serverItems = _serverChecklist;
+    final useServer = serverItems != null && serverItems.isNotEmpty;
+    final checklistKeys = useServer
+        ? serverItems.map((e) => e['id']?.toString() ?? e['title']?.toString() ?? '').toList()
+        : defaultChecklist;
+    final checklistLabels = useServer
+        ? serverItems.map((e) => e['title']?.toString() ?? e['id']?.toString() ?? '').toList()
+        : defaultChecklist;
+
     return FixKaroSectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -721,7 +749,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  '${_checkedChecklistItems.length}/${defaultChecklist.length} Done',
+                  '${_checkedChecklistItems.length}/${checklistKeys.length} Done',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -732,14 +760,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          ...defaultChecklist.map((item) {
-            final isChecked = _checkedChecklistItems.contains(item);
+          ...List.generate(checklistKeys.length, (idx) {
+            final key = checklistKeys[idx];
+            final label = checklistLabels[idx];
+            final isChecked = _checkedChecklistItems.contains(key);
             return CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
               activeColor: FixKaroDesignSystem.successGreen,
               title: Text(
-                item,
+                label,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: isChecked ? FontWeight.bold : FontWeight.normal,
@@ -751,11 +781,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               onChanged: (val) {
                 setState(() {
                   if (val == true) {
-                    _checkedChecklistItems.add(item);
+                    _checkedChecklistItems.add(key);
                   } else {
-                    _checkedChecklistItems.remove(item);
+                    _checkedChecklistItems.remove(key);
                   }
                 });
+                if (useServer) {
+                  final itemId = serverItems[idx]['id']?.toString() ?? key;
+                  _repository.updateJobChecklistItem(task.id, itemId, completed: val == true);
+                }
               },
             );
           }),
@@ -1329,10 +1363,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: FixKaroDesignSystem.errorRose,
                   side: const BorderSide(color: FixKaroDesignSystem.errorRose),
+                  minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 onPressed: _isActionInProgress ? null : () => _showRejectSheet(context, task),
-                child: const Text('Decline Job'),
+                child: Text(WorkerLanguageVoiceService.instance.t('decline_job')),
               ),
             ),
             const SizedBox(width: 12),
@@ -1341,15 +1376,17 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: FixKaroDesignSystem.successGreen,
                   foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: _isActionInProgress
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Icon(Icons.check_circle_outline_rounded, size: 18),
-                label: const Text('Accept Job'),
+                label: Text(WorkerLanguageVoiceService.instance.t('accept_job')),
                 onPressed: _isActionInProgress
                     ? null
                     : () async {
+                        final messenger = ScaffoldMessenger.of(context);
                         setState(() => _isActionInProgress = true);
                         try {
                           // Check conflict first
@@ -1361,7 +1398,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                           );
 
                           final hasConflict = conflictResult['hasConflict'] == true;
-                          if (hasConflict && mounted) {
+                          if (hasConflict && context.mounted) {
                             final conflicts = List<Map<String, dynamic>>.from((conflictResult['conflicts'] as List?) ?? []);
                             final msg = conflictResult['message'] as String? ?? 'Potential conflict detected.';
                             
@@ -1377,8 +1414,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                                   NotificationRepository.instance.emitEvent(
                                     WorkerAcceptedEvent(task.id, task.title),
                                   );
-                                  ScaffoldMessenger.of(context).showSnackBar(
+                                  messenger.showSnackBar(
                                     const SnackBar(content: Text('Job accepted! You can now start transit.')),
+                                  );
+                                } else {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(_repository.lastAcceptError ?? 'This job was taken by another worker.'),
+                                      backgroundColor: FixKaroDesignSystem.errorRose,
+                                    ),
                                   );
                                 }
                               },
@@ -1393,8 +1437,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                             NotificationRepository.instance.emitEvent(
                               WorkerAcceptedEvent(task.id, task.title),
                             );
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               const SnackBar(content: Text('Job accepted! You can now start transit.')),
+                            );
+                          } else {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(_repository.lastAcceptError ?? 'This job was taken by another worker.'),
+                                backgroundColor: FixKaroDesignSystem.errorRose,
+                              ),
                             );
                           }
                         } finally {
@@ -1424,13 +1475,14 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 : () async {
                     setState(() => _isActionInProgress = true);
                     try {
+                      final messenger = ScaffoldMessenger.of(context);
                       final success = await _repository.startTransit(task.id);
                       if (!mounted) return;
                       if (success) {
                         NotificationRepository.instance.emitEvent(
                           WorkerEnRouteEvent(task.id, task.title),
                         );
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        messenger.showSnackBar(
                           const SnackBar(content: Text('Status updated to On the Way! Customer notified.')),
                         );
                       }
@@ -1449,24 +1501,39 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFEC4899),
               foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(48),
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
             icon: _isActionInProgress
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Icon(Icons.location_on_rounded, size: 18),
-            label: const Text('Arrived at Location (Start Task)'),
+            label: Text(WorkerLanguageVoiceService.instance.t('arrived_at_location')),
             onPressed: _isActionInProgress
                 ? null
                 : () async {
                     setState(() => _isActionInProgress = true);
                     try {
-                      await _repository.arriveAtLocation(task.id);
-                      if (mounted) {
-                        NotificationRepository.instance.emitEvent(
-                          WorkerArrivedEvent(task.id, task.title),
+                      Position? pos;
+                      try {
+                        pos = await Geolocator.getCurrentPosition(
+                          locationSettings: const LocationSettings(
+                            accuracy: LocationAccuracy.high,
+                            timeLimit: Duration(seconds: 5),
+                          ),
                         );
-                        _showStartJobOtpDialog(context, task);
-                      }
+                      } catch (_) {}
+                      await _repository.arriveAtLocation(
+                        task.id,
+                        latitude: pos?.latitude,
+                        longitude: pos?.longitude,
+                        isMockLocation: pos?.isMocked,
+                        accuracyMeters: pos?.accuracy,
+                      );
+                      if (!context.mounted) return;
+                      NotificationRepository.instance.emitEvent(
+                        WorkerArrivedEvent(task.id, task.title),
+                      );
+                      _showStartJobOtpDialog(context, task);
                     } finally {
                       if (mounted) setState(() => _isActionInProgress = false);
                     }
@@ -1479,6 +1546,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
           children: [
             Expanded(
               child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                 icon: const Icon(Icons.receipt_long_rounded, size: 16),
                 label: const Text('Add Material Bill'),
                 onPressed: () => _showMaterialExpenseSheet(context, task),
@@ -1490,10 +1558,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: FixKaroDesignSystem.successGreen,
                   foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: const Icon(Icons.check_circle_rounded, size: 18),
-                label: const Text('Complete Task'),
+                label: Text(WorkerLanguageVoiceService.instance.t('complete_service')),
                 onPressed: () => _showCompletionSheet(context, task),
               ),
             ),
@@ -1658,6 +1727,19 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     ),
               ),
               const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Text(
+                  'Penalty Policy: Cancelling or declining after acceptance may incur a ₹${((task.cancellationFeePaise ?? 9900) / 100).toStringAsFixed(0)} penalty and affect your cancellation rate.',
+                  style: TextStyle(fontSize: 12, color: Colors.red.shade900),
+                ),
+              ),
+              const SizedBox(height: 8),
               const Text(
                 'Please let the dispatch team know why you cannot service this order:',
                 style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
@@ -1776,6 +1858,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         errorMessage = null;
                       });
 
+                      final messenger = ScaffoldMessenger.of(context);
                       final success = await _repository.startTask(task.id, startJobOtp: otp);
                       if (!dialogCtx.mounted) return;
 
@@ -1784,7 +1867,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         NotificationRepository.instance.emitEvent(
                           JobStartedEvent(task.id, task.title),
                         );
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        messenger.showSnackBar(
                           const SnackBar(
                             content: Text('OTP verified successfully! Work in progress.'),
                             backgroundColor: FixKaroDesignSystem.successGreen,
@@ -1928,6 +2011,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     hintText: 'Describe parts replaced, pressure testing, and final checks...',
                   ),
                   maxLines: 3,
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'Customer Completion PIN (if required)',
+                    hintText: '4-6 digit PIN',
+                  ),
                 ),
                 const SizedBox(height: 14),
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
-import { setEnvForTesting } from '../src/config/env.js';
+import { setEnvForTesting, resetEnvForTesting } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
 
 // ── JWT helper ──────────────────────────────────────────────────────────────
@@ -69,12 +69,15 @@ function makeMockPrisma() {
 let app: FastifyInstance;
 
 beforeAll(async () => {
-  setEnvForTesting({ REFERRAL_REWARD_PAISE: 5000 });
+  setEnvForTesting({ REFERRAL_REWARD_PAISE: 5000, JWT_SECRET: TEST_SECRET });
   app = buildApp(makeMockPrisma());
   await app.ready();
 });
 
-afterAll(() => app.close());
+afterAll(async () => {
+  await app.close();
+  resetEnvForTesting();
+});
 
 // ── GET /referrals/me ───────────────────────────────────────────────────────
 

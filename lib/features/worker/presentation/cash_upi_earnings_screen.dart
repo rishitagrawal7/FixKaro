@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -65,6 +66,70 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             ]),
             const SizedBox(height: 8),
             _SummaryCard(title: 'Total Outstanding', value: '₹${_outstanding/100}', color: FixKaroDesignSystem.errorRose),
+            if (WorkerRepository.instance.profileNotifier.value.cashLimit > 0 &&
+                WorkerRepository.instance.profileNotifier.value.cashInHand >=
+                    WorkerRepository.instance.profileNotifier.value.cashLimit) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.5)),
+                ),
+                child: const Text(
+                  'New jobs paused: Cash-in-hand limit reached. Please settle dues below to resume.',
+                  style: TextStyle(color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () {
+                final amountRupees = (_outstanding > 0 ? _outstanding / 100 : 100.0).toStringAsFixed(2);
+                final upiUri = 'upi://pay?pa=fixkaro@upi&pn=FixKaro&am=$amountRupees&cu=INR&tn=FixKaroSettlement';
+                showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Show UPI QR'),
+                    content: SizedBox(
+                      width: 220,
+                      height: 220,
+                      child: Center(
+                        child: QrImageView(
+                          data: upiUri,
+                          version: QrVersions.auto,
+                          size: 200,
+                        ),
+                      ),
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                    ],
+                  ),
+                );
+              },
+              icon: const Icon(Icons.qr_code_2_rounded),
+              label: const Text('Show UPI QR'),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.cardSurface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('How to Settle / भुगतान कैसे करें', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  SizedBox(height: 4),
+                  Text('1. Tap "Show UPI QR" and pay the outstanding dues via any UPI app.', style: TextStyle(fontSize: 12)),
+                  Text('2. Or deposit cash at your nearest FixKaro Partner Hub.', style: TextStyle(fontSize: 12)),
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
             // UPI Section
             _SectionHeader(title: 'UPI / Digital Payments'),

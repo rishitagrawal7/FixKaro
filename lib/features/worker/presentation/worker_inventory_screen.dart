@@ -16,7 +16,7 @@ class _WorkerInventoryScreenState extends State<WorkerInventoryScreen> {
   bool _isLoading = true;
   List<Map<String, dynamic>> _inventory = [];
   String _searchQuery = '';
-  String _selectedCategory = 'ALL';
+  final String _selectedCategory = 'ALL';
 
   @override
   void initState() {

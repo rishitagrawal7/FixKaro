@@ -1,9 +1,9 @@
-import { PrismaClient, BookingStatus } from '@prisma/client';
+import { Prisma, PrismaClient, BookingStatus } from '@prisma/client';
 import { sendFcmNotificationToCustomer } from '../controllers/customer-profile.controller.js';
 
 // Allowed State Transitions Map
 const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
-  [BookingStatus.CREATED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
+  [BookingStatus.CREATED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.PAYMENT_FAILED, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
   [BookingStatus.PENDING_PAYMENT]: [BookingStatus.CONFIRMED, BookingStatus.PAYMENT_FAILED, BookingStatus.CANCELLED],
   [BookingStatus.PAYMENT_FAILED]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CANCELLED],
   [BookingStatus.CONFIRMED]: [BookingStatus.ASSIGNING_WORKER, BookingStatus.ASSIGNED, BookingStatus.CANCELLED],
@@ -23,13 +23,18 @@ export function isValidTransition(currentStatus: BookingStatus, targetStatus: Bo
 }
 
 export async function transitionBookingStatus(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   bookingId: string,
   targetStatus: BookingStatus,
   actorUserId?: string,
-  reason?: string
+  reason?: string,
+  postTransitionTx?: (tx: Prisma.TransactionClient) => Promise<void>
 ) {
-  const result = await prisma.$transaction(async (tx) => {
+  const executeTransition = async (tx: Prisma.TransactionClient) => {
+    if (typeof tx.$executeRaw === 'function') {
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    }
+
     const booking = await tx.booking.findUnique({
       where: { id: bookingId },
       include: { customer: true }
@@ -69,14 +74,24 @@ export async function transitionBookingStatus(
       }
     });
 
+    // Run atomic post-transition callback inside same database transaction
+    if (postTransitionTx) {
+      await postTransitionTx(tx);
+    }
+
     return updatedBooking;
-  });
+  };
+
+  const result = '$transaction' in prisma
+    ? await prisma.$transaction(executeTransition)
+    : await executeTransition(prisma);
 
   // Push notification to customer on lifecycle events
-  if (result && (result as any).customer?.userId) {
-    const customerUserId = (result as any).customer.userId;
-    const messages: Record<string, { title: string; body: string }> = {
+  if (result.customer?.userId) {
+    const customerUserId = result.customer.userId;
+    const messages: Partial<Record<BookingStatus, { title: string; body: string }>> = {
       CONFIRMED: { title: 'Booking Confirmed', body: 'Your FixKaro booking has been confirmed.' },
+      ASSIGNING_WORKER: { title: 'Finding your professional', body: 'We are matching a verified professional for your booking.' },
       ASSIGNED: { title: 'Professional Assigned', body: 'A verified professional has been assigned to your booking.' },
       WORKER_EN_ROUTE: { title: 'Professional En Route', body: 'Your professional is on the way to your address.' },
       WORK_IN_PROGRESS: { title: 'Service Started', body: 'Work on your booking has begun.' },
@@ -86,15 +101,43 @@ export async function transitionBookingStatus(
 
     const msg = messages[targetStatus];
     if (msg) {
-      sendFcmNotificationToCustomer(customerUserId, {
-        title: msg.title,
-        body: msg.body,
-        data: {
-          bookingId,
-          status: targetStatus,
-          type: 'BOOKING_LIFECYCLE'
+      const startedAt = Date.now();
+      let delivered = false;
+      let errorReason: string | null = null;
+      try {
+        delivered = await sendFcmNotificationToCustomer(customerUserId, {
+          title: msg.title,
+          body: msg.body,
+          data: {
+            bookingId,
+            status: targetStatus,
+            type: 'BOOKING_LIFECYCLE'
+          }
+        });
+        if (!delivered) errorReason = 'FCM provider is not configured or rejected delivery';
+      } catch (error) {
+        errorReason = error instanceof Error ? error.message : 'Unexpected FCM delivery error';
+      }
+
+      const deliveryAttemptModel = prisma.notificationDeliveryAttempt;
+      if (deliveryAttemptModel && typeof deliveryAttemptModel.create === 'function') {
+        try {
+          await deliveryAttemptModel.create({
+            data: {
+              notificationId: `booking:${bookingId}:${targetStatus}`,
+              channel: 'PUSH',
+              recipient: customerUserId,
+              provider: 'FIREBASE_FCM',
+              status: delivered ? 'DELIVERED' : 'FAILED',
+              latencyMs: Date.now() - startedAt,
+              attemptCount: 1,
+              errorReason,
+            }
+          });
+        } catch (error) {
+          console.error('Failed to persist booking notification delivery attempt', error);
         }
-      }).catch(() => {});
+      }
     }
   }
 

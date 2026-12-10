@@ -33,6 +33,11 @@ class ApiConfig {
   static String get requestOtp => '$baseUrl/api/v1/auth/request-otp';
   static String get verifyOtp => '$baseUrl/api/v1/auth/verify-otp';
   static String get refreshToken => '$baseUrl/api/v1/auth/refresh';
+
+  /// Dev authentication bypass flag.
+  /// Hard-locked to false in release/profile builds to prevent security leaks.
+  static bool get isDevBypassAuthEnabled =>
+      !kReleaseMode && kDebugMode && const bool.fromEnvironment('DEV_BYPASS_AUTH', defaultValue: false);
   static String get logout => '$baseUrl/api/v1/auth/logout';
   static String get adminLogin => '$baseUrl/api/v1/admin/auth/login';
   static String get adminChangePassword => '$baseUrl/api/v1/admin/auth/change-password';
@@ -77,6 +82,8 @@ class ApiConfig {
   // Customer Profile & Notification endpoints
   static String get customerProfile => '$baseUrl/api/v1/profile';
   static String get customerFcmToken => '$baseUrl/api/v1/customer/notifications/fcm-token';
+  static String get customerFavorites => '$baseUrl/api/v1/customer/favorites';
+  static String customerFavoriteById(String serviceId) => '$baseUrl/api/v1/customer/favorites/$serviceId';
   static String bookingReview(String id) => '$baseUrl/api/v1/bookings/$id/review';
   static String get customerSupportTickets => '$baseUrl/api/v1/customer/support/tickets';
   static String customerSupportTicketById(String id) => '$baseUrl/api/v1/customer/support/tickets/$id';
@@ -308,6 +315,22 @@ class ApiConfig {
   // 55. Admin System Health Monitor
   static String get adminSystemHealthMonitor => '$baseUrl/api/v1/admin/system/health-monitor';
 
+  // Founder Control Layer (Phase 2.5)
+  static String get adminControls => '$baseUrl/api/v1/admin/controls';
+  static String adminBookingEconomics(String bookingId) => '$baseUrl/api/v1/admin/bookings/$bookingId/economics';
+  static String adminBookingOverride(String bookingId) => '$baseUrl/api/v1/admin/bookings/$bookingId/override';
+  static String get adminAlerts => '$baseUrl/api/v1/admin/alerts';
+
+  // Phase 3: Admin Coupons & Cash Collection
+  static String get adminCoupons => '$baseUrl/api/v1/admin/coupons';
+  static String adminCouponById(String id) => '$baseUrl/api/v1/admin/coupons/$id';
+  static String adminCouponRedemptions(String id) => '$baseUrl/api/v1/admin/coupons/$id/redemptions';
+  static String get adminCashCollectionSummary => '$baseUrl/api/v1/admin/cash-collection/summary';
+  static String get adminCashCollectionWorkers => '$baseUrl/api/v1/admin/cash-collection/workers';
+  static String adminCashCollectionWorkerDetail(String workerId) => '$baseUrl/api/v1/admin/cash-collection/workers/$workerId';
+  static String get adminCashCollectionSettle => '$baseUrl/api/v1/admin/cash-collection/settle';
+  static String adminCashCollectionVoid(String settlementId) => '$baseUrl/api/v1/admin/cash-collection/settlements/$settlementId/void';
+
   // 56. Demand Heatmap
   static String workerDemandHeatmap({String? city}) =>
       city != null ? '$baseUrl/api/v1/worker/demand-heatmap?city=${Uri.encodeComponent(city)}' : '$baseUrl/api/v1/worker/demand-heatmap';
@@ -381,6 +404,8 @@ class ApiConfig {
   static String savedPaymentMethodDefault(String id) => '$baseUrl/api/v1/payments/saved-methods/$id/default';
   static String savedPaymentMethodById(String id) => '$baseUrl/api/v1/payments/saved-methods/$id';
   static String get reconcilePayment => '$baseUrl/api/v1/payments/reconcile';
+  static String get cashCollectionRequest => '$baseUrl/api/v1/cash-collections/request';
+  static String get cashCollectionConfirm => '$baseUrl/api/v1/cash-collections/confirm';
 
   // Timeout setting
   static const Duration requestTimeout = Duration(seconds: 15);

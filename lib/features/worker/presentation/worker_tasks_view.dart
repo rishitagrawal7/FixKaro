@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
+import '../services/worker_language_voice_service.dart';
 import 'worker_demand_heatmap_screen.dart';
 import 'worker_peak_pay_screen.dart';
 import 'worker_task_details_screen.dart';
@@ -77,7 +79,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                 controller: _searchController,
                 onChanged: (val) => setState(() => _searchQuery = val),
                 decoration: InputDecoration(
-                  hintText: 'Search jobs by service, area, client...',
+                  hintText: WorkerLanguageVoiceService.instance.t('search_jobs_hint'),
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: _searchController.text.isNotEmpty
                       ? IconButton(
@@ -443,10 +445,45 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
               ),
               const SizedBox(height: 10),
 
-              // Service Title & Category
-              Text(
-                task.title,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      task.title,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  if (task.isExpress) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade700,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        AppLocalizations.of(context)?.expressLabel ?? 'EXPRESS',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (task.expressBonusPaise != null && task.expressBonusPaise! > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Text(
+                          '+₹${(task.expressBonusPaise! / 100).toStringAsFixed(0)}',
+                          style: TextStyle(
+                            color: Colors.orange.shade800,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
               ),
               const SizedBox(height: 4),
               Row(
@@ -458,12 +495,24 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                   const SizedBox(width: 12),
                   const Icon(Icons.access_time_rounded, size: 14, color: FixKaroTheme.mutedText),
                   const SizedBox(width: 4),
-                  Text(
-                    task.timeSlot,
-                    style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                  Flexible(
+                    child: Text(
+                      task.timeSlot,
+                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
+              if (task.distanceKm != null || task.etaMinutes != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '${task.distanceKm != null ? '${task.distanceKm!.toStringAsFixed(1)} km' : ''}'
+                  '${task.distanceKm != null && task.etaMinutes != null ? ' · ' : ''}'
+                  '${task.etaMinutes != null ? '~${task.etaMinutes} min' : ''}',
+                  style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+                ),
+              ],
               const SizedBox(height: 8),
 
               // Location & Distance
@@ -473,7 +522,9 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      '${task.address}, ${task.city}',
+                      task.status == WorkerTaskStatus.pending
+                          ? '${task.city}${task.pincode.isNotEmpty ? ' - ${task.pincode}' : ''} (Full address after accept)'
+                          : '${task.address}, ${task.city}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),

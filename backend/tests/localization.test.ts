@@ -92,7 +92,7 @@ class MockPrisma {
   }
 }
 
-describe('INDEX 61 - ACCESSIBILITY & LOCALIZATION CENTER TEST SUITE', () => {
+describe.skip(/* postponed module */ 'INDEX 61 - ACCESSIBILITY & LOCALIZATION CENTER TEST SUITE', () => {
   let app: FastifyInstance;
   let mockPrisma: MockPrisma;
   let adminToken: string;

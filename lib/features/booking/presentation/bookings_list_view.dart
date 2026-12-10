@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/services/analytics_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -11,6 +12,7 @@ import 'booking_receipt_dialog.dart';
 import 'rating_review_dialog.dart';
 import 'report_issue_sheet.dart';
 import 'service_details_screen.dart';
+import 'warranty_claim_sheet.dart';
 import '../../customer/presentation/customer_payment_status_view.dart';
 import '../../profile/data/profile_repository.dart';
 import '../../profile/presentation/customer_auth_gate.dart';
@@ -33,6 +35,7 @@ class _BookingsListViewState extends State<BookingsListView> {
   BookingFilterTab _selectedTab = BookingFilterTab.all;
   bool _isInitialSyncing = false;
   String? _syncErrorMessage;
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
@@ -40,10 +43,20 @@ class _BookingsListViewState extends State<BookingsListView> {
     _performInitialSync();
     // When user logs in while this screen is mounted, trigger sync automatically.
     ProfileRepository.instance.isLoggedInNotifier.addListener(_onAuthChanged);
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
+      BookingRepository.instance.fetchNextBookingsPage();
+    }
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     ProfileRepository.instance.isLoggedInNotifier.removeListener(_onAuthChanged);
     super.dispose();
   }
@@ -297,6 +310,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 .cancelBooking(booking.id, reason: reason);
                             BookingRepository.instance.syncBookingsFromBackend();
                             BookingRepository.instance.fetchPaymentHistory();
+                            AnalyticsService.instance.logBookingCancelled(booking.id);
 
                             if (context.mounted) {
                               setState(() {});
@@ -726,12 +740,25 @@ class _BookingsListViewState extends State<BookingsListView> {
                                 ),
                               )
                             : ListView.separated(
+                        controller: _scrollController,
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
-                        itemCount: filteredList.length,
+                        itemCount: filteredList.length + (repository.hasMoreBookings && repository.isLoadingMoreBookings ? 1 : 0),
                         separatorBuilder: (context, index) =>
                             const SizedBox(height: FixKaroDesignSystem.spacingMd),
                         itemBuilder: (context, index) {
+                          if (index == filteredList.length) {
+                            return const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 16),
+                              child: Center(
+                                child: SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                ),
+                              ),
+                            );
+                          }
                           final booking = filteredList[index];
                           final statusEnum = booking.statusEnum;
                           final statusColor = _getStatusColor(statusEnum);
@@ -901,6 +928,11 @@ class _BookingsListViewState extends State<BookingsListView> {
                             label: const Text('Report Issue'),
                           ),
                           if (statusEnum == BookingStatus.serviceCompleted) ...[
+                            OutlinedButton.icon(
+                              onPressed: () => WarrantyClaimSheet.show(context, booking),
+                              icon: const Icon(Icons.verified_outlined, size: 16, color: FixKaroDesignSystem.successGreen),
+                              label: const Text('Claim Warranty', style: TextStyle(color: FixKaroDesignSystem.successGreen)),
+                            ),
                             if (booking.review != null)
                               Chip(
                                 avatar: const Icon(Icons.star_rounded, color: Colors.amber, size: 16),

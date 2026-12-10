@@ -64,6 +64,7 @@ class Step23MockPrisma {
     },
     findMany: async () => [],
   };
+  payment = { findFirst: async () => null };
   auditLog = {
     create: async ({ data }: any) => {
       const log = { id: uuid("log"), ...data, createdAt: new Date() };

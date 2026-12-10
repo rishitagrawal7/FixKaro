@@ -341,17 +341,17 @@ class _AdminQualityIntelligenceViewState
               children: [
                 _buildMetricTile(
                   'AVG CUSTOMER RATING',
-                  '${m['averageRating'] ?? '4.82'} ★',
+                  '${m['averageRating'] ?? '0.0'} ★',
                   FixKaroDesignSystem.successGreen,
                 ),
                 _buildMetricTile(
                   'REWORK RATE',
-                  '${m['warrantyReworkRatePercent'] ?? '1.4'}%',
+                  '${m['warrantyReworkRatePercent'] ?? '0.0'}%',
                   Colors.amber,
                 ),
                 _buildMetricTile(
                   'LATE ARRIVAL RATE',
-                  '${m['lateArrivalRatePercent'] ?? '2.1'}%',
+                  '${m['lateArrivalRatePercent'] ?? '0.0'}%',
                   Colors.amber,
                 ),
                 _buildMetricTile(

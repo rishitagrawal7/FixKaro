@@ -2,10 +2,11 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { getEnv } from '../config/env.js';
-import { hashValue, generateOtp, generateRandomToken, signJwt, verifyJwt } from '../utils/crypto.js';
+import { hashValue, generateOtp, generateRandomToken, signJwt, verifyJwt, constantTimeCompare } from '../utils/crypto.js';
 import { getSmsProvider, DevTestSmsProvider } from '../services/sms.service.js';
 import { customerFcmTokenStore } from './customer-profile.controller.js';
 import { workerFcmTokenStore } from './worker.controller.js';
+import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
 
 // Phone normalization helper (+91XXXXXXXXXX)
 export function normalizeIndianPhone(input: string): string {
@@ -31,7 +32,8 @@ const requestOtpSchema = z.object({
       });
       return z.NEVER;
     }
-  })
+  }),
+  consentTimestamp: z.string().optional()
 });
 
 const verifyOtpSchema = z.object({
@@ -66,6 +68,23 @@ function getPrisma(): PrismaClient {
   return prismaClient;
 }
 
+async function enforceMaxSessions(prisma: PrismaClient, userId: string, maxSessions = 5) {
+  if (typeof prisma.refreshToken?.findMany !== 'function') return;
+  const activeTokens = await prisma.refreshToken.findMany({
+    where: { userId, isRevoked: false, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: 'asc' }
+  });
+  if (activeTokens.length >= maxSessions) {
+    const toRevoke = activeTokens.slice(0, activeTokens.length - maxSessions + 1);
+    if (typeof prisma.refreshToken?.updateMany === 'function') {
+      await prisma.refreshToken.updateMany({
+        where: { id: { in: toRevoke.map(t => t.id) } },
+        data: { isRevoked: true }
+      });
+    }
+  }
+}
+
 export async function requestOtpHandler(request: FastifyRequest, reply: FastifyReply) {
   const parseResult = requestOtpSchema.safeParse(request.body);
   if (!parseResult.success) {
@@ -79,36 +98,57 @@ export async function requestOtpHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
-  const { phone } = parseResult.data;
+  const { phone, consentTimestamp } = parseResult.data;
   const prisma = getPrisma();
   const env = getEnv();
 
-  // Rate-limiting check: Count unexpired OTPs created in last 10 minutes
-  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
-  const recentOtpsCount = await prisma.otpVerification.count({
-    where: {
-      phone,
-      createdAt: { gte: tenMinutesAgo }
-    }
-  });
-
-  if (recentOtpsCount >= env.MAX_OTP_ATTEMPTS) {
+  const cooldown = await checkOtpResendCooldown(prisma, phone, 60);
+  if (!cooldown.allowed) {
+    reply.header('Retry-After', cooldown.retryAfter.toString());
     return reply.status(429).send({
       success: false,
       error: {
         code: 'TOO_MANY_REQUESTS',
-        message: 'Maximum OTP requests exceeded. Please wait 10 minutes before trying again.',
+        message: `Please wait ${cooldown.retryAfter} seconds before requesting another OTP.`,
+        retryAfter: cooldown.retryAfter,
         requestId: request.id
       }
     });
   }
 
-  // Generate 6-digit OTP & Hash
+  const phoneLimit = await consumeDbRateLimit(prisma, `otp:req:phone:${phone}`, env.MAX_OTP_ATTEMPTS, 600000);
+  if (!phoneLimit.allowed) {
+    reply.header('Retry-After', phoneLimit.retryAfter.toString());
+    return reply.status(429).send({
+      success: false,
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Maximum OTP requests exceeded. Please wait 10 minutes before trying again.',
+        retryAfter: phoneLimit.retryAfter,
+        requestId: request.id
+      }
+    });
+  }
+
+  const clientIp = request.ip || 'unknown';
+  const ipLimit = await consumeDbRateLimit(prisma, `otp:req:ip:${clientIp}`, 20, 600000);
+  if (!ipLimit.allowed) {
+    reply.header('Retry-After', ipLimit.retryAfter.toString());
+    return reply.status(429).send({
+      success: false,
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many OTP requests from this IP address. Please try again later.',
+        retryAfter: ipLimit.retryAfter,
+        requestId: request.id
+      }
+    });
+  }
+
   const otp = generateOtp();
   const otpHash = hashValue(otp);
   const expiresAt = new Date(Date.now() + env.OTP_EXPIRY_SECONDS * 1000);
 
-  // Invalidate previous unused OTPs for this phone so only the newest OTP is active
   await prisma.otpVerification.updateMany({
     where: {
       phone,
@@ -119,7 +159,6 @@ export async function requestOtpHandler(request: FastifyRequest, reply: FastifyR
     }
   });
 
-  // Store OTP Verification in DB
   await prisma.otpVerification.create({
     data: {
       phone,
@@ -127,6 +166,18 @@ export async function requestOtpHandler(request: FastifyRequest, reply: FastifyR
       expiresAt
     }
   });
+
+  if (consentTimestamp) {
+    try {
+      await prisma.auditLog.create({
+        data: {
+          action: 'TERMS_CONSENT',
+          entityType: 'CustomerProfile',
+          newState: { phone, consentTimestamp, ipAddress: request.ip }
+        }
+      });
+    } catch {}
+  }
 
   // Dispatch via SMS Provider (Dev or Production abstraction)
   const smsProvider = getSmsProvider();
@@ -160,7 +211,35 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
   const prisma = getPrisma();
   const env = getEnv();
 
-  // Fetch latest active OTP verification record for this phone
+  const phoneVerifyLimit = await consumeDbRateLimit(prisma, `otp:verify:phone:${phone}`, 10, 600000);
+  if (!phoneVerifyLimit.allowed) {
+    reply.header('Retry-After', phoneVerifyLimit.retryAfter.toString());
+    return reply.status(429).send({
+      success: false,
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many verification attempts for this phone number. Please try again later.',
+        retryAfter: phoneVerifyLimit.retryAfter,
+        requestId: request.id
+      }
+    });
+  }
+
+  const clientIp = request.ip || 'unknown';
+  const ipVerifyLimit = await consumeDbRateLimit(prisma, `otp:verify:ip:${clientIp}`, 30, 600000);
+  if (!ipVerifyLimit.allowed) {
+    reply.header('Retry-After', ipVerifyLimit.retryAfter.toString());
+    return reply.status(429).send({
+      success: false,
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many verification attempts from this IP address. Please try again later.',
+        retryAfter: ipVerifyLimit.retryAfter,
+        requestId: request.id
+      }
+    });
+  }
+
   const otpRecord = await prisma.otpVerification.findFirst({
     where: {
       phone,
@@ -182,6 +261,11 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
   }
 
   if (otpRecord.attempts >= env.MAX_OTP_ATTEMPTS) {
+    await prisma.otpVerification.update({
+      where: { id: otpRecord.id },
+      data: { isUsed: true }
+    });
+
     return reply.status(400).send({
       success: false,
       error: {
@@ -192,9 +276,8 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
     });
   }
 
-  // Compare Hashes
   const providedOtpHash = hashValue(otp);
-  if (providedOtpHash !== otpRecord.otpHash) {
+  if (!constantTimeCompare(providedOtpHash, otpRecord.otpHash)) {
     const updatedAttempts = otpRecord.attempts + 1;
     await prisma.otpVerification.update({
       where: { id: otpRecord.id },
@@ -203,6 +286,15 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
         isUsed: updatedAttempts >= env.MAX_OTP_ATTEMPTS ? true : false
       }
     });
+
+    if (updatedAttempts >= env.MAX_OTP_ATTEMPTS) {
+      request.log.warn({
+        alert: 'SECURITY_ALERT_OTP_ABUSE',
+        ip: request.ip,
+        phone: otpRecord.phone ? `${otpRecord.phone.slice(-4)}` : undefined,
+        attempts: updatedAttempts
+      }, 'SECURITY_ALERT: Maximum invalid OTP attempts reached; record invalidated');
+    }
 
     return reply.status(400).send({
       success: false,
@@ -216,7 +308,6 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
     });
   }
 
-  // Atomic single-use transition: Only ONE concurrent request can transition isUsed from false to true
   const markResult = await prisma.otpVerification.updateMany({
     where: { id: otpRecord.id, isUsed: false },
     data: { isUsed: true }
@@ -233,16 +324,13 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
     });
   }
 
-  // Evict from dev_test store so stale OTP is not returned
   DevTestSmsProvider.removeOtp(phone);
 
-  // Upsert User by phone (Default role: CUSTOMER)
   let user = await prisma.user.findUnique({
     where: { phone }
   });
 
   if (!user) {
-    // Generate a unique referral code at registration time
     const referralCode = 'FK' + generateRandomToken().substring(0, 8).toUpperCase();
     user = await prisma.user.create({
       data: {
@@ -258,12 +346,13 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
     });
   }
 
-  // Generate Tokens
   const accessToken = signJwt(
     { userId: user.id, role: user.role },
     env.JWT_SECRET,
-    900 // 15 minutes
+    900
   );
+
+  await enforceMaxSessions(prisma, user.id, 5);
 
   const rawRefreshToken = generateRandomToken();
   const tokenHash = hashValue(rawRefreshToken);
@@ -353,18 +442,79 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
     });
   }
 
-  // Revoke current refresh token (Token rotation)
-  await prisma.refreshToken.update({
-    where: { id: tokenRecord.id },
-    data: { isRevoked: true }
-  });
+  if (tokenRecord.user.isActive === false) {
+    await prisma.refreshToken.update({
+      where: { id: tokenRecord.id },
+      data: { isRevoked: true }
+    });
+    return reply.status(401).send({
+      success: false,
+      error: {
+        code: 'ACCOUNT_DISABLED',
+        message: 'Your account has been deactivated. Please contact an administrator.',
+        requestId: request.id
+      }
+    });
+  }
+
+  // Revoke current refresh token atomically (Token rotation + concurrency guard)
+  if (typeof (prisma.refreshToken as any).updateMany === 'function') {
+    const rotated = await prisma.refreshToken.updateMany({
+      where: { id: tokenRecord.id, tokenHash, isRevoked: false },
+      data: { isRevoked: true }
+    });
+    if (rotated.count === 0) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: tokenRecord.userId },
+        data: { isRevoked: true }
+      });
+      return reply.status(401).send({
+        success: false,
+        error: {
+          code: 'INVALID_REFRESH_TOKEN',
+          message: 'Security alert: Concurrent refresh token reuse detected. Please log in again.',
+          requestId: request.id
+        }
+      });
+    }
+  } else {
+    await prisma.refreshToken.update({
+      where: { id: tokenRecord.id },
+      data: { isRevoked: true }
+    });
+  }
+
+  // Resolve effective role for ADMIN/STAFF (OPS, FINANCE, SUPPORT, CONTENT are stored as STAFF in User.role)
+  let effectiveRole: string = tokenRecord.user.role;
+  if (
+    (effectiveRole === 'STAFF' || effectiveRole === 'ADMIN') &&
+    typeof (prisma as any).adminUser?.findFirst === 'function'
+  ) {
+    const adminUser = await (prisma as any).adminUser.findFirst({
+      where: { userId: tokenRecord.user.id },
+      include: { adminUserRoles: { include: { role: true } } }
+    }).catch(() => null);
+    if (adminUser) {
+      const assignedRoles = (adminUser.adminUserRoles || [])
+        .map((aur: any) => (aur.role?.name || '').toUpperCase().replace(/^STAFFROLE_/, '').trim())
+        .filter(Boolean);
+      const presetRole = assignedRoles.find((r: string) =>
+        ['SUPER_ADMIN', 'ADMIN', 'OPS', 'FINANCE', 'SUPPORT', 'CONTENT', 'STAFF'].includes(r)
+      );
+      if (presetRole) {
+        effectiveRole = presetRole;
+      }
+    }
+  }
 
   // Issue new Access Token + new Refresh Token
   const newAccessToken = signJwt(
-    { userId: tokenRecord.user.id, role: tokenRecord.user.role },
+    { userId: tokenRecord.user.id, role: effectiveRole },
     env.JWT_SECRET,
     900
   );
+
+  await enforceMaxSessions(prisma, tokenRecord.user.id, 5);
 
   const newRawRefreshToken = generateRandomToken();
   const newTokenHash = hashValue(newRawRefreshToken);

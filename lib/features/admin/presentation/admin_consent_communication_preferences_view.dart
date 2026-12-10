@@ -66,7 +66,7 @@ class _AdminConsentCommunicationPreferencesViewState
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     dropdownColor: const Color(0xFF1E293B),
-                    value: channel,
+                    initialValue: channel,
                     style: const TextStyle(color: Colors.white),
                     decoration: const InputDecoration(
                       labelText: 'Channel',
@@ -83,7 +83,7 @@ class _AdminConsentCommunicationPreferencesViewState
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     dropdownColor: const Color(0xFF1E293B),
-                    value: messageType,
+                    initialValue: messageType,
                     style: const TextStyle(color: Colors.white),
                     decoration: const InputDecoration(
                       labelText: 'Message Type',
@@ -101,8 +101,8 @@ class _AdminConsentCommunicationPreferencesViewState
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: (result!['allowed'] == true)
-                            ? Colors.green.withOpacity(0.2)
-                            : Colors.red.withOpacity(0.2),
+                            ? Colors.green.withValues(alpha: 0.2)
+                            : Colors.red.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: (result!['allowed'] == true) ? Colors.green : Colors.red,
@@ -334,7 +334,7 @@ class _AdminConsentCommunicationPreferencesViewState
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: item['marketingOptIn'] == true ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+                                        color: item['marketingOptIn'] == true ? Colors.green.withValues(alpha: 0.2) : Colors.red.withValues(alpha: 0.2),
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: Text(
@@ -351,7 +351,7 @@ class _AdminConsentCommunicationPreferencesViewState
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                         decoration: BoxDecoration(
-                                          color: Colors.orange.withOpacity(0.2),
+                                          color: Colors.orange.withValues(alpha: 0.2),
                                           borderRadius: BorderRadius.circular(4),
                                         ),
                                         child: const Text(

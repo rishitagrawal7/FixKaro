@@ -1,0 +1,56 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "FixKaro: Customer Web (Chrome 8080)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:8080",
+      "webRoot": "${workspaceFolder}"
+    },
+    {
+      "name": "FixKaro: Admin Web (Chrome 8081)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:8081",
+      "webRoot": "${workspaceFolder}"
+    },
+    {
+      "name": "FixKaro: Worker App (Chrome 8082)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:8082",
+      "webRoot": "${workspaceFolder}"
+    },
+    {
+      "name": "FixKaro: Customer Mobile-Layout (Chrome 8083)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:8083",
+      "webRoot": "${workspaceFolder}"
+    },
+    {
+      "name": "FixKaro: Worker App (Flutter Debug)",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/worker_main.dart",
+      "deviceId": "chrome",
+      "toolArgs": [
+        "--web-port=8082",
+        "--dart-define=API_BASE_URL=http://127.0.0.1:3000"
+      ]
+    }
+  ],
+  "compounds": [
+    {
+      "name": "FixKaro: All",
+      "configurations": [
+        "FixKaro: Customer Web (Chrome 8080)",
+        "FixKaro: Admin Web (Chrome 8081)",
+        "FixKaro: Worker App (Chrome 8082)",
+        "FixKaro: Customer Mobile-Layout (Chrome 8083)"
+      ],
+      "stopAll": true
+    }
+  ]
+}

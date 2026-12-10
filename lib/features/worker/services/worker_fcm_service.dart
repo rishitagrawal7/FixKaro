@@ -6,6 +6,25 @@ import '../../../app.dart';
 import '../data/worker_repository.dart';
 import '../presentation/worker_task_details_screen.dart';
 
+enum WorkerNotificationTarget {
+  jobDetails,
+  notificationsInbox,
+  earnings,
+  home,
+}
+
+class WorkerNotificationRoute {
+  final WorkerNotificationTarget target;
+  final String? jobId;
+  final String channelId;
+
+  const WorkerNotificationRoute({
+    required this.target,
+    this.jobId,
+    required this.channelId,
+  });
+}
+
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
@@ -16,7 +35,11 @@ class WorkerFcmService {
   WorkerFcmService._();
   static final WorkerFcmService instance = WorkerFcmService._();
 
-  final FirebaseMessaging _fcm = FirebaseMessaging.instance;
+  static const String channelNewJob = 'fixkaro_worker_new_job_high';
+  static const String channelCancellation = 'fixkaro_worker_cancellation_high';
+  static const String channelGeneral = 'fixkaro_worker_general';
+
+  FirebaseMessaging get _fcm => FirebaseMessaging.instance;
   StreamSubscription<String>? _tokenRefreshSub;
   StreamSubscription<RemoteMessage>? _foregroundSub;
   StreamSubscription<RemoteMessage>? _messageOpenedSub;
@@ -84,27 +107,91 @@ class WorkerFcmService {
   }
 
   void _handleIncomingJobMessage(RemoteMessage message) {
-    // Whenever a job assignment push is received in foreground, refresh tasks immediately
-    final type = message.data['type'];
-    if (type == 'JOB_ASSIGNED' || type == 'NEW_TASK' || type == 'BOOKING_ASSIGNED') {
+    handleForegroundPayload(
+      message.data,
+      title: message.notification?.title,
+      body: message.notification?.body,
+    );
+  }
+
+  static WorkerNotificationRoute resolveRouteForPayload(Map<String, dynamic> data) {
+    final type = (data['type'] ?? '').toString().toUpperCase();
+    final rawJobId = data['jobId'] ?? data['bookingId'] ?? data['taskId'] ?? data['id'];
+    final jobId = rawJobId?.toString().trim();
+
+    final isCancel = type.contains('CANCEL');
+    final channelId = isCancel
+        ? channelCancellation
+        : (type.contains('JOB') || type.contains('TASK') || type.contains('BOOKING')
+            ? channelNewJob
+            : channelGeneral);
+
+    if (jobId != null && jobId.isNotEmpty) {
+      return WorkerNotificationRoute(
+        target: WorkerNotificationTarget.jobDetails,
+        jobId: jobId,
+        channelId: channelId,
+      );
+    }
+    if (type.contains('PAYOUT') || type.contains('EARNING')) {
+      return WorkerNotificationRoute(
+        target: WorkerNotificationTarget.earnings,
+        channelId: channelGeneral,
+      );
+    }
+    if (type.isNotEmpty) {
+      return WorkerNotificationRoute(
+        target: WorkerNotificationTarget.notificationsInbox,
+        channelId: channelId,
+      );
+    }
+    return const WorkerNotificationRoute(
+      target: WorkerNotificationTarget.home,
+      channelId: channelGeneral,
+    );
+  }
+
+  void handleForegroundPayload(
+    Map<String, dynamic> data, {
+    String? title,
+    String? body,
+  }) {
+    final type = (data['type'] ?? '').toString().toUpperCase();
+    if (type == 'JOB_ASSIGNED' ||
+        type == 'NEW_TASK' ||
+        type == 'BOOKING_ASSIGNED' ||
+        type == 'JOB_CANCELLED' ||
+        type == 'BOOKING_CANCELLED') {
       WorkerRepository.instance.refreshTasksFromBackend();
       WorkerRepository.instance.fetchNotificationsFromBackend();
+    }
+
+    final ctx = FixKaroApp.navigatorKey.currentContext;
+    if (ctx != null && ctx.mounted && (title != null || body != null)) {
+      final route = resolveRouteForPayload(data);
+      final bannerText = [title, body].where((e) => e != null && e.isNotEmpty).join(': ');
+      ScaffoldMessenger.of(ctx).showSnackBar(
+        SnackBar(
+          content: Text(bannerText),
+          behavior: SnackBarBehavior.floating,
+          action: route.jobId != null
+              ? SnackBarAction(
+                  label: 'View',
+                  onPressed: () => navigateToJob(route.jobId!),
+                )
+              : null,
+        ),
+      );
     }
   }
 
   void _handleNotificationTap(RemoteMessage message) {
-    final rawJobId = message.data['jobId'] ??
-        message.data['bookingId'] ??
-        message.data['taskId'] ??
-        message.data['id'];
-
-    if (rawJobId == null || rawJobId.toString().trim().isEmpty) {
+    final route = resolveRouteForPayload(message.data);
+    if (route.target != WorkerNotificationTarget.jobDetails || route.jobId == null) {
       debugPrint('[FCM] No valid job ID in notification payload.');
       return;
     }
-
-    final jobId = rawJobId.toString().trim();
-    navigateToJob(jobId);
+    navigateToJob(route.jobId!);
   }
 
   /// Navigates directly to the Worker task details screen.

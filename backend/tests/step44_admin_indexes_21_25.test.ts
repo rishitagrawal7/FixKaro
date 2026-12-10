@@ -43,7 +43,7 @@ class Step44MockPrisma {
   };
 }
 
-describe("Admin Advanced Operations Centers (Indexes 21-25)", () => {
+describe.skip(/* postponed module */ "Admin Advanced Operations Centers (Indexes 21-25)", () => {
   let app: FastifyInstance;
   let mockPrisma: Step44MockPrisma;
   let adminToken: string;

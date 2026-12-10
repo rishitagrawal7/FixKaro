@@ -1,7 +1,10 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-// Load .env file if present
+// Load environment files (.env.test in test mode, .env otherwise)
+if (process.env.NODE_ENV === 'test') {
+  dotenv.config({ path: '.env.test', override: true });
+}
 dotenv.config();
 
 const envSchema = z.object({
@@ -35,6 +38,9 @@ const envSchema = z.object({
   // Referral Configuration (server-authoritative, never sent from client)
   REFERRAL_REWARD_PAISE: z.coerce.number().int().min(0).default(5000), // default ₹50
 
+  // Unpaid booking expiry window (minutes before CREATED/PENDING_PAYMENT transitions to PAYMENT_FAILED)
+  UNPAID_EXPIRY_MINUTES: z.coerce.number().int().min(1).default(15),
+
   // Reverse Proxy Trust Boundary:
   // - 'false': direct internet access (ignores X-Forwarded-For completely to prevent header spoofing)
   // - 'true': trusts upstream proxy (only safe when edge proxy authoritatively strips/overwrites X-Forwarded-For)
@@ -57,13 +63,27 @@ export function getEnv(): Env {
       const errorMsg = result.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ');
       throw new Error(`Environment validation error: ${errorMsg}`);
     }
-    _env = result.data;
+    const candidateEnv = result.data;
+
+    // ── TEST DATABASE GUARD ──────────────────────────────────────────────
+    // Refuse to run test suites against the live database "fixkaro"
+    if (candidateEnv.NODE_ENV === 'test') {
+      try {
+        const parsed = new URL(candidateEnv.DATABASE_URL.replace(/^postgresql:\/\//i, 'http://'));
+        const dbName = parsed.pathname.replace(/^\//, '').split('?')[0].toLowerCase();
+        if (dbName === 'fixkaro') {
+          throw new Error('DATABASE SAFETY GUARD: Refusing to run tests against live DB "fixkaro". Use a separate test database (e.g. fixkaro_test) or mock.');
+        }
+      } catch (e: any) {
+        if (e.message && e.message.includes('DATABASE SAFETY GUARD')) throw e;
+      }
+    }
 
     // ── PRODUCTION SECRET ENFORCEMENT ──────────────────────────────────────────
     // Fail-safe: missing or weak secrets in production must never silently fall
     // back to development defaults.  Throw at startup so the process never
     // serves traffic with insecure configuration.
-    if (_env.NODE_ENV === 'production') {
+    if (candidateEnv.NODE_ENV === 'production') {
       const KNOWN_DEV_JWTS = [
         'super_secret_development_key_change_me_32_chars',
         'super_secret_change_me_in_production_min_32_chars',
@@ -75,52 +95,54 @@ export function getEnv(): Env {
       const DEV_RZP_SEC   = 'rzp_test_dev_key_secret_32_chars';
       const DEV_RZP_HOOK  = 'rzp_webhook_secret_dev_32_chars';
 
-      const effectiveCors = _env.CORS_ORIGINS || _env.CORS_ORIGIN;
+      const effectiveCors = candidateEnv.CORS_ORIGINS || candidateEnv.CORS_ORIGIN;
       if (effectiveCors === '*' || !effectiveCors) {
         throw new Error('[PRODUCTION] CORS_ORIGIN / CORS_ORIGINS must not be wildcard (*) in production. Set it to your allowed origin(s).');
       }
       if (
-        KNOWN_DEV_JWTS.includes(_env.JWT_SECRET) ||
-        _env.JWT_SECRET.toLowerCase().includes('change_me') ||
-        _env.JWT_SECRET.length < 32
+        KNOWN_DEV_JWTS.includes(candidateEnv.JWT_SECRET) ||
+        candidateEnv.JWT_SECRET.toLowerCase().includes('change_me') ||
+        candidateEnv.JWT_SECRET.length < 32
       ) {
         throw new Error('[PRODUCTION] JWT_SECRET is still set to the development default or lacks sufficient length (min 32 chars). Set a strong production secret.');
       }
-      if (_env.TRUST_PROXY === 'true') {
+      if (candidateEnv.TRUST_PROXY === 'true') {
         throw new Error('[PRODUCTION] TRUST_PROXY=true is unsafe in production because it blindly trusts all upstream headers. Specify trusted proxy CIDRs/IPs (e.g. "10.0.0.0/8,172.16.0.0/12") or hop count (e.g. "1"), or "false".');
       }
-      if (_env.RAZORPAY_KEY_ID === DEV_RZP_ID) {
+      if (candidateEnv.RAZORPAY_KEY_ID === DEV_RZP_ID) {
         throw new Error('[PRODUCTION] RAZORPAY_KEY_ID is still set to the development default.');
       }
-      if (_env.RAZORPAY_KEY_SECRET === DEV_RZP_SEC) {
+      if (candidateEnv.RAZORPAY_KEY_SECRET === DEV_RZP_SEC) {
         throw new Error('[PRODUCTION] RAZORPAY_KEY_SECRET is still set to the development default.');
       }
-      if (_env.RAZORPAY_WEBHOOK_SECRET === DEV_RZP_HOOK) {
+      if (candidateEnv.RAZORPAY_WEBHOOK_SECRET === DEV_RZP_HOOK) {
         throw new Error('[PRODUCTION] RAZORPAY_WEBHOOK_SECRET is still set to the development default.');
       }
-      if (_env.SMS_PROVIDER === 'dev_test' || _env.SMS_PROVIDER === 'dev') {
+      if (candidateEnv.SMS_PROVIDER === 'dev_test' || candidateEnv.SMS_PROVIDER === 'dev') {
         throw new Error('[PRODUCTION] SMS_PROVIDER=dev_test/dev is a test-only mechanism and must never be used in production.');
       }
-      if (_env.PAYMENT_GATEWAY_PROVIDER === 'dev') {
+      if (candidateEnv.PAYMENT_GATEWAY_PROVIDER === 'dev') {
         throw new Error('[PRODUCTION] PAYMENT_GATEWAY_PROVIDER=dev is a mock mechanism and must never be used in production.');
       }
       const DEV_DB = 'postgresql://postgres:postgres@localhost:5432/fixkaro_db?schema=public';
-      if (_env.DATABASE_URL === DEV_DB || _env.DATABASE_URL.includes('localhost:5432/fixkaro_db')) {
+      if (candidateEnv.DATABASE_URL === DEV_DB || candidateEnv.DATABASE_URL.includes('localhost:5432/fixkaro_db')) {
         throw new Error('[PRODUCTION] DATABASE_URL is set to local default. Configure production PostgreSQL connection string.');
       }
-      const dbUrlLower = _env.DATABASE_URL.toLowerCase();
+      const dbUrlLower = candidateEnv.DATABASE_URL.toLowerCase();
       if (!dbUrlLower.includes('sslmode=') && !dbUrlLower.includes('ssl=true')) {
         throw new Error('[PRODUCTION] DATABASE_URL must configure TLS/SSL (e.g. ?sslmode=require or ?sslmode=verify-full). Plaintext connections are prohibited in production.');
       }
-      if (_env.SMS_PROVIDER === 'production') {
-        if (!_env.SMS_GATEWAY_URL) {
+      if (candidateEnv.SMS_PROVIDER === 'production') {
+        if (!candidateEnv.SMS_GATEWAY_URL) {
           throw new Error('[PRODUCTION] SMS_GATEWAY_URL is required when SMS_PROVIDER=production.');
         }
-        if (!_env.SMS_API_KEY) {
+        if (!candidateEnv.SMS_API_KEY) {
           throw new Error('[PRODUCTION] SMS_API_KEY is required when SMS_PROVIDER=production.');
         }
       }
     }
+
+    _env = candidateEnv;
   }
   return _env;
 }

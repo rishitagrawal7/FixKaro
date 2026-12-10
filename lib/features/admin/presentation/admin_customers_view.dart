@@ -26,6 +26,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
   Map<String, dynamic> _metrics = {};
   String _searchQuery = '';
   String _selectedStatusFilter = 'ALL';
+  bool _hideTestCustomers = true;
 
   @override
   void initState() {
@@ -169,7 +170,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    const Text('Filter Status: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFF9CA3AF))),
+                    const Text('Filter Status: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF9CA3AF))),
                     const SizedBox(width: 8),
                     _buildFilterChip('ALL', 'All Accounts'),
                     const SizedBox(width: 6),
@@ -178,6 +179,14 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                     _buildFilterChip('NEW', 'New Registrations'),
                     const SizedBox(width: 6),
                     _buildFilterChip('BLOCKED', 'Blocked / Suspended'),
+                    const SizedBox(width: 12),
+                    FilterChip(
+                      label: const Text('Hide Test Customers', style: TextStyle(fontSize: 12)),
+                      selected: _hideTestCustomers,
+                      selectedColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                      checkmarkColor: FixKaroTheme.softFawn,
+                      onSelected: (val) => setState(() => _hideTestCustomers = val),
+                    ),
                   ],
                 ),
               ),
@@ -199,7 +208,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                           const SizedBox(height: 12),
                           Text(
                             _errorMessage!,
-                            style: const TextStyle(color: const Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
+                            style: const TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w600),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
@@ -248,6 +257,10 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                           separatorBuilder: (context, index) => const SizedBox(height: 12),
                           itemBuilder: (context, index) {
                             final c = _customers[index];
+                            final searchName = (c['name'] ?? c['fullName'] ?? '').toString().toLowerCase();
+                            final searchPhone = (c['phone'] ?? '').toString();
+                            final isTest = searchName.contains('test') || searchPhone.contains('99999') || searchPhone.contains('00000');
+                            if (_hideTestCustomers && isTest) return const SizedBox.shrink();
                             final id = c['id']?.toString() ?? '';
                             final name = c['fullName']?.toString() ?? 'Customer';
                             final email = c['email']?.toString() ?? 'No email';
@@ -289,7 +302,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                                           ],
                                         ),
                                         const SizedBox(height: 4),
-                                        Text('Customer ID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                        Text('Customer ID: $id', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                                         const SizedBox(height: 6),
                                         Wrap(
                                           spacing: 16,
@@ -298,7 +311,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                const Icon(Icons.phone_outlined, size: 14, color: const Color(0xFF9CA3AF)),
+                                                const Icon(Icons.phone_outlined, size: 14, color: Color(0xFF9CA3AF)),
                                                 const SizedBox(width: 4),
                                                 Text(phone, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                                               ],
@@ -306,7 +319,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                const Icon(Icons.email_outlined, size: 14, color: const Color(0xFF9CA3AF)),
+                                                const Icon(Icons.email_outlined, size: 14, color: Color(0xFF9CA3AF)),
                                                 const SizedBox(width: 4),
                                                 Text(email, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
                                               ],
@@ -317,7 +330,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                                                 const Icon(Icons.shopping_bag_outlined, size: 14, color: FixKaroTheme.softFawn),
                                                 const SizedBox(width: 4),
                                                 Text('$totalBookings Bookings • ₹${totalSpent.toStringAsFixed(0)} spent',
-                                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
+                                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFF4F4F5))),
                                               ],
                                             ),
                                           ],
@@ -389,7 +402,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
-                Text(title, overflow: TextOverflow.ellipsis, maxLines: 1, style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
+                Text(title, overflow: TextOverflow.ellipsis, maxLines: 1, style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
               ],
             ),
           ),
@@ -568,7 +581,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                     radius: 26,
                     backgroundColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
                     child: Text(name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'C',
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFFF4F4F5))),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -586,8 +599,8 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text('Phone: $phone • Email: $email', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
-                        Text('Customer ID: ${widget.customerId}', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
+                        Text('Phone: $phone • Email: $email', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
+                        Text('Customer ID: ${widget.customerId}', style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
                       ],
                     ),
                   ),
@@ -674,7 +687,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
           const Text('Saved Customer Addresses', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
           addresses.isEmpty
-              ? const Text('No saved addresses found for this customer.', style: TextStyle(color: const Color(0xFF9CA3AF)))
+              ? const Text('No saved addresses found for this customer.', style: TextStyle(color: Color(0xFF9CA3AF)))
               : ListView.separated(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -701,7 +714,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                                     ],
                                   ],
                                 ),
-                                Text('${a['fullAddress'] ?? ''}, PIN: ${a['pincode'] ?? ''}', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                Text('${a['fullAddress'] ?? ''}, PIN: ${a['pincode'] ?? ''}', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                               ],
                             ),
                           ),
@@ -748,11 +761,11 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                     ),
                     const SizedBox(height: 4),
                     Text('Worker: ${b['workerName'] ?? 'Unassigned'} • Scheduled: ${b['scheduledAt'] ?? 'Flexible'}',
-                        style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
-              Text('₹${b['totalPrice'] ?? 0}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: const Color(0xFFF4F4F5))),
+              Text('₹${b['totalPrice'] ?? 0}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFFF4F4F5))),
             ],
           ),
         );
@@ -782,7 +795,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Payment ID: ${p['id']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                    Text('Razorpay Ref: ${p['razorpayPaymentId'] ?? 'N/A'}', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                    Text('Razorpay Ref: ${p['razorpayPaymentId'] ?? 'N/A'}', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                   ],
                 ),
               ),
@@ -816,7 +829,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
         return ListTile(
           leading: const Icon(Icons.history_rounded, color: FixKaroTheme.softFawn),
           title: Text(act['description']?.toString() ?? 'Activity', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-          subtitle: Text(act['timestamp']?.toString() ?? '', style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
+          subtitle: Text(act['timestamp']?.toString() ?? '', style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
         );
       },
     );
@@ -871,7 +884,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
-          Text(title, style: const TextStyle(fontSize: 11, color: const Color(0xFF9CA3AF))),
+          Text(title, style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
         ],
       ),
     );

@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'admin_customer_crm_view.dart';
 import 'admin_customers_view.dart';
+import 'admin_customers_360_view.dart';
 
-/// Customers Hub — tabbed consolidation of CRM and directory.
-/// Tabs: Customer CRM · Directory
+/// Customers Hub â€” tabbed consolidation of CRM and directory.
+/// Tabs: Customer CRM Â· Directory
 class AdminCustomersHubView extends StatefulWidget {
   const AdminCustomersHubView({super.key});
 
@@ -16,6 +17,7 @@ class _AdminCustomersHubViewState extends State<AdminCustomersHubView>
   late TabController _tabController;
 
   final List<String> _tabs = [
+    'Customer 360',
     'Customer CRM',
     'Directory',
   ];
@@ -105,6 +107,7 @@ class _AdminCustomersHubViewState extends State<AdminCustomersHubView>
               controller: _tabController,
               physics: const NeverScrollableScrollPhysics(),
               children: const [
+                AdminCustomers360View(),
                 AdminCustomerCrmView(),
                 AdminCustomersView(),
               ],
@@ -115,3 +118,4 @@ class _AdminCustomersHubViewState extends State<AdminCustomersHubView>
     );
   }
 }
+

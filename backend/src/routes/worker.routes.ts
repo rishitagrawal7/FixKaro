@@ -114,6 +114,10 @@ import {
   registerWorkerToolHandler,
   updateWorkerToolHandler,
   getServiceSopGuidesHandler,
+  initiateWorkerCallHandler,
+  collectCashHandler,
+  getWorkerJobRemindersHandler,
+  getWorkerEarningsStatementHandler,
   submitWorkerFeedbackHandler,
   getWorkerFeedbackListHandler,
   // 5 Completely New Features:
@@ -212,6 +216,7 @@ import {
   resolveCustomerNoShowHandler,
   getWorkerEarningGoalsHandler,
   setWorkerEarningGoalsHandler,
+  processOfflineSyncHandler,
 } from '../controllers/worker.controller.js';
 
 export async function workerRoutes(fastify: FastifyInstance) {
@@ -531,4 +536,17 @@ export async function workerRoutes(fastify: FastifyInstance) {
   // 61. Earning Goals
   fastify.get('/api/v1/worker/earning-goals', { preHandler: workerAuth }, getWorkerEarningGoalsHandler);
   fastify.put('/api/v1/worker/earning-goals', { preHandler: workerAuth }, setWorkerEarningGoalsHandler);
+
+  // 62. Offline Sync Queue
+  fastify.post('/api/v1/worker/offline-sync', { preHandler: workerAuth }, processOfflineSyncHandler);
+
+  // 63. Masked Call & Cash Collection
+  fastify.post('/api/v1/worker/jobs/:id/call-initiate', { preHandler: workerAuth }, initiateWorkerCallHandler);
+  fastify.post('/api/v1/worker/jobs/:id/collect-cash', { preHandler: workerAuth }, collectCashHandler);
+
+  // 64. Job Reminders (60m, 15m, late arrival)
+  fastify.get('/api/v1/worker/jobs/reminders', { preHandler: workerAuth }, getWorkerJobRemindersHandler);
+
+  // 65. Earnings Statement PDF
+  fastify.get('/api/v1/worker/earnings/statement', { preHandler: workerAuth }, getWorkerEarningsStatementHandler);
 }

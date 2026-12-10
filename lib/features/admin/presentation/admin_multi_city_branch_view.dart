@@ -347,7 +347,7 @@ class _AdminMultiCityBranchViewState extends State<AdminMultiCityBranchView>
                 DataCell(Text(item['branchName']?.toString() ?? '')),
                 DataCell(Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(color: _statusColor(s).withOpacity(0.15), borderRadius: BorderRadius.circular(4)),
+                  decoration: BoxDecoration(color: _statusColor(s).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(4)),
                   child: Text(s ?? '', style: TextStyle(color: _statusColor(s), fontSize: 11, fontWeight: FontWeight.bold)),
                 )),
                 DataCell(Text('${item['bookingVolume'] ?? 0}')),
@@ -376,18 +376,18 @@ class _AdminMultiCityBranchViewState extends State<AdminMultiCityBranchView>
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: _alerts.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (_, i) {
           final alt = _alerts[i];
           final sev = alt['severity'] as String? ?? 'LOW';
           return Card(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: _severityColor(sev).withOpacity(0.4)),
+              side: BorderSide(color: _severityColor(sev).withValues(alpha: 0.4)),
             ),
             child: ListTile(
               leading: CircleAvatar(
-                backgroundColor: _severityColor(sev).withOpacity(0.15),
+                backgroundColor: _severityColor(sev).withValues(alpha: 0.15),
                 child: Icon(Icons.warning_amber_rounded, color: _severityColor(sev), size: 20),
               ),
               title: Text(alt['message']?.toString() ?? '', style: const TextStyle(fontSize: 13)),
@@ -462,7 +462,7 @@ class _BranchCard extends StatelessWidget {
               ])),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: statusColor(status).withOpacity(0.15), borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(color: statusColor(status).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
                 child: Text(status, style: TextStyle(color: statusColor(status), fontWeight: FontWeight.bold, fontSize: 12)),
               ),
             ]),
@@ -562,7 +562,7 @@ class _BranchDetailSheet extends StatelessWidget {
             ])),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(color: statusColor(status).withOpacity(0.15), borderRadius: BorderRadius.circular(20)),
+              decoration: BoxDecoration(color: statusColor(status).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
               child: Text(status, style: TextStyle(color: statusColor(status), fontWeight: FontWeight.bold)),
             ),
           ]),
@@ -599,7 +599,7 @@ class _BranchDetailSheet extends StatelessWidget {
             'PLANNING', 'READY', 'LIVE', 'PAUSED', 'CLOSED'
           ].map((s) => ActionChip(
             label: Text(s),
-            backgroundColor: s == status ? statusColor(s).withOpacity(0.2) : null,
+            backgroundColor: s == status ? statusColor(s).withValues(alpha: 0.2) : null,
             side: BorderSide(color: s == status ? statusColor(s) : Colors.grey.shade300),
             labelStyle: TextStyle(color: s == status ? statusColor(s) : null, fontWeight: s == status ? FontWeight.bold : null),
             onPressed: s == status ? null : () async {
@@ -650,7 +650,7 @@ class _BranchDetailSheet extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 8),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: severityColor(g['severity'] as String?).withOpacity(0.4)),
+                side: BorderSide(color: severityColor(g['severity'] as String?).withValues(alpha: 0.4)),
               ),
               child: ListTile(
                 dense: true,
@@ -809,7 +809,7 @@ class _ReadinessCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
-                    color: readinessColor(val).withOpacity(0.15),
+                    color: readinessColor(val).withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(val, style: TextStyle(fontSize: 11, color: readinessColor(val), fontWeight: FontWeight.bold)),

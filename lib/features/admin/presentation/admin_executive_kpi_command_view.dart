@@ -204,7 +204,7 @@ class _AdminExecutiveKpiCommandViewState extends State<AdminExecutiveKpiCommandV
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: activeAlerts.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
+                separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, index) {
                   final alert = activeAlerts[index];
                   final severity = alert['severity'] ?? 'WARNING';
@@ -355,7 +355,7 @@ class _AdminExecutiveKpiCommandViewState extends State<AdminExecutiveKpiCommandV
                                 shrinkWrap: true,
                                 physics: const NeverScrollableScrollPhysics(),
                                 itemCount: _targets.length,
-                                separatorBuilder: (_, __) => const Divider(),
+                                separatorBuilder: (_, _) => const Divider(),
                                 itemBuilder: (context, index) {
                                   final target = _targets[index];
                                   return ListTile(

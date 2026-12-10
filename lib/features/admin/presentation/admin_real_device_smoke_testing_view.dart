@@ -168,7 +168,7 @@ class _AdminRealDeviceSmokeTestingViewState extends State<AdminRealDeviceSmokeTe
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: tests.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = tests[idx];
                       return ListTile(

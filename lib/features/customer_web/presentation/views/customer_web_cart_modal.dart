@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
-import '../../../../features/booking/data/booking_repository.dart';
-import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/domain/pricing_engine.dart';
 import '../../../cart/data/cart_repository.dart';
 import '../../../cart/domain/cart_item.dart';
@@ -22,7 +20,7 @@ const List<_TierOption> _kTiers = [
 ];
 
 class CustomerWebCartModal extends StatefulWidget {
-  final ValueChanged<PopularService>? onProceedToBooking;
+  final void Function(PopularService service, [List<CartItem>? cartItems])? onProceedToBooking;
 
   const CustomerWebCartModal({
     super.key,
@@ -31,7 +29,7 @@ class CustomerWebCartModal extends StatefulWidget {
 
   static Future<void> show(
     BuildContext context, {
-    ValueChanged<PopularService>? onProceedToBooking,
+    void Function(PopularService service, [List<CartItem>? cartItems])? onProceedToBooking,
   }) {
     return showDialog(
       context: context,
@@ -158,54 +156,8 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
   }
 
   Future<void> _handleCheckout(List<CartItem> items) async {
-    if (items.length == 1) {
-      Navigator.of(context).pop();
-      widget.onProceedToBooking?.call(items.first.service);
-      return;
-    }
-
-    // Multi-item: show combined booking confirmation
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => _MultiServiceSummaryDialog(
-        items: items,
-        appliedCoupon: _appliedCoupon,
-        discountAmount: _discountAmount,
-        onConfirm: () async {
-          Navigator.of(ctx).pop();
-          Navigator.of(context).pop();
-          try {
-            final address = BookingRepository.instance.getAddresses().firstOrNull ??
-                const UserAddress(
-                  id: 'addr-cart-default',
-                  title: 'Home',
-                  street: 'Flat 402, Lotus Heights',
-                  area: 'Indiranagar',
-                  city: 'Delhi',
-                  pincode: '110070',
-                );
-
-            final newBooking = BookingRepository.instance.createCartBooking(
-              cartItems: items,
-              address: address,
-              date: DateTime.now().add(const Duration(days: 1)),
-              timeSlot: '10:00 AM - 12:00 PM',
-              couponCode: _appliedCoupon,
-            );
-            CartRepository.instance.clearCart();
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Combined order #${newBooking.id} confirmed for ${items.length} services! Check My Bookings.'),
-                ),
-              );
-            }
-          } catch (_) {
-            widget.onProceedToBooking?.call(items.first.service);
-          }
-        },
-      ),
-    );
+    Navigator.of(context).pop();
+    widget.onProceedToBooking?.call(items.first.service, items);
   }
 
   @override
@@ -865,137 +817,3 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
   }
 }
 
-/// Multi-service combined booking confirmation dialog.
-class _MultiServiceSummaryDialog extends StatelessWidget {
-  final List<CartItem> items;
-  final String? appliedCoupon;
-  final double discountAmount;
-  final VoidCallback onConfirm;
-
-  const _MultiServiceSummaryDialog({
-    required this.items,
-    required this.appliedCoupon,
-    required this.discountAmount,
-    required this.onConfirm,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final subtotal = items.fold(0.0, (s, i) => s + i.itemTotal);
-    final breakdown = PricingEngine.calculate(
-      basePrice: subtotal,
-      discountAmount: discountAmount,
-      couponCode: appliedCoupon,
-    );
-
-    return Dialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Confirm Combined Booking',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: FixKaroDesignSystem.brandNavy,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${items.length} services will be booked in a single visit.',
-                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 16),
-              ...items.map((item) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.check_circle_outline, size: 16, color: FixKaroDesignSystem.successGreen),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${item.service.name} × ${item.quantity}',
-                            style: TextStyle(fontSize: 13, color: FixKaroDesignSystem.brandNavy),
-                          ),
-                        ),
-                        Text(
-                          '₹${item.itemTotal.toStringAsFixed(0)}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: FixKaroDesignSystem.brandNavy,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )),
-              const Divider(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Total Payable',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: FixKaroDesignSystem.brandNavy),
-                  ),
-                  Text(
-                    '₹${breakdown.totalAmount.toStringAsFixed(0)}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 18,
-                      color: FixKaroDesignSystem.brandNavy,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF64748B),
-                        side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      child: const Text('Go Back'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: onConfirm,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: FixKaroDesignSystem.brandOrange,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        elevation: 2,
-                        shadowColor: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.4),
-                      ),
-                      child: const Text(
-                        'Confirm Booking',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}

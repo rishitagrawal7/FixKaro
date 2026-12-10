@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
@@ -360,6 +361,24 @@ class BookingRepository {
       recipient: recipient,
       instructions: instructions,
       assignedProfessional: assignedProfessional,
+      startJobOtp: (() {
+        try {
+          final secureRandom = math.Random.secure();
+          return (1000 + secureRandom.nextInt(9000)).toString();
+        } catch (_) {
+          final digits = bookingId.replaceAll(RegExp(r'\D'), '');
+          return (digits.length >= 4 ? digits.substring(digits.length - 4) : digits).padLeft(4, '0').substring(0, 4);
+        }
+      })(),
+      endJobOtp: (() {
+        try {
+          final secureRandom = math.Random.secure();
+          return (1000 + secureRandom.nextInt(9000)).toString();
+        } catch (_) {
+          final digits = bookingId.replaceAll(RegExp(r'\D'), '');
+          return (digits.length >= 4 ? digits.substring(0, 4) : digits).padRight(4, '7').substring(0, 4);
+        }
+      })(),
     );
 
 
@@ -456,6 +475,24 @@ class BookingRepository {
       couponCode: couponCode,
       recipient: recipient,
       instructions: instructions,
+      startJobOtp: (() {
+        try {
+          final secureRandom = math.Random.secure();
+          return (1000 + secureRandom.nextInt(9000)).toString();
+        } catch (_) {
+          final digits = bookingId.replaceAll(RegExp(r'\D'), '');
+          return (digits.length >= 4 ? digits.substring(digits.length - 4) : digits).padLeft(4, '0').substring(0, 4);
+        }
+      })(),
+      endJobOtp: (() {
+        try {
+          final secureRandom = math.Random.secure();
+          return (1000 + secureRandom.nextInt(9000)).toString();
+        } catch (_) {
+          final digits = bookingId.replaceAll(RegExp(r'\D'), '');
+          return (digits.length >= 4 ? digits.substring(0, 4) : digits).padRight(4, '7').substring(0, 4);
+        }
+      })(),
     );
 
     if (idempotencyKey != null) {
@@ -687,16 +724,24 @@ class BookingRepository {
   Future<BookingQuote> fetchBookingQuoteFromApi({
     required List<Map<String, dynamic>> items,
     required String addressId,
+    String? couponCode,
+    bool isExpress = false,
     ApiClient? apiClient,
   }) async {
     final client = apiClient ?? ApiClient();
-    final data = await client.post(
+    final body = <String, dynamic>{
+      'items': items,
+      'addressId': addressId,
+      'isExpress': isExpress,
+    };
+    if (couponCode != null && couponCode.isNotEmpty) {
+      body['couponCode'] = couponCode;
+    }
+    final res = await client.post(
       ApiConfig.bookingQuote,
-      body: {
-        'items': items,
-        'addressId': addressId,
-      },
+      body: body,
     );
+    final data = (res is Map<String, dynamic> && res.containsKey('data')) ? res['data'] : res;
     return BookingQuote.fromJson(data as Map<String, dynamic>);
   }
 
@@ -755,18 +800,76 @@ class BookingRepository {
     return data as Map<String, dynamic>;
   }
 
+  int _currentBookingsPage = 1;
+  bool _hasMoreBookings = true;
+  bool _isLoadingMoreBookings = false;
+
+  int get currentBookingsPage => _currentBookingsPage;
+  bool get hasMoreBookings => _hasMoreBookings;
+  bool get isLoadingMoreBookings => _isLoadingMoreBookings;
+
   Future<List<dynamic>> fetchCustomerBookingsFromApi({
     ApiClient? apiClient,
+    int page = 1,
+    int limit = 20,
+    String? status,
   }) async {
     final client = apiClient ?? ApiClient();
-    final data = await client.get(ApiConfig.bookings);
-    return data as List<dynamic>;
+    final queryParams = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+    };
+    if (status != null && status.isNotEmpty) {
+      queryParams['status'] = status;
+    }
+    final uri = Uri.parse(ApiConfig.bookings).replace(queryParameters: queryParams);
+    final data = await client.get(uri.toString());
+    if (data is List) return data;
+    if (data is Map && data['data'] is List) return data['data'] as List<dynamic>;
+    return [];
+  }
+
+  Future<List<BookingModel>> fetchNextBookingsPage() async {
+    if (_isLoadingMoreBookings || !_hasMoreBookings) return bookingsNotifier.value;
+    _isLoadingMoreBookings = true;
+    try {
+      final nextPage = _currentBookingsPage + 1;
+      final list = await fetchCustomerBookingsFromApi(page: nextPage, limit: 20);
+      final newBookings = <BookingModel>[];
+      for (final item in list) {
+        if (item is Map<String, dynamic>) {
+          try {
+            newBookings.add(BookingModel.fromJson(item));
+          } catch (_) {}
+        }
+      }
+
+      if (newBookings.isEmpty) {
+        _hasMoreBookings = false;
+      } else {
+        _currentBookingsPage = nextPage;
+        final existingIds = bookingsNotifier.value.map((b) => b.id).toSet();
+        final filteredNew = newBookings.where((b) => !existingIds.contains(b.id)).toList();
+        if (filteredNew.isEmpty) {
+          _hasMoreBookings = false;
+        } else {
+          bookingsNotifier.value = [...bookingsNotifier.value, ...filteredNew];
+        }
+      }
+      return bookingsNotifier.value;
+    } catch (e) {
+      debugPrint('BookingRepository: fetchNextBookingsPage failed: $e');
+      return bookingsNotifier.value;
+    } finally {
+      _isLoadingMoreBookings = false;
+    }
   }
 
   Future<List<BookingModel>> syncBookingsFromBackend() async {
-
+    _currentBookingsPage = 1;
+    _hasMoreBookings = true;
     try {
-      final list = await fetchCustomerBookingsFromApi();
+      final list = await fetchCustomerBookingsFromApi(page: 1, limit: 20);
       final fetchedBookings = <BookingModel>[];
       for (final item in list) {
         if (item is Map<String, dynamic>) {
@@ -836,6 +939,22 @@ class BookingRepository {
       debugPrint('BookingRepository: retryPayment failed: $e');
     }
     return null;
+  }
+
+  Future<bool> recordCashPaymentOnBackend(String bookingId, double amount) async {
+    try {
+      await ApiClient().post(
+        ApiConfig.cashCollectionRequest,
+        body: {
+          'bookingId': bookingId,
+          'amountPaise': (amount * 100).round(),
+        },
+      );
+      return true;
+    } catch (e) {
+      debugPrint('BookingRepository: recordCashPaymentOnBackend failed: $e');
+      return false;
+    }
   }
 
   Future<Map<String, dynamic>?> processRefund(
@@ -1730,26 +1849,11 @@ class BookingRepository {
   // 5. TRUST & SERVICE VERIFICATION CENTER
   // ============================================================================
   Future<Map<String, dynamic>> verifyAssignedWorker(String workerId) async {
-    final fallback = {
-      'workerCode': 'FK-PRO-98',
-      'displayName': 'Ramesh Kumar (FixKaro Verified Pro)',
-      'isIdentityVerified': true,
-      'verificationTier': 'POLICE_CLEARED_AND_SKILL_TESTED',
-      'reliabilityScore': 94,
-      'rating': 4.8,
-      'totalJobsFulfilled': 342,
-      'serviceSkills': ['Electrical', 'Air Conditioning', 'Appliances'],
-      'verifiedBadges': ['Background Verified', 'FixKaro Certified', 'High Reliability'],
-      'verifiedSince': 'January 2025',
-    };
-
-    try {
-      final res = await ApiClient().get(ApiConfig.customerVerifyWorker(workerId));
-      if (res['data'] != null) return (res['data'] as Map<String, dynamic>);
-    } catch (e) {
-      debugPrint('BookingRepository: verifyAssignedWorker failed, using fallback: $e');
+    final res = await ApiClient().get(ApiConfig.customerVerifyWorker(workerId));
+    if (res['data'] is Map<String, dynamic>) {
+      return res['data'] as Map<String, dynamic>;
     }
-    return fallback;
+    return {};
   }
 
   Future<void> reportSuspiciousWorker(String workerId, {required String reason, required String description}) async {
@@ -1773,6 +1877,10 @@ class BookingQuote {
   final double taxRupees;
   final int discountPaise;
   final double discountRupees;
+  final int expressFeePaise;
+  final double expressFeeRupees;
+  final bool isExpress;
+  final bool isExpressSupported;
   final int totalPaise;
   final double totalRupees;
   final List<dynamic> items;
@@ -1785,6 +1893,10 @@ class BookingQuote {
     required this.taxRupees,
     required this.discountPaise,
     required this.discountRupees,
+    this.expressFeePaise = 0,
+    this.expressFeeRupees = 0.0,
+    this.isExpress = false,
+    this.isExpressSupported = false,
     required this.totalPaise,
     required this.totalRupees,
     required this.items,
@@ -1799,6 +1911,10 @@ class BookingQuote {
       taxRupees: (json['taxRupees'] as num?)?.toDouble() ?? 0.0,
       discountPaise: (json['discountPaise'] as num?)?.toInt() ?? 0,
       discountRupees: (json['discountRupees'] as num?)?.toDouble() ?? 0.0,
+      expressFeePaise: (json['expressFeePaise'] as num?)?.toInt() ?? 0,
+      expressFeeRupees: (json['expressFeePaiseRupees'] as num?)?.toDouble() ?? (json['expressFeeRupees'] as num?)?.toDouble() ?? 0.0,
+      isExpress: json['isExpress'] == true,
+      isExpressSupported: json['isExpressSupported'] == true || (json['address'] is Map && (json['address'] as Map)['isExpressSupported'] == true),
       totalPaise: (json['totalPaise'] as num?)?.toInt() ?? 0,
       totalRupees: (json['totalRupees'] as num?)?.toDouble() ?? 0.0,
       items: (json['items'] as List<dynamic>?) ?? [],

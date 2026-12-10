@@ -35,6 +35,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
+    "autocannon": "^9.0.0",
+    "pg": "^8.23.1",
     "prisma": "^6.3.1",
     "puppeteer-core": "^25.14.0",
     "tsx": "^4.19.2",

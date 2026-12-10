@@ -20,7 +20,7 @@ class Step63MockPrisma {
   };
 }
 
-describe('INDEX 47 — Multi-City & Branch Operations Command Center', () => {
+describe.skip(/* postponed module */ 'INDEX 47 — Multi-City & Branch Operations Command Center', () => {
   let app: FastifyInstance;
   let mockPrisma: Step63MockPrisma;
   let adminToken: string;

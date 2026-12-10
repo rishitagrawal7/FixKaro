@@ -1,13 +1,19 @@
-import 'package:firebase_core/firebase_core.dart';
+﻿import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
+import 'l10n/app_localizations.dart';
 import 'features/worker/presentation/worker_main_navigation.dart';
+import 'features/worker/presentation/worker_maintenance_screen.dart';
 import 'core/theme/fixkaro_theme.dart';
 
 import 'core/services/storage_service.dart';
+import 'dart:ui' show PlatformDispatcher;
+import 'core/services/app_config_service.dart';
+import 'core/services/crash_reporting_service.dart';
 import 'features/worker/services/worker_connectivity_service.dart';
 import 'features/worker/services/worker_fcm_service.dart';
+import 'features/worker/services/worker_language_voice_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +25,21 @@ Future<void> main() async {
     debugPrint('Firebase init error: $e');
   }
   await WorkerConnectivityService.instance.initialize();
+  AppConfigService.instance.initialize(clientType: AppClientType.workerApp);
+  FlutterError.onError = (details) {
+    CrashReportingService.instance.recordError(
+      details.exception,
+      details.stack,
+      reason: 'Flutter framework error (worker)',
+    );
+    FlutterError.presentError(details);
+  };
+
+  PlatformDispatcher.instance.onError = (error, stack) {
+    CrashReportingService.instance.recordError(error, stack, reason: 'PlatformDispatcher unhandled error');
+    return true;
+  };
+
   runApp(const WorkerApp());
 }
 
@@ -27,11 +48,45 @@ class WorkerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'FixKaro Worker',
-      theme: FixKaroTheme.lightTheme,
+    return ValueListenableBuilder<WorkerLanguage>(
+      valueListenable: WorkerLanguageVoiceService.instance.currentLanguageNotifier,
+      builder: (context, lang, _) {
+        final locale = lang == WorkerLanguage.hindi ? const Locale('hi') : const Locale('en');
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'FixKaro Worker',
+          theme: FixKaroTheme.lightTheme,
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) {
+        return ValueListenableBuilder<bool>(
+          valueListenable: AppConfigService.instance.isMaintenanceActiveNotifier,
+          builder: (context, isMaintenance, _) {
+            if (isMaintenance) {
+              final msg = AppConfigService.instance.currentConfig?['maintenanceMessage']?.toString();
+              return WorkerMaintenanceScreen(maintenanceMessage: msg);
+            }
+            return ValueListenableBuilder<bool>(
+              valueListenable: AppConfigService.instance.isForceUpdateRequiredNotifier,
+              builder: (context, forceUpdate, _) {
+                if (forceUpdate) {
+                  final minVer = AppConfigService.instance.currentConfig?['minAppVersion']?.toString() ?? '1.0.0';
+                  return WorkerMaintenanceScreen(
+                    isForceUpdate: true,
+                    minVersion: minVer,
+                  );
+                }
+                return child ?? const SizedBox.shrink();
+              },
+            );
+          },
+        );
+      },
       home: const WorkerMainNavigation(),
+    );
+      },
     );
   }
 }
+

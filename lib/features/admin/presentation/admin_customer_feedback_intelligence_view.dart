@@ -15,7 +15,7 @@ class _AdminCustomerFeedbackIntelligenceViewState extends State<AdminCustomerFee
   Map<String, dynamic> _metrics = {};
   String _searchQuery = '';
   String _sentimentFilter = 'ALL';
-  String _categoryFilter = 'ALL';
+  final String _categoryFilter = 'ALL';
 
   @override
   void initState() {
@@ -52,7 +52,7 @@ class _AdminCustomerFeedbackIntelligenceViewState extends State<AdminCustomerFee
                 children: [
                   const Text('INDEX 69 — Customer Voice & Feedback Intelligence', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
-                  const Text('AI & sentiment-analyzed customer feedback, recurring complaint themes, service & worker quality analytics.', style: TextStyle(color: const Color(0xFF94A3B8), fontSize: 14)),
+                  const Text('AI & sentiment-analyzed customer feedback, recurring complaint themes, service & worker quality analytics.', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14)),
                   const SizedBox(height: 20),
 
                   // Metrics Cards
@@ -147,7 +147,7 @@ class _AdminCustomerFeedbackIntelligenceViewState extends State<AdminCustomerFee
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _feedbacks.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (ctx, i) {
                       final fb = _feedbacks[i];
                       final rating = fb['rating'] ?? 5;
@@ -202,7 +202,7 @@ class _AdminCustomerFeedbackIntelligenceViewState extends State<AdminCustomerFee
                             const SizedBox(height: 8),
                             Text('"${fb['comment']}"', style: const TextStyle(color: Colors.white, fontSize: 14, fontStyle: FontStyle.italic)),
                             const SizedBox(height: 6),
-                            Text('Category: ${fb['serviceCategory']} • Worker: ${fb['workerName'] ?? 'Unassigned'} • City: ${fb['city']}', style: const TextStyle(color: const Color(0xFF94A3B8), fontSize: 12)),
+                            Text('Category: ${fb['serviceCategory']} • Worker: ${fb['workerName'] ?? 'Unassigned'} • City: ${fb['city']}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
                             if (fb['complaintTheme'] != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
@@ -227,7 +227,7 @@ class _AdminCustomerFeedbackIntelligenceViewState extends State<AdminCustomerFee
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: const TextStyle(color: const Color(0xFF94A3B8), fontSize: 12)),
+            Text(title, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
             const SizedBox(height: 6),
             Text(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold)),
           ],

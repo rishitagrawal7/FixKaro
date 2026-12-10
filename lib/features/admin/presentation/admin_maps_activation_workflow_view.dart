@@ -148,7 +148,7 @@ class _AdminMapsActivationWorkflowViewState extends State<AdminMapsActivationWor
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: providers.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = providers[idx];
                       return ListTile(

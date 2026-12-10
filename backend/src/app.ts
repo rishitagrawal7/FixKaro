@@ -30,13 +30,30 @@ import { setServiceAreaPrismaClient } from './controllers/service-area.controlle
 import { customerProfileRoutes } from './routes/customer-profile.routes.js';
 import { couponRoutes } from './routes/coupon.routes.js';
 import { setCustomerProfilePrismaClient } from './controllers/customer-profile.controller.js';
+import { setCustomerFavoritesPrismaClient } from './controllers/customer-favorites.controller.js';
 import { customerSupportRoutes } from './routes/customer-support.routes.js';
 import { setCustomerSupportPrismaClient } from './controllers/customer-support.controller.js';
 import { logUnexpectedError } from './services/observability.service.js';
 import { devOtpRoutes } from './routes/dev.routes.js';
+import { checkOperationalGate, isFeatureEnabled } from './services/feature-flag.service.js';
+import { matchAdminModuleFlag } from './config/admin-module-flags.js';
+
+// Global BigInt JSON serialization support for Prisma BigInt fields
+if (typeof (BigInt.prototype as any).toJSON !== 'function') {
+  (BigInt.prototype as any).toJSON = function () {
+    return Number(this);
+  };
+}
 
 export function buildApp(prisma?: PrismaClient): FastifyInstance {
   const env = getEnv();
+  if (env.NODE_ENV === 'production') {
+    const hasDbRateLimitStore = Boolean(prisma && typeof (prisma as any).rateLimitRecord?.findUnique === 'function');
+    const hasRedis = Boolean(env.REDIS_URL && env.REDIS_URL.trim().length > 0);
+    if (!hasDbRateLimitStore && !hasRedis) {
+      throw new Error('[PRODUCTION] Rate limiting requires a DB-backed store (RateLimitRecord) or REDIS_URL. Refusing to start with in-memory fallback.');
+    }
+  }
   // trustProxy: Fastify accepts string | boolean | string[].
   // Numeric hop count (e.g. "2") is passed as a string; Fastify handles it.
   const trustProxyConfig: string | boolean | string[] = env.TRUST_PROXY === 'true'
@@ -96,10 +113,9 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       return done(null, {});
     }
 
-    const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
-    const json = typeof body === 'string' ? JSON.parse(body) : body;
-
     try {
+      const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
+      const json = typeof body === 'string' ? JSON.parse(body) : body;
       (req as any).rawBody = rawBody;
       done(null, json);
     } catch (err) {
@@ -115,9 +131,12 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     reply.header('X-XSS-Protection', '1; mode=block');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('X-Permitted-Cross-Domain-Policies', 'none');
+    const isApiRequest = request.url.startsWith('/api/') || request.url === '/health';
     reply.header(
       'Content-Security-Policy',
-      "default-src 'none'; frame-ancestors 'none'"
+      isApiRequest
+        ? "default-src 'none'; frame-ancestors 'none'"
+        : "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' 'unsafe-inline' https://unpkg.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://images.unsplash.com https://*.unsplash.com https://media.fixkaro.in; connect-src 'self' https://api.fixkaro.in http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:* https://images.unsplash.com https://*.unsplash.com https://media.fixkaro.in https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com https://www.gstatic.com; frame-ancestors 'none'; object-src 'none'"
     );
     reply.header(
       'Permissions-Policy',
@@ -192,8 +211,76 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     setWarrantyPrismaClient(prisma);
     setServiceAreaPrismaClient(prisma);
     setCustomerProfilePrismaClient(prisma);
+    setCustomerFavoritesPrismaClient(prisma);
     setCustomerSupportPrismaClient(prisma);
   }
+
+  // Admin Module Feature Flag Guard: rejects disabled non-critical admin modules with 403
+  app.addHook('preHandler', async (request, reply) => {
+    if ((request as any).is404) {
+      return;
+    }
+    const url = request.url;
+    if (!url.startsWith('/api/v1/admin')) {
+      return;
+    }
+    const rule = matchAdminModuleFlag(url);
+    if (!rule) {
+      return;
+    }
+    const prismaClientInstance = (request as any).server?.prisma || (request as any).prisma || prisma;
+    if (!prismaClientInstance) {
+      return;
+    }
+    const enabled = await isFeatureEnabled(prismaClientInstance, rule.flagKey);
+    if (!enabled) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: 'FEATURE_NOT_ENABLED',
+          message: `Admin module (${rule.flagKey}) is disabled by feature flag.`,
+          flagKey: rule.flagKey,
+          requestId: request.id
+        }
+      });
+    }
+  });
+
+  // Global Maintenance Mode Guard: blocks customer/worker mutating operations with 503
+  // Admin routes (/api/v1/admin/*) and health checks are exempted
+  app.addHook('preHandler', async (request, reply) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+      return;
+    }
+    const url = request.url;
+    if (
+      url.startsWith('/api/v1/admin') ||
+      url.startsWith('/health') ||
+      url.startsWith('/readiness') ||
+      url.startsWith('/live') ||
+      url.startsWith('/api/v1/auth') ||
+      url.startsWith('/dev-otp')
+    ) {
+      return;
+    }
+
+    const prismaClientInstance = (request as any).server?.prisma || (request as any).prisma || prisma;
+    if (prismaClientInstance) {
+      try {
+        const gateCheck = await checkOperationalGate(prismaClientInstance, 'MAINTENANCE');
+        if (!gateCheck.allowed) {
+          return reply.status(503).send({
+            success: false,
+            error: {
+              code: gateCheck.code || 'MAINTENANCE_MODE_ACTIVE',
+              message: gateCheck.reason || 'Platform is currently undergoing maintenance. Please try again shortly.',
+              requestId: request.id
+            }
+          });
+        }
+      } catch (_) {}
+    }
+  });
 
   // Register Core Application Routes
   app.register(healthRoutes);
@@ -219,18 +306,59 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     app.register(devOtpRoutes);
   }
 
+  const registeredRoutes: Array<{ method: string; url: string }> = [];
+  app.addHook('onRoute', (routeOptions) => {
+    const methods = Array.isArray(routeOptions.method) ? routeOptions.method : [routeOptions.method];
+    for (const m of methods) {
+      if (m !== 'HEAD') {
+        registeredRoutes.push({ method: String(m).toUpperCase(), url: routeOptions.url });
+      }
+    }
+  });
+  app.decorate('registeredRoutes', registeredRoutes);
+
   // Global Structured Error Handler
   app.setErrorHandler((error: any, request, reply) => {
-    const statusCode = error?.statusCode || 500;
+    let statusCode = error?.statusCode || 500;
 
     // Sanitize Prisma/DB errors — never leak SQL, schema, or connection details
     const isPrismaError = error?.constructor?.name?.startsWith('Prisma') ||
       error?.code?.startsWith('P') ||
       error?.meta != null;
 
-    const safeCode = isPrismaError
+    let safeCode = isPrismaError
       ? 'DATABASE_ERROR'
       : (error?.code || (statusCode === 429 ? 'RATE_LIMIT_EXCEEDED' : 'INTERNAL_SERVER_ERROR'));
+
+    let rawMessage = (statusCode >= 500 || isPrismaError) && env.NODE_ENV === 'production'
+      ? 'An internal server error occurred.'
+      : (isPrismaError ? 'A database error occurred.' : (error?.message || 'An error occurred'));
+
+    if (error?.code === 'P2023') {
+      statusCode = 400;
+      safeCode = 'INVALID_ID';
+      rawMessage = 'Invalid identifier format.';
+    } else if (error?.code === 'P2025') {
+      statusCode = 404;
+      safeCode = 'NOT_FOUND';
+      rawMessage = 'Requested resource was not found.';
+    } else if (error?.code === 'P2002') {
+      statusCode = 409;
+      safeCode = 'CONFLICT';
+      rawMessage = 'Resource already exists.';
+    } else if (error?.code === 'P2000') {
+      statusCode = 400;
+      safeCode = 'VALIDATION_ERROR';
+      rawMessage = 'Input value exceeds maximum allowed length.';
+    } else if (error?.code === 'P2003') {
+      statusCode = 400;
+      safeCode = 'INVALID_REFERENCE';
+      rawMessage = 'Referenced resource does not exist.';
+    } else if (error?.validation || error?.name === 'ZodError') {
+      statusCode = 400;
+      safeCode = 'VALIDATION_ERROR';
+      rawMessage = 'Invalid request parameters.';
+    }
 
     const sanitizeMessage = (msg: string): string => {
       if (!msg) return 'An error occurred.';
@@ -238,10 +366,6 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
         .replace(/(password|secret|jwt|token|otp|api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|authorization|access[_-]?code|gate[_-]?code|phone|phone[_-]?number)=[\w\-\.\:\+\/]+/gi, '$1=[REDACTED]')
         .replace(/("(?:password|secret|jwt|token|otp|apiKey|api_key|authToken|accessToken|refreshToken|authorization|accessCode|gateCode|phone|phoneNumber|panNumber|aadharNumber)"):\s*"[^"]+"/gi, '$1: "[REDACTED]"');
     };
-
-    const rawMessage = (statusCode >= 500 || isPrismaError) && env.NODE_ENV === 'production'
-      ? 'An internal server error occurred.'
-      : (isPrismaError ? 'A database error occurred.' : (error?.message || 'An error occurred'));
 
     const safeMessage = sanitizeMessage(rawMessage);
 

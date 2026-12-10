@@ -5,6 +5,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../../core/widgets/fixkaro_logo.dart';
+import '../../../core/widgets/fixkaro_service_image.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/presentation/bookings_list_view.dart';
 import '../../booking/presentation/service_details_screen.dart';
@@ -21,6 +22,8 @@ import '../data/location_state.dart';
 import '../data/pin_code_service.dart';
 import '../data/saved_services_repository.dart';
 import '../data/search_repository.dart';
+import '../../../core/services/analytics_service.dart';
+import '../../../core/services/app_config_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -63,21 +66,24 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final results = await Future.wait([
         _repository.fetchCategoriesFromApi(),
-        _repository.fetchServicesFromApi(),
+        _repository.fetchServicesFromApi(pincode: _locationState.pincode),
       ]);
       final cats = results[0] as List<ServiceCategory>;
       final servs = results[1] as List<PopularService>;
+      final seenServiceNames = <String>{};
+      final uniqueServs = servs
+          .where((s) => seenServiceNames.add(s.name.trim().toLowerCase()))
+          .toList();
 
       if (mounted) {
         setState(() {
           _categories = cats;
-          _services = servs;
+          _services = uniqueServs;
           _isLoadingCatalog = false;
           _catalogError = null;
-          if (_categories.isNotEmpty &&
-              (_selectedCategoryId.isEmpty ||
-                  !_categories.any((c) => c.id == _selectedCategoryId))) {
-            _selectedCategoryId = _categories.first.id;
+          if (_selectedCategoryId.isNotEmpty &&
+              !_categories.any((c) => c.id == _selectedCategoryId)) {
+            _selectedCategoryId = '';
           }
         });
       }
@@ -85,13 +91,16 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         setState(() {
           _categories = _repository.getCategories();
-          _services = _repository.getPopularServices();
+          final seenFallback = <String>{};
+          _services = _repository
+              .getPopularServices()
+              .where((s) => seenFallback.add(s.name.trim().toLowerCase()))
+              .toList();
           _isLoadingCatalog = false;
           _catalogError = null;
-          if (_categories.isNotEmpty &&
-              (_selectedCategoryId.isEmpty ||
-                  !_categories.any((c) => c.id == _selectedCategoryId))) {
-            _selectedCategoryId = _categories.first.id;
+          if (_selectedCategoryId.isNotEmpty &&
+              !_categories.any((c) => c.id == _selectedCategoryId)) {
+            _selectedCategoryId = '';
           }
         });
       }
@@ -220,15 +229,19 @@ class _HomeScreenState extends State<HomeScreen> {
                           ? 3
                           : (constraints.maxWidth >= 600 ? 2 : 1);
                       final childAspectRatio = constraints.maxWidth >= 900
-                          ? 1.2
-                          : (constraints.maxWidth >= 600 ? 1.3 : 1.0);
+                          ? 0.82
+                          : (constraints.maxWidth >= 600 ? 1.05 : 0.95);
+                      final whyCrossAxisCount = constraints.maxWidth >= 900 ? 4 : 2;
+                      final whyChildAspectRatio = constraints.maxWidth >= 900
+                          ? 1.85
+                          : (constraints.maxWidth >= 600 ? 2.8 : 1.35);
 
                       return SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(
                           FixKaroDesignSystem.spacingMd,
                           FixKaroDesignSystem.spacingMd,
                           FixKaroDesignSystem.spacingMd,
-                          FixKaroDesignSystem.spacingXl,
+                          56.0,
                         ),
                         child: Center(
                           child: ConstrainedBox(
@@ -326,6 +339,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         onSubmitted: (value) {
                                           if (value.trim().isNotEmpty) {
                                             _searchRepository.addRecentSearch(value.trim());
+                                            AnalyticsService.instance.logSearch(value.trim());
                                             setState(() {
                                               _searchQuery = value.trim();
                                               _showSearchSuggestions = false;
@@ -370,6 +384,69 @@ class _HomeScreenState extends State<HomeScreen> {
                                   height: FixKaroDesignSystem.spacingLg,
                                 ),
                                 if (query.isEmpty)
+                                  ValueListenableBuilder<Map<String, dynamic>?>(
+                                    valueListenable: AppConfigService.instance.configNotifier,
+                                    builder: (context, _, _) {
+                                      final banners = AppConfigService.instance.banners;
+                                      if (banners.isEmpty) return const SizedBox.shrink();
+                                      return Padding(
+                                        padding: const EdgeInsets.only(bottom: 16),
+                                        child: SizedBox(
+                                          height: 110,
+                                          child: ListView.separated(
+                                            scrollDirection: Axis.horizontal,
+                                            itemCount: banners.length,
+                                            separatorBuilder: (_, _) => const SizedBox(width: 12),
+                                            itemBuilder: (ctx, idx) {
+                                              final b = banners[idx];
+                                              final img = b['imageUrl']?.toString() ?? '';
+                                              return Container(
+                                                width: 260,
+                                                decoration: BoxDecoration(
+                                                  borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                                                  gradient: const LinearGradient(
+                                                    colors: [Color(0xFFFFF7ED), Color(0xFFFFEDD5)],
+                                                  ),
+                                                  border: Border.all(color: const Color(0xFFFDBA74).withValues(alpha: 0.5)),
+                                                ),
+                                                padding: const EdgeInsets.all(12),
+                                                child: Row(
+                                                  children: [
+                                                    if (img.isNotEmpty)
+                                                      ClipRRect(
+                                                        borderRadius: BorderRadius.circular(8),
+                                                        child: Image.network(
+                                                          img,
+                                                          width: 50,
+                                                          height: 50,
+                                                          fit: BoxFit.cover,
+                                                          errorBuilder: (_, _, _) => const Icon(Icons.campaign_rounded, color: FixKaroDesignSystem.brandOrange, size: 30),
+                                                        ),
+                                                      )
+                                                    else
+                                                      const Icon(Icons.campaign_rounded, color: FixKaroDesignSystem.brandOrange, size: 30),
+                                                    const SizedBox(width: 10),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        mainAxisAlignment: MainAxisAlignment.center,
+                                                        children: [
+                                                          Text(b['title']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                                          if ((b['subtitle']?.toString() ?? '').isNotEmpty)
+                                                            Text(b['subtitle'].toString(), style: const TextStyle(fontSize: 11, color: Colors.black87), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                if (query.isEmpty)
                                   Text(
                                     FixKaroLocalization.tr('browse_categories'),
                                     style: Theme.of(context).textTheme.titleLarge,
@@ -377,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 const SizedBox(height: 12),
                                 if (query.isEmpty && _isLoadingCatalog && categories.isEmpty)
                                   const SizedBox(
-                                    height: 104,
+                                    height: 148,
                                     child: Center(
                                       child: SizedBox(
                                         width: 24,
@@ -390,92 +467,154 @@ class _HomeScreenState extends State<HomeScreen> {
                                   )
                                 else if (query.isEmpty && categories.isNotEmpty)
                                   SizedBox(
-                                    height: 104,
+                                    height: 148,
                                     child: ListView.separated(
                                       scrollDirection: Axis.horizontal,
                                       itemCount: categories.length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(width: 10),
-                                    itemBuilder: (context, index) {
-                                      final category = categories[index];
-                                      final isSelected =
-                                          category.id == _selectedCategoryId;
-                                      return Semantics(
-                                        button: true,
-                                        label: category.name,
-                                        child: InkWell(
-                                          onTap: () {
-                                            setState(() {
-                                              _selectedCategoryId = isSelected
-                                                  ? ''
-                                                  : category.id;
-                                            });
-                                          },
-                                          borderRadius: BorderRadius.circular(
-                                            FixKaroDesignSystem.radiusLg,
-                                          ),
-                                          child: Container(
-                                            width: 108,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 10,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: isSelected
-                                                  ? FixKaroDesignSystem
-                                                        .heroSurface
-                                                  : FixKaroDesignSystem
-                                                        .cardSurface,
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    FixKaroDesignSystem
-                                                        .radiusLg,
-                                                  ),
-                                              border: Border.all(
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(width: 10),
+                                      itemBuilder: (context, index) {
+                                        final category = categories[index];
+                                        final isSelected =
+                                            category.id == _selectedCategoryId;
+                                        final assetPath =
+                                            FixKaroServiceImage.resolveCategoryAssetPath(
+                                          category.id,
+                                          category.name,
+                                        );
+                                        return Semantics(
+                                          button: true,
+                                          label: category.name,
+                                          child: GestureDetector(
+                                            onTap: () {
+                                              setState(() {
+                                                _selectedCategoryId =
+                                                    isSelected
+                                                        ? ''
+                                                        : category.id;
+                                              });
+                                            },
+                                            child: AnimatedContainer(
+                                              duration: const Duration(
+                                                  milliseconds: 160),
+                                              width: 118,
+                                              decoration: BoxDecoration(
                                                 color: isSelected
-                                                    ? FixKaroTheme.softFawn
+                                                    ? FixKaroDesignSystem
+                                                          .heroSurface
                                                     : FixKaroDesignSystem
-                                                          .cardBorder,
-                                                width: isSelected ? 1.5 : 1.0,
+                                                          .cardSurface,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                  FixKaroDesignSystem.radiusLg,
+                                                ),
+                                                border: Border.all(
+                                                  color: isSelected
+                                                      ? FixKaroTheme.softFawn
+                                                      : FixKaroDesignSystem
+                                                            .cardBorder,
+                                                  width:
+                                                      isSelected ? 2.0 : 1.0,
+                                                ),
+                                                boxShadow: isSelected
+                                                    ? [
+                                                        BoxShadow(
+                                                          color: FixKaroTheme
+                                                              .softFawn
+                                                              .withValues(
+                                                                  alpha: 0.25),
+                                                          blurRadius: 8,
+                                                          offset: const Offset(
+                                                              0, 2),
+                                                        ),
+                                                      ]
+                                                    : null,
+                                              ),
+                                              child: ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                  FixKaroDesignSystem.radiusLg,
+                                                ),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment
+                                                          .stretch,
+                                                  children: [
+                                                    // 3D Illustration — 68% of card
+                                                    Expanded(
+                                                      flex: 68,
+                                                      child: Container(
+                                                        color: const Color(0xFFFAF6EE),
+                                                        padding: const EdgeInsets.all(6),
+                                                        child: Image.asset(
+                                                          assetPath,
+                                                          fit: BoxFit.contain,
+                                                          errorBuilder:
+                                                              (_, _, _) =>
+                                                                  Container(
+                                                            color: FixKaroDesignSystem
+                                                                .heroSurface,
+                                                            alignment:
+                                                                Alignment.center,
+                                                            child: Text(
+                                                              category.icon
+                                                                          .length <=
+                                                                      4
+                                                                  ? category.icon
+                                                                  : '🛠️',
+                                                              style:
+                                                                  const TextStyle(
+                                                                      fontSize:
+                                                                          28),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    // Label — 32% of card
+                                                    Expanded(
+                                                      flex: 32,
+                                                      child: Container(
+                                                        alignment:
+                                                            Alignment.center,
+                                                        padding: const EdgeInsets
+                                                            .symmetric(
+                                                            horizontal: 6,
+                                                            vertical: 3),
+                                                        color: isSelected
+                                                            ? FixKaroDesignSystem
+                                                                  .heroSurface
+                                                            : FixKaroDesignSystem
+                                                                  .cardSurface,
+                                                        child: Text(
+                                                          category.name,
+                                                          textAlign:
+                                                              TextAlign.center,
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontSize: 11.5,
+                                                            fontWeight: isSelected
+                                                                ? FontWeight.w700
+                                                                : FontWeight
+                                                                      .w600,
+                                                            color: FixKaroTheme
+                                                                .carbonBlack,
+                                                            height: 1.15,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
-                                            child: Column(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                Text(
-                                                  category.icon,
-                                                  style: const TextStyle(
-                                                    fontSize: 22,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 5),
-                                                Flexible(
-                                                  child: Text(
-                                                    category.name,
-                                                    textAlign: TextAlign.center,
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 12.5,
-                                                      fontWeight: isSelected
-                                                          ? FontWeight.w700
-                                                          : FontWeight.w600,
-                                                      color: FixKaroTheme
-                                                          .carbonBlack,
-                                                      height: 1.15,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
                                           ),
-                                        ),
-                                      );
-                                    },
+                                        );
+                                      },
+                                    ),
                                   ),
-                                ),
                                 if (query.isEmpty) ...[
                                   const SizedBox(
                                     height: FixKaroDesignSystem.spacingXl,
@@ -789,10 +928,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                         ),
                                       const SizedBox(height: 12),
                                       GridView.count(
-                                        crossAxisCount: 2,
+                                        crossAxisCount: whyCrossAxisCount,
                                         crossAxisSpacing: 10,
                                         mainAxisSpacing: 10,
-                                        childAspectRatio: 1.05,
+                                        childAspectRatio: whyChildAspectRatio,
                                         shrinkWrap: true,
                                         physics: const NeverScrollableScrollPhysics(),
                                         children: [
@@ -822,32 +961,34 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 16),
-                                      FixKaroSectionCard(
-                                        padding: const EdgeInsets.all(16),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              FixKaroLocalization.tr(
-                                                'fixkaro_promise',
-                                              ),
-                                              style: Theme.of(
-                                                context,
-                                              ).textTheme.titleLarge,
-                                            ),
-                                            const SizedBox(height: 8),
-                                            Text(
-                                              FixKaroLocalization.tr(
-                                                'fixkaro_promise_desc',
-                                              ),
-                                              style: Theme.of(
-                                                context,
-                                              ).textTheme.bodyMedium,
-                                            ),
-                                          ],
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(
+                                  height: FixKaroDesignSystem.spacingLg,
+                                ),
+                                FixKaroSectionCard(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        FixKaroLocalization.tr(
+                                          'fixkaro_promise',
                                         ),
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleLarge,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        FixKaroLocalization.tr(
+                                          'fixkaro_promise_desc',
+                                        ),
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodyMedium,
                                       ),
                                     ],
                                   ),
@@ -1045,6 +1186,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _locationState = resultState;
       });
+      _loadCatalog();
     }
   }
 
@@ -1697,35 +1839,14 @@ class _ServiceTile extends StatefulWidget {
 class _ServiceTileState extends State<_ServiceTile> {
   bool _hovered = false;
 
-  static IconData _iconForCategory(String categoryId) {
-    switch (categoryId) {
-      case 'electrician':
-      case 'electrical':
-        return Icons.bolt_rounded;
-      case 'plumber':
-      case 'plumbing':
-        return Icons.water_drop_rounded;
-      case 'ac_repair':
-      case 'ac':
-        return Icons.ac_unit_rounded;
-      case 'carpenter':
-      case 'carpentry':
-        return Icons.handyman_rounded;
-      case 'cleaning':
-      case 'cleaning_pest':
-        return Icons.cleaning_services_rounded;
-      case 'appliance':
-      case 'appliance_repair':
-        return Icons.kitchen_rounded;
-      default:
-        return Icons.build_rounded;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final service = widget.service;
-    final iconData = _iconForCategory(service.categoryId);
+    final assetPath = FixKaroServiceImage.resolveServiceAssetPath(
+      service.id,
+      serviceName: service.name,
+      categoryId: service.categoryId,
+    );
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -1734,7 +1855,6 @@ class _ServiceTileState extends State<_ServiceTile> {
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOut,
         transform: Matrix4.translationValues(0, _hovered ? -4 : 0, 0),
-        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: _hovered ? Colors.white : FixKaroDesignSystem.cardSurface,
           borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
@@ -1748,108 +1868,121 @@ class _ServiceTileState extends State<_ServiceTile> {
               ? FixKaroDesignSystem.dimensionalShadow(depth: 1.4)
               : FixKaroDesignSystem.dimensionalShadow(depth: 0.6),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFFFFF7ED), Color(0xFFFFEDD5)],
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: const Color(0xFFFDBA74).withValues(alpha: 0.4),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.1),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Icon(
-                    iconData,
-                    color: FixKaroDesignSystem.brandOrange,
-                    size: 20,
-                  ),
-                ),
-                const Spacer(),
-                // Refined rating chip
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.star_rounded,
-                        color: FixKaroDesignSystem.warningAmber,
-                        size: 13,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        service.rating.toStringAsFixed(1),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: FixKaroDesignSystem.warningAmber,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ── 3D Illustration banner ──────────────────────────────────
+              Stack(
+                children: [
+                  Container(
+                    height: 130,
+                    width: double.infinity,
+                    color: const Color(0xFFFAF6EE),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: Image.asset(
+                      assetPath,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => Container(
+                        color: FixKaroDesignSystem.heroSurface,
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.home_repair_service_rounded,
+                          size: 40,
+                          color: Color(0xFF94A3B8),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                ValueListenableBuilder<Set<String>>(
-                  valueListenable:
-                      SavedServicesRepository.instance.savedServiceIdsNotifier,
-                  builder: (context, savedIds, _) {
-                    final isSaved = savedIds.contains(service.id);
-                    return IconButton(
-                      tooltip: isSaved ? 'Unsave service' : 'Save service',
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                      icon: Icon(
-                        isSaved
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        color: isSaved
-                            ? FixKaroDesignSystem.errorRose
-                            : const Color(0xFF94A3B8),
-                        size: 20,
-                      ),
-                      onPressed: () {
-                        SavedServicesRepository.instance.toggleSave(service);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              isSaved
-                                  ? '${service.name} removed from saved.'
-                                  : '${service.name} saved!',
+                  // Rating badge (top-left)
+                  if (service.rating > 0)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star_rounded,
+                                color: FixKaroDesignSystem.warningAmber,
+                                size: 12),
+                            const SizedBox(width: 3),
+                            Text(
+                              service.rating.toStringAsFixed(1),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
                             ),
-                            duration: const Duration(seconds: 2),
+                          ],
+                        ),
+                      ),
+                    ),
+                  // Save button (top-right)
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: ValueListenableBuilder<Set<String>>(
+                      valueListenable: SavedServicesRepository
+                          .instance.savedServiceIdsNotifier,
+                      builder: (context, savedIds, _) {
+                        final isSaved = savedIds.contains(service.id);
+                        return Material(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () {
+                              SavedServicesRepository.instance
+                                  .toggleSave(service);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    isSaved
+                                        ? '${service.name} removed from saved.'
+                                        : '${service.name} saved!',
+                                  ),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Icon(
+                                isSaved
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                                color: isSaved
+                                    ? FixKaroDesignSystem.errorRose
+                                    : Colors.white,
+                                size: 18,
+                              ),
+                            ),
                           ),
                         );
                       },
-                    );
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              service.name,
+                    ),
+                  ),
+                ],
+              ),
+              // ── Content ───────────────────────────────────────────────
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Name
+                      Text(
+                        service.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -2007,7 +2140,12 @@ class _ServiceTileState extends State<_ServiceTile> {
                 ),
               ],
             ),
-          ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

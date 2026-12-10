@@ -1,7 +1,7 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { getEnv } from '../config/env.js';
+import { maskPhone } from '../utils/crypto.js';
 
 let prismaClient: PrismaClient | null = null;
 export const customerFcmTokenStore = new Map<string, string>();
@@ -20,28 +20,70 @@ function getPrisma(request?: FastifyRequest): PrismaClient {
   throw new Error('Prisma client not initialized for CustomerProfileController');
 }
 
+export async function dispatchFcmHttpWithRetry(
+  token: string,
+  payload: { title: string; body: string; data?: Record<string, string> },
+  maxRetries = 2,
+  timeoutMs = 5000,
+  serverKey = process.env.FCM_SERVER_KEY
+): Promise<boolean> {
+  if (!serverKey) return false;
+
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch('https://fcm.googleapis.com/fcm/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `key=${serverKey}`
+        },
+        body: JSON.stringify({
+          to: token,
+          notification: { title: payload.title, body: payload.body },
+          data: payload.data || {}
+        }),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (response.ok) {
+        const result: unknown = await response.json();
+        if (
+          typeof result === 'object' &&
+          result !== null &&
+          'success' in result &&
+          result.success === 1 &&
+          'failure' in result &&
+          result.failure === 0
+        ) {
+          return true;
+        }
+      }
+    } catch {
+      if (attempt === maxRetries) return false;
+    }
+  }
+  return false;
+}
+
 export async function sendFcmNotificationToCustomer(
   customerUserId: string,
   payload: { title: string; body: string; data?: Record<string, string> }
 ): Promise<boolean> {
   let token = customerFcmTokenStore.get(customerUserId);
   if (!token && prismaClient) {
-    try {
-      const record = await (prismaClient as any).deviceFcmToken.findUnique({
+    const tokenModel = prismaClient.deviceFcmToken;
+    if (tokenModel && typeof tokenModel.findUnique === 'function') {
+      const record = await tokenModel.findUnique({
         where: { userId: customerUserId }
       });
       if (record?.token) {
         token = record.token;
-        customerFcmTokenStore.set(customerUserId, token!);
+        customerFcmTokenStore.set(customerUserId, token);
       }
-    } catch (_) {}
+    }
   }
 
   if (!token) return false;
-  if (getEnv().NODE_ENV !== 'production') {
-    console.log(`[CUSTOMER-FCM-DISPATCH] Push notification triggered for customer ${customerUserId}: ${payload.title}`);
-  }
-  return true;
+  return dispatchFcmHttpWithRetry(token, payload);
 }
 
 const updateProfileSchema = z.object({
@@ -269,6 +311,16 @@ export async function registerCustomerFcmTokenHandler(request: FastifyRequest, r
   });
 }
 
+export async function deregisterCustomerFcmTokenHandler(request: FastifyRequest, reply: FastifyReply) {
+  const customerUserId = request.user!.userId;
+  customerFcmTokenStore.delete(customerUserId);
+  const prisma = getPrisma(request);
+  try {
+    await (prisma as any).deviceFcmToken.deleteMany({ where: { userId: customerUserId } }).catch(() => {});
+  } catch (_) {}
+  return reply.status(200).send({ success: true, message: 'FCM token deregistered.' });
+}
+
 export async function requestCustomerAccountDeletionHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = getPrisma(request);
   const userId = request.user!.userId;
@@ -289,7 +341,7 @@ export async function requestCustomerAccountDeletionHandler(request: FastifyRequ
   const activeBookingsCount = await prisma.booking.count({
     where: {
       customerId: user.customerProfile.id,
-      status: { in: ['CREATED', 'ASSIGNING', 'ASSIGNED', 'ACCEPTED', 'WORKER_EN_ROUTE', 'WORKER_ARRIVED', 'WORK_IN_PROGRESS'] as any }
+      status: { in: ['CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as any }
     }
   });
 
@@ -319,6 +371,23 @@ export async function requestCustomerAccountDeletionHandler(request: FastifyRequ
       await (tx as any).deviceFcmToken.deleteMany({ where: { userId } }).catch(() => {});
     }
 
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        isActive: false,
+        email: null,
+      }
+    });
+
+    if (user.customerProfile) {
+      await tx.customerProfile.update({
+        where: { id: user.customerProfile.id },
+        data: {
+          fullName: 'Deleted Customer',
+        }
+      });
+    }
+
     if ((tx as any).auditLog) {
       await tx.auditLog.create({
         data: {
@@ -326,7 +395,7 @@ export async function requestCustomerAccountDeletionHandler(request: FastifyRequ
           action: 'CUSTOMER_ACCOUNT_DELETION_REQUESTED',
           entityType: 'User',
           entityId: userId,
-          newState: { deletedAt: now.toISOString(), phone: user.phone }
+          newState: { deletedAt: now.toISOString(), phone: maskPhone(user.phone) }
         }
       });
     }

@@ -13,6 +13,10 @@ class MockPrisma {
     findUnique: async ({ where }: any) => this.users.find(u => u.id === where.id) || null,
     findMany: async () => this.users,
   };
+  featureFlag = {
+    findUnique: async ({ where }: any) =>
+      where?.key === 'admin_module_infra_ops' ? { key: where.key, enabled: true } : null,
+  };
   auditLog = {
     create: async ({ data }: any) => data,
     findMany: async () => [

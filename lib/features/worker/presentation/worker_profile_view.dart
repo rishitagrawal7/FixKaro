@@ -123,6 +123,15 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                     label: const Text('Sign Out from Partner App'),
                     onPressed: () => _confirmLogout(context, repository),
                   ),
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: FixKaroTheme.mutedText,
+                    ),
+                    icon: const Icon(Icons.delete_forever_outlined, size: 18),
+                    label: const Text('Request Account Deletion'),
+                    onPressed: () => _confirmAccountDeletion(context, repository),
+                  ),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -1204,6 +1213,58 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  void _confirmAccountDeletion(BuildContext context, WorkerRepository repository) {
+    final reasonController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Request Account Deletion'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Account deletion is blocked if you have active jobs or unpaid payouts/cash balance.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              decoration: const InputDecoration(
+                labelText: 'Reason (Optional)',
+                hintText: 'Tell us why you are leaving',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
+            onPressed: () async {
+              Navigator.of(dialogCtx).pop();
+              final res = await repository.requestAccountDeletion(reason: reasonController.text.trim());
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    res != null
+                        ? 'Account deletion request submitted for review.'
+                        : 'Could not submit deletion request. Ensure no active jobs or pending payouts exist.',
+                  ),
+                ),
+              );
+            },
+            child: const Text('Submit Request'),
+          ),
+        ],
       ),
     );
   }

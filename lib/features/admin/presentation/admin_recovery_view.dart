@@ -306,13 +306,13 @@ class _AdminRecoveryViewState extends State<AdminRecoveryView>
               TextField(controller: custNameCtrl, decoration: const InputDecoration(labelText: 'Customer Name')),
               TextField(controller: bookingIdCtrl, decoration: const InputDecoration(labelText: 'Booking ID *')),
               DropdownButtonFormField<String>(
-                value: trigger,
+                initialValue: trigger,
                 decoration: const InputDecoration(labelText: 'Trigger Event *'),
                 items: _validTriggers.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
                 onChanged: (v) => setSt(() => trigger = v!),
               ),
               DropdownButtonFormField<String>(
-                value: severity,
+                initialValue: severity,
                 decoration: const InputDecoration(labelText: 'Severity Level *'),
                 items: _validSeverities.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
                 onChanged: (v) => setSt(() => severity = v!),
@@ -360,13 +360,13 @@ class _AdminRecoveryViewState extends State<AdminRecoveryView>
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Playbook Title *')),
               DropdownButtonFormField<String>(
-                value: trigger,
+                initialValue: trigger,
                 decoration: const InputDecoration(labelText: 'Trigger Event *'),
                 items: _validTriggers.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
                 onChanged: (v) => setSt(() => trigger = v!),
               ),
               DropdownButtonFormField<String>(
-                value: severity,
+                initialValue: severity,
                 decoration: const InputDecoration(labelText: 'Severity Level *'),
                 items: _validSeverities.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
                 onChanged: (v) => setSt(() => severity = v!),
@@ -497,7 +497,7 @@ class _CaseCard extends StatelessWidget {
               ])),
               Chip(
                 label: Text(status, style: TextStyle(color: statusColor(status), fontWeight: FontWeight.bold, fontSize: 11)),
-                backgroundColor: statusColor(status).withOpacity(0.15),
+                backgroundColor: statusColor(status).withValues(alpha: 0.15),
                 side: BorderSide(color: statusColor(status)),
               ),
             ]),
@@ -567,7 +567,7 @@ class _CaseDetailSheet extends StatelessWidget {
             ])),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(color: statusColor(status).withOpacity(0.15), borderRadius: BorderRadius.circular(20)),
+              decoration: BoxDecoration(color: statusColor(status).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
               child: Text(status, style: TextStyle(color: statusColor(status), fontWeight: FontWeight.bold)),
             ),
           ]),
@@ -578,7 +578,7 @@ class _CaseDetailSheet extends StatelessWidget {
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 6, children: ['NEW', 'CONTACT_REQUIRED', 'ACTION_PLANNED', 'RESOLVED', 'CLOSED'].map((s) => ActionChip(
             label: Text(s),
-            backgroundColor: s == status ? statusColor(s).withOpacity(0.2) : null,
+            backgroundColor: s == status ? statusColor(s).withValues(alpha: 0.2) : null,
             side: BorderSide(color: s == status ? statusColor(s) : Colors.grey.shade300),
             onPressed: s == status ? null : () async {
               final ok = await repo.updateRecoveryCaseStatus(_id, s);
@@ -650,7 +650,7 @@ class _CaseDetailSheet extends StatelessWidget {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               DropdownButtonFormField<String>(
-                value: actionType,
+                initialValue: actionType,
                 decoration: const InputDecoration(labelText: 'Action Type *'),
                 items: [
                   'APOLOGY_COMMUNICATION',

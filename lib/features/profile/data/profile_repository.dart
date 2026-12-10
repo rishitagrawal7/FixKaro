@@ -7,6 +7,7 @@ import '../../../core/services/storage_service.dart';
 import '../../admin/data/admin_repository.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
+import '../../home/data/saved_services_repository.dart';
 import '../domain/user_profile_model.dart';
 import '../services/customer_fcm_service.dart';
 
@@ -37,8 +38,23 @@ class ProfileRepository {
     try {
       CustomerFcmService.instance.initialize().catchError((_) {});
     } catch (_) {}
-    // Silently check admin context — fire-and-forget, never blocks the customer flow.
-    AdminRepository.instance.fetchMyAdminContext().catchError((_) => null);
+    try {
+      SavedServicesRepository.instance.syncOnLogin().catchError((_) {});
+    } catch (_) {}
+    // Only check admin context when the authenticated role is ADMIN or STAFF
+    // to avoid spurious 403 Forbidden requests on customer logins.
+    final role = AuthRepository.instance.currentUserNotifier.value?.role;
+    if (shouldCheckAdminContext(role)) {
+      AdminRepository.instance.fetchMyAdminContext().catchError((_) => null);
+    }
+  }
+
+  /// Returns true only when [role] is ADMIN or STAFF so customer/worker
+  /// sessions do not fire spurious 403 requests to `/api/v1/admin/me`.
+  @visibleForTesting
+  static bool shouldCheckAdminContext(String? role) {
+    final normalized = role?.trim().toUpperCase();
+    return normalized == 'ADMIN' || normalized == 'STAFF';
   }
 
   Future<void> _fetchAndApplyProfile({String phone = ''}) async {
@@ -156,6 +172,32 @@ class ProfileRepository {
   }
 
   bool _isLoggingOut = false;
+
+  Future<Map<String, dynamic>> deleteAccount() async {
+    try {
+      final res = await ApiClient().delete(ApiConfig.customerProfile);
+      if (res is Map<String, dynamic>) {
+        if (res['success'] == true) {
+          logout();
+          return {
+            'success': true,
+            'message': res['message'] as String? ?? 'Account deletion request processed successfully.',
+          };
+        } else {
+          final err = res['error'];
+          final msg = err is Map ? (err['message']?.toString() ?? 'Failed to delete account') : 'Failed to delete account';
+          return {
+            'success': false,
+            'message': msg,
+          };
+        }
+      }
+      return {'success': false, 'message': 'Unexpected response from server'};
+    } catch (e) {
+      debugPrint('ProfileRepository: deleteAccount error: $e');
+      return {'success': false, 'message': e.toString()};
+    }
+  }
 
   void logout() {
     if (_isLoggingOut) return;

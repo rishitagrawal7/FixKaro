@@ -1,3 +1,4 @@
+import '../../../core/services/app_config_service.dart';
 import '../../cart/domain/cart_item.dart';
 import '../../home/data/home_repository.dart';
 
@@ -533,6 +534,10 @@ class BookingModel {
     this.assignedProfessional,
     this.review,
     this.cartItems = const [],
+    this.startJobOtp,
+    this.endJobOtp,
+    this.refundStatus,
+    this.refundAmountPaise,
   });
 
   final String id;
@@ -557,6 +562,22 @@ class BookingModel {
   final SpecialInstructions instructions;
   final AssignedProfessional? assignedProfessional;
   final BookingReview? review;
+  final String? startJobOtp;
+  final String? endJobOtp;
+  final String? refundStatus;
+  final int? refundAmountPaise;
+
+  /// Authoritative server-provided 4-digit start-service OTP.
+  /// Never computed deterministically from UUID or booking reference digits.
+  String get effectiveStartOtp {
+    return startJobOtp ?? '';
+  }
+
+  /// Authoritative server-provided 4-digit end-service OTP (completion PIN).
+  /// Never computed deterministically from UUID or booking reference digits.
+  String get effectiveEndOtp {
+    return endJobOtp ?? '';
+  }
 
   BookingStatus get statusEnum => BookingStatusX.fromString(status);
 
@@ -604,6 +625,10 @@ class BookingModel {
     AssignedProfessional? assignedProfessional,
     BookingReview? review,
     List<CartItem>? cartItems,
+    String? startJobOtp,
+    String? endJobOtp,
+    String? refundStatus,
+    int? refundAmountPaise,
   }) {
     return BookingModel(
       id: id ?? this.id,
@@ -628,6 +653,10 @@ class BookingModel {
       instructions: instructions ?? this.instructions,
       assignedProfessional: assignedProfessional ?? this.assignedProfessional,
       review: review ?? this.review,
+      startJobOtp: startJobOtp ?? this.startJobOtp,
+      endJobOtp: endJobOtp ?? this.endJobOtp,
+      refundStatus: refundStatus ?? this.refundStatus,
+      refundAmountPaise: refundAmountPaise ?? this.refundAmountPaise,
     );
   }
 
@@ -655,6 +684,10 @@ class BookingModel {
       'assignedProfessional': assignedProfessional?.toJson(),
       'review': review?.toJson(),
       'cartItems': cartItems.map((e) => e.toJson()).toList(),
+      'startJobOtp': startJobOtp,
+      'endJobOtp': endJobOtp,
+      'refundStatus': refundStatus,
+      'refundAmountPaise': refundAmountPaise,
     };
   }
 
@@ -677,11 +710,11 @@ class BookingModel {
         categoryId: 'general',
       );
     } else {
-      resolvedService = const PopularService(
+      resolvedService = PopularService(
         id: 'srv-default',
         name: 'FixKaro Service',
         description: 'Standard Service Care',
-        price: '₹299',
+        price: AppConfigService.instance.fallbackServicePrice,
         rating: 4.8,
         duration: '45 mins',
         categoryId: 'general',
@@ -752,6 +785,10 @@ class BookingModel {
               ?.map((e) => CartItem.fromJson(e as Map<String, dynamic>))
               .toList() ??
           const [],
+      startJobOtp: json['startJobOtp'] as String? ?? json['startOtp'] as String?,
+      endJobOtp: json['completionPin'] as String? ?? json['endJobOtp'] as String? ?? json['endOtp'] as String?,
+      refundStatus: json['refundStatus'] as String? ?? (json['refund'] is Map ? (json['refund']['status'] as String?) : null),
+      refundAmountPaise: (json['refundAmountPaise'] as num?)?.toInt() ?? (json['refund'] is Map ? ((json['refund']['amountPaise'] ?? json['refund']['amount']) as num?)?.toInt() : null),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FixKaroStorageService {
@@ -8,13 +9,68 @@ class FixKaroStorageService {
   static final FixKaroStorageService instance = FixKaroStorageService._internal();
 
   SharedPreferences? _prefs;
+  FlutterSecureStorage? _secureStorage;
   final Map<String, String> _memoryCache = {};
+
+  @visibleForTesting
+  void setSecureStorageForTesting(FlutterSecureStorage? storage) {
+    _secureStorage = storage;
+  }
+
+  @visibleForTesting
+  void setPrefsForTesting(SharedPreferences? prefs) {
+    _prefs = prefs;
+  }
 
   Future<void> init() async {
     try {
       _prefs = await SharedPreferences.getInstance();
     } catch (e) {
       debugPrint('FixKaroStorageService: SharedPreferences fallback to memory: $e');
+    }
+
+    if (!kIsWeb) {
+      _secureStorage ??= const FlutterSecureStorage(
+        aOptions: AndroidOptions(
+          resetOnError: true,
+        ),
+      );
+    }
+
+    if (!kIsWeb && _secureStorage != null) {
+      try {
+        final legacyAccess = _prefs?.getString(keyAccessToken);
+        final legacyRefresh = _prefs?.getString(keyRefreshToken);
+
+        if (legacyAccess != null && legacyAccess.isNotEmpty) {
+          await _secureStorage!.write(key: keyAccessToken, value: legacyAccess);
+          await _prefs?.remove(keyAccessToken);
+        }
+        if (legacyRefresh != null && legacyRefresh.isNotEmpty) {
+          await _secureStorage!.write(key: keyRefreshToken, value: legacyRefresh);
+          await _prefs?.remove(keyRefreshToken);
+        }
+
+        final secureAccess = await _secureStorage!.read(key: keyAccessToken);
+        if (secureAccess != null && secureAccess.isNotEmpty) {
+          _memoryCache[keyAccessToken] = secureAccess;
+        }
+        final secureRefresh = await _secureStorage!.read(key: keyRefreshToken);
+        if (secureRefresh != null && secureRefresh.isNotEmpty) {
+          _memoryCache[keyRefreshToken] = secureRefresh;
+        }
+      } catch (e) {
+        debugPrint('FixKaroStorageService: secureStorage init error: $e');
+      }
+    } else {
+      final access = _prefs?.getString(keyAccessToken);
+      if (access != null && access.isNotEmpty) {
+        _memoryCache[keyAccessToken] = access;
+      }
+      final refresh = _prefs?.getString(keyRefreshToken);
+      if (refresh != null && refresh.isNotEmpty) {
+        _memoryCache[keyRefreshToken] = refresh;
+      }
     }
   }
 
@@ -103,16 +159,80 @@ class FixKaroStorageService {
   static const String keyCustomerWebActiveRoute = 'customer_web_active_route';
 
   Future<void> saveAuthTokens({required String accessToken, required String refreshToken}) async {
-    await setString(keyAccessToken, accessToken);
-    await setString(keyRefreshToken, refreshToken);
+    _memoryCache[keyAccessToken] = accessToken;
+    _memoryCache[keyRefreshToken] = refreshToken;
+
+    if (!kIsWeb && _secureStorage != null) {
+      try {
+        await _secureStorage!.write(key: keyAccessToken, value: accessToken);
+        await _secureStorage!.write(key: keyRefreshToken, value: refreshToken);
+      } catch (e) {
+        debugPrint('FixKaroStorageService: saveAuthTokens secure storage error: $e');
+      }
+      if (_prefs != null) {
+        await _prefs!.remove(keyAccessToken);
+        await _prefs!.remove(keyRefreshToken);
+      }
+    } else {
+      await setString(keyAccessToken, accessToken);
+      await setString(keyRefreshToken, refreshToken);
+    }
   }
 
-  String? getAccessToken() => getString(keyAccessToken);
-  String? getRefreshToken() => getString(keyRefreshToken);
+  String? getAccessToken() => _memoryCache[keyAccessToken] ?? (kIsWeb ? getString(keyAccessToken) : null);
+  String? getRefreshToken() => _memoryCache[keyRefreshToken] ?? (kIsWeb ? getString(keyRefreshToken) : null);
+
+  Future<void> setSecureValue(String key, String value) async {
+    _memoryCache[key] = value;
+    if (!kIsWeb && _secureStorage != null) {
+      try {
+        await _secureStorage!.write(key: key, value: value);
+      } catch (_) {}
+    } else {
+      await setString(key, value);
+    }
+  }
+
+  Future<String?> getSecureValue(String key) async {
+    if (_memoryCache.containsKey(key)) return _memoryCache[key];
+    if (!kIsWeb && _secureStorage != null) {
+      try {
+        final v = await _secureStorage!.read(key: key);
+        if (v != null) _memoryCache[key] = v;
+        return v;
+      } catch (_) {}
+    }
+    return getString(key);
+  }
+
+  Future<void> removeSecureValue(String key) async {
+    _memoryCache.remove(key);
+    if (!kIsWeb && _secureStorage != null) {
+      try {
+        await _secureStorage!.delete(key: key);
+      } catch (_) {}
+    }
+    await remove(key);
+  }
 
   Future<void> clearAuthSession() async {
-    await remove(keyAccessToken);
-    await remove(keyRefreshToken);
-    await remove(keyUserData);
+    _memoryCache.remove(keyAccessToken);
+    _memoryCache.remove(keyRefreshToken);
+    _memoryCache.remove(keyUserData);
+
+    if (!kIsWeb && _secureStorage != null) {
+      try {
+        await _secureStorage!.delete(key: keyAccessToken);
+        await _secureStorage!.delete(key: keyRefreshToken);
+      } catch (e) {
+        debugPrint('FixKaroStorageService: clearAuthSession secure storage error: $e');
+      }
+    }
+
+    if (_prefs != null) {
+      await _prefs!.remove(keyAccessToken);
+      await _prefs!.remove(keyRefreshToken);
+      await _prefs!.remove(keyUserData);
+    }
   }
 }

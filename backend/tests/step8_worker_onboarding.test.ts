@@ -111,10 +111,27 @@ class Step8MockPrismaClient {
   };
 
   refreshToken = {
+    findMany: async ({ where }: any = {}) => {
+      return this.refreshTokens.filter(r => {
+        if (where?.userId && r.userId !== where.userId) return false;
+        if (where?.isRevoked !== undefined && r.isRevoked !== where.isRevoked) return false;
+        if (where?.expiresAt?.gt && r.expiresAt <= where.expiresAt.gt) return false;
+        return true;
+      });
+    },
     create: async ({ data }: any) => {
       const r = { id: generateTestUuid('rt'), ...data, createdAt: new Date() };
       this.refreshTokens.push(r);
       return r;
+    },
+    updateMany: async ({ where, data }: any = {}) => {
+      let count = 0;
+      for (const r of this.refreshTokens) {
+        if (where?.id?.in && !where.id.in.includes(r.id)) continue;
+        Object.assign(r, data);
+        count++;
+      }
+      return { count };
     }
   };
 

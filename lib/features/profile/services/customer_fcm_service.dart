@@ -89,6 +89,19 @@ class CustomerFcmService {
     }
   }
 
+  Future<void> deregisterTokenWithBackend() async {
+    try {
+      await _fcm.deleteToken();
+    } catch (_) {}
+    try {
+      final client = ApiClient();
+      await client.delete(ApiConfig.customerFcmToken);
+      debugPrint('[CUSTOMER-FCM] Successfully deregistered token from backend.');
+    } catch (e) {
+      debugPrint('[CUSTOMER-FCM] Deregister token notice: $e');
+    }
+  }
+
   void _handleIncomingMessage(RemoteMessage message) {
     // Refresh customer bookings in foreground so UI stays synchronized
     BookingRepository.instance.syncBookingsFromBackend();

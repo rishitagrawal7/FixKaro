@@ -17,10 +17,12 @@ import '../data/notification_repository.dart';
 import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
 import 'customer_auth_gate.dart';
+import '../../../core/config/support_config.dart';
 import 'customer_support_screen.dart';
 import 'fixkaro_club_screen.dart';
 import 'notifications_screen.dart';
 import 'referral_screen.dart';
+import 'refund_policy_screen.dart';
 import 'rewards_wallet_screen.dart';
 import '../../booking/presentation/select_address_screen.dart';
 import '../../booking/presentation/service_details_screen.dart';
@@ -522,6 +524,14 @@ class ProfileScreen extends StatelessWidget {
           subtitle: 'Data usage & protection principles',
           onTap: () => _showPrivacyModal(context),
         ),
+        _ProfileTile(
+          icon: Icons.policy_outlined,
+          title: 'Cancellation & Refund Policy',
+          subtitle: 'Tiers, ₹99 dispatch fee, & refund rules',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const RefundPolicyScreen()),
+          ),
+        ),
       ],
     );
   }
@@ -532,23 +542,46 @@ class ProfileScreen extends StatelessWidget {
   ) {
     return FixKaroSectionCard(
       padding: EdgeInsets.zero,
-      child: ListTile(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-        ),
-        leading: const Icon(
-          Icons.logout_rounded,
-          color: FixKaroDesignSystem.errorRose,
-        ),
-        title: const Text(
-          'Logout',
-          style: TextStyle(
-            color: FixKaroDesignSystem.errorRose,
-            fontWeight: FontWeight.w600,
+      child: Column(
+        children: [
+          ListTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+            ),
+            leading: const Icon(
+              Icons.logout_rounded,
+              color: FixKaroDesignSystem.errorRose,
+            ),
+            title: const Text(
+              'Logout',
+              style: TextStyle(
+                color: FixKaroDesignSystem.errorRose,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: const Text('Sign out of your FixKaro account'),
+            onTap: () => _confirmLogout(context, repository),
           ),
-        ),
-        subtitle: const Text('Sign out of your FixKaro account'),
-        onTap: () => _confirmLogout(context, repository),
+          const Divider(height: 1),
+          ListTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+            ),
+            leading: const Icon(
+              Icons.delete_outline_rounded,
+              color: FixKaroDesignSystem.errorRose,
+            ),
+            title: const Text(
+              'Delete Account',
+              style: TextStyle(
+                color: FixKaroDesignSystem.errorRose,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: const Text('Permanently delete account and personal data'),
+            onTap: () => _confirmDeleteAccount(context, repository),
+          ),
+        ],
       ),
     );
   }
@@ -629,9 +662,15 @@ class ProfileScreen extends StatelessWidget {
                     controller: phoneController,
                     keyboardType: TextInputType.phone,
                     maxLength: 10,
-                    inputFormatters: const [
-                      IndianPhoneInputFormatter(),
-                    ],
+                    enabled: false,
+                    readOnly: true,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Mobile number is verified and linked to your account.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: FixKaroTheme.mutedText,
+                        ),
                   ),
                   const SizedBox(height: FixKaroDesignSystem.spacingLg),
                   SizedBox(
@@ -642,8 +681,6 @@ class ProfileScreen extends StatelessWidget {
                           : () async {
                               final newName = nameController.text.trim();
                               final newEmail = emailController.text.trim();
-                              final rawPhoneDigits =
-                                  phoneController.text.replaceAll(RegExp(r'\D'), '');
 
                               if (newName.isEmpty || newName.length < 2) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -664,26 +701,13 @@ class ProfileScreen extends StatelessWidget {
                                 }
                               }
 
-                              if (rawPhoneDigits.length != 10) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Please enter a valid 10-digit Indian mobile number.',
-                                    ),
-                                  ),
-                                );
-                                return;
-                              }
-                              final formattedPhone =
-                                  '+91 ${rawPhoneDigits.substring(0, 5)} ${rawPhoneDigits.substring(5)}';
-
                               setSheetState(() => isSaving = true);
 
                               try {
                                 final success = await repository.updateProfile(
                                   name: newName,
                                   email: newEmail.isNotEmpty ? newEmail : null,
-                                  phone: formattedPhone,
+                                  phone: profile.phone,
                                 );
                                 if (context.mounted) {
                                   // Local state is already updated optimistically by updateProfile.
@@ -1471,40 +1495,39 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Our support team is available 7 days a week (8:00 AM - 9:00 PM).',
+                  SupportConfig.is24x7
+                      ? 'Our support team is available 24x7.'
+                      : 'Support available ${SupportConfig.supportHours}.',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
-                ListTile(
-                  leading: const Icon(Icons.phone_rounded, color: FixKaroTheme.softFawn),
-                  title: const Text('Toll-Free Support Line'),
-                  subtitle: const Text('1800-349-KARO (1800-349-5276)'),
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Calling FixKaro Support...')),
-                    );
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.chat_bubble_rounded, color: FixKaroTheme.softFawn),
-                  title: const Text('WhatsApp Assistant'),
-                  subtitle: const Text('+91 98765 00000'),
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Opening WhatsApp Support...')),
-                    );
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.email_rounded, color: FixKaroTheme.softFawn),
-                  title: const Text('Email Support'),
-                  subtitle: const Text('support@fixkaro.com'),
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Opening Email Client...')),
-                    );
-                  },
-                ),
+                if (SupportConfig.supportPhone.isNotEmpty) ...[
+                  ListTile(
+                    leading: const Icon(Icons.phone_rounded, color: FixKaroTheme.softFawn),
+                    title: const Text('Toll-Free Support Line'),
+                    subtitle: Text(SupportConfig.supportPhoneDisplay),
+                    trailing: const Icon(Icons.call, size: 20),
+                    onTap: () => SupportService.launchCall(),
+                  ),
+                ],
+                if (SupportConfig.supportWhatsapp.isNotEmpty) ...[
+                  ListTile(
+                    leading: const Icon(Icons.chat_bubble_rounded, color: FixKaroTheme.softFawn),
+                    title: const Text('WhatsApp Support'),
+                    subtitle: Text(SupportConfig.supportWhatsappDisplay),
+                    trailing: const Icon(Icons.open_in_new, size: 20),
+                    onTap: () => SupportService.launchWhatsapp(),
+                  ),
+                ],
+                if (SupportConfig.supportEmail.isNotEmpty) ...[
+                  ListTile(
+                    leading: const Icon(Icons.email_rounded, color: FixKaroTheme.softFawn),
+                    title: const Text('Email Support'),
+                    subtitle: Text(SupportConfig.supportEmail),
+                    trailing: const Icon(Icons.mail_outline, size: 20),
+                    onTap: () => SupportService.launchEmail(subject: 'FixKaro Customer Support'),
+                  ),
+                ],
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
                 SizedBox(
                   width: double.infinity,
@@ -1640,6 +1663,90 @@ class ProfileScreen extends StatelessWidget {
               child: const Text('Log Out'),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  void _confirmDeleteAccount(
+    BuildContext context,
+    ProfileRepository repository,
+  ) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        bool isDeleting = false;
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: const Text('Delete Account?'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'This action permanently deletes your account, personal data, and all service history from FixKaro. This cannot be undone.',
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                        border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded, size: 18, color: FixKaroDesignSystem.errorRose),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Accounts with active bookings cannot be deleted.',
+                              style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.errorRose),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isDeleting) ...[ 
+                      const SizedBox(height: 16),
+                      const Center(child: CircularProgressIndicator()),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isDeleting ? null : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Keep Account'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: FixKaroDesignSystem.errorRose,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: isDeleting
+                      ? null
+                      : () async {
+                          setDialogState(() => isDeleting = true);
+                          final result = await repository.deleteAccount();
+                          if (!dialogContext.mounted) return;
+                          Navigator.of(dialogContext).pop();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(result['message'] as String? ?? ''),
+                                duration: const Duration(seconds: 4),
+                              ),
+                            );
+                          }
+                        },
+                  child: const Text('Delete Account'),
+                ),
+              ],
+            );
+          },
         );
       },
     );

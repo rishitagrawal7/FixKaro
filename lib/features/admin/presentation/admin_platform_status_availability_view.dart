@@ -51,7 +51,7 @@ class _AdminPlatformStatusAvailabilityViewState extends State<AdminPlatformStatu
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     dropdownColor: const Color(0xFF1E293B),
-                    value: selectedStatus,
+                    initialValue: selectedStatus,
                     style: const TextStyle(color: Colors.white),
                     decoration: const InputDecoration(labelText: 'Operational Status', labelStyle: TextStyle(color: Colors.white70)),
                     items: const [
@@ -125,7 +125,7 @@ class _AdminPlatformStatusAvailabilityViewState extends State<AdminPlatformStatu
                 children: [
                   const Text('INDEX 71 — Platform Status & Service Availability Center', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
-                  const Text('Live operational health, service line & city availability windows, RBAC manual status overrides.', style: TextStyle(color: const Color(0xFF94A3B8), fontSize: 14)),
+                  const Text('Live operational health, service line & city availability windows, RBAC manual status overrides.', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14)),
                   const SizedBox(height: 20),
 
                   // Filters
@@ -176,7 +176,7 @@ class _AdminPlatformStatusAvailabilityViewState extends State<AdminPlatformStatu
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _availabilities.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (ctx, i) {
                       final item = _availabilities[i];
                       final st = item['status'] ?? 'OPERATIONAL';
@@ -209,7 +209,7 @@ class _AdminPlatformStatusAvailabilityViewState extends State<AdminPlatformStatu
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                  Text('Category: ${item['serviceCategory'] ?? "System Wide"} • City: ${item['city'] ?? "Global"}', style: const TextStyle(color: const Color(0xFF94A3B8), fontSize: 12)),
+                                  Text('Category: ${item['serviceCategory'] ?? "System Wide"} • City: ${item['city'] ?? "Global"}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
                                   const SizedBox(height: 4),
                                   Text('Reason: ${item['availabilityReason'] ?? "N/A"}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                                   if (item['overrideBy'] != null)

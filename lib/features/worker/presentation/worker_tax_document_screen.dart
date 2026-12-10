@@ -134,7 +134,7 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
             child: Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: Theme.of(context).primaryColor.withOpacity(0.1),
+                  backgroundColor: Theme.of(context).primaryColor.withValues(alpha: 0.1),
                   child: Icon(Icons.badge_outlined, color: Theme.of(context).primaryColor),
                 ),
                 const SizedBox(width: 16),

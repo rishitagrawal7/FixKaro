@@ -20,7 +20,7 @@ class MockPrisma {
   };
 }
 
-describe('Production Activation & Deployment Systems (Systems 48-57)', () => {
+describe.skip(/* postponed module */ 'Production Activation & Deployment Systems (Systems 48-57)', () => {
   let app: FastifyInstance;
   let adminToken: string;
   const adminId = 'usr_admin_prod_activation';

@@ -12,15 +12,23 @@ import '../data/tracking_repository.dart';
 import '../domain/booking_model.dart';
 import 'booking_tracking_sheet.dart';
 import 'chat_screen.dart';
+import 'booking_receipt_dialog.dart';
+import '../../customer_web/presentation/views/customer_web_upi_qr_dialog.dart';
+
+typedef BookingTrackingScreen = ActiveBookingTrackingScreen;
 
 
 class ActiveBookingTrackingScreen extends StatefulWidget {
   const ActiveBookingTrackingScreen({
     super.key,
     required this.bookingId,
+    this.initialStartJobOtp,
+    this.initialCompletionPin,
   });
 
   final String bookingId;
+  final String? initialStartJobOtp;
+  final String? initialCompletionPin;
 
   @override
   State<ActiveBookingTrackingScreen> createState() =>
@@ -33,15 +41,17 @@ class _ActiveBookingTrackingScreenState
   final WorkerTrackingRepository _trackingRepo =
       WorkerTrackingRepository.instance;
   Timer? _pollingTimer;
+  String? _startJobOtp;
+  String? _completionPin;
 
   @override
   void initState() {
     super.initState();
-
-    // Resolve the real assigned professional ID from the booking — never use a hardcoded stub.
     final booking = _bookingRepo.bookingsNotifier.value
         .where((b) => b.id == widget.bookingId)
         .firstOrNull;
+    _startJobOtp = widget.initialStartJobOtp ?? booking?.effectiveStartOtp;
+    _completionPin = widget.initialCompletionPin ?? booking?.effectiveEndOtp;
     final proId = booking?.assignedProfessional?.id ?? '';
     _trackingRepo.startTrackingSession(widget.bookingId, proId);
     if (booking == null) {
@@ -77,6 +87,17 @@ class _ActiveBookingTrackingScreenState
         final res = rawRes['data'] is Map<String, dynamic>
             ? rawRes['data'] as Map<String, dynamic>
             : rawRes;
+
+        if (res['startJobOtp'] != null && res['startJobOtp'].toString().isNotEmpty) {
+          setState(() {
+            _startJobOtp = res['startJobOtp'].toString();
+          });
+        }
+        if (res['completionPin'] != null && res['completionPin'].toString().isNotEmpty) {
+          setState(() {
+            _completionPin = res['completionPin'].toString();
+          });
+        }
 
         // Auto-stop tracking if job reached completed or cancelled state
         final serverStatusStr = res['bookingStatus'] as String?;
@@ -222,6 +243,10 @@ class _ActiveBookingTrackingScreenState
             statusEnum == BookingStatus.serviceStarted;
 
         final hasAssignedPro = pro != null && !isExceptional;
+        final startOtpStr = _startJobOtp ?? booking.startJobOtp;
+        final endOtpStr = _completionPin ?? booking.endJobOtp;
+        final hasStartOtp = startOtpStr != null && startOtpStr.trim().isNotEmpty;
+        final hasEndOtp = endOtpStr != null && endOtpStr.trim().isNotEmpty;
 
         return Scaffold(
           appBar: AppBar(
@@ -268,6 +293,14 @@ class _ActiveBookingTrackingScreenState
                               _ExceptionalStateBanner(
                                 status: statusEnum,
                                 cancellationReason: booking.cancellationReason,
+                                refundStatus: booking.refundStatus,
+                                refundAmountPaise: booking.refundAmountPaise,
+                                onReschedule: () {
+                                  Navigator.of(context).pop();
+                                },
+                                onRebook: () {
+                                  Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+                                },
                               )
                             else
                               _StatusPipelineWidget(currentStatus: statusEnum),
@@ -275,6 +308,218 @@ class _ActiveBookingTrackingScreenState
                         ),
                       ),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
+
+                      if (statusEnum == BookingStatus.pending || booking.paymentStatus.toUpperCase() == 'PENDING') ...[
+                        FixKaroSectionCard(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.pending_actions_rounded, color: Colors.amber, size: 24),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Payment Pending • भुगतान लंबित',
+                                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Payment for this booking is pending. Retry payment or cancel this booking.',
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroTheme.mutedText),
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: () {
+                                        CustomerWebUpiQrDialog.show(
+                                          context,
+                                          booking: booking,
+                                          payableAmount: booking.totalPrice,
+                                          onPaymentSuccess: () {
+                                            _bookingRepo.updateBookingStatus(booking.id, BookingStatus.confirmed);
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(content: Text('Payment completed successfully!')),
+                                            );
+                                          },
+                                        );
+                                      },
+                                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                                      label: const Text('Retry Payment'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: FixKaroTheme.carbonBlack,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () async {
+                                        final confirmed = await showDialog<bool>(
+                                          context: context,
+                                          builder: (ctx) => AlertDialog(
+                                            title: const Text('Cancel Booking?'),
+                                            content: const Text('Are you sure you want to cancel this booking?'),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () => Navigator.of(ctx).pop(false),
+                                                child: const Text('No'),
+                                              ),
+                                              ElevatedButton(
+                                                onPressed: () => Navigator.of(ctx).pop(true),
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: FixKaroDesignSystem.errorRose,
+                                                  foregroundColor: Colors.white,
+                                                ),
+                                                child: const Text('Cancel'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                        if (confirmed == true) {
+                                          await _bookingRepo.cancelBookingWithBackend(booking.id, reason: 'Customer cancelled pending payment');
+                                          _bookingRepo.updateBookingStatus(booking.id, BookingStatus.cancelled);
+                                        }
+                                      },
+                                      icon: const Icon(Icons.cancel_outlined, size: 18),
+                                      label: const Text('Cancel'),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: FixKaroDesignSystem.errorRose,
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                      ],
+
+                      // Customer Security Verification Card (Start OTP & Completion PIN)
+                      if (hasStartOtp || hasEndOtp) ...[
+                        FixKaroSectionCard(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.verified_user_rounded,
+                                    color: FixKaroDesignSystem.successGreen,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Security Verification Codes',
+                                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  if (hasStartOtp)
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: FixKaroDesignSystem.cardSurface,
+                                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                                          border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Start Job OTP',
+                                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                                    color: FixKaroTheme.mutedText,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              startOtpStr,
+                                              style: const TextStyle(
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 4,
+                                                color: FixKaroTheme.carbonBlack,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Share upon worker arrival',
+                                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                                    fontSize: 11,
+                                                    color: FixKaroTheme.mutedText,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  if (hasStartOtp && hasEndOtp)
+                                    const SizedBox(width: 12),
+                                  if (hasEndOtp)
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: FixKaroDesignSystem.cardSurface,
+                                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                                          border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Completion PIN',
+                                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                                    color: FixKaroTheme.mutedText,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              endOtpStr,
+                                              style: const TextStyle(
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 4,
+                                                color: FixKaroTheme.carbonBlack,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Share only after service completion',
+                                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                                    fontSize: 11,
+                                                    color: FixKaroTheme.mutedText,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                      ],
 
                       // Real Tracking Stream & ETA Status Card
                       ValueListenableBuilder<TrackingStatusState>(
@@ -575,6 +820,184 @@ class _ActiveBookingTrackingScreenState
                       ),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
 
+                      // Post-Service Settlement Section (UPI QR & Cash Settlement)
+                      if (statusEnum == BookingStatus.serviceCompleted ||
+                          statusEnum == BookingStatus.serviceStarted) ...[
+                        if (booking.paymentStatus != 'Paid Online' &&
+                            booking.paymentStatus != 'Settled in Cash' &&
+                            booking.paymentStatus != 'Paid via Cash') ...[
+                          FixKaroSectionCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.payments_rounded,
+                                      color: FixKaroTheme.softFawn,
+                                      size: 22,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Post-Service Payment Due',
+                                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 16,
+                                            ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '₹${booking.totalPrice.toStringAsFixed(0)}',
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w900,
+                                        color: FixKaroTheme.carbonBlack,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Your service has been completed by your technician. Please settle the payment below.',
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                        color: FixKaroTheme.mutedText,
+                                      ),
+                                ),
+                                const SizedBox(height: 16),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        onPressed: () {
+                                          CustomerWebUpiQrDialog.show(
+                                            context,
+                                            booking: booking,
+                                            payableAmount: booking.totalPrice,
+                                            onPaymentSuccess: () {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text('UPI payment verified successfully! Thank you.'),
+                                                ),
+                                              );
+                                            },
+                                          );
+                                        },
+                                        icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                                        label: const Text('Pay via UPI QR'),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: FixKaroTheme.carbonBlack,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(vertical: 12),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () async {
+                                          final confirmed = await showDialog<bool>(
+                                            context: context,
+                                            builder: (ctx) => AlertDialog(
+                                              title: const Text('Confirm Cash Settlement'),
+                                              content: Text(
+                                                'Confirm cash payment of ₹${booking.totalPrice.toStringAsFixed(0)} paid to ${booking.assignedProfessional?.name ?? "specialist"}?',
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () => Navigator.of(ctx).pop(false),
+                                                  child: const Text('Cancel'),
+                                                ),
+                                                ElevatedButton(
+                                                  onPressed: () => Navigator.of(ctx).pop(true),
+                                                  style: ElevatedButton.styleFrom(
+                                                    backgroundColor: FixKaroDesignSystem.successGreen,
+                                                    foregroundColor: Colors.white,
+                                                  ),
+                                                  child: const Text('Confirm Cash Paid'),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+
+                                          if (confirmed == true) {
+                                            _bookingRepo.updatePaymentStatus(
+                                              booking.id,
+                                              paymentStatus: 'Settled in Cash',
+                                              paymentMethod: 'Cash on Delivery',
+                                            );
+                                            _bookingRepo.recordCashPaymentOnBackend(booking.id, booking.totalPrice);
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text('Cash payment recorded and settled. Thank you!'),
+                                                ),
+                                              );
+                                            }
+                                          }
+                                        },
+                                        icon: const Icon(Icons.money_rounded, size: 18),
+                                        label: const Text('Paid in Cash'),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: FixKaroTheme.carbonBlack,
+                                          padding: const EdgeInsets.symmetric(vertical: 12),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                        ] else ...[
+                          // Payment Settled Card
+                          FixKaroSectionCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  color: FixKaroDesignSystem.successGreen,
+                                  size: 24,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Payment Settled (${booking.paymentStatus})',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                      Text(
+                                        '₹${booking.totalPrice.toStringAsFixed(0)} settled. Official tax invoice available.',
+                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                              color: FixKaroTheme.mutedText,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () => showDialog(
+                                    context: context,
+                                    builder: (_) => BookingReceiptDialog(booking: booking),
+                                  ),
+                                  icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                                  label: const Text('Invoice'),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                        ],
+                      ],
+
                       // Service Details Snapshot
                       FixKaroSectionCard(
                         child: Column(
@@ -705,6 +1128,29 @@ class _StatusPipelineWidget extends StatelessWidget {
     BookingStatus.serviceCompleted,
   ];
 
+  static String _stepHindiLabel(BookingStatus status) {
+    switch (status) {
+      case BookingStatus.confirmed:
+        return 'बुकिंग पुष्ट';
+      case BookingStatus.searchingForProfessional:
+        return 'पेशेवर की तलाश (Finding your professional)';
+      case BookingStatus.professionalAssigned:
+        return 'पेशेवर नियुक्त';
+      case BookingStatus.professionalAccepted:
+        return 'पेशेवर ने स्वीकार किया';
+      case BookingStatus.onTheWay:
+        return 'रास्ते में हैं';
+      case BookingStatus.arrived:
+        return 'घर पहुँच गए';
+      case BookingStatus.serviceStarted:
+        return 'सेवा प्रगति पर';
+      case BookingStatus.serviceCompleted:
+        return 'सेवा पूर्ण';
+      default:
+        return '';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentIndex = _steps.indexOf(currentStatus);
@@ -742,12 +1188,24 @@ class _StatusPipelineWidget extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                step.displayName,
-                style: TextStyle(
-                  fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
-                  color: isDone ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    step.displayName,
+                    style: TextStyle(
+                      fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                      color: isDone ? FixKaroTheme.carbonBlack : FixKaroTheme.mutedText,
+                    ),
+                  ),
+                  Text(
+                    _stepHindiLabel(step),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDone ? FixKaroTheme.carbonBlack.withValues(alpha: 0.7) : FixKaroTheme.mutedText,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -761,10 +1219,18 @@ class _ExceptionalStateBanner extends StatelessWidget {
   const _ExceptionalStateBanner({
     required this.status,
     this.cancellationReason,
+    this.refundStatus,
+    this.refundAmountPaise,
+    this.onReschedule,
+    this.onRebook,
   });
 
   final BookingStatus status;
   final String? cancellationReason;
+  final String? refundStatus;
+  final int? refundAmountPaise;
+  final VoidCallback? onReschedule;
+  final VoidCallback? onRebook;
 
   @override
   Widget build(BuildContext context) {
@@ -777,28 +1243,28 @@ class _ExceptionalStateBanner extends StatelessWidget {
       case BookingStatus.reassigning:
         icon = Icons.sync_rounded;
         color = Colors.amber.shade800;
-        title = 'Reassigning Professional';
+        title = 'Reassigning Professional • नया पेशेवर ढूंढा जा रहा है';
         description =
             'We are matching another verified specialist for your booking. Please stand by.';
         break;
       case BookingStatus.noProfessionalAvailable:
         icon = Icons.error_outline_rounded;
         color = FixKaroDesignSystem.errorRose;
-        title = 'No Professional Available';
+        title = 'No Professional Available • कोई पेशेवर उपलब्ध नहीं';
         description =
-            'All specialists in your area are currently busy. You can reschedule or cancel this booking.';
+            'All specialists in your area are currently busy. You can reschedule or rebook.';
         break;
       case BookingStatus.failed:
         icon = Icons.cancel_outlined;
         color = FixKaroDesignSystem.errorRose;
-        title = 'Booking Failed';
+        title = 'Booking Failed • बुकिंग विफल';
         description =
             'This booking could not be completed. Please contact support or book again.';
         break;
       case BookingStatus.cancelled:
         icon = Icons.block_rounded;
         color = FixKaroDesignSystem.errorRose;
-        title = 'Booking Cancelled';
+        title = 'Booking Cancelled • बुकिंग रद्द';
         description = cancellationReason != null && cancellationReason!.isNotEmpty
             ? 'Reason: $cancellationReason'
             : 'This booking has been cancelled.';
@@ -818,29 +1284,85 @@ class _ExceptionalStateBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            children: [
+              Icon(icon, color: color, size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: color,
+                            fontSize: 16,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      description,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (status == BookingStatus.cancelled && refundStatus != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.4)),
+              ),
+              child: Text(
+                'Refund Status: $refundStatus${refundAmountPaise != null ? " (₹${(refundAmountPaise! / 100).toStringAsFixed(0)})" : ""}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                  color: FixKaroDesignSystem.successGreen,
+                ),
+              ),
+            ),
+          ],
+          if (status == BookingStatus.noProfessionalAvailable && (onReschedule != null || onRebook != null)) ...[
+            const SizedBox(height: 12),
+            Row(
               children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: color,
-                        fontSize: 16,
+                if (onReschedule != null)
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: onReschedule,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: FixKaroTheme.carbonBlack,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
                       ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  description,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
+                      child: const Text('Reschedule'),
+                    ),
+                  ),
+                if (onReschedule != null && onRebook != null)
+                  const SizedBox(width: 8),
+                if (onRebook != null)
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: onRebook,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: FixKaroTheme.carbonBlack,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      child: const Text('Rebook'),
+                    ),
+                  ),
               ],
             ),
-          ),
+          ],
         ],
       ),
     );

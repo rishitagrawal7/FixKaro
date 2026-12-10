@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import '../../../core/config/startup_auth_config.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/worker_repository.dart';
 import '../services/worker_connectivity_service.dart';
 import '../services/worker_location_service.dart';
+import '../services/worker_offline_sync_service.dart';
+import 'widgets/worker_permission_dialog.dart';
 import 'worker_activity_view.dart';
 import 'worker_dashboard_view.dart';
 import 'worker_earnings_view.dart';
@@ -201,12 +204,13 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
     return ValueListenableBuilder<String>(
       valueListenable: FixKaroLocalization.instance.currentLanguageNotifier,
       builder: (context, currentLang, _) {
+        final l10n = AppLocalizations.of(context);
         final tabs = [
-          (label: FixKaroLocalization.tr('worker_home'), title: FixKaroLocalization.tr('worker_home')),
-          (label: FixKaroLocalization.tr('worker_jobs'), title: FixKaroLocalization.tr('worker_my_jobs')),
-          (label: 'Earnings', title: 'Earnings & Payouts'),
-          (label: 'Activity', title: 'Partner Activity'),
-          (label: FixKaroLocalization.tr('worker_profile'), title: FixKaroLocalization.tr('worker_my_profile')),
+          (label: l10n?.homeTab ?? FixKaroLocalization.tr('worker_home'), title: l10n?.homeTab ?? FixKaroLocalization.tr('worker_home')),
+          (label: l10n?.jobsTab ?? FixKaroLocalization.tr('worker_jobs'), title: l10n?.jobsTab ?? FixKaroLocalization.tr('worker_my_jobs')),
+          (label: l10n?.earningsTab ?? 'Earnings', title: l10n?.earningsTab ?? 'Earnings & Payouts'),
+          (label: l10n?.activityTab ?? 'Activity', title: l10n?.activityTab ?? 'Partner Activity'),
+          (label: l10n?.profileTab ?? FixKaroLocalization.tr('worker_profile'), title: l10n?.profileTab ?? FixKaroLocalization.tr('worker_my_profile')),
         ];
 
         return Scaffold(
@@ -336,18 +340,59 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
                 color: FixKaroDesignSystem.errorRose,
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.wifi_off_rounded, color: Colors.white, size: 16),
-                    SizedBox(width: 8),
+                    const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 16),
+                    const SizedBox(width: 8),
                     Text(
-                      'No Internet Connection. Reconnecting...',
-                      style: TextStyle(
+                      l10n?.noInternet ?? 'No Internet Connection. Reconnecting...',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          ValueListenableBuilder<WorkerGpsTelemetry>(
+            valueListenable: WorkerLocationService.instance.telemetryNotifier,
+            builder: (context, telemetry, _) {
+              final needsPrompt = telemetry.activeJobId != null &&
+                  (telemetry.status == WorkerGpsStatus.gpsDisabled ||
+                      telemetry.status == WorkerGpsStatus.permissionDenied ||
+                      telemetry.status == WorkerGpsStatus.permissionDeniedForever);
+              if (!needsPrompt) return const SizedBox.shrink();
+              final kind = telemetry.status == WorkerGpsStatus.gpsDisabled
+                  ? WorkerPermissionKind.gpsDisabled
+                  : telemetry.status == WorkerGpsStatus.permissionDeniedForever
+                      ? WorkerPermissionKind.locationDeniedForever
+                      : WorkerPermissionKind.locationDenied;
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+                color: FixKaroDesignSystem.warningAmber,
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_off_rounded, color: Colors.black87, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${telemetry.statusDisplay} — GPS needed for active job',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) => WorkerPermissionDialog(kind: kind),
+                        );
+                      },
+                      child: const Text('Fix / ठीक करें'),
                     ),
                   ],
                 ),
@@ -375,27 +420,47 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
           NavigationDestination(
             icon: const Icon(Icons.home_outlined),
             selectedIcon: const Icon(Icons.home_rounded),
-            label: FixKaroLocalization.tr('worker_home'),
+            label: l10n?.homeTab ?? FixKaroLocalization.tr('worker_home'),
           ),
           NavigationDestination(
-            icon: const Icon(Icons.work_outline_rounded),
-            selectedIcon: const Icon(Icons.work_rounded),
-            label: FixKaroLocalization.tr('worker_jobs'),
+            icon: ValueListenableBuilder<List<WorkerQueuedAction>>(
+              valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
+              builder: (_, queue, _) {
+                final pending = queue.where((a) => a.syncStatus == WorkerSyncState.pendingSync).length;
+                return Badge(
+                  isLabelVisible: pending > 0,
+                  label: Text('$pending'),
+                  child: const Icon(Icons.work_outline_rounded),
+                );
+              },
+            ),
+            selectedIcon: ValueListenableBuilder<List<WorkerQueuedAction>>(
+              valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
+              builder: (_, queue, _) {
+                final pending = queue.where((a) => a.syncStatus == WorkerSyncState.pendingSync).length;
+                return Badge(
+                  isLabelVisible: pending > 0,
+                  label: Text('$pending'),
+                  child: const Icon(Icons.work_rounded),
+                );
+              },
+            ),
+            label: l10n?.jobsTab ?? FixKaroLocalization.tr('worker_jobs'),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-            label: 'Earnings',
+          NavigationDestination(
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: const Icon(Icons.account_balance_wallet_rounded),
+            label: l10n?.earningsTab ?? 'Earnings',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long_rounded),
-            label: 'Activity',
+          NavigationDestination(
+            icon: const Icon(Icons.receipt_long_outlined),
+            selectedIcon: const Icon(Icons.receipt_long_rounded),
+            label: l10n?.activityTab ?? 'Activity',
           ),
           NavigationDestination(
             icon: const Icon(Icons.person_outline_rounded),
             selectedIcon: const Icon(Icons.person_rounded),
-            label: FixKaroLocalization.tr('worker_profile'),
+            label: l10n?.profileTab ?? FixKaroLocalization.tr('worker_profile'),
           ),
         ],
       ),

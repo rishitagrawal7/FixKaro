@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
@@ -11,6 +12,7 @@ import '../domain/worker_task_model.dart';
 import '../domain/worker_validators.dart';
 import '../services/worker_location_service.dart';
 import '../services/worker_offline_sync_service.dart';
+import '../services/worker_connectivity_service.dart';
 import 'worker_api_client.dart';
 
 class WorkerRepository {
@@ -39,14 +41,20 @@ class WorkerRepository {
       ValueNotifier<WorkerProfile>(const WorkerProfile());
 
   final Set<String> _inFlightActions = <String>{};
+  String? lastAcceptError;
 
-  void handleSessionExpired() {
-    _storage.remove(_keyPendingPhone);
-    _storage.remove(_keyProfile);
-    _storage.remove(_keyRegistered);
+  Future<void> purgeOfflineData() async {
+    await WorkerOfflineSyncService.instance.purgeAll();
+    await _storage.remove(_keyPendingPhone);
+    await _storage.remove(_keyProfile);
+    await _storage.remove(_keyRegistered);
     profileNotifier.value = const WorkerProfile();
     tasksNotifier.value = [];
     notificationsNotifier.value = [];
+  }
+
+  void handleSessionExpired() {
+    purgeOfflineData();
     isLoggedInNotifier.value = false;
   }
 
@@ -101,10 +109,15 @@ class WorkerRepository {
 
   bool _canUseMockFallback(ApiException error) {
     if (kReleaseMode) return false;
-    // 0/408 = offline/timeout; 400 = Flutter test harness blocking HTTP.
-    return error.statusCode == 0 ||
-        error.statusCode == 408 ||
-        error.statusCode == 400;
+    final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
+        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
+    if (isFlutterTest && error.statusCode == 400) {
+      // In Flutter test harness without custom MockClient, TestWidgetsFlutterBinding forces HTTP 400.
+      return true;
+    }
+    // On real device/emulator, 400 is an authoritative rejection from the server.
+    // Only genuine network failures (offline 0 or timeout 408) use fallback.
+    return error.statusCode == 0 || error.statusCode == 408;
   }
 
   String _deriveWorkerCode(String id) {
@@ -250,6 +263,9 @@ class WorkerRepository {
       } catch (_) {}
     }
 
+    final cashPaise = (data['cashInHandPaise'] as num?)?.toDouble();
+    final limitPaise = (data['cashLimitPaise'] as num?)?.toDouble();
+
     return local.copyWith(
       id: data['userId'] as String? ?? backendId,
       workerCode: workerCode,
@@ -265,6 +281,12 @@ class WorkerRepository {
       isOnline: data['isOnline'] as bool? ?? local.isOnline,
       rating: (data['ratingAvg'] as num?)?.toDouble() ?? local.rating,
       totalJobsCompleted: data['totalJobs'] as int? ?? local.totalJobsCompleted,
+      cashInHand: cashPaise != null ? cashPaise / 100.0 : local.cashInHand,
+      cashLimit: limitPaise != null ? limitPaise / 100.0 : local.cashLimit,
+      pendingJobCount: (data['pendingJobCount'] as num?)?.toInt() ?? local.pendingJobCount,
+      unreadNotifCount: (data['unreadNotifCount'] as num?)?.toInt() ?? local.unreadNotifCount,
+      monthEarnings: (data['monthEarnings'] as num?)?.toDouble() ?? local.monthEarnings,
+      lastCacheUpdatedAt: DateTime.now(),
       isRegistrationComplete: true,
     );
   }
@@ -344,13 +366,27 @@ class WorkerRepository {
 
   Future<void> logout() async {
     await _api.logout();
-    await _storage.remove(_keyPendingPhone);
-    await _storage.remove(_keyProfile);
-    await _storage.remove(_keyRegistered);
-    profileNotifier.value = const WorkerProfile();
-    tasksNotifier.value = [];
-    notificationsNotifier.value = [];
+    await purgeOfflineData();
     isLoggedInNotifier.value = false;
+  }
+
+  Future<Map<String, dynamic>?> initiateMaskedCall(String taskId) async {
+    try {
+      return await _api.initiateMaskedCall(taskId);
+    } catch (e) {
+      debugPrint('WorkerRepository: initiateMaskedCall failed: $e');
+      return null;
+    }
+  }
+
+  Future<bool> confirmCashCollection(String taskId, int amountPaise) async {
+    try {
+      await _api.confirmCashCollection(taskId, amountPaise);
+      return true;
+    } catch (e) {
+      debugPrint('WorkerRepository: confirmCashCollection failed: $e');
+      return false;
+    }
   }
 
   void toggleAvailability(bool isOnline) {
@@ -364,6 +400,11 @@ class WorkerRepository {
       (_) {},
       onError: (Object e) {
         debugPrint('WorkerRepository: toggleAvailability sync failed: $e');
+        WorkerOfflineSyncService.instance.enqueueAction(
+          actionType: 'UPDATE_AVAILABILITY',
+          targetId: 'availability',
+          payload: {'isOnline': isOnline},
+        );
       },
     );
   }
@@ -651,12 +692,19 @@ class WorkerRepository {
       debugPrint('WorkerRepository: duplicate acceptTask in flight for $taskId');
       return true;
     }
+    lastAcceptError = null;
     try {
       final now = DateTime.now();
 
       if (isLoggedInNotifier.value) {
         try {
           await _api.acceptJob(taskId);
+        } on ApiException catch (e) {
+          if (e.statusCode == 409 || e.statusCode == 403) {
+            lastAcceptError = e.message;
+            return false;
+          }
+          debugPrint('WorkerRepository: acceptTask API failed: $e');
         } catch (e) {
           debugPrint('WorkerRepository: acceptTask API failed: $e');
         }
@@ -869,6 +917,7 @@ class WorkerRepository {
     required String taskId,
     required String notes,
     List<String> photoUrls = const [],
+    String? completionPin,
   }) async {
     final lockKey = 'complete_$taskId';
     if (!_inFlightActions.add(lockKey)) {
@@ -1104,13 +1153,25 @@ class WorkerRepository {
     }
   }
 
-  Future<bool> requestPayout({required double amountInRupees}) async {
-    if (!isLoggedInNotifier.value || amountInRupees <= 0) return false;
+  String? _lastPayoutError;
+  String? get lastPayoutError => _lastPayoutError;
+
+  Future<bool> requestPayout({
+    required double amountInRupees,
+    String? idempotencyKey,
+  }) async {
+    _lastPayoutError = null;
+    if (!isLoggedInNotifier.value || amountInRupees <= 0) {
+      _lastPayoutError = 'Invalid amount or not logged in.';
+      return false;
+    }
     try {
-      final amountPaise = (amountInRupees * 100).toInt();
-      await _api.requestPayout(amountPaise: amountPaise);
+      final amountPaise = (amountInRupees * 100).round();
+      final key = idempotencyKey ?? 'payout_${amountPaise}_${DateTime.now().millisecondsSinceEpoch ~/ 10000}';
+      await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
       return true;
     } catch (e) {
+      _lastPayoutError = e is ApiException ? e.message : 'Payout request failed.';
       debugPrint('WorkerRepository: requestPayout failed: $e');
       return false;
     }
@@ -1204,7 +1265,7 @@ class WorkerRepository {
   }) async {
     if (!isLoggedInNotifier.value || amountInRupees <= 0) return false;
     try {
-      final amountPaise = (amountInRupees * 100).toInt();
+      final amountPaise = (amountInRupees * 100).round();
       await _api.createPaymentPayout(amountPaise: amountPaise, payoutMethodId: payoutMethodId);
       return true;
     } catch (e) {
@@ -1232,7 +1293,7 @@ class WorkerRepository {
   }) async {
     if (!isLoggedInNotifier.value || amountInRupees <= 0) return false;
     try {
-      final amountPaise = (amountInRupees * 100).toInt();
+      final amountPaise = (amountInRupees * 100).round();
       await _api.createJobExpense(
         jobId,
         amountPaise: amountPaise,
@@ -1625,6 +1686,7 @@ class WorkerRepository {
     if (!isLoggedInNotifier.value) return null;
     try {
       final res = await _api.requestAccountDeletion(reason: reason);
+      await purgeOfflineData();
       return res['data'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('WorkerRepository: requestAccountDeletion failed: $e');
@@ -1876,7 +1938,14 @@ class WorkerRepository {
     }
   }
 
-  Future<bool> arriveAtLocation(String taskId) async {
+  Future<bool> arriveAtLocation(
+    String taskId, {
+    double? latitude,
+    double? longitude,
+    bool? manualOverride,
+    bool? isMockLocation,
+    double? accuracyMeters,
+  }) async {
     final lockKey = 'arrive_$taskId';
     if (!_inFlightActions.add(lockKey)) {
       debugPrint('WorkerRepository: duplicate arriveAtLocation in flight for $taskId');
@@ -1887,13 +1956,27 @@ class WorkerRepository {
 
       if (isLoggedInNotifier.value) {
         try {
-          await _api.arriveAtJob(taskId);
+          await _api.arriveAtJob(
+            taskId,
+            latitude: latitude,
+            longitude: longitude,
+            manualOverride: manualOverride,
+            isMockLocation: isMockLocation,
+            accuracyMeters: accuracyMeters,
+          );
         } catch (e) {
           debugPrint('WorkerRepository: arriveAtLocation API failed: $e');
           WorkerOfflineSyncService.instance.enqueueAction(
             actionType: 'WORKER_ARRIVED',
             targetId: taskId,
-            payload: {'arrivedAt': now.toIso8601String()},
+            payload: {
+              'arrivedAt': now.toIso8601String(),
+              'latitude': ?latitude,
+              'longitude': ?longitude,
+              'manualOverride': ?manualOverride,
+              'isMockLocation': ?isMockLocation,
+              'accuracyMeters': ?accuracyMeters,
+            },
           );
         }
       }
@@ -1938,6 +2021,20 @@ class WorkerRepository {
     String? reason,
   }) async {
     if (!isLoggedInNotifier.value) return null;
+    if (!WorkerConnectivityService.instance.isOnlineNotifier.value) {
+      await WorkerOfflineSyncService.instance.enqueueAction(
+        actionType: 'TRIGGER_SOS',
+        targetId: bookingId ?? 'general_sos',
+        payload: {
+          'latitude': ?latitude,
+          'longitude': ?longitude,
+          'accuracy': ?accuracy,
+          'bookingId': ?bookingId,
+          'reason': ?reason,
+        },
+      );
+      return {'queuedOffline': true, 'offline': true};
+    }
     try {
       final res = await _api.triggerSos(
         latitude: latitude,
@@ -1950,8 +2047,19 @@ class WorkerRepository {
       activeSosNotifier.value = data;
       return data;
     } catch (e) {
-      debugPrint('WorkerRepository: triggerSos failed: $e');
-      return null;
+      debugPrint('WorkerRepository: triggerSos failed, queueing offline: $e');
+      await WorkerOfflineSyncService.instance.enqueueAction(
+        actionType: 'TRIGGER_SOS',
+        targetId: bookingId ?? 'general_sos',
+        payload: {
+          'latitude': ?latitude,
+          'longitude': ?longitude,
+          'accuracy': ?accuracy,
+          'bookingId': ?bookingId,
+          'reason': ?reason,
+        },
+      );
+      return {'queuedOffline': true, 'offline': true};
     }
   }
 
@@ -2857,18 +2965,18 @@ class WorkerRepository {
 
   // 4. Digital Worker ID & Verification Card
   Future<Map<String, dynamic>> fetchWorkerIdCard() async {
-    final workerCode = 'FK-W-78210';
     final profile = profileNotifier.value;
+    final workerCode = profile.id.isNotEmpty ? profile.id : '--';
     final fallbackCard = {
       'workerId': workerCode,
       'workerName': profile.name.isNotEmpty ? profile.name : 'Verified FixKaro Partner',
       'avatarUrl': profile.avatarUrl,
       'isIdentityVerified': true,
       'isFixKaroPartner': true,
-      'experienceYears': 0 > 0 ? 0 : 6,
-      'primaryServices': profile.selectedServices.isNotEmpty ? profile.selectedServices : ['Plumbing', 'Pipe Repair'],
-      'rating': profile.rating > 0 ? profile.rating : 4.8,
-      'jobsCompleted': profile.totalJobsCompleted > 0 ? profile.totalJobsCompleted : 124,
+      'experienceYears': 0,
+      'primaryServices': profile.selectedServices,
+      'rating': profile.rating,
+      'jobsCompleted': profile.totalJobsCompleted,
       'verificationUrl': 'https://fixkaro.in/verify/worker/$workerCode',
       'issuedAt': '2024-01-10T00:00:00.000Z',
     };
@@ -2888,12 +2996,11 @@ class WorkerRepository {
     final fallbackPublic = {
       'workerId': workerId,
       'workerName': 'FixKaro Verified Partner',
-      'isIdentityVerified': true,
-      'isFixKaroPartner': true,
-      'status': 'ACTIVE',
-      'rating': 4.8,
-      'totalJobsCompleted': 124,
-      'verifiedSince': '2024-01-10T00:00:00.000Z',
+      'isIdentityVerified': false,
+      'isFixKaroPartner': false,
+      'status': 'UNKNOWN',
+      'rating': 0.0,
+      'totalJobsCompleted': 0,
     };
 
     if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
@@ -4101,80 +4208,29 @@ class WorkerRepository {
       }
     }
     return {
-      'currentRank': 'SILVER',
+      'currentRank': 'UNRANKED',
       'rankColorHex': '#94A3B8',
-      'nextRank': 'GOLD',
-      'progressPercent': 75,
+      'nextRank': 'SILVER',
+      'progressPercent': 0,
       'currentMetrics': {
-        'completedJobs': 48,
-        'avgRating': 4.85,
-        'reliabilityScore': 92,
-        'academyCertifications': 1
+        'completedJobs': 0,
+        'avgRating': 0.0,
+        'reliabilityScore': 0,
+        'academyCertifications': 0
       },
-      'nextRequirements': [
-        {'label': 'Completed Jobs', 'current': 48, 'target': 150, 'isMet': false},
-        {'label': 'Customer Rating', 'current': 4.85, 'target': 4.8, 'isMet': true},
-        {'label': 'Reliability Score', 'current': 92, 'target': 90, 'isMet': true},
-        {'label': 'Academy Certifications', 'current': 1, 'target': 1, 'isMet': true}
-      ],
-      'rankPerks': [
-        {'perk': 'Platform Commission Discount', 'value': '5% Discount'},
-        {'perk': 'Priority Job Dispatch', 'value': 'Tier 2 Priority'},
-        {'perk': 'Dedicated Ops Support Helpline', 'value': 'Standard Support'},
-        {'perk': 'Exclusive Partner Badge on Customer App', 'value': 'Silver Badge'}
-      ]
+      'nextRequirements': <Map<String, dynamic>>[],
+      'rankPerks': <Map<String, dynamic>>[],
     };
   }
 
   // 53. Worker Community
   Future<List<Map<String, dynamic>>> fetchCommunityFeed() async {
     if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchCommunityFeed();
-        final list = res['posts'] as List<dynamic>? ?? [];
-        return list.cast<Map<String, dynamic>>();
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchCommunityFeed failed, using fallback: $e');
-      }
+      final res = await _api.fetchCommunityFeed();
+      final list = res['posts'] as List<dynamic>? ?? [];
+      return list.cast<Map<String, dynamic>>();
     }
-    return [
-      {
-        'id': 'COMM-001',
-        'category': 'OFFICIAL_ANNOUNCEMENT',
-        'title': 'Monsoon Preparation & High-Demand Surge Live',
-        'content': 'Special monsoon surge bonuses are now active across all North & Central clusters. Technicians with water-resistant tool kits and safety shoes will receive preferential commercial allocation.',
-        'authorTitle': 'FixKaro Operations HQ',
-        'createdAt': DateTime.now().subtract(const Duration(hours: 4)).toIso8601String(),
-        'likesCount': 142,
-        'applaudsCount': 68,
-        'userReaction': null,
-        'isRead': false
-      },
-      {
-        'id': 'COMM-002',
-        'category': 'SAFETY_TIP',
-        'title': 'Safe Capacitor Discharge in Inverter Air Conditioners',
-        'content': 'Always double-check PCB DC-bus capacitors with a calibrated multimeter before touching coils or terminals. Never bridge high-voltage terminals using uninsulated screwdrivers.',
-        'authorTitle': 'Master Technical Trainer - Electrical Dept.',
-        'createdAt': DateTime.now().subtract(const Duration(hours: 24)).toIso8601String(),
-        'likesCount': 95,
-        'applaudsCount': 44,
-        'userReaction': 'HELPFUL',
-        'isRead': true
-      },
-      {
-        'id': 'COMM-003',
-        'category': 'SUCCESS_STORY',
-        'title': 'Partner Spotlight: Ramesh K. Completes 500th 5-Star Service!',
-        'content': 'Heartiest congratulations to Ramesh Kumar (AC Specialist, Noida) on completing 500 bookings with a 4.94 rating! Ramesh received the FixKaro Gold Achievement Shield and zero commission week.',
-        'authorTitle': 'FixKaro Partner Community Lead',
-        'createdAt': DateTime.now().subtract(const Duration(hours: 48)).toIso8601String(),
-        'likesCount': 310,
-        'applaudsCount': 184,
-        'userReaction': 'APPLAUD',
-        'isRead': true
-      }
-    ];
+    return [];
   }
 
   Future<bool> reactCommunityPost(String postId, String reaction) async {

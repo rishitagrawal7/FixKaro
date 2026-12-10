@@ -1,174 +1,124 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
-import crypto from 'node:crypto';
-import { VerificationStatus } from '@prisma/client';
+import { PrismaClient, VerificationStatus, UserRole, BookingStatus } from '@prisma/client';
 import { buildApp } from '../src/app.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 
-function uuid(prefix: string): string {
-  const h = crypto.createHash('md5').update(prefix).digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
-class SecurityMockPrisma {
-  users: any[] = [];
-  customerProfiles: any[] = [];
-  workerProfiles: any[] = [];
-  bookings: any[] = [];
-  financialLedgers: any[] = [];
-  auditLogs: any[] = [];
-  bookingChatMessages: any[] = [];
-  jobExpenses: any[] = [];
-
-  user = {
-    findUnique: async ({ where }: any) => this.users.find((u) => u.id === where.id) || null,
-  };
-  workerProfile = {
-    findUnique: async ({ where }: any) =>
-      this.workerProfiles.find((w) => w.userId === where.userId || w.id === where.id) || null,
-  };
-  booking = {
-    findUnique: async ({ where }: any) => this.bookings.find((b) => b.id === where.id) || null,
-    findFirst: async ({ where }: any) =>
-      this.bookings.find((b) => b.bookingReference === where.bookingReference || b.id === where.id) || null,
-    count: async () => 20,
-  };
-  financialLedger = {
-    create: async ({ data }: any) => {
-      const id = data.id || uuid('fl');
-      if (this.financialLedgers.some((f) => f.id === id)) {
-        const err: any = new Error('Unique constraint failed on the fields: (`id`)');
-        err.code = 'P2002';
-        throw err;
-      }
-      const entry = { id, ...data, createdAt: new Date() };
-      this.financialLedgers.push(entry);
-      return entry;
-    },
-    findMany: async ({ where }: any) =>
-      this.financialLedgers.filter((f) => f.actorId === where.actorId),
-    findFirst: async ({ where }: any) => {
-      return this.financialLedgers.find((f) => {
-        if (where?.category && f.category !== where.category) return false;
-        if (where?.referenceId) {
-          const list = Array.isArray(where.referenceId?.in) ? where.referenceId.in : [where.referenceId];
-          return list.includes(f.referenceId);
-        }
-        return true;
-      }) || null;
-    },
-    findUnique: async ({ where }: any) => this.financialLedgers.find((f) => f.id === where.id) || null,
-  };
-  auditLog = {
-    create: async ({ data }: any) => {
-      const entry = { id: uuid('al'), ...data, createdAt: new Date() };
-      this.auditLogs.push(entry);
-      return entry;
-    },
-    findFirst: async ({ where }: any) =>
-      this.auditLogs.find((a) => a.entityId === where.entityId) || null,
-  };
-  bookingChatMessage = {
-    create: async ({ data }: any) => {
-      const entry = { id: uuid('bcm'), ...data, createdAt: new Date() };
-      this.bookingChatMessages.push(entry);
-      return entry;
-    },
-    findMany: async ({ where }: any) =>
-      this.bookingChatMessages.filter((m) => m.bookingId === where.bookingId),
-  };
-  jobExpense = {
-    findUnique: async ({ where }: any) => this.jobExpenses.find((e) => e.id === where.id) || null,
-    create: async ({ data }: any) => {
-      const id = data.id || uuid('exp');
-      if (this.jobExpenses.some((e) => e.id === id)) {
-        const err: any = new Error('Unique constraint failed on the fields: (`id`)');
-        err.code = 'P2002';
-        throw err;
-      }
-      const entry = { id, ...data, createdAt: new Date() };
-      this.jobExpenses.push(entry);
-      return entry;
-    },
-  };
-  workerJobExpense = this.jobExpense;
-}
+const prisma = new PrismaClient();
 
 describe('Worker Job Security & IDOR Enforcement', () => {
   let app: FastifyInstance;
-  let mockPrisma: SecurityMockPrisma;
   let assignedWorkerToken: string;
   let intruderWorkerToken: string;
   let adminToken: string;
 
-  const assignedWorkerUserId = uuid('assigned_worker');
-  const assignedWorkerProfileId = uuid('assigned_prof');
-  const intruderWorkerUserId = uuid('intruder_worker');
-  const intruderWorkerProfileId = uuid('intruder_prof');
-  const adminUserId = uuid('admin_user');
-  const bookingId = 'BK-SEC-TEST-999';
+  const suffix = Date.now().toString().slice(-6);
+  let assignedWorkerUserId: string;
+  let intruderWorkerUserId: string;
+  let adminUserId: string;
+  let assignedWorkerProfileId: string;
+  let bookingId: string;
 
   beforeAll(async () => {
-    mockPrisma = new SecurityMockPrisma();
+    const env = getEnv();
+    app = buildApp(prisma);
+    await app.ready();
 
     // Assigned Worker
-    mockPrisma.users.push({
-      id: assignedWorkerUserId,
-      phone: '+919876543201',
-      role: 'WORKER',
+    const assignedUser = await prisma.user.create({
+      data: { phone: `+91987${suffix}1`, role: UserRole.WORKER, isActive: true },
     });
-    mockPrisma.workerProfiles.push({
-      id: assignedWorkerProfileId,
-      userId: assignedWorkerUserId,
-      workerCode: 'FKTEC001',
-      fullName: 'Assigned Partner',
-      verificationStatus: VerificationStatus.VERIFIED,
-      isOnline: true,
-    });
+    assignedWorkerUserId = assignedUser.id;
 
-    // Intruder Worker (different technician)
-    mockPrisma.users.push({
-      id: intruderWorkerUserId,
-      phone: '+919876543202',
-      role: 'WORKER',
+    const assignedProfile = await prisma.workerProfile.create({
+      data: {
+        userId: assignedWorkerUserId,
+        fullName: 'Assigned Partner',
+        verificationStatus: VerificationStatus.VERIFIED,
+        isOnline: true,
+        accountStatus: 'ACTIVE',
+      },
     });
-    mockPrisma.workerProfiles.push({
-      id: intruderWorkerProfileId,
-      userId: intruderWorkerUserId,
-      workerCode: 'FKTEC002',
-      fullName: 'Intruder Partner',
-      verificationStatus: VerificationStatus.VERIFIED,
-      isOnline: true,
+    assignedWorkerProfileId = assignedProfile.id;
+
+    // Intruder Worker
+    const intruderUser = await prisma.user.create({
+      data: { phone: `+91987${suffix}2`, role: UserRole.WORKER, isActive: true },
+    });
+    intruderWorkerUserId = intruderUser.id;
+
+    await prisma.workerProfile.create({
+      data: {
+        userId: intruderWorkerUserId,
+        fullName: 'Intruder Partner',
+        verificationStatus: VerificationStatus.VERIFIED,
+        isOnline: true,
+        accountStatus: 'ACTIVE',
+      },
     });
 
     // Admin
-    mockPrisma.users.push({
-      id: adminUserId,
-      phone: '+919876543200',
-      role: 'ADMIN',
+    const adminUser = await prisma.user.create({
+      data: { phone: `+91987${suffix}3`, role: UserRole.ADMIN, isActive: true },
+    });
+    adminUserId = adminUser.id;
+
+    // Customer for booking
+    const customerUser = await prisma.user.create({
+      data: { phone: `+91987${suffix}4`, role: UserRole.CUSTOMER, isActive: true },
+    });
+    const customerProfile = await prisma.customerProfile.create({
+      data: { userId: customerUser.id, fullName: 'Target Customer', referralCode: `TGTC${suffix}` },
+    });
+    const address = await prisma.address.create({
+      data: {
+        customerId: customerProfile.id,
+        houseFlat: '10', streetArea: 'Main St', city: 'Delhi', state: 'Delhi', pincode: '110001', label: 'HOME', isDefault: true,
+      },
     });
 
     // Booking assigned exclusively to assignedWorkerUserId
-    mockPrisma.bookings.push({
-      id: bookingId,
-      bookingReference: 'BK-SEC-REF-999',
-      status: 'IN_PROGRESS',
-      customerId: uuid('customer_target'),
-      assignedWorkerId: assignedWorkerUserId,
-      totalPaise: 89900,
+    const booking = await prisma.booking.create({
+      data: {
+        bookingReference: `BK-SEC-${suffix}`,
+        customerId: customerProfile.id,
+        addressId: address.id,
+        status: BookingStatus.WORK_IN_PROGRESS,
+        workerId: assignedWorkerProfileId,
+        totalPaise: 89900n,
+        subtotalPaise: 89900n,
+        discountPaise: 0n,
+        taxPaise: 0n,
+        scheduledStartTime: new Date(),
+        scheduledEndTime: new Date(Date.now() + 3600000),
+      },
     });
+    bookingId = booking.id;
 
-    app = await buildApp(mockPrisma as any);
-    await app.ready();
-
-    const env = getEnv();
     assignedWorkerToken = signJwt({ userId: assignedWorkerUserId, role: 'WORKER' }, env.JWT_SECRET, 3600);
     intruderWorkerToken = signJwt({ userId: intruderWorkerUserId, role: 'WORKER' }, env.JWT_SECRET, 3600);
     adminToken = signJwt({ userId: adminUserId, role: 'ADMIN' }, env.JWT_SECRET, 3600);
   });
 
   afterAll(async () => {
+    try {
+      // Delete in FK order
+      await prisma.jobExpense.deleteMany({ where: { bookingId } }).catch(() => {});
+      await prisma.extraWorkQuote.deleteMany({ where: { bookingId } }).catch(() => {});
+      await prisma.bookingChatMessage.deleteMany({ where: { bookingId } }).catch(() => {});
+      await prisma.bookingItem.deleteMany({ where: { bookingId } }).catch(() => {});
+      await prisma.booking.deleteMany({ where: { bookingReference: { startsWith: `BK-SEC-${suffix}` } } });
+      await prisma.address.deleteMany({ where: { pincode: '110001', city: 'Delhi' } }).catch(() => {});
+      const customerIds = await prisma.customerProfile.findMany({ where: { referralCode: `TGTC${suffix}` } });
+      for (const cp of customerIds) {
+        await prisma.customerProfile.delete({ where: { id: cp.id } }).catch(() => {});
+        await prisma.user.deleteMany({ where: { id: cp.userId } }).catch(() => {});
+      }
+      await prisma.workerProfile.deleteMany({ where: { userId: { in: [assignedWorkerUserId, intruderWorkerUserId] } } });
+      await prisma.user.deleteMany({ where: { id: { in: [assignedWorkerUserId, intruderWorkerUserId, adminUserId] } } });
+    } catch (_) {}
+    await prisma.$disconnect();
     await app.close();
   });
 
@@ -284,7 +234,7 @@ describe('Worker Job Security & IDOR Enforcement', () => {
   it('8. Non-Existent Booking — returns 404 NOT_FOUND instead of creating orphan records', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/api/v1/worker/jobs/BK-DOES-NOT-EXIST/messages/photo',
+      url: '/api/v1/worker/jobs/00000000-0000-4000-8000-000000000999/messages/photo',
       headers: { authorization: `Bearer ${assignedWorkerToken}` },
       payload: { photoUrl: 'https://fixkaro.in/photo.jpg', caption: 'Testing non existent' },
     });
@@ -418,25 +368,35 @@ describe('Worker Job Security & IDOR Enforcement', () => {
     expect(quoteRes.statusCode).toBe(201);
     const quoteId = JSON.parse(quoteRes.payload).quote.id;
 
-    // Create another booking also assigned to worker
-    const anotherBookingId = 'BK-SEC-TEST-888';
-    mockPrisma.bookings.push({
-      id: anotherBookingId,
-      bookingReference: 'BK-SEC-REF-888',
-      status: 'IN_PROGRESS',
-      customerId: uuid('customer_target_2'),
-      assignedWorkerId: assignedWorkerUserId,
-      totalPaise: 49900,
+    // Create another booking also assigned to the same worker
+    const customerProfile2 = await prisma.customerProfile.findFirst({ where: { referralCode: `TGTC${suffix}` } });
+    const anotherBooking = await prisma.booking.create({
+      data: {
+        bookingReference: `BK-SEC2-${suffix}`,
+        customerId: customerProfile2!.id,
+        addressId: (await prisma.address.findFirst({ where: { customerId: customerProfile2!.id } }))!.id,
+        status: BookingStatus.WORK_IN_PROGRESS,
+        workerId: assignedWorkerProfileId,
+        totalPaise: 49900n,
+        subtotalPaise: 49900n,
+        discountPaise: 0n,
+        taxPaise: 0n,
+        scheduledStartTime: new Date(),
+        scheduledEndTime: new Date(Date.now() + 3600000),
+      },
     });
 
     // Attempt to update quoteId under anotherBookingId URL
     const tamperRes = await app.inject({
       method: 'PATCH',
-      url: `/api/v1/worker/jobs/${anotherBookingId}/extra-work-quotes/${quoteId}/status`,
+      url: `/api/v1/worker/jobs/${anotherBooking.id}/extra-work-quotes/${quoteId}/status`,
       headers: { authorization: `Bearer ${assignedWorkerToken}` },
       payload: { status: 'APPROVED' },
     });
     expect(tamperRes.statusCode).toBe(404);
+
+    // Cleanup another booking
+    await prisma.booking.deleteMany({ where: { id: anotherBooking.id } });
   });
 
   it('16. Financial Double-Claim Defense — extra work quote cannot be executed and credited twice', async () => {
@@ -506,20 +466,28 @@ describe('Worker Job Security & IDOR Enforcement', () => {
   });
 
   it('18. Financial Double-Claim Defense — customer no-show compensation cannot be claimed twice', async () => {
-    const bookingForNoShow = 'BK-SEC-NOSHOW-001';
-    mockPrisma.bookings.push({
-      id: bookingForNoShow,
-      bookingReference: 'BK-SEC-REF-NOSHOW',
-      status: 'WORKER_ARRIVED',
-      customerId: uuid('customer_noshow'),
-      assignedWorkerId: assignedWorkerUserId,
-      totalPaise: 35000,
+    // Create a booking in WORKER_ARRIVED state
+    const customerProfile2 = await prisma.customerProfile.findFirst({ where: { referralCode: `TGTC${suffix}` } });
+    const noShowBooking = await prisma.booking.create({
+      data: {
+        bookingReference: `BK-NOSHOW-${suffix}`,
+        customerId: customerProfile2!.id,
+        addressId: (await prisma.address.findFirst({ where: { customerId: customerProfile2!.id } }))!.id,
+        status: BookingStatus.ASSIGNED,
+        workerId: assignedWorkerProfileId,
+        totalPaise: 35000n,
+        subtotalPaise: 35000n,
+        discountPaise: 0n,
+        taxPaise: 0n,
+        scheduledStartTime: new Date(),
+        scheduledEndTime: new Date(Date.now() + 3600000),
+      },
     });
 
     // First resolve -> success
     const resolveRes1 = await app.inject({
       method: 'POST',
-      url: `/api/v1/worker/jobs/${bookingForNoShow}/no-show-resolve`,
+      url: `/api/v1/worker/jobs/${noShowBooking.id}/no-show-resolve`,
       headers: { authorization: `Bearer ${assignedWorkerToken}` },
     });
     expect(resolveRes1.statusCode).toBe(200);
@@ -529,12 +497,14 @@ describe('Worker Job Security & IDOR Enforcement', () => {
     // Second resolve attempt -> 409 conflict
     const resolveRes2 = await app.inject({
       method: 'POST',
-      url: `/api/v1/worker/jobs/${bookingForNoShow}/no-show-resolve`,
+      url: `/api/v1/worker/jobs/${noShowBooking.id}/no-show-resolve`,
       headers: { authorization: `Bearer ${assignedWorkerToken}` },
     });
     expect(resolveRes2.statusCode).toBe(409);
     const body2 = JSON.parse(resolveRes2.payload);
     expect(body2.error.code).toBe('ALREADY_RESOLVED');
+
+    await prisma.booking.deleteMany({ where: { id: noShowBooking.id } });
   });
 
   it('19. Concurrent Financial Operations — Simultaneous extra-work quote executions result in exactly 1 credit and 409 for races', async () => {
@@ -568,8 +538,10 @@ describe('Worker Job Security & IDOR Enforcement', () => {
     expect(successes.length).toBe(1);
     expect(conflicts.length).toBe(4);
 
-    // Verify DB ledger contains EXACTLY ONE entry for this quote
-    const ledgerEntries = mockPrisma.financialLedgers.filter((f) => f.referenceId === quoteId);
+    // Verify real DB ledger has EXACTLY ONE entry for this quote
+    const ledgerEntries = await prisma.financialLedger.findMany({
+      where: { bookingId, description: { contains: `[quote:${quoteId}]` } },
+    });
     expect(ledgerEntries.length).toBe(1);
   });
 
@@ -599,27 +571,36 @@ describe('Worker Job Security & IDOR Enforcement', () => {
     expect(successes.length).toBe(1);
     expect(conflicts.length).toBe(4);
 
-    // Verify DB jobExpense contains EXACTLY ONE record for this material request
-    const expenseEntries = mockPrisma.jobExpenses.filter((e) => e.id === `exp_mat_${reqId}` || e.referenceId === reqId || e.description?.includes(reqId));
+    // Verify real DB workerJobExpense contains EXACTLY ONE record for this material request
+    const expenseEntries = await prisma.workerJobExpense.findMany({
+      where: { bookingId, description: { contains: `[req:${reqId}]` } },
+    });
     expect(expenseEntries.length).toBe(1);
   });
 
   it('21. Concurrent Financial Operations — Simultaneous no-show resolutions result in exactly 1 visiting compensation credit and 409 for races', async () => {
-    const bookingConcurrentNoShow = 'BK-SEC-NOSHOW-RACE';
-    mockPrisma.bookings.push({
-      id: bookingConcurrentNoShow,
-      bookingReference: 'BK-SEC-REF-RACE',
-      status: 'WORKER_ARRIVED',
-      customerId: uuid('customer_race'),
-      assignedWorkerId: assignedWorkerUserId,
-      totalPaise: 25000,
+    const customerProfile2 = await prisma.customerProfile.findFirst({ where: { referralCode: `TGTC${suffix}` } });
+    const concurrentNoShowBooking = await prisma.booking.create({
+      data: {
+        bookingReference: `BK-NSRACE-${suffix}`,
+        customerId: customerProfile2!.id,
+        addressId: (await prisma.address.findFirst({ where: { customerId: customerProfile2!.id } }))!.id,
+        status: BookingStatus.ASSIGNED,
+        workerId: assignedWorkerProfileId,
+        totalPaise: 25000n,
+        subtotalPaise: 25000n,
+        discountPaise: 0n,
+        taxPaise: 0n,
+        scheduledStartTime: new Date(),
+        scheduledEndTime: new Date(Date.now() + 3600000),
+      },
     });
 
     // Fire 5 concurrent resolve requests simultaneously
     const concurrentRequests = Array.from({ length: 5 }, () =>
       app.inject({
         method: 'POST',
-        url: `/api/v1/worker/jobs/${bookingConcurrentNoShow}/no-show-resolve`,
+        url: `/api/v1/worker/jobs/${concurrentNoShowBooking.id}/no-show-resolve`,
         headers: { authorization: `Bearer ${assignedWorkerToken}` },
       })
     );
@@ -631,10 +612,12 @@ describe('Worker Job Security & IDOR Enforcement', () => {
     expect(successes.length).toBe(1);
     expect(conflicts.length).toBe(4);
 
-    // Verify DB ledger contains EXACTLY ONE compensation record for this booking
-    const ledgerEntries = mockPrisma.financialLedgers.filter(
-      (f) => f.referenceId === bookingConcurrentNoShow && f.category === 'NO_SHOW_COMPENSATION'
-    );
+    // Verify real DB ledger contains EXACTLY ONE compensation record for this booking
+    const ledgerEntries = await prisma.financialLedger.findMany({
+      where: { bookingId: concurrentNoShowBooking.id, description: { contains: `[noshow:${concurrentNoShowBooking.id}]` } },
+    });
     expect(ledgerEntries.length).toBe(1);
+
+    await prisma.booking.deleteMany({ where: { id: concurrentNoShowBooking.id } });
   });
 });

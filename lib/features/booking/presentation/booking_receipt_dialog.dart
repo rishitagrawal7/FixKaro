@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/services/pdf_receipt_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../customer/presentation/customer_invoice_view.dart';
@@ -209,16 +210,9 @@ class BookingReceiptDialog extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Receipt downloaded / printed successfully.'),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.download_rounded, size: 18),
-                      label: const Text('Download'),
+                      onPressed: () => PdfReceiptService.shareReceipt(context, booking),
+                      icon: const Icon(Icons.share_rounded, size: 18),
+                      label: const Text('Download / Share'),
                     ),
                   ),
                 ],

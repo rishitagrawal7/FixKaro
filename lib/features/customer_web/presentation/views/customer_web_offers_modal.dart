@@ -123,6 +123,30 @@ class CustomerWebOffersModal extends StatefulWidget {
     );
   }
 
+  static Future<void> showBottomSheet(
+    BuildContext context, {
+    ValueChanged<String>? onApplyCoupon,
+  }) {
+    return showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.85,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            child: CustomerWebOffersModal(onApplyCoupon: onApplyCoupon),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   State<CustomerWebOffersModal> createState() => _CustomerWebOffersModalState();
 }
@@ -175,39 +199,45 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.local_offer_rounded,
-                      color: FixKaroDesignSystem.brandNavy,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Offers & Coupons Center',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: FixKaroDesignSystem.brandNavy,
-                        ),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      const Text(
-                        'Apply promo codes for instant savings',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      child: const Icon(
+                        Icons.local_offer_rounded,
+                        color: FixKaroDesignSystem.brandNavy,
+                        size: 22,
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Offers & Coupons Center',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: FixKaroDesignSystem.brandNavy,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const Text(
+                            'Apply promo codes for instant savings',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
               IconButton(
                 icon: const Icon(Icons.close, color: Color(0xFF64748B)),
@@ -302,53 +332,57 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Wrap(
-                              spacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: coupon.badgeColor.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: coupon.badgeColor.withValues(alpha: 0.3)),
-                                  ),
-                                  child: Text(
-                                    coupon.discountTag,
-                                    style: TextStyle(
-                                      color: coupon.badgeColor,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ),
-                                if (coupon.isExpiringSoon)
+                            Expanded(
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
-                                      color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(4),
+                                      color: coupon.badgeColor.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: coupon.badgeColor.withValues(alpha: 0.3)),
                                     ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.hourglass_bottom_rounded, size: 11, color: FixKaroDesignSystem.errorRose),
-                                        SizedBox(width: 3),
-                                        Text('Expiring Soon', style: TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 10, fontWeight: FontWeight.bold)),
-                                      ],
+                                    child: Text(
+                                      coupon.discountTag,
+                                      style: TextStyle(
+                                        color: coupon.badgeColor,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11,
+                                      ),
                                     ),
                                   ),
-                                if (coupon.isPersonalized)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(4),
+                                  if (coupon.isExpiringSoon)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.hourglass_bottom_rounded, size: 11, color: FixKaroDesignSystem.errorRose),
+                                          SizedBox(width: 3),
+                                          Text('Expiring Soon', style: TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 10, fontWeight: FontWeight.bold)),
+                                        ],
+                                      ),
                                     ),
-                                    child: const Text('For You', style: TextStyle(color: FixKaroDesignSystem.brandOrange, fontSize: 10, fontWeight: FontWeight.bold)),
-                                  ),
-                              ],
+                                  if (coupon.isPersonalized)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Text('For You', style: TextStyle(color: FixKaroDesignSystem.brandOrange, fontSize: 10, fontWeight: FontWeight.bold)),
+                                    ),
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             // Code & Copy
                             Row(
                               mainAxisSize: MainAxisSize.min,
@@ -408,33 +442,39 @@ class _CustomerWebOffersModalState extends State<CustomerWebOffersModal> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                Text(
-                                  '${coupon.minOrder} • ${coupon.expiry}',
-                                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                                ),
-                                const SizedBox(width: 8),
-                                InkWell(
-                                  onTap: () => setState(() {
-                                    if (isExpanded) {
-                                      _expandedTerms.remove(coupon.code);
-                                    } else {
-                                      _expandedTerms.add(coupon.code);
-                                    }
-                                  }),
-                                  child: Text(
-                                    isExpanded ? 'Hide T&C' : 'T&C',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: FixKaroDesignSystem.brandNavy,
-                                      decoration: TextDecoration.underline,
-                                      fontWeight: FontWeight.w600,
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '${coupon.minOrder} • ${coupon.expiry}',
+                                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 8),
+                                  InkWell(
+                                    onTap: () => setState(() {
+                                      if (isExpanded) {
+                                        _expandedTerms.remove(coupon.code);
+                                      } else {
+                                        _expandedTerms.add(coupon.code);
+                                      }
+                                    }),
+                                    child: Text(
+                                      isExpanded ? 'Hide T&C' : 'T&C',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: FixKaroDesignSystem.brandNavy,
+                                        decoration: TextDecoration.underline,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             ElevatedButton(
                               onPressed: () {
                                 Navigator.of(context).pop();

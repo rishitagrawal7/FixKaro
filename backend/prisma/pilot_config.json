@@ -1,0 +1,46 @@
+{
+  "_comment": "PILOT PLACEHOLDERS: Override Gwalior pilot city, pincodes, express fee, categories, services, and coupon without editing seed code.",
+  "city": {
+    "name": "Gwalior",
+    "state": "Madhya Pradesh",
+    "isEnabled": true
+  },
+  "expressFeePaise": 10000,
+  "pincodes": [
+    { "pincode": "474001", "areaName": "Lashkar / Phool Bagh", "isExpressSupported": true },
+    { "pincode": "474002", "areaName": "City Centre / Patel Nagar", "isExpressSupported": true },
+    { "pincode": "474003", "areaName": "Morar", "isExpressSupported": true },
+    { "pincode": "474004", "areaName": "Thatipur", "isExpressSupported": true },
+    { "pincode": "474005", "areaName": "Hazira / Birla Nagar", "isExpressSupported": false },
+    { "pincode": "474006", "areaName": "DD Nagar / Maharajpura", "isExpressSupported": false },
+    { "pincode": "474009", "areaName": "Bahodapur", "isExpressSupported": false },
+    { "pincode": "474011", "areaName": "Jhansi Road / University Road", "isExpressSupported": true }
+  ],
+  "categories": [
+    { "name": "AC Service & Repair", "slug": "ac", "description": "Split & window AC service, jet wash, and gas refill.", "sortOrder": 1 },
+    { "name": "Plumbing Services", "slug": "plumbing", "description": "Tap, pipe, flush tank, and drainage repairs.", "sortOrder": 2 },
+    { "name": "Electrical Services", "slug": "electrical", "description": "Fan, switchboard, MCB, and wiring repairs.", "sortOrder": 3 },
+    { "name": "Appliance Repair", "slug": "appliance", "description": "Washing machine, fridge, and RO purifier repair.", "sortOrder": 4 }
+  ],
+  "services": [
+    { "categorySlug": "ac", "title": "AC Foam-Jet Service", "basePricePaise": 59900, "durationMinutes": 60 },
+    { "categorySlug": "ac", "title": "AC Gas Refill & Leak Check", "basePricePaise": 249900, "durationMinutes": 90 },
+    { "categorySlug": "plumbing", "title": "Tap & Mixer Repair", "basePricePaise": 19900, "durationMinutes": 45 },
+    { "categorySlug": "plumbing", "title": "Washbasin & Sink Unblocking", "basePricePaise": 29900, "durationMinutes": 45 },
+    { "categorySlug": "electrical", "title": "Ceiling Fan Installation / Repair", "basePricePaise": 24900, "durationMinutes": 45 },
+    { "categorySlug": "electrical", "title": "MCB & Switchboard Repair", "basePricePaise": 19900, "durationMinutes": 45 },
+    { "categorySlug": "appliance", "title": "RO Water Purifier Service", "basePricePaise": 44900, "durationMinutes": 60 },
+    { "categorySlug": "appliance", "title": "Washing Machine Checkup", "basePricePaise": 34900, "durationMinutes": 60 }
+  ],
+  "coupon": {
+    "code": "GWALIOR50",
+    "title": "Gwalior Launch ₹50 Off",
+    "description": "Flat ₹50 off on first Gwalior pilot booking above ₹299",
+    "type": "FLAT",
+    "valuePaise": 5000,
+    "maxDiscountPaise": 5000,
+    "minOrderPaise": 29900,
+    "perUserLimit": 1,
+    "firstOrderOnly": true
+  }
+}

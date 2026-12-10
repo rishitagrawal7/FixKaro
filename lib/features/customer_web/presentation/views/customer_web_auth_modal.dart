@@ -47,7 +47,7 @@ class CustomerWebAuthModal extends StatefulWidget {
 }
 
 class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
-  final _phoneController = TextEditingController(text: '+91 98250 84623');
+  final _phoneController = TextEditingController();
   final _otpController = TextEditingController();
 
   bool _otpSent = false;
@@ -228,7 +228,7 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
                   fontSize: 14,
                 ),
                 decoration: InputDecoration(
-                  hintText: '+91 98250 84623',
+                  hintText: '+91 98765 43210',
                   hintStyle: TextStyle(color: FixKaroTheme.mutedText.withValues(alpha: 0.6), fontSize: 13),
                   prefixIcon: const Icon(Icons.phone_iphone_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
                   filled: true,

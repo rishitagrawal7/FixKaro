@@ -82,7 +82,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                       style: const TextStyle(color: Colors.white),
                       decoration: const InputDecoration(
                         labelText: 'Compliance / Reviewer Notes',
-                        labelStyle: TextStyle(color: const Color(0xFF9CA3AF)),
+                        labelStyle: TextStyle(color: Color(0xFF9CA3AF)),
                       ),
                     ),
                   ],
@@ -91,7 +91,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: const Color(0xFF9CA3AF))),
+                  child: const Text('Cancel', style: TextStyle(color: Color(0xFF9CA3AF))),
                 ),
                 ElevatedButton(
                   onPressed: () async {
@@ -136,7 +136,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Platform Trust & Verification Center', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                    Text('Unified trust profiles for technicians, partners, vendors, and business accounts.', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                    Text('Unified trust profiles for technicians, partners, vendors, and business accounts.', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                   ],
                 ),
                 ElevatedButton.icon(
@@ -156,7 +156,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                     child: Column(
                       children: [
                         Text('$wVerified', style: const TextStyle(color: Color(0xFF10B981), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Technicians Verified', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Technicians Verified', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -168,7 +168,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                     child: Column(
                       children: [
                         Text('$pVerified', style: const TextStyle(color: Color(0xFF3B82F6), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Partners Verified', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Partners Verified', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -180,7 +180,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                     child: Column(
                       children: [
                         Text('$vVerified', style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Vendors Verified', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Vendors Verified', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -192,7 +192,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                     child: Column(
                       children: [
                         Text('$bVerified', style: const TextStyle(color: Color(0xFF8B5CF6), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('B2B Accounts Verified', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('B2B Accounts Verified', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),
@@ -212,8 +212,8 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                     style: const TextStyle(color: Colors.white),
                     decoration: InputDecoration(
                       hintText: 'Search entity name or ID...',
-                      hintStyle: const TextStyle(color: const Color(0xFF9CA3AF)),
-                      prefixIcon: const Icon(Icons.search, color: const Color(0xFF9CA3AF)),
+                      hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
+                      prefixIcon: const Icon(Icons.search, color: Color(0xFF9CA3AF)),
                       filled: true,
                       fillColor: const Color(0xFF1E293B),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
@@ -286,7 +286,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              Text('Trust Score: $score / 100 • Compliance Notes: $notes', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                              Text('Trust Score: $score / 100 • Compliance Notes: $notes', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                             ],
                           ),
                         ),

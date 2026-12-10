@@ -167,7 +167,7 @@ class _AdminDatabasePerformanceViewState extends State<AdminDatabasePerformanceV
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: tables.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = tables[idx];
                       return ListTile(

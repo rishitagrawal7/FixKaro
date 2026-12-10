@@ -1,0 +1,208 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "shell": {
+      "executable": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
+    }
+  },
+  "tasks": [
+    {
+      "label": "FixKaro: Preflight",
+      "type": "shell",
+      "command": ".\\scripts\\dev\\preflight.ps1",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-ops",
+        "clear": true
+      }
+    },
+    {
+      "label": "FixKaro: Prepare",
+      "type": "shell",
+      "command": ".\\scripts\\dev\\prepare_start_all.ps1",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-ops",
+        "clear": true
+      }
+    },
+    {
+      "label": "FixKaro: Backend (3000)",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": {
+        "cwd": "${workspaceFolder}\\backend"
+      },
+      "dependsOn": "FixKaro: Prepare",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "fixkaro-backend",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": "Server listening at http://127.0.0.1:3000"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-apps",
+        "clear": true
+      }
+    },
+    {
+      "label": "FixKaro: Customer Web (8080)",
+      "type": "shell",
+      "command": "node scripts/dev/spa_server.mjs 8080 build/web_customer",
+      "dependsOn": "FixKaro: Prepare",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "fixkaro-customer-web",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": "\\[spa_server\\] Serving .* at http://127\\.0\\.0\\.1:8080"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-apps",
+        "clear": true
+      }
+    },
+    {
+      "label": "FixKaro: Admin Web (8081)",
+      "type": "shell",
+      "command": "node scripts/dev/spa_server.mjs 8081 build/web_admin",
+      "dependsOn": "FixKaro: Prepare",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "fixkaro-admin-web",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": "\\[spa_server\\] Serving .* at http://127\\.0\\.0\\.1:8081"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-apps",
+        "clear": true
+      }
+    },
+    {
+      "label": "FixKaro: Worker App (8082)",
+      "type": "shell",
+      "command": "node scripts/dev/spa_server.mjs 8082 build/web_worker",
+      "dependsOn": "FixKaro: Prepare",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "fixkaro-worker-web",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": "\\[spa_server\\] Serving .* at http://127\\.0\\.0\\.1:8082"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-apps",
+        "clear": true
+      }
+    },
+    {
+      "label": "FixKaro: Customer Mobile (8083)",
+      "type": "shell",
+      "command": "node scripts/dev/spa_server.mjs 8083 build/web_customer_mobile",
+      "dependsOn": "FixKaro: Prepare",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "fixkaro-customer-mobile",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": "\\[spa_server\\] Serving .* at http://127\\.0\\.0\\.1:8083"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-apps",
+        "clear": true
+      }
+    },
+    {
+      "label": "FixKaro: Open Apps",
+      "type": "shell",
+      "command": ".\\scripts\\dev\\open_apps.ps1",
+      "dependsOn": [
+        "FixKaro: Backend (3000)",
+        "FixKaro: Customer Web (8080)",
+        "FixKaro: Admin Web (8081)",
+        "FixKaro: Worker App (8082)",
+        "FixKaro: Customer Mobile (8083)"
+      ],
+      "dependsOrder": "parallel",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-ops",
+        "clear": true
+      }
+    },
+    {
+      "label": "FixKaro: Start All",
+      "dependsOn": "FixKaro: Open Apps",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "FixKaro: Stop All",
+      "type": "shell",
+      "command": ".\\scripts\\dev\\stop_all.ps1",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-ops",
+        "clear": true
+      }
+    },
+    {
+      "label": "FixKaro: Reset Demo Data",
+      "type": "shell",
+      "command": ".\\scripts\\dev\\reset_demo.ps1",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "fixkaro-ops",
+        "clear": true
+      }
+    }
+  ]
+}

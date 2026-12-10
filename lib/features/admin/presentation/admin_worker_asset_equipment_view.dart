@@ -227,10 +227,10 @@ class _AdminWorkerAssetEquipmentViewState extends State<AdminWorkerAssetEquipmen
                                       style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                                     ),
                                     backgroundColor: item['status'] == 'ASSIGNED'
-                                        ? Colors.green.withOpacity(0.4)
+                                        ? Colors.green.withValues(alpha: 0.4)
                                         : item['status'] == 'UNASSIGNED'
-                                            ? Colors.amber.withOpacity(0.4)
-                                            : Colors.grey.withOpacity(0.4),
+                                            ? Colors.amber.withValues(alpha: 0.4)
+                                            : Colors.grey.withValues(alpha: 0.4),
                                   ),
                                   if (isUnassigned) ...[
                                     const SizedBox(width: 8),

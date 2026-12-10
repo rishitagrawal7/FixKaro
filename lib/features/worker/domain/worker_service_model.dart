@@ -6,11 +6,17 @@ class WorkerServiceCategory {
     required this.id,
     required this.name,
     required this.icon,
+    this.durationMinutes = 60,
+    this.basePriceRupees = 499,
+    this.estimatedPayoutRupees = 399,
   });
 
   final String id;
   final String name;
   final IconData icon;
+  final int durationMinutes;
+  final int basePriceRupees;
+  final int estimatedPayoutRupees;
 
   static const List<WorkerServiceCategory> all = [
     WorkerServiceCategory(
@@ -65,7 +71,70 @@ class WorkerServiceCategory {
     ),
   ];
 
+
+  static List<WorkerServiceCategory> _dynamicCategories = [];
+
+  static void updateFromBackend(List<Map<String, dynamic>> rawList) {
+    if (rawList.isEmpty) return;
+    _dynamicCategories = rawList.map((m) {
+      final slug = m['slug']?.toString() ?? m['id']?.toString() ?? 'other';
+      final name = m['name']?.toString() ?? m['title']?.toString() ?? 'Service';
+      final duration = (m['durationMinutes'] as num?)?.toInt() ?? 60;
+      final basePrice = (m['basePriceRupees'] as num?)?.toInt() ??
+          ((m['basePricePaise'] as num?) != null ? ((m['basePricePaise'] as num) ~/ 100).toInt() : 499);
+      final payout = ((basePrice * 80) ~/ 100);
+      return WorkerServiceCategory(
+        id: slug,
+        name: name,
+        icon: _resolveIcon(slug),
+        durationMinutes: duration,
+        basePriceRupees: basePrice,
+        estimatedPayoutRupees: payout,
+      );
+    }).toList();
+  }
+
+  static IconData _resolveIcon(String slug) {
+    switch (slug.toLowerCase()) {
+      case 'electrician':
+      case 'electrical':
+        return Icons.electrical_services_outlined;
+      case 'plumber':
+      case 'plumbing':
+        return Icons.plumbing_outlined;
+      case 'ac':
+      case 'ac_repair':
+        return Icons.ac_unit_outlined;
+      case 'appliance':
+      case 'appliance_repair':
+        return Icons.kitchen_outlined;
+      case 'carpenter':
+      case 'carpentry':
+        return Icons.carpenter_outlined;
+      case 'painter':
+      case 'painting':
+        return Icons.format_paint_outlined;
+      case 'cleaning':
+        return Icons.cleaning_services_outlined;
+      case 'pest':
+      case 'pest_control':
+        return Icons.pest_control_outlined;
+      case 'tutor':
+      case 'home_tutor':
+        return Icons.school_outlined;
+      default:
+        return Icons.handyman_outlined;
+    }
+  }
+
+  static List<WorkerServiceCategory> get availableCategories =>
+      _dynamicCategories.isNotEmpty ? _dynamicCategories : all;
+
   static WorkerServiceCategory? byId(String id) {
+    for (final service in availableCategories) {
+      if (service.id == id) return service;
+    }
+
     for (final service in all) {
       if (service.id == id) return service;
     }

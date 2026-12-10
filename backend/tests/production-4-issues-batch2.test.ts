@@ -115,6 +115,13 @@ describe('Production 4 Issues Batch 2 Verification Suite', () => {
       findFirst: async () => null,
       create: async () => ({})
     },
+    couponRedemption: {
+      findFirst: async () => null,
+      updateMany: async () => ({ count: 0 })
+    },
+    coupon: {
+      update: async () => ({})
+    },
     $transaction: async (cb: any) => cb(mockPrisma)
   };
 

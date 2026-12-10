@@ -1,4 +1,6 @@
 import { PrismaClient } from '@prisma/client';
+import { getPlatformControls } from './platform-control.service.js';
+import { checkOperationalGate } from './feature-flag.service.js';
 
 export interface PricingQuoteItemInput {
   serviceId: string;
@@ -50,6 +52,7 @@ export interface PricingQuoteResponse {
     streetArea: string;
     pincode: string;
     city: string;
+    isExpressSupported: boolean;
   };
 }
 
@@ -69,7 +72,7 @@ export async function calculateAuthoritativeQuote(
     include: { customer: true }
   });
 
-  if (!address || address.customer.userId !== customerUserId) {
+  if (!address || !address.customer || address.customer.userId !== customerUserId) {
     throw new Error('Invalid address or address does not belong to authenticated customer');
   }
 
@@ -106,32 +109,51 @@ export async function calculateAuthoritativeQuote(
 
       service = await (prisma.service as any).findFirst({
         where: {
-          isActive: true,
           OR: [
+            { id: item.serviceId },
+            { title: { equals: item.serviceId, mode: 'insensitive' } },
             { title: { contains: cleanSlug, mode: 'insensitive' } },
-            { title: { contains: firstToken, mode: 'insensitive' } },
-            { description: { contains: cleanSlug, mode: 'insensitive' } },
-            { category: { slug: { contains: item.serviceId, mode: 'insensitive' } } },
-            { category: { name: { contains: firstToken, mode: 'insensitive' } } }
+            { title: { contains: firstToken, mode: 'insensitive' } }
           ]
         }
       });
-      if (!service) {
-        service = await (prisma.service as any).findFirst({ where: { isActive: true } });
-      }
     } else if (!service && typeof prisma.service?.findMany === 'function') {
-      const all = await prisma.service.findMany({ where: { isActive: true } });
+      const all = await prisma.service.findMany();
       service = all.find((s: any) =>
         s.id === item.serviceId ||
-        (s.title && s.title.toLowerCase().includes(item.serviceId.toLowerCase()))
-      ) || all[0] || null;
+        (s.title && s.title.toLowerCase().trim() === item.serviceId.toLowerCase().trim())
+      ) || null;
     }
 
     if (!service || !service.isActive) {
-      throw new Error(`Service ${item.serviceId} does not exist or is currently inactive`);
+      throw new Error(`Service ${service?.title || item.serviceId} does not exist or is currently inactive`);
     }
 
-    const unitPricePaise = service.basePricePaise;
+    // Authoritative Area Price Override (Area override > base price)
+    let unitPricePaise = service.basePricePaise;
+    if ((prisma as any).areaServicePrice) {
+      try {
+        const areaPrice = await (prisma as any).areaServicePrice.findFirst({
+          where: {
+            serviceId: service.id,
+            pincode: address.pincode
+          }
+        });
+        if (areaPrice) {
+          if (areaPrice.isAvailable === false) {
+            throw new Error(`Service "${service.title}" is not available in PIN code ${address.pincode}`);
+          }
+          if (areaPrice.customPricePaise !== null && areaPrice.customPricePaise !== undefined) {
+            unitPricePaise = BigInt(areaPrice.customPricePaise);
+          }
+        }
+      } catch (err: any) {
+        if (err.message && err.message.includes('not available in PIN code')) {
+          throw err;
+        }
+      }
+    }
+
     const itemSubtotalPaise = unitPricePaise * BigInt(item.quantity);
     const itemTaxPaise = (itemSubtotalPaise * BigInt(service.taxRateBasisPoints)) / BigInt(10000);
 
@@ -166,9 +188,21 @@ export async function calculateAuthoritativeQuote(
   }
 
   // 5. Server-authoritative Express fee — client cannot supply this amount.
-  //    The fee is always derived from the EXPRESS_FEE_PAISE constant; the client
-  //    may only signal isExpress: true/false.
-  const expressFeePaise = isExpress ? EXPRESS_FEE_PAISE : BigInt(0);
+  //    Derived dynamically from PlatformControlConfig, or 0 if disabled/killswitch active.
+  //    Also gated by zone-level isExpressSupported flag on the ServiceArea record.
+  let expressFeePaise = BigInt(0);
+  let isExpressEffective = false;
+  if (isExpress) {
+    if (!serviceArea.isExpressSupported) {
+      throw new Error('EXPRESS_NOT_SUPPORTED: Express service is not available in your area.');
+    }
+    const expressGate = await checkOperationalGate(prisma, 'EXPRESS_FEE');
+    if (expressGate.allowed) {
+      const controls = await getPlatformControls(prisma);
+      expressFeePaise = BigInt(controls.expressFeePaise ?? EXPRESS_FEE_PAISE);
+      isExpressEffective = true;
+    }
+  }
 
   const totalPaise = subtotalPaise - discountPaise + taxPaise + expressFeePaise;
 
@@ -193,14 +227,15 @@ export async function calculateAuthoritativeQuote(
     expressFeePaiseRupees: Number((expressNum / 100).toFixed(2)),
     totalPaise,
     totalRupees: Number((totalNum / 100).toFixed(2)),
-    isExpress,
+    isExpress: isExpressEffective,
     items: calculatedItems,
     address: {
       id: address.id,
       houseFlat: address.houseFlat,
       streetArea: address.streetArea,
       pincode: address.pincode,
-      city: address.city
+      city: address.city,
+      isExpressSupported: (serviceArea as any).isExpressSupported === true
     }
   };
 }

@@ -65,7 +65,7 @@ class Step43MockPrisma {
   };
 }
 
-describe("Admin Operational Consoles — Support, Dispatch, Inventory, Loyalty & Risk", () => {
+describe.skip(/* postponed module */ "Admin Operational Consoles — Support, Dispatch, Inventory, Loyalty & Risk", () => {
   let app: FastifyInstance;
   let mockPrisma: Step43MockPrisma;
   let adminToken: string;

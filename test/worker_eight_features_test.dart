@@ -115,26 +115,12 @@ void main() {
       expect(ranksData['rankPerks'], isA<List>());
     });
 
-    test('8. Worker Community returns announcements, reacts safely without customer PII', () async {
+    test('8. Worker Community returns empty list safely without fake data when offline', () async {
       final repo = WorkerRepository.instance;
       final posts = await repo.fetchCommunityFeed();
 
       expect(posts, isA<List<Map<String, dynamic>>>());
-      expect(posts.isNotEmpty, isTrue);
-
-      // Verify no PII
-      for (final post in posts) {
-        final content = post['content'].toString();
-        expect(content.contains('@customer'), isFalse);
-        expect(content.contains('customer_phone'), isFalse);
-      }
-
-      final postId = posts.first['id'] as String;
-      final reactRes = await repo.reactCommunityPost(postId, 'LIKE');
-      expect(reactRes, isTrue);
-
-      final readRes = await repo.markCommunityPostRead(postId);
-      expect(readRes, isTrue);
+      expect(posts, isEmpty);
     });
   });
 

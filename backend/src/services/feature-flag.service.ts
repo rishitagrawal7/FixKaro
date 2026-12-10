@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { getPlatformControls } from './platform-control.service.js';
 import { KNOWN_FLAG_KEYS } from '../controllers/admin.controller.js';
 
 /**
@@ -30,24 +31,61 @@ export async function isFeatureEnabled(
  */
 export async function checkOperationalGate(
   prisma: PrismaClient,
-  operation: 'BOOKINGS' | 'PAYMENTS' | 'COUPONS' | 'CHAT'
+  operation: 'BOOKINGS' | 'PAYMENTS' | 'COUPONS' | 'CHAT' | 'WORKER_SIGNUP' | 'COD' | 'EXPRESS_FEE' | 'MAINTENANCE'
 ): Promise<{ allowed: boolean; reason?: string; code?: string }> {
-  // 1. Check Maintenance Mode
+  // Fetch authoritative platform controls
+  const controls = await getPlatformControls(prisma);
+
+  // 1. Check Maintenance Mode (Controls config has highest precedence)
   const envMaintenance = process.env.MAINTENANCE_MODE === 'true';
-  const inMaintenance = envMaintenance || await isFeatureEnabled(prisma, 'maintenance_mode');
+  const inMaintenance = controls.maintenanceMode || envMaintenance || await isFeatureEnabled(prisma, 'maintenance_mode');
   if (inMaintenance) {
-    let msg = 'Platform is currently undergoing maintenance. Please try again shortly.';
-    try {
-      const flag = await (prisma as any).featureFlag.findUnique({ where: { key: 'maintenance_mode' } });
-      if (flag?.metadata && typeof flag.metadata === 'object') {
-        const customMsg = (flag.metadata as any).maintenanceMessage;
-        if (customMsg) msg = customMsg;
-      }
-    } catch {}
+    const msg = controls.maintenanceMessage || 'Platform is currently undergoing maintenance. Please try again shortly.';
     return {
       allowed: false,
       code: 'MAINTENANCE_MODE_ACTIVE',
       reason: msg
+    };
+  }
+
+  // 2. Direct kill-switch evaluation from PlatformControlConfig
+  if (operation === 'BOOKINGS' && !controls.bookingsEnabled) {
+    return {
+      allowed: false,
+      code: 'BOOKINGS_SUSPENDED',
+      reason: 'New bookings are temporarily disabled by platform administration.'
+    };
+  }
+
+  if (operation === 'COD' && !controls.codEnabled) {
+    return {
+      allowed: false,
+      code: 'COD_SUSPENDED',
+      reason: 'Cash on delivery (COD) payments are temporarily disabled.'
+    };
+  }
+
+  if (operation === 'COUPONS' && !controls.couponsEnabled) {
+    return {
+      allowed: false,
+      code: 'COUPONS_SUSPENDED',
+      reason: 'Promotional coupons are temporarily unavailable.'
+    };
+  }
+
+  if (operation === 'EXPRESS_FEE' && !controls.expressFeeEnabled) {
+    return {
+      allowed: false,
+      code: 'EXPRESS_FEE_DISABLED',
+      reason: 'Express priority service is temporarily unavailable.'
+    };
+  }
+
+  if (operation === 'WORKER_SIGNUP' && !controls.workerSignupEnabled) {
+    return {
+      allowed: false,
+      code: 'WORKER_SIGNUP_SUSPENDED',
+      reason: 'New partner worker registration is temporarily closed.'
     };
   }
 

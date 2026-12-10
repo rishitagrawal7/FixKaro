@@ -391,6 +391,41 @@ describe('Admin Role Matrix & ADVANCED_MODULES Environment Tests', () => {
       });
       expect(staffSettings.statusCode).toBe(403);
     });
+
+    // Group 9: Zone/Pincode management restricted to ADMIN and OPS (not STAFF or FINANCE)
+    it('ZONES/PINCODES route (POST /service-areas): ADMIN!=403, OPS!=403, STAFF=403, FINANCE=403', async () => {
+      const staffRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/admin/service-areas',
+        headers: { authorization: `Bearer ${staffToken}` },
+        payload: { pincode: '474009', areaName: 'Zone Test' }
+      });
+      expect(staffRes.statusCode).toBe(403);
+
+      const finRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/admin/service-areas',
+        headers: { authorization: `Bearer ${financeToken}` },
+        payload: { pincode: '474009', areaName: 'Zone Test' }
+      });
+      expect(finRes.statusCode).toBe(403);
+
+      const opsRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/admin/service-areas',
+        headers: { authorization: `Bearer ${opsToken}` },
+        payload: { pincode: '474009', areaName: 'Zone Test' }
+      });
+      expect(opsRes.statusCode).not.toBe(403);
+
+      const adminRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/admin/service-areas',
+        headers: { authorization: `Bearer ${adminToken}` },
+        payload: { pincode: '474009', areaName: 'Zone Test' }
+      });
+      expect(adminRes.statusCode).not.toBe(403);
+    });
   });
 
   // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

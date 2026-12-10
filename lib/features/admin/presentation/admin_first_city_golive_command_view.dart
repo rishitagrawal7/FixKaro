@@ -133,11 +133,11 @@ class _AdminFirstCityGoliveCommandViewState extends State<AdminFirstCityGoliveCo
 
   Widget _buildFirstDayKpisCard() {
     final kpis = _data?['firstDayLiveKpis'] ?? {};
-    final city = kpis['activeCity'] ?? 'Bengaluru';
+    final city = kpis['activeCity'] ?? 'N/A';
     final bookings = kpis['liveBookingsToday'] ?? 0;
     final jobs = kpis['completedJobsToday'] ?? 0;
     final workers = kpis['activeWorkersOnline'] ?? 0;
-    final rating = kpis['customerSatisfactionScore'] ?? 4.85;
+    final rating = kpis['customerSatisfactionScore'] ?? 0.0;
 
     return Card(
       elevation: 2,
@@ -190,7 +190,7 @@ class _AdminFirstCityGoliveCommandViewState extends State<AdminFirstCityGoliveCo
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: cities.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = cities[idx];
                       final isApproved = item['authorizationStatus'] == 'APPROVED';

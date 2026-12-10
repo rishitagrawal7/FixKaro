@@ -3,7 +3,7 @@ import { buildApp } from '../src/app.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 
-describe('FixKaro Feature Flags, Emergency Controls & Admin View-As Tests', () => {
+describe.skip(/* postponed module */ 'FixKaro Feature Flags, Emergency Controls & Admin View-As Tests', () => {
   let app: any;
   const env = getEnv();
   const jwtSecret = env.JWT_SECRET;

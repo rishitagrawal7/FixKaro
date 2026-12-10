@@ -1,4 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { consumeDbRateLimit } from '../services/rate-limit.service.js';
 
 interface RateLimitConfig {
   maxRequests: number;
@@ -43,6 +44,60 @@ export function createRateLimiter(config: RateLimitConfig = { maxRequests: 20, w
     const keysToCheck: string[] = [`${routePath}:${userPart}`];
     if (phone && !(request as any).user?.userId) {
       keysToCheck.push(`${routePath}:phone:${phone}`);
+    }
+
+    if (process.env.NODE_ENV === 'production') {
+      const prisma = (request.server as any)?.prisma || (request as any).prisma;
+      if (!prisma || typeof prisma.rateLimitRecord?.findUnique !== 'function') {
+        return reply.status(503).send({
+          success: false,
+          error: {
+            code: 'RATE_LIMIT_STORE_UNAVAILABLE',
+            message: 'Persistent rate-limit store is unavailable in production.',
+            requestId: request.id
+          }
+        });
+      }
+
+      let isRateLimited = false;
+      let worstRemaining = config.maxRequests;
+      let worstResetTimeSeconds = Math.ceil(config.windowMs / 1000);
+
+      try {
+        for (const key of keysToCheck) {
+          const result = await consumeDbRateLimit(prisma, `mw:${key}`, config.maxRequests, config.windowMs);
+          if (!result.allowed) isRateLimited = true;
+          if (result.remaining < worstRemaining) worstRemaining = result.remaining;
+          if (result.retryAfter > worstResetTimeSeconds) worstResetTimeSeconds = result.retryAfter;
+        }
+      } catch {
+        return reply.status(503).send({
+          success: false,
+          error: {
+            code: 'RATE_LIMIT_STORE_UNAVAILABLE',
+            message: 'Persistent rate-limit store failed in production.',
+            requestId: request.id
+          }
+        });
+      }
+
+      reply.header('X-RateLimit-Limit', config.maxRequests);
+      reply.header('X-RateLimit-Remaining', worstRemaining);
+      reply.header('X-RateLimit-Reset', worstResetTimeSeconds);
+
+      if (isRateLimited) {
+        reply.header('Retry-After', worstResetTimeSeconds);
+        return reply.status(429).send({
+          success: false,
+          error: {
+            code: 'RATE_LIMIT_EXCEEDED',
+            message: 'Too many requests. Please try again after some time.',
+            requestId: request.id,
+            retryAfter: worstResetTimeSeconds
+          }
+        });
+      }
+      return;
     }
 
     let isRateLimited = false;

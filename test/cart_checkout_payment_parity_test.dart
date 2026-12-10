@@ -1,3 +1,5 @@
+import 'package:fixkaro_app/features/booking/presentation/booking_summary_screen.dart';
+import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_offers_modal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/core/network/auth_repository.dart';
@@ -10,6 +12,8 @@ import 'package:fixkaro_app/features/cart/presentation/review_order_screen.dart'
 import 'package:fixkaro_app/features/home/data/home_repository.dart';
 import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
+import 'package:fixkaro_app/features/booking/domain/pricing_engine.dart';
+import 'package:fixkaro_app/features/cart/domain/cart_item.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -179,5 +183,203 @@ void main() {
           equals(PaymentMethodType.payOnCompletion.displayName));
       expect(bookings.first.paymentStatus, equals('Pending'));
     });
+
+  group('Mobile/Web Pricing Parity Tests', () {
+    test('PricingEngine.calculateForItems matches calculate() for same subtotal', () {
+      const service = PopularService(
+        id: 'ac-service',
+        name: 'AC Service',
+        description: 'Full service',
+        price: 'Starting ₹499',
+        rating: 4.9,
+        duration: '60 min',
+        categoryId: 'ac',
+      );
+      final item = CartItem(
+        id: 'item-1',
+        service: service,
+        quantity: 2,
+        unitPrice: 499.0,
+        addedAt: DateTime(2026, 1, 1),
+      );
+
+      // Mobile path: direct calculate()
+      final mobileBreakdown = PricingEngine.calculate(
+        basePrice: 998.0, // 499 * 2
+        discountAmount: 150.0,
+        couponCode: 'FIXKARO150',
+      );
+
+      // Shared path: calculateForItems()
+      final webBreakdown = PricingEngine.calculateForItems(
+        [(itemTotal: item.itemTotal)],
+        discountAmount: 150.0,
+        couponCode: 'FIXKARO150',
+      );
+
+      expect(webBreakdown.basePrice, equals(mobileBreakdown.basePrice),
+          reason: 'Base price must be identical');
+      expect(webBreakdown.serviceFee, equals(mobileBreakdown.serviceFee),
+          reason: 'Platform fee must be identical');
+      expect(webBreakdown.tax, equals(mobileBreakdown.tax),
+          reason: 'GST must be identical');
+      expect(webBreakdown.discountAmount, equals(mobileBreakdown.discountAmount),
+          reason: 'Coupon discount must be identical');
+      expect(webBreakdown.totalAmount, equals(mobileBreakdown.totalAmount),
+          reason: 'Total payable must be identical');
+    });
+
+    test('Multi-item cart: calculateForItems subtotal matches manual fold', () {
+      const s1 = PopularService(
+        id: 'p1', name: 'Plumbing', description: '', price: '₹299', rating: 4.8, duration: '45 min', categoryId: 'plumbing',
+      );
+      const s2 = PopularService(
+        id: 'e1', name: 'Electrical', description: '', price: '₹399', rating: 4.7, duration: '60 min', categoryId: 'electrical',
+      );
+
+      final items = [
+        CartItem(id: 'ci-1', service: s1, quantity: 1, unitPrice: 299.0, addedAt: DateTime(2026, 1, 1)),
+        CartItem(id: 'ci-2', service: s2, quantity: 2, unitPrice: 399.0, addedAt: DateTime(2026, 1, 1)),
+      ];
+
+      final expectedSubtotal = items.fold(0.0, (s, i) => s + i.itemTotal); // 299 + 798 = 1097
+
+      final breakdown = PricingEngine.calculateForItems(
+        items.map((i) => (itemTotal: i.itemTotal)),
+        discountAmount: 0.0,
+      );
+
+      expect(breakdown.basePrice, closeTo(expectedSubtotal, 0.01));
+      expect(breakdown.serviceFee, equals(PricingEngine.defaultServiceFee));
+      expect(breakdown.totalAmount, greaterThan(expectedSubtotal));
+    });
+
+    test('CartRepository.calculatePricing delegates to calculateForItems', () {
+      CartRepository.instance.clearCart();
+      const s = PopularService(
+        id: 't1', name: 'Tap Repair', description: '', price: '₹299', rating: 4.8, duration: '45 min', categoryId: 'plumbing',
+      );
+      CartRepository.instance.addToCart(s, quantity: 1);
+
+      final repoBreakdown = CartRepository.instance.calculatePricing(
+        discountAmount: 50.0,
+        couponCode: 'FIXKARO50',
+      );
+      final directBreakdown = PricingEngine.calculate(
+        basePrice: 299.0,
+        discountAmount: 50.0,
+        couponCode: 'FIXKARO50',
+      );
+
+      expect(repoBreakdown.totalAmount, equals(directBreakdown.totalAmount),
+          reason: 'CartRepository.calculatePricing must match PricingEngine.calculate');
+      expect(repoBreakdown.serviceFee, equals(directBreakdown.serviceFee));
+      expect(repoBreakdown.tax, equals(directBreakdown.tax));
+    });
+
+    test('Platform fee is always ₹49 regardless of service count', () {
+      final single = PricingEngine.calculateForItems(
+        [(itemTotal: 299.0)],
+      );
+      final multi = PricingEngine.calculateForItems(
+        [(itemTotal: 299.0), (itemTotal: 399.0), (itemTotal: 199.0)],
+      );
+
+      expect(single.serviceFee, equals(49.0));
+      expect(multi.serviceFee, equals(49.0),
+          reason: 'Platform fee must remain flat ₹49 for multi-service carts');
+    });
+
+    group('Task 10 - Interactive Coupon Bottom Sheet & Modal Tests', () {
+      testWidgets('CheckoutScreen displays View Offers CTA and applies FIXKARO50 via Offers Modal', (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        CartRepository.instance.clearCart();
+        CartRepository.instance.addToCart(sampleService, quantity: 1);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: CheckoutScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Find the 'View Offers' CTA in the Apply Coupon section
+        final viewOffersFinder = find.widgetWithText(TextButton, 'View Offers');
+        expect(viewOffersFinder, findsOneWidget);
+
+        // Tap View Offers to open interactive bottom sheet / modal
+        await tester.ensureVisible(viewOffersFinder);
+        await tester.tap(viewOffersFinder);
+        await tester.pumpAndSettle();
+
+        // Verify CustomerWebOffersModal opened and displays available coupons
+        expect(find.byType(CustomerWebOffersModal), findsOneWidget);
+        expect(find.text('Offers & Coupons Center'), findsOneWidget);
+        expect(find.text('FIXKARO50'), findsOneWidget);
+        expect(find.text('FIXKARO150'), findsOneWidget);
+
+        // Tap Apply on FIXKARO50
+        final applyButtons = find.widgetWithText(ElevatedButton, 'Apply');
+        expect(applyButtons, findsWidgets);
+        await tester.tap(applyButtons.at(2)); // Index 0 is screen Apply button, 1 is FIXKARO150, 2 is FIXKARO50
+        await tester.pumpAndSettle();
+
+        // Verify modal closed and coupon applied
+        expect(find.byType(CustomerWebOffersModal), findsNothing);
+        expect(find.text('FIXKARO50'), findsOneWidget);
+        expect(find.textContaining('Coupon FIXKARO50 applied!'), findsOneWidget);
+      });
+
+      testWidgets('BookingSummaryScreen displays View Offers CTA and applies FIXKARO50', (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BookingSummaryScreen(
+              service: sampleService,
+              address: sampleAddress,
+              date: DateTime.now(),
+              timeSlot: '10:00 AM - 12:00 PM',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Find View Offers CTA
+        final viewOffersFinder = find.widgetWithText(TextButton, 'View Offers');
+        expect(viewOffersFinder, findsOneWidget);
+
+        // Tap View Offers
+        await tester.ensureVisible(viewOffersFinder);
+        await tester.tap(viewOffersFinder);
+        await tester.pumpAndSettle();
+
+        // Verify modal opened
+        expect(find.byType(CustomerWebOffersModal), findsOneWidget);
+        expect(find.text('FIXKARO50'), findsOneWidget);
+
+        // Tap Apply on FIXKARO50
+        final applyButtons = find.widgetWithText(ElevatedButton, 'Apply');
+        await tester.tap(applyButtons.at(2)); // Index 0 is screen Apply, 1 is FIXKARO150, 2 is FIXKARO50
+        await tester.pumpAndSettle();
+
+        // Verify applied state
+        expect(find.byType(CustomerWebOffersModal), findsNothing);
+        expect(find.textContaining('FIXKARO50 applied'), findsOneWidget);
+      });
+    });
+  });
+
   });
 }

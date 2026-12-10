@@ -155,7 +155,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
                           children: [
                             Text('Booking Reference: $ref', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                             const SizedBox(height: 2),
-                            Text('Amount: ₹${(totalPaise / 100).toStringAsFixed(0)} • Needs Manual Dispatch', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                            Text('Amount: ₹${(totalPaise / 100).toStringAsFixed(0)} • Needs Manual Dispatch', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                           ],
                         ),
                       ),
@@ -204,7 +204,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
                           children: [
                             Text('${docType.replaceAll('_', ' ')} Review', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                             const SizedBox(height: 2),
-                            Text('Partner ID: $workerId', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                            Text('Partner ID: $workerId', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                           ],
                         ),
                       ),
@@ -253,7 +253,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
                           children: [
                             Text('Payout Request: ₹${(amountPaise / 100).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                             const SizedBox(height: 2),
-                            Text('Partner ID: $workerId', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                            Text('Partner ID: $workerId', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                           ],
                         ),
                       ),

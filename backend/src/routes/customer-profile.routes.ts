@@ -4,6 +4,7 @@ import {
   getProfileHandler,
   updateProfileHandler,
   registerCustomerFcmTokenHandler,
+  deregisterCustomerFcmTokenHandler,
   requestCustomerAccountDeletionHandler,
   getCustomerMaintenanceCalendarHandler,
   toggleMaintenanceReminderHandler,
@@ -16,11 +17,17 @@ import {
   verifyAssignedWorkerHandler,
   reportSuspiciousWorkerHandler,
 } from '../controllers/customer-profile.controller.js';
+import {
+  getFavoritesHandler,
+  addFavoriteHandler,
+  removeFavoriteHandler,
+} from '../controllers/customer-favorites.controller.js';
 
 export async function customerProfileRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/profile', { preHandler: [requireAuth] }, getProfileHandler);
   fastify.patch('/api/v1/profile', { preHandler: [requireAuth] }, updateProfileHandler);
   fastify.post('/api/v1/customer/notifications/fcm-token', { preHandler: [requireAuth] }, registerCustomerFcmTokenHandler);
+  fastify.delete('/api/v1/customer/notifications/fcm-token', { preHandler: [requireAuth] }, deregisterCustomerFcmTokenHandler);
   fastify.delete('/api/v1/profile', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, requestCustomerAccountDeletionHandler);
   fastify.post('/api/v1/profile/account/delete', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, requestCustomerAccountDeletionHandler);
 
@@ -43,4 +50,9 @@ export async function customerProfileRoutes(fastify: FastifyInstance) {
   // 5. Trust & Service Verification Center
   fastify.get('/api/v1/customer/verify-worker/:workerId', { preHandler: [requireAuth] }, verifyAssignedWorkerHandler);
   fastify.post('/api/v1/customer/verify-worker/:workerId/report-suspicious', { preHandler: [requireAuth] }, reportSuspiciousWorkerHandler);
+
+  // 6. Server-side Favorites
+  fastify.get('/api/v1/customer/favorites', { preHandler: [requireAuth] }, getFavoritesHandler);
+  fastify.post('/api/v1/customer/favorites/:serviceId', { preHandler: [requireAuth] }, addFavoriteHandler);
+  fastify.delete('/api/v1/customer/favorites/:serviceId', { preHandler: [requireAuth] }, removeFavoriteHandler);
 }

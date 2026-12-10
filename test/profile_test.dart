@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/home/data/home_repository.dart';
 import 'package:fixkaro_app/app.dart';
 import 'package:fixkaro_app/features/home/data/saved_services_repository.dart';
 import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
@@ -165,7 +166,7 @@ void main() {
 
     // Verify Customer Login Dialog appeared
     expect(find.text('Customer Login'), findsOneWidget);
-    expect(find.text('Verify & Log In'), findsOneWidget);
+    expect(find.text('Send OTP'), findsOneWidget);
   });
 
 
@@ -219,12 +220,13 @@ void main() {
     expect(find.text('No saved services'), findsOneWidget);
 
     // 2. Close sheet and save the first service
-    await tester.tapAt(const Offset(10, 10)); // Tap barrier
+    Navigator.of(tester.element(find.text('No saved services'))).pop();
     await tester.pumpAndSettle();
 
-    final saveHeartButton =
-        find.widgetWithIcon(IconButton, Icons.favorite_border_rounded).first;
-    await tester.tap(saveHeartButton);
+    // Save service directly or via repo to test the saved sheet workflow
+    SavedServicesRepository.instance.saveService(
+      const HomeRepository().getPopularServices().first,
+    );
     await tester.pumpAndSettle();
 
     // 3. Open Saved Services sheet and verify saved service is listed

@@ -209,7 +209,7 @@ class _AdminSupplierVendorViewState extends State<AdminSupplierVendorView> with 
                                             children: [
                                               Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                               const SizedBox(height: 2),
-                                              Text('Contact: $contact • Phone: $phone • Terms: $terms', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                              Text('Contact: $contact • Phone: $phone • Terms: $terms', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),
@@ -249,7 +249,7 @@ class _AdminSupplierVendorViewState extends State<AdminSupplierVendorView> with 
                                             children: [
                                               Text('PO Ref: $id — $supplier', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
-                                              Text('Total Amount: ₹$total • Expected: ${po['expectedDeliveryDate']}', style: const TextStyle(fontSize: 12, color: const Color(0xFF9CA3AF))),
+                                              Text('Total Amount: ₹$total • Expected: ${po['expectedDeliveryDate']}', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                             ],
                                           ),
                                         ),

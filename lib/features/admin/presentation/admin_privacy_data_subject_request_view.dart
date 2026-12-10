@@ -57,7 +57,7 @@ class _AdminPrivacyDataSubjectRequestViewState
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 dropdownColor: const Color(0xFF1E293B),
-                value: requestType,
+                initialValue: requestType,
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(labelText: 'Request Type', labelStyle: TextStyle(color: Colors.white70)),
                 items: const [
@@ -117,7 +117,7 @@ class _AdminPrivacyDataSubjectRequestViewState
             children: [
               DropdownButtonFormField<String>(
                 dropdownColor: const Color(0xFF1E293B),
-                value: selectedStatus,
+                initialValue: selectedStatus,
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(labelText: 'Status', labelStyle: TextStyle(color: Colors.white70)),
                 items: const [
@@ -228,23 +228,48 @@ class _AdminPrivacyDataSubjectRequestViewState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.shade600),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.gavel_rounded, color: Colors.amber, size: 18),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Legal Review Notice: DPDP / Privacy consent wording, retention timelines, and statutory notices must be reviewed by a qualified lawyer before production launch.',
+                      style: TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Privacy & Data Subject Request Center (DPDP / GDPR)',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Customer data access, correction, anonymization, statutory legal holds, and SLA deadlines',
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                  ],
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Privacy & Data Subject Request Center (DPDP / GDPR)',
+                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Customer data access, correction, anonymization, statutory legal holds, and SLA deadlines',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 12),
                 ElevatedButton.icon(
                   onPressed: _showCreateDialog,
                   icon: const Icon(Icons.add),
@@ -324,7 +349,7 @@ class _AdminPrivacyDataSubjectRequestViewState
                                         Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                           decoration: BoxDecoration(
-                                            color: item['status'] == 'COMPLETED' ? Colors.green.withOpacity(0.2) : Colors.amber.withOpacity(0.2),
+                                            color: item['status'] == 'COMPLETED' ? Colors.green.withValues(alpha: 0.2) : Colors.amber.withValues(alpha: 0.2),
                                             borderRadius: BorderRadius.circular(4),
                                           ),
                                           child: Text(
@@ -341,7 +366,7 @@ class _AdminPrivacyDataSubjectRequestViewState
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                             decoration: BoxDecoration(
-                                              color: Colors.red.withOpacity(0.2),
+                                              color: Colors.red.withValues(alpha: 0.2),
                                               borderRadius: BorderRadius.circular(4),
                                             ),
                                             child: const Text(

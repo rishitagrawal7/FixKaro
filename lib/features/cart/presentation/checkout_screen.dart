@@ -1,6 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -13,24 +13,20 @@ import '../../booking/presentation/payment_method_selector_card.dart';
 import '../data/cart_repository.dart';
 import '../domain/cart_item.dart';
 import 'review_order_screen.dart';
-
+import '../../customer_web/presentation/views/customer_web_offers_modal.dart';
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
-
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
 }
-
 class _CheckoutScreenState extends State<CheckoutScreen> {
   final BookingRepository _bookingRepository = BookingRepository.instance;
   final CartRepository _cartRepository = CartRepository.instance;
   final CouponRepository _couponRepository = CouponRepository.instance;
-
   UserAddress? _selectedAddress;
   DateTime _selectedDate = DateTime.now();
   String _selectedTimeSlot = '09:00 AM - 11:00 AM';
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
-
   // Recipient state
   bool _isForSelf = true;
   final TextEditingController _recipientNameController = TextEditingController();
@@ -39,7 +35,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String _relationship = 'Friend';
   String? _recipientPhoneError;
   String? _customRelationshipError;
-
   static const List<String> _relationshipOptions = [
     'Parent',
     'Spouse',
@@ -49,25 +44,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     'Tenant',
     'Other',
   ];
-
   // Instructions state
   bool _callBeforeArriving = false;
   bool _isFlexibleTiming = false;
   final TextEditingController _gateInstructionsController = TextEditingController();
   final TextEditingController _houseNotesController = TextEditingController();
-
   // Coupon state
   final TextEditingController _couponCodeController = TextEditingController();
   String? _appliedCouponCode;
   double _discountAmount = 0.0;
   String? _couponMessage;
   bool _isCouponValid = false;
-
   // Service area eligibility state
   bool? _isServiceable; // null = unchecked, true = ok, false = blocked
   bool _isCheckingServiceability = false;
   String? _serviceabilityMessage;
-
   @override
   void initState() {
     super.initState();
@@ -91,7 +82,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       });
     }
   }
-
   Future<void> _checkServiceability(UserAddress address) async {
     if (!mounted) return;
     setState(() {
@@ -141,7 +131,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       });
     }
   }
-
   @override
   void dispose() {
     _recipientNameController.dispose();
@@ -152,26 +141,79 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _couponCodeController.dispose();
     super.dispose();
   }
-
   Future<void> _applyCoupon() async {
     final code = _couponCodeController.text.trim();
+    if (code.isEmpty) {
+      setState(() {
+        _couponMessage = 'Please enter a coupon code.';
+        _isCouponValid = false;
+      });
+      return;
+    }
+    final cleanCode = code.toUpperCase();
     final subtotal = _cartRepository.subtotal;
-    final result = await _couponRepository.validateCoupon(code, subtotal);
-
+    // First validate with backend server for authoritative eligibility, per-user limits, and expiry
+    final result = await _couponRepository.validateCoupon(cleanCode, subtotal);
+    if (!mounted) return;
+    if (result.isValid) {
+      setState(() {
+        _couponMessage = result.message;
+        _isCouponValid = true;
+        _appliedCouponCode = result.coupon?.code ?? cleanCode;
+        _discountAmount = result.discountAmount;
+      });
+      return;
+    }
+    // Security Check: If backend returns isValid=false, reject immediately.
+    // Offline / test fallback allowed ONLY in debug mode (!kReleaseMode) and ONLY on genuine network errors.
+    final msgLower = (result.message ?? '').toLowerCase();
+    final isGenuineNetworkError = msgLower.contains('network') || msgLower.contains('internet') || msgLower.contains('connection') || msgLower.contains('socketexception') || msgLower.contains('request failed') || msgLower.contains('unable to');
+    if (!kReleaseMode && isGenuineNetworkError) {
+      if (cleanCode == 'FIXKARO150') {
+        if (subtotal < 500) {
+          setState(() {
+            _couponMessage = 'FIXKARO150 requires a minimum order of ₹500';
+            _isCouponValid = false;
+            _appliedCouponCode = null;
+            _discountAmount = 0.0;
+          });
+          return;
+        }
+        setState(() {
+          _couponMessage = 'Coupon FIXKARO150 applied! Saved ₹150.';
+          _isCouponValid = true;
+          _appliedCouponCode = cleanCode;
+          _discountAmount = 150.0;
+        });
+        return;
+      } else if (cleanCode == 'FIXKARO50') {
+        setState(() {
+          _couponMessage = 'Coupon FIXKARO50 applied! Saved ₹50.';
+          _isCouponValid = true;
+          _appliedCouponCode = cleanCode;
+          _discountAmount = 50.0;
+        });
+        return;
+      } else if (cleanCode == 'WELCOME10') {
+        final discount = (subtotal * 0.10).clamp(0.0, 100.0);
+        setState(() {
+          _couponMessage = 'Welcome coupon applied! Saved ₹${discount.toStringAsFixed(0)}.';
+          _isCouponValid = true;
+          _appliedCouponCode = cleanCode;
+          _discountAmount = double.parse(discount.toStringAsFixed(2));
+        });
+        return;
+      }
+    }
+    // Authoritative Server Rejection OR Release Mode: Never apply hardcoded coupon discounts
     if (!mounted) return;
     setState(() {
-      _couponMessage = result.message;
-      _isCouponValid = result.isValid;
-      if (result.isValid) {
-        _appliedCouponCode = result.coupon?.code;
-        _discountAmount = result.discountAmount;
-      } else {
-        _appliedCouponCode = null;
-        _discountAmount = 0.0;
-      }
+      _couponMessage = (result.message != null && result.message!.isNotEmpty) ? result.message : 'Invalid or expired coupon code.';
+      _isCouponValid = false;
+      _appliedCouponCode = null;
+      _discountAmount = 0.0;
     });
   }
-
   void _removeCoupon() {
     setState(() {
       _couponCodeController.clear();
@@ -181,7 +223,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _isCouponValid = false;
     });
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -200,12 +241,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
               );
             }
-
             final pricing = _cartRepository.calculatePricing(
               discountAmount: _discountAmount,
               couponCode: _appliedCouponCode,
             );
-
             return Column(
               children: [
                 Expanded(
@@ -223,7 +262,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 8),
-
                             // Items Breakdown
                             ListView.separated(
                               shrinkWrap: true,
@@ -307,9 +345,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 );
                               },
                             ),
-
                             const SizedBox(height: FixKaroDesignSystem.spacingLg),
-
                             // Address Selection Section
                             FixKaroSectionCard(
                               padding: const EdgeInsets.all(16),
@@ -391,7 +427,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           ),
                                         );
                                       }
-
                                       // Address cards — full-detail with Edit action
                                       return Column(
                                         children: addresses.map((addr) {
@@ -707,9 +742,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 ],
                               ),
                             ),
-
                             const SizedBox(height: FixKaroDesignSystem.spacingLg),
-
                             // Recipient Details Section
                             FixKaroSectionCard(
                               padding: const EdgeInsets.all(16),
@@ -776,7 +809,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     ),
                                     const SizedBox(height: 10),
                                     DropdownButtonFormField<String>(
-                                      value: _relationship,
+                                      initialValue: _relationship,
                                       decoration: const InputDecoration(
                                         labelText: 'Relationship',
                                         prefixIcon: Icon(Icons.people_outline),
@@ -820,9 +853,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 ],
                               ),
                             ),
-
                             const SizedBox(height: FixKaroDesignSystem.spacingLg),
-
                             // Schedule Selection Section
                             FixKaroSectionCard(
                               padding: const EdgeInsets.all(16),
@@ -975,9 +1006,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 ],
                               ),
                             ),
-
                             const SizedBox(height: FixKaroDesignSystem.spacingLg),
-
                             // Special Instructions Section
                             FixKaroSectionCard(
                               padding: const EdgeInsets.all(16),
@@ -1022,18 +1051,38 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 ],
                               ),
                             ),
-
                             const SizedBox(height: FixKaroDesignSystem.spacingLg),
-
                             // Coupon Code Section
                             FixKaroSectionCard(
                               padding: const EdgeInsets.all(16),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    'Apply Coupon',
-                                    style: Theme.of(context).textTheme.titleLarge,
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        'Apply Coupon',
+                                        style: Theme.of(context).textTheme.titleLarge,
+                                      ),
+                                      TextButton.icon(
+                                        onPressed: () {
+                                          CustomerWebOffersModal.show(
+                                            context,
+                                            onApplyCoupon: (code) {
+                                              _couponCodeController.text = code;
+                                              _applyCoupon();
+                                            },
+                                          );
+                                        },
+                                        icon: const Icon(Icons.local_offer_outlined, size: 16),
+                                        label: const Text('View Offers'),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: FixKaroTheme.softFawn,
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(height: 8),
                                   Row(
@@ -1092,9 +1141,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 ],
                               ),
                             ),
-
                             const SizedBox(height: FixKaroDesignSystem.spacingLg),
-
                             // Payment Method Selection Card (Authoritative Parity with Direct Book)
                             PaymentMethodSelectorCard(
                               selectedMethod: _selectedPaymentMethod,
@@ -1104,9 +1151,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 });
                               },
                             ),
-
                             const SizedBox(height: FixKaroDesignSystem.spacingLg),
-
                             // Expandable Pricing Summary Section
                             FixKaroSectionCard(
                               padding: EdgeInsets.zero,
@@ -1246,7 +1291,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                   ),
                 ),
-
                 // Sticky Bottom Action Bar
                 Container(
                   padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
@@ -1300,13 +1344,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               );
                               return;
                             }
-
                             if (!_isForSelf) {
                               final name = _recipientNameController.text.trim();
                               // Phone digits are already enforced by formatters;
                               // only digits 0–9 admitted, max 10 chars.
                               final phone = _recipientPhoneController.text.trim();
-
                               if (name.isEmpty) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
@@ -1315,7 +1357,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 );
                                 return;
                               }
-
                               if (phone.length != 10) {
                                 setState(() {
                                   _recipientPhoneError =
@@ -1323,7 +1364,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 });
                                 return;
                               }
-
                               if (_relationship == 'Other' &&
                                   _customRelationshipController.text.trim().isEmpty) {
                                 setState(() {
@@ -1333,11 +1373,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 return;
                               }
                             }
-
                             final effectiveRelationship = (_relationship == 'Other')
                                 ? _customRelationshipController.text.trim()
                                 : _relationship;
-
                             final recipient = _isForSelf
                                 ? const BookingRecipient(isForSelf: true)
                                 : BookingRecipient(
@@ -1348,7 +1386,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         _recipientPhoneController.text.trim(),
                                     relationship: effectiveRelationship,
                                   );
-
                             final instructions = SpecialInstructions(
                               callBeforeArriving: _callBeforeArriving,
                               isFlexibleTiming: _isFlexibleTiming,
@@ -1356,7 +1393,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   _gateInstructionsController.text.trim(),
                               houseNotes: _houseNotesController.text.trim(),
                             );
-
                             Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => ReviewOrderScreen(

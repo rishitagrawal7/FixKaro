@@ -234,9 +234,9 @@ export async function devOtpRoutes(fastify: FastifyInstance) {
       });
 
       if (!service) {
-        let category = await prisma.category.findFirst();
+        let category = await prisma.serviceCategory.findFirst();
         if (!category) {
-          category = await prisma.category.create({
+          category = await prisma.serviceCategory.create({
             data: {
               name: 'Field Verification',
               slug: 'field-verification',

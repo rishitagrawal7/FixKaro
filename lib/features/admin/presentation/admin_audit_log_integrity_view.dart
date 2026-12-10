@@ -206,7 +206,7 @@ class _AdminAuditLogIntegrityViewState extends State<AdminAuditLogIntegrityView>
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: logs.length,
-                    separatorBuilder: (_, __) => const Divider(),
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, idx) {
                       final item = logs[idx];
                       return ListTile(

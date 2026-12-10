@@ -140,23 +140,25 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                   ),
                   const SizedBox(height: 12),
                   Card(
-                    child: Column(
-                      children: WorkerLanguage.values.map((lang) {
-                        return RadioListTile<WorkerLanguage>(
-                          title: Text(lang.label),
-                          subtitle: Text(
-                            lang == WorkerLanguage.hinglish
-                                ? 'Mix of Hindi & English for easy understanding'
-                                : 'Standard ${lang.name} interface',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          value: lang,
-                          groupValue: currentLang,
-                          onChanged: (val) {
-                            if (val != null) _service.setLanguage(val);
-                          },
-                        );
-                      }).toList(),
+                    child: RadioGroup<WorkerLanguage>(
+                      groupValue: currentLang,
+                      onChanged: (val) {
+                        if (val != null) _service.setLanguage(val);
+                      },
+                      child: Column(
+                        children: WorkerLanguage.values.map((lang) {
+                          return RadioListTile<WorkerLanguage>(
+                            title: Text(lang.label),
+                            subtitle: Text(
+                              lang == WorkerLanguage.hinglish
+                                  ? 'Mix of Hindi & English for easy understanding'
+                                  : 'Standard ${lang.name} interface',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            value: lang,
+                          );
+                        }).toList(),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 24),

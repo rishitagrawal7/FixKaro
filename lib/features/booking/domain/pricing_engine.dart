@@ -232,6 +232,41 @@ class PricingEngine {
     );
   }
 
+  /// Convenience method: calculates a [PriceBreakdown] from an [Iterable] of
+  /// items that expose a numeric [itemTotal] getter.
+  ///
+  /// Used by both the mobile [CartRepository.calculatePricing()] path and
+  /// [CustomerWebBookingView._computeBreakdown()] to guarantee identical
+  /// platform fee (₹49), GST and coupon calculations on every platform.
+  ///
+  /// Example
+  /// ```dart
+  /// final breakdown = PricingEngine.calculateForItems(
+  ///   cartItems,
+  ///   discountAmount: 50.0,
+  ///   couponCode: 'FIXKARO50',
+  /// );
+  /// ```
+  static PriceBreakdown calculateForItems(
+    Iterable<({double itemTotal})> items, {
+    double serviceFee = defaultServiceFee,
+    double discountAmount = 0.0,
+    String? couponCode,
+    double? taxRate,
+  }) {
+    final subtotal = items.fold<double>(
+      0.0,
+      (sum, item) => sum + item.itemTotal,
+    );
+    return calculate(
+      basePrice: subtotal,
+      serviceFee: serviceFee,
+      discountAmount: discountAmount,
+      couponCode: couponCode,
+      taxRate: taxRate,
+    );
+  }
+
   static double parsePriceString(String priceString) {
     final priceMatches = RegExp(r'\d+').allMatches(priceString);
     if (priceMatches.isNotEmpty) {

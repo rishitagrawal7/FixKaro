@@ -2,6 +2,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../../core/config/admin_feature_flags.dart';
 import '../../../core/design_system/admin_editorial_theme.dart';
+import 'admin_login_view.dart';
+import 'admin_notification_bell_dialog.dart';
+import 'admin_b15_ops_views.dart';
+import 'admin_b17_ops_views.dart';
+import 'admin_b17_platform_views.dart';
 import 'widgets/admin_not_found_view.dart';
 import 'admin_production_server_deployment_view.dart';
 import 'admin_postgres_redis_activation_view.dart';
@@ -21,7 +26,6 @@ import 'admin_cache_queue_management_view.dart';
 import 'admin_api_versioning_compatibility_view.dart';
 import 'admin_search_performance_index_view.dart';
 import 'admin_file_security_scanning_view.dart';
-import 'admin_audit_log_integrity_view.dart';
 import 'admin_cloud_cost_optimization_view.dart';
 
 import 'admin_service_waitlist_view.dart';
@@ -29,7 +33,6 @@ import 'admin_intelligent_dispatch_view.dart';
 import 'admin_customer_safety_sos_view.dart';
 import 'admin_omnichannel_communication_view.dart';
 import 'admin_financial_settlement_view.dart';
-import 'admin_enterprise_b2b_view.dart';
 import 'admin_platform_intelligence_decision_view.dart';
 import 'admin_worker_asset_equipment_view.dart';
 import 'admin_tax_reconciliation_view.dart';
@@ -58,18 +61,15 @@ import 'admin_mobile_appstore_release_view.dart';
 import 'admin_provider_activation_certification_view.dart';
 import 'admin_onboarding_optimization_view.dart';
 import 'admin_unit_economics_control_view.dart';
-import 'admin_launch_city_command_view.dart';
 import 'admin_customer_churn_intelligence_view.dart';
 import 'admin_worker_retention_performance_view.dart';
 import 'admin_self_service_automation_view.dart';
-import 'admin_marketing_attribution_growth_view.dart';
 import 'admin_customer_acquisition_engine_view.dart';
 import 'admin_customer_lifecycle_automation_view.dart';
 import 'admin_worker_supply_acquisition_view.dart';
 import 'admin_pricing_promotion_optimization_view.dart';
 import 'admin_customer_wallet_ledger_view.dart';
 import 'admin_worker_earnings_incentive_view.dart';
-import 'admin_service_quality_assurance_view.dart';
 import 'admin_membership_benefits_optimization_view.dart';
 import 'admin_marketplace_capacity_simulation_view.dart';
 import 'admin_executive_kpi_command_view.dart';
@@ -87,31 +87,33 @@ import 'admin_announcements_view.dart';
 import 'admin_approval_engine_view.dart';
 import 'admin_audit_logs_view.dart';
 import 'admin_automation_view.dart';
-import 'admin_bookings_view.dart';
+import 'admin_bookings_center_view.dart';
 import 'admin_customer_crm_view.dart';
+import 'admin_money_hub_view.dart';
 import 'admin_dashboard_view.dart';
 import 'admin_disputes_incidents_view.dart';
-import 'admin_inventory_ops_view.dart';
 import 'admin_kyc_review_view.dart';
 import 'admin_live_dispatch_board_view.dart';
 import 'admin_loyalty_center_view.dart';
 import 'admin_operations_queue_view.dart';
-import 'admin_payments_payouts_view.dart';
 import 'admin_quality_intelligence_view.dart';
 import 'admin_report_export_view.dart';
 import 'admin_security_risk_view.dart';
 import 'admin_attendance_view.dart';
 import 'admin_service_area_view.dart';
 import 'admin_staff_view.dart';
-import 'admin_supplier_vendor_view.dart';
 import 'admin_support_inbox_view.dart';
 import 'admin_system_health_view.dart';
 import 'admin_warranty_view.dart';
 import 'admin_business_intelligence_view.dart';
 import 'admin_workforce_capacity_view.dart';
-import 'admin_pricing_unit_economics_view.dart';
+import 'admin_review_moderation_view.dart';
+import 'admin_communications_view.dart';
+import 'admin_content_manager_view.dart';
 import 'admin_data_governance_view.dart';
 import 'admin_feature_flags_view.dart';
+import 'admin_b16_app_control_view.dart';
+import 'admin_app_coverage_view.dart';
 import 'admin_view_as_preview_view.dart';
 import 'admin_sla_escalation_view.dart';
 import 'admin_revenue_leakage_view.dart';
@@ -119,9 +121,7 @@ import 'admin_task_workflow_view.dart';
 import 'admin_integration_control_view.dart';
 import 'admin_webhook_event_view.dart';
 import 'admin_communication_campaign_view.dart';
-import 'admin_refund_policy_view.dart';
 import 'admin_document_vault_view.dart';
-import 'admin_ops_command_view.dart';
 import 'admin_business_forecasting_view.dart';
 import 'admin_partner_accounts_view.dart';
 import 'admin_disaster_recovery_view.dart';
@@ -136,7 +136,6 @@ import 'admin_external_partner_view.dart';
 import 'admin_data_import_view.dart';
 import 'admin_change_management_view.dart';
 import 'admin_cost_planning_view.dart';
-import 'admin_knowledge_sop_view.dart';
 
 enum AdminNavSection {
   dashboard,
@@ -278,6 +277,32 @@ enum AdminNavSection {
   cashCollection,
   issuesEscalations,
   tasksApprovals,
+
+  // B16 App Control
+  appCoverage,
+  appControlPanel,
+  versionsAndPlatforms,
+  cmsAndSeo,
+  workerConductLadder,
+  deviceIntegrity,
+  eventTracking,
+  leakageDetection,
+  cityLaunchManager,
+  incidentBannerManager,
+  damageClaimsQueue,
+  viewAsUser,
+  workerOnboardingConfig,
+  // B17 Extended App Control
+  checkoutBookingFlags,
+  trustDisplayRules,
+  jobOfferEngine,
+  earningsWithdrawals,
+  workerSafetyConfig,
+  workerContent,
+  integrationsHealth,
+  schedulerJobs,
+  configLifecycle,
+  discoveryAndRobots,
 }
 
 class AdminShell extends StatefulWidget {
@@ -334,9 +359,14 @@ class _AdminShellState extends State<AdminShell> {
     }
   }
 
+  void _onAdminCtxChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    _repository.adminContextNotifier.addListener(_onAdminCtxChanged);
     _checkFragment();
     if (kIsWeb) {
       _routeCheckTimer = Timer.periodic(
@@ -349,6 +379,7 @@ class _AdminShellState extends State<AdminShell> {
 
   @override
   void dispose() {
+    _repository.adminContextNotifier.removeListener(_onAdminCtxChanged);
     _routeCheckTimer?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -365,12 +396,43 @@ class _AdminShellState extends State<AdminShell> {
     return ValueListenableBuilder<AdminUser?>(
       valueListenable: _repository.currentAdminNotifier,
       builder: (context, admin, _) {
-        
+        if (!_repository.isAuthenticatedNotifier.value && admin == null) {
+          return const AdminLoginView();
+        }
 
         final role = (admin?.role ?? 'ADMIN').toUpperCase();
-        final isOps = role == 'OPS' || role == 'STAFF';
-        final isFinance = role == 'FINANCE';
-        final isAdmin = role == 'ADMIN' || (!isOps && !isFinance);
+        final adminCtx = _repository.adminContextNotifier.value;
+        final perms = Set<String>.from(adminCtx?.permissions ?? []);
+        final isSuper = adminCtx?.isSuperAdmin == true || role == 'SUPER_ADMIN';
+
+        bool canAccess(String module) {
+          if (isSuper || perms.contains('*')) return true;
+          if (perms.contains('$module:view') ||
+              perms.contains('$module:create') ||
+              perms.contains('$module:edit') ||
+              perms.contains('$module:approve') ||
+              perms.contains('$module:export')) { return true; }
+          // Legacy mappings
+          if (module == 'dashboard' && (perms.isNotEmpty || role == 'FINANCE' || role == 'OPS' || role == 'SUPPORT' || role == 'CONTENT' || role == 'ADMIN')) return true;
+          if (module == 'bookings' && (perms.contains('bookings:view') || role == 'OPS')) return true;
+          if (module == 'dispatch' && (perms.contains('bookings:assign') || role == 'OPS')) return true;
+          if (module == 'workers' && (perms.contains('workers:view') || role == 'OPS')) return true;
+          if (module == 'customers' && (perms.contains('customers:view') || role == 'OPS')) return true;
+          if (module == 'services' && (perms.contains('services:manage') || role == 'OPS' || role == 'CONTENT')) return true;
+          if (module == 'payments' && (role == 'FINANCE' || perms.contains('payments:view'))) return true;
+          if (module == 'payouts' && (role == 'FINANCE' || perms.contains('workers:payouts'))) return true;
+          if (module == 'cash_collection' && (role == 'FINANCE')) return true;
+          if (module == 'coupons' && (role == 'FINANCE')) return true;
+          if (module == 'support' && (role == 'SUPPORT' || role == 'OPS')) return true;
+          if (module == 'reviews' && (role == 'SUPPORT' || role == 'OPS')) return true;
+          if (module == 'notifications' && (role == 'CONTENT' || role == 'OPS')) return true;
+          if (module == 'banners' && (role == 'CONTENT')) return true;
+          if (module == 'audit_logs' && (role == 'FINANCE' || perms.contains('audit:view'))) return true;
+          if (module == 'staff' && (role == 'ADMIN' || isSuper)) return true;
+          if (module == 'settings' && (role == 'ADMIN' || isSuper)) return true;
+          return role == 'ADMIN';
+        }
+
 
         final screenWidth = MediaQuery.of(context).size.width;
         final isAutoCollapsed = screenWidth < 700;
@@ -441,6 +503,7 @@ class _AdminShellState extends State<AdminShell> {
                           ),
                         ),
                         IconButton(
+                          key: const Key('admin_sidebar_collapse_btn'),
                           icon: const Icon(
                             Icons.menu_open_rounded,
                             color: Color(0xFF71717A),
@@ -461,60 +524,103 @@ class _AdminShellState extends State<AdminShell> {
                   child: ListView(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     children: [
-                      // ── 1. OPERATIONS ──
-                      if (isAdmin || isOps) ...[
+                      // ── Granular Access Permission Checks ──
+                      // Operations
+                      if (canAccess('dashboard') || canAccess('bookings') || canAccess('dispatch')) ...[
                         _buildGroupHeader('OPERATIONS', isCollapsed),
-                        _buildNavItem(AdminNavSection.dashboard, 'Dashboard', Icons.dashboard_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.bookings, 'Live Bookings', Icons.assignment_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.dispatchBoard, 'Dispatch Board', Icons.alt_route_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.tasksApprovals, 'Tasks & Approvals', Icons.task_alt_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.issuesEscalations, 'Issues & Escalations', Icons.report_problem_rounded, isCollapsed),
-                      ] else if (isFinance) ...[
-                        _buildGroupHeader('OPERATIONS', isCollapsed),
-                        _buildNavItem(AdminNavSection.dashboard, 'Dashboard (Read-only)', Icons.dashboard_rounded, isCollapsed),
+                        if (canAccess('dashboard'))
+                          _buildNavItem(AdminNavSection.dashboard, 'Dashboard', Icons.dashboard_rounded, isCollapsed),
+                        if (canAccess('bookings'))
+                          _buildNavItem(AdminNavSection.bookings, 'Live Bookings', Icons.assignment_rounded, isCollapsed),
+                        if (canAccess('dispatch'))
+                          _buildNavItem(AdminNavSection.dispatchBoard, 'Dispatch Board', Icons.alt_route_rounded, isCollapsed),
+                        if (canAccess('bookings'))
+                          _buildNavItem(AdminNavSection.tasksApprovals, 'Tasks & Approvals', Icons.task_alt_rounded, isCollapsed),
+                        if (canAccess('disputes'))
+                          _buildNavItem(AdminNavSection.issuesEscalations, 'Issues & Escalations', Icons.report_problem_rounded, isCollapsed),
                       ],
 
-                      // ── 2. PEOPLE ──
-                      if (isAdmin || isOps) ...[
+                      // People
+                      if (canAccess('workers') || canAccess('customers')) ...[
                         _buildGroupHeader('PEOPLE', isCollapsed),
-                        _buildNavItem(AdminNavSection.workers, 'Workers', Icons.engineering_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.customers, 'Customers', Icons.people_alt_rounded, isCollapsed),
+                        if (canAccess('workers'))
+                          _buildNavItem(AdminNavSection.workers, 'Workers', Icons.engineering_rounded, isCollapsed),
+                        if (canAccess('customers'))
+                          _buildNavItem(AdminNavSection.customers, 'Customers', Icons.people_alt_rounded, isCollapsed),
                       ],
 
-                      // ── 3. MONEY ──
-                      if (isAdmin || isFinance) ...[
+                      // Money
+                      if (canAccess('payments') || canAccess('payouts') || canAccess('cash_collection') || canAccess('coupons')) ...[
                         _buildGroupHeader('MONEY', isCollapsed),
-                        _buildNavItem(AdminNavSection.payments, 'Payments & Ledger', Icons.receipt_long_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.payouts, 'Worker Payouts', Icons.account_balance_wallet_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.cashCollection, 'Cash Collection', Icons.payments_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.coupons, 'Coupons & Promos', Icons.confirmation_number_rounded, isCollapsed),
+                        if (canAccess('payments'))
+                          _buildNavItem(AdminNavSection.payments, 'Payments & Ledger', Icons.receipt_long_rounded, isCollapsed),
+                        if (canAccess('payouts'))
+                          _buildNavItem(AdminNavSection.payouts, 'Worker Payouts', Icons.account_balance_wallet_rounded, isCollapsed),
+                        if (canAccess('cash_collection'))
+                          _buildNavItem(AdminNavSection.cashCollection, 'Cash Collection', Icons.payments_rounded, isCollapsed),
+                        if (canAccess('coupons'))
+                          _buildNavItem(AdminNavSection.coupons, 'Coupons & Promos', Icons.confirmation_number_rounded, isCollapsed),
                       ],
 
-                      // ── 4. CATALOG ──
-                      if (isAdmin || isOps) ...[
+                      // Catalog
+                      if (canAccess('services')) ...[
                         _buildGroupHeader('CATALOG', isCollapsed),
-                        _buildNavItem(AdminNavSection.services, isOps ? 'Services (Read-only)' : 'Services', Icons.category_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.services, 'Services', Icons.category_rounded, isCollapsed),
                         _buildNavItem(AdminNavSection.serviceAreas, 'Service Areas', Icons.map_rounded, isCollapsed),
                       ],
 
-                      // ── 5. ENGAGEMENT ──
-                      if (isAdmin || isOps) ...[
+                      // Engagement
+                      if (canAccess('support') || canAccess('reviews') || canAccess('notifications') || canAccess('banners')) ...[
                         _buildGroupHeader('ENGAGEMENT', isCollapsed),
-                        _buildNavItem(AdminNavSection.supportInbox, 'Support Inbox', Icons.support_agent_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.reviews, 'Reviews & Ratings', Icons.star_rate_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.notifications, 'Notifications', Icons.notifications_active_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.banners, 'Banners & Content', Icons.view_carousel_rounded, isCollapsed),
+                        if (canAccess('support'))
+                          _buildNavItem(AdminNavSection.supportInbox, 'Support Inbox', Icons.support_agent_rounded, isCollapsed),
+                        if (canAccess('reviews'))
+                          _buildNavItem(AdminNavSection.reviews, 'Reviews & Ratings', Icons.star_rate_rounded, isCollapsed),
+                        if (canAccess('notifications'))
+                          _buildNavItem(AdminNavSection.notifications, 'Notifications', Icons.notifications_active_rounded, isCollapsed),
+                        if (canAccess('banners'))
+                          _buildNavItem(AdminNavSection.banners, 'Banners & Content', Icons.view_carousel_rounded, isCollapsed),
                       ],
 
-                      // ── 6. SYSTEM ──
-                      if (isAdmin) ...[
+                      // App Control (B16)
+                      if (canAccess('app_config') || canAccess('settings')) ...[
+                        _buildGroupHeader('APP CONTROL', isCollapsed),
+                        _buildNavItem(AdminNavSection.appCoverage, 'App Coverage Map', Icons.fact_check_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.appControlPanel, 'App Control Panel', Icons.tune_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.versionsAndPlatforms, 'Versions & Platforms', Icons.system_update_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.cmsAndSeo, 'CMS & SEO', Icons.article_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.workerConductLadder, 'Conduct Ladder', Icons.gavel_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.deviceIntegrity, 'Device Integrity', Icons.phonelink_lock_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.eventTracking, 'Event Tracking', Icons.analytics_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.leakageDetection, 'Leakage Detection', Icons.shield_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.cityLaunchManager, 'City Launch', Icons.location_city_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.incidentBannerManager, 'Incident Banners', Icons.campaign_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.damageClaimsQueue, 'Damage Claims', Icons.assignment_late_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.viewAsUser, 'View As User', Icons.visibility_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.workerOnboardingConfig, 'Worker Onboarding Config', Icons.how_to_reg_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.checkoutBookingFlags, 'Checkout & Booking Rules', Icons.rule_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.trustDisplayRules, 'Trust Display Rules', Icons.verified_user_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.jobOfferEngine, 'Job Offer Engine', Icons.work_history_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.earningsWithdrawals, 'Earnings & Withdrawals', Icons.account_balance_wallet_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.workerSafetyConfig, 'Worker Safety & SOS', Icons.health_and_safety_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.workerContent, 'Worker Content & SOPs', Icons.video_library_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.integrationsHealth, 'Integrations Health', Icons.hub_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.schedulerJobs, 'Scheduler Jobs', Icons.schedule_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.configLifecycle, 'Config Lifecycle', Icons.published_with_changes_rounded, isCollapsed),
+                        _buildNavItem(AdminNavSection.discoveryAndRobots, 'Discovery & Robots', Icons.travel_explore_rounded, isCollapsed),
+                      ],
+
+                      // System
+                      if (canAccess('settings') || canAccess('staff') || canAccess('roles') || canAccess('audit_logs')) ...[
                         _buildGroupHeader('SYSTEM', isCollapsed),
-                        _buildNavItem(AdminNavSection.settings, 'Settings', Icons.tune_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.staff, 'Staff & Roles', Icons.security_rounded, isCollapsed),
-                        _buildNavItem(AdminNavSection.auditLogs, 'Audit Logs', Icons.history_edu_rounded, isCollapsed),
-                      ] else if (isFinance) ...[
-                        _buildGroupHeader('SYSTEM', isCollapsed),
-                        _buildNavItem(AdminNavSection.auditLogs, 'Financial Audit Logs', Icons.history_edu_rounded, isCollapsed),
+                        if (canAccess('settings')) ...[
+                          _buildNavItem(AdminNavSection.settings, 'Settings', Icons.tune_rounded, isCollapsed),
+                          _buildNavItem(AdminNavSection.featureFlags, 'Feature Flags', Icons.flag_rounded, isCollapsed),
+                        ],
+                        if (canAccess('staff') || canAccess('roles'))
+                          _buildNavItem(AdminNavSection.staff, 'Staff & Roles', Icons.security_rounded, isCollapsed),
+                        if (canAccess('audit_logs'))
+                          _buildNavItem(AdminNavSection.auditLogs, 'Audit Logs', Icons.history_edu_rounded, isCollapsed),
                       ],
                     ],
                   ),
@@ -526,81 +632,89 @@ class _AdminShellState extends State<AdminShell> {
                   decoration: const BoxDecoration(
                     border: Border(top: BorderSide(color: Color(0xFF1F2937))),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1E293B),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFF334155)),
-                        ),
-                        child: Center(
-                          child: Text(
-                            ((admin != null && admin.name.isNotEmpty)
-                                    ? admin.name[0]
-                                    : 'A')
-                                .toUpperCase(),
-                            style: const TextStyle(
-                              color: Color(0xFF60A5FA),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                  child: () {
+                    final ctx = _repository.adminContextNotifier.value;
+                    final displayName = (ctx?.fullName ?? ctx?.name ?? admin?.name ?? 'Admin');
+                    final displayRole = (ctx?.isSuperAdmin == true || admin?.isSuperAdmin == true)
+                        ? 'SUPER_ADMIN'
+                        : (ctx?.role ?? admin?.role ?? 'ADMIN');
+                    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'A';
+                    return Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E293B),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFF334155)),
+                          ),
+                          child: Center(
+                            child: Text(
+                              initial,
+                              style: const TextStyle(
+                                color: Color(0xFF60A5FA),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      if (!isCollapsed) ...[
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                admin?.name ?? 'Admin',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Container(
-                                margin: const EdgeInsets.only(top: 2),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF1E293B),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  admin?.role ?? 'ADMIN',
+                        if (!isCollapsed) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  displayName,
+                                  key: const Key('admin_sidebar_profile_name'),
                                   style: const TextStyle(
-                                    color: Color(0xFF94A3B8),
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                              ),
-                            ],
+                                Container(
+                                  margin: const EdgeInsets.only(top: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1,
+                                  ),
+                                  key: const Key('admin_sidebar_role_badge'),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF1E293B),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    displayRole,
+                                    style: const TextStyle(
+                                      color: Color(0xFF94A3B8),
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.logout_rounded,
-                            color: Color(0xFF94A3B8),
-                            size: 18,
+                          IconButton(
+                            key: const Key('admin_sidebar_logout_btn'),
+                            icon: const Icon(
+                              Icons.logout_rounded,
+                              color: Color(0xFF94A3B8),
+                              size: 18,
+                            ),
+                            tooltip: 'Sign Out',
+                            onPressed: _handleLogout,
                           ),
-                          tooltip: 'Sign Out',
-                          onPressed: _handleLogout,
-                        ),
+                        ],
                       ],
-                    ],
-                  ),
+                    );
+                  }(),
                 ),
               ],
             ),
@@ -695,6 +809,7 @@ class _AdminShellState extends State<AdminShell> {
                           margin: const EdgeInsets.only(right: 16),
                           child: TextField(
                             controller: _searchController,
+                            onSubmitted: (q) => _handleGlobalSearch(q),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -720,6 +835,28 @@ class _AdminShellState extends State<AdminShell> {
                             ),
                           ),
                         ),
+                      if (screenWidth > 600 && screenWidth <= 900)
+                        IconButton(
+                          tooltip: 'Search console',
+                          icon: const Icon(Icons.search_rounded, color: Color(0xFF9CA3AF)),
+                          onPressed: _promptGlobalSearch,
+                        ),
+
+                      // Notification Bell for Alerts
+                      AdminNotificationBellButton(
+                        repository: _repository,
+                        onNavigate: (sec, _filter) {
+                          setState(() {
+                            if (sec == 'bookings') _selectedSection = AdminNavSection.bookings;
+                            else if (sec == 'payments') _selectedSection = AdminNavSection.payments;
+                            else if (sec == 'reviews') _selectedSection = AdminNavSection.reviews;
+                            else if (sec == 'cashCollection') _selectedSection = AdminNavSection.cashCollection;
+                            else if (sec == 'kyc') _selectedSection = AdminNavSection.kyc;
+                            else if (sec == 'payouts') _selectedSection = AdminNavSection.payouts;
+                            else _selectedSection = AdminNavSection.issuesEscalations;
+                          });
+                        },
+                      ),
 
                       // Backend Status Indicator
                       if (screenWidth > 1050)
@@ -921,6 +1058,9 @@ class _AdminShellState extends State<AdminShell> {
     IconData icon,
     bool isCollapsed,
   ) {
+    if (!_isSectionEnabled(section)) {
+      return const SizedBox.shrink();
+    }
     final isSelected = _selectedSection == section;
     final item = Container(
       margin: EdgeInsets.symmetric(
@@ -989,78 +1129,121 @@ class _AdminShellState extends State<AdminShell> {
     return item;
   }
 
-  Widget _buildComingSoonView(String title, String subtitle) {
-    return Center(
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 500),
-        margin: const EdgeInsets.all(32),
-        padding: const EdgeInsets.all(32),
-        decoration: BoxDecoration(
-          color: AdminEditorialTheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AdminEditorialTheme.cardBorder),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0EA5E9).withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.rocket_launch_rounded,
-                size: 40,
-                color: Color(0xFF0EA5E9),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              title,
-              style: const TextStyle(
-                color: AdminEditorialTheme.textPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0EA5E9).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: const Color(0xFF0EA5E9).withValues(alpha: 0.3),
-                ),
-              ),
-              child: const Text(
-                'Coming in Phase 3',
-                style: TextStyle(
-                  color: Color(0xFF0EA5E9),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              subtitle,
-              style: const TextStyle(
-                color: AdminEditorialTheme.textSecondary,
-                fontSize: 13,
-                height: 1.5,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
+  String? _flagKeyForSection(AdminNavSection s) {
+    switch (s) {
+      case AdminNavSection.loyaltyCenter:
+        return 'admin_module_loyalty';
+      case AdminNavSection.referralsGrowth:
+      case AdminNavSection.marketingAttributionGrowth:
+        return 'admin_module_referrals_growth';
+      case AdminNavSection.inventory:
+      case AdminNavSection.inventoryOps:
+      case AdminNavSection.workerAssetEquipment:
+        return 'admin_module_inventory';
+      case AdminNavSection.warranty:
+      case AdminNavSection.damageClaimsQueue:
+        return 'admin_module_warranty';
+      case AdminNavSection.aiCopilot:
+      case AdminNavSection.platformIntelligenceDecision:
+      case AdminNavSection.executiveKpiCommand:
+        return 'admin_module_ai_copilot';
+      case AdminNavSection.enterpriseB2b:
+      case AdminNavSection.contracts:
+      case AdminNavSection.partnerAccounts:
+      case AdminNavSection.externalPartner:
+      case AdminNavSection.supplierVendor:
+        return 'admin_module_enterprise_b2b';
+      case AdminNavSection.amcSubscriptions:
+      case AdminNavSection.subscriptionManagement:
+      case AdminNavSection.membershipBenefitsOptimization:
+        return 'admin_module_subscriptions';
+      case AdminNavSection.businessIntelligence:
+      case AdminNavSection.businessForecasting:
+      case AdminNavSection.marketplaceIntelligence:
+      case AdminNavSection.marketplaceCapacitySimulation:
+        return 'admin_module_bi_forecasting';
+      case AdminNavSection.dataPipeline:
+      case AdminNavSection.dataImport:
+      case AdminNavSection.dataGovernance:
+      case AdminNavSection.dataQualityIntegrity:
+      case AdminNavSection.dataMigrationSeeding:
+      case AdminNavSection.databaseMigration:
+        return 'admin_module_data_pipeline';
+      case AdminNavSection.developerPortal:
+      case AdminNavSection.webhookEvent:
+      case AdminNavSection.integrationControl:
+      case AdminNavSection.apiTrafficRateLimit:
+      case AdminNavSection.apiVersioningCompatibility:
+        return 'admin_module_developer_portal';
+      case AdminNavSection.databasePerformanceCenter:
+      case AdminNavSection.cacheQueueManagement:
+      case AdminNavSection.searchPerformanceIndex:
+      case AdminNavSection.cloudCostOptimization:
+      case AdminNavSection.environmentSecrets:
+      case AdminNavSection.backupRestoreVerification:
+      case AdminNavSection.loadStressTesting:
+        return 'admin_module_infra_ops';
+      case AdminNavSection.productionServerDeployment:
+      case AdminNavSection.postgresRedisActivation:
+      case AdminNavSection.paymentActivationWorkflow:
+      case AdminNavSection.communicationActivationWorkflow:
+      case AdminNavSection.mapsActivationWorkflow:
+      case AdminNavSection.domainDnsSslGolive:
+      case AdminNavSection.realDeviceSmokeTesting:
+      case AdminNavSection.securityAssessmentPentest:
+      case AdminNavSection.firstCityGoliveCommand:
+      case AdminNavSection.releaseGovernance:
+      case AdminNavSection.releaseValidation:
+      case AdminNavSection.productionLaunchControl:
+      case AdminNavSection.legalRegulatoryLaunch:
+      case AdminNavSection.mobileAppStoreRelease:
+        return 'admin_module_golive_runbooks';
+      case AdminNavSection.customerAcquisitionEngine:
+      case AdminNavSection.customerChurnIntelligence:
+      case AdminNavSection.customerLifecycleAutomation:
+      case AdminNavSection.customerCrm:
+      case AdminNavSection.customerWalletLedger:
+      case AdminNavSection.workerRecruitment:
+      case AdminNavSection.workerTraining:
+      case AdminNavSection.workerIncentives:
+      case AdminNavSection.workerRetentionPerformance:
+      case AdminNavSection.workerSupplyAcquisition:
+      case AdminNavSection.workerEarningsIncentive:
+      case AdminNavSection.onboardingOptimization:
+      case AdminNavSection.providerActivationCertification:
+      case AdminNavSection.selfServiceAutomation:
+        return 'admin_module_growth_automation';
+      case AdminNavSection.appCoverage:
+      case AdminNavSection.cmsAndSeo:
+      case AdminNavSection.workerConductLadder:
+      case AdminNavSection.deviceIntegrity:
+      case AdminNavSection.eventTracking:
+      case AdminNavSection.leakageDetection:
+      case AdminNavSection.viewAsUser:
+      case AdminNavSection.workerOnboardingConfig:
+        return 'admin_module_b16_advanced';
+      case AdminNavSection.checkoutBookingFlags:
+      case AdminNavSection.trustDisplayRules:
+      case AdminNavSection.jobOfferEngine:
+      case AdminNavSection.earningsWithdrawals:
+      case AdminNavSection.workerSafetyConfig:
+      case AdminNavSection.workerContent:
+      case AdminNavSection.integrationsHealth:
+      case AdminNavSection.schedulerJobs:
+      case AdminNavSection.configLifecycle:
+      case AdminNavSection.discoveryAndRobots:
+        return 'admin_module_b17_extended';
+      default:
+        if (_isPostponedSection(s)) return 'admin_module_ops_advanced';
+        return null;
+    }
   }
 
-
+  bool _isSectionEnabled(AdminNavSection s) {
+    final key = _flagKeyForSection(s);
+    if (key == null) return true;
+    return AdminFeatureFlags.instance.isModuleEnabled(key);
+  }
 
   bool _isPostponedSection(AdminNavSection s) {
     switch (s) {
@@ -1072,7 +1255,6 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.multiCityBranch:
       case AdminNavSection.partnerAccounts:
       case AdminNavSection.externalPartner:
-      case AdminNavSection.enterpriseB2b:
       case AdminNavSection.subscriptionManagement:
       case AdminNavSection.amcSubscriptions:
       case AdminNavSection.disasterRecovery:
@@ -1083,16 +1265,13 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.databaseMigration:
       case AdminNavSection.dataGovernance:
       case AdminNavSection.dataQualityIntegrity:
-      case AdminNavSection.featureFlags:
       case AdminNavSection.integrationControl:
       case AdminNavSection.developerPortal:
       case AdminNavSection.apiTrafficRateLimit:
       case AdminNavSection.apiVersioningCompatibility:
       case AdminNavSection.webhookEvent:
       case AdminNavSection.documentVault:
-      case AdminNavSection.knowledgeSop:
       case AdminNavSection.inventory:
-      case AdminNavSection.inventoryOps:
       case AdminNavSection.warranty:
       case AdminNavSection.loyaltyCenter:
       case AdminNavSection.referralsGrowth:
@@ -1133,12 +1312,10 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.customerLifecycleAutomation:
       case AdminNavSection.customerSafetySos:
       case AdminNavSection.customerWalletLedger:
-      case AdminNavSection.serviceQualityAssurance:
       case AdminNavSection.membershipBenefitsOptimization:
       case AdminNavSection.marketplaceCapacitySimulation:
       case AdminNavSection.marketplaceIntelligence:
       case AdminNavSection.executiveKpiCommand:
-      case AdminNavSection.pricingEconomics:
       case AdminNavSection.workforceCapacity:
       case AdminNavSection.operationalCostPlanning:
       case AdminNavSection.procurementCost:
@@ -1165,16 +1342,10 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.providerActivationCertification:
       case AdminNavSection.onboardingOptimization:
       case AdminNavSection.unitEconomicsControl:
-      case AdminNavSection.launchCityCommand:
       case AdminNavSection.selfServiceAutomation:
-      case AdminNavSection.marketingAttributionGrowth:
       case AdminNavSection.pricingPromotionOptimization:
-      case AdminNavSection.auditLogIntegrityCenter:
-      case AdminNavSection.opsCommand:
-      case AdminNavSection.refundPolicy:
       case AdminNavSection.announcements:
       case AdminNavSection.reports:
-      case AdminNavSection.supplierVendor:
       case AdminNavSection.qualityIntelligence:
       case AdminNavSection.kyc:
       case AdminNavSection.dispatch:
@@ -1424,7 +1595,128 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.realDeviceSmokeTesting: return 'Real Device Smoke Testing';
       case AdminNavSection.securityAssessmentPentest: return 'Security Assessment & Pentest';
       case AdminNavSection.firstCityGoliveCommand: return 'First City Go-Live Command';
+
+      // B16
+      case AdminNavSection.appCoverage: return 'App Coverage Map';
+      case AdminNavSection.appControlPanel: return 'App Control Panel';
+      case AdminNavSection.versionsAndPlatforms: return 'Versions & Platforms';
+      case AdminNavSection.cmsAndSeo: return 'CMS & SEO';
+      case AdminNavSection.workerConductLadder: return 'Worker Conduct Ladder';
+      case AdminNavSection.deviceIntegrity: return 'Device Integrity';
+      case AdminNavSection.eventTracking: return 'Event Tracking';
+      case AdminNavSection.leakageDetection: return 'Leakage Detection';
+      case AdminNavSection.cityLaunchManager: return 'City Launch Manager';
+      case AdminNavSection.incidentBannerManager: return 'Incident Banners';
+      case AdminNavSection.damageClaimsQueue: return 'Damage Claims';
+      case AdminNavSection.viewAsUser: return 'View As User';
+      case AdminNavSection.workerOnboardingConfig: return 'Worker Onboarding Config';
+      // B17
+      case AdminNavSection.checkoutBookingFlags: return 'Checkout, Booking & Flags';
+      case AdminNavSection.trustDisplayRules: return 'Trust Display Rules';
+      case AdminNavSection.jobOfferEngine: return 'Job Offer Engine';
+      case AdminNavSection.earningsWithdrawals: return 'Earnings & Withdrawals';
+      case AdminNavSection.workerSafetyConfig: return 'Worker Safety Config';
+      case AdminNavSection.workerContent: return 'Worker Content';
+      case AdminNavSection.integrationsHealth: return 'Integrations Health';
+      case AdminNavSection.schedulerJobs: return 'Scheduler Jobs';
+      case AdminNavSection.configLifecycle: return 'Config Lifecycle';
+      case AdminNavSection.discoveryAndRobots: return 'Discovery & Robots';
     }
+  }
+
+  Future<void> _handleGlobalSearch(String q) async {
+    final query = q.trim();
+    if (query.isEmpty) return;
+    try {
+      final res = await _repository.globalSearch(query);
+      if (!mounted) return;
+      final bookings = (res?['bookings'] as List?) ?? [];
+      final customers = (res?['customers'] as List?) ?? [];
+      final workers = (res?['workers'] as List?) ?? [];
+      final tickets = (res?['tickets'] as List?) ?? [];
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF14151A),
+          title: Text('Search Results for "$query"', style: const TextStyle(color: Colors.white, fontSize: 15)),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Bookings (${bookings.length})', style: const TextStyle(color: Color(0xFFD5B572), fontWeight: FontWeight.bold)),
+                  ...bookings.take(5).map((b) => ListTile(
+                    dense: true,
+                    title: Text('${b['bookingReference'] ?? b['id']}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                    onTap: () { Navigator.pop(ctx); setState(() => _selectedSection = AdminNavSection.bookings); },
+                  )),
+                  const SizedBox(height: 8),
+                  Text('Customers (${customers.length})', style: const TextStyle(color: Color(0xFFD5B572), fontWeight: FontWeight.bold)),
+                  ...customers.take(5).map((c) => ListTile(
+                    dense: true,
+                    title: Text('${c['fullName'] ?? c['id']}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                    subtitle: Text('${c['phone'] ?? ''}', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
+                    onTap: () { Navigator.pop(ctx); setState(() => _selectedSection = AdminNavSection.customers); },
+                  )),
+                  const SizedBox(height: 8),
+                  Text('Workers (${workers.length})', style: const TextStyle(color: Color(0xFFD5B572), fontWeight: FontWeight.bold)),
+                  ...workers.take(5).map((w) => ListTile(
+                    dense: true,
+                    title: Text('${w['fullName'] ?? w['id']}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                    subtitle: Text('${w['phone'] ?? ''}', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
+                    onTap: () { Navigator.pop(ctx); setState(() => _selectedSection = AdminNavSection.workers); },
+                  )),
+                  const SizedBox(height: 8),
+                  Text('Support tickets (${tickets.length})', style: const TextStyle(color: Color(0xFFD5B572), fontWeight: FontWeight.bold)),
+                  ...tickets.take(5).map((t) => ListTile(
+                    dense: true,
+                    title: Text('${t['subject'] ?? t['id']}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                    subtitle: Text('${t['id']} · ${t['status']}', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
+                    onTap: () { Navigator.pop(ctx); setState(() => _selectedSection = AdminNavSection.supportInbox); },
+                  )),
+                  if (bookings.isEmpty && customers.isEmpty && workers.isEmpty && tickets.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Text('No matching records found.', style: TextStyle(color: Color(0xFF9CA3AF))),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Search failed: $e'), backgroundColor: Colors.red));
+      }
+    }
+  }
+
+  Future<void> _promptGlobalSearch() async {
+    final controller = TextEditingController();
+    final query = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF14151A),
+        title: const Text('Search console', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(hintText: 'Booking, customer, worker, or ticket'),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, controller.text), child: const Text('Search')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (query != null) await _handleGlobalSearch(query);
   }
 
   Widget _buildSectionContent(AdminNavSection section) {
@@ -1432,8 +1724,8 @@ class _AdminShellState extends State<AdminShell> {
     final isOps = role == 'OPS' || role == 'STAFF';
     final isFinance = role == 'FINANCE';
 
-    // 1. Postponed modules guard (404 Not Found)
-    if (_isPostponedSection(section) && !kAdvancedModules) {
+    // 1. Runtime feature-flag / postponed modules guard (404 Not Found)
+    if (!_isSectionEnabled(section)) {
       return AdminNotFoundView(
         moduleName: _getSectionTitle(section),
         onBackToDashboard: () => setState(() => _selectedSection = AdminNavSection.dashboard),
@@ -1472,17 +1764,17 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.issuesEscalations:
         return const AdminIssuesEscalationsView();
       case AdminNavSection.cashCollection:
-        return _buildComingSoonView('Cash Collection', 'Per-worker cash in hand, settlements and ledger tracking. Arriving in Phase 3.');
+        return const AdminMoneyHubView(initialTab: 4);
       case AdminNavSection.coupons:
-        return _buildComingSoonView('Coupons & Promos', 'Discount codes, usage limits and promotional campaigns. Arriving in Phase 3.');
+        return const AdminMoneyHubView(initialTab: 7);
       case AdminNavSection.reviews:
-        return _buildComingSoonView('Reviews & Ratings', 'Customer feedback, star ratings, and worker performance scores. Arriving in Phase 3.');
+        return const AdminReviewModerationView();
       case AdminNavSection.notifications:
-        return _buildComingSoonView('Notifications', 'Lifecycle message templates and Push/SMS/WhatsApp channel controls. Arriving in Phase 3.');
+        return const AdminCommunicationsView();
       case AdminNavSection.banners:
-        return _buildComingSoonView('Banners & Content', 'App homepage banners, scheduling, and promotional carousel controls. Arriving in Phase 3.');
+        return const AdminContentManagerView();
       case AdminNavSection.dashboard:
-        return const AdminDashboardView();
+        return AdminDashboardView(onNavigate: (s) => setState(() => _selectedSection = s));
       case AdminNavSection.queue:
         return const AdminOperationsQueueView();
       case AdminNavSection.health:
@@ -1498,7 +1790,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.customerCrm:
         return const AdminCustomerCrmView();
       case AdminNavSection.supplierVendor:
-        return const AdminSupplierVendorView();
+        return AdminBusinessOpsLightView(repository: _repository, initialTab: 1);
       case AdminNavSection.qualityIntelligence:
         return const AdminQualityIntelligenceView();
       case AdminNavSection.approvalEngine:
@@ -1514,11 +1806,13 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.kyc:
         return const AdminKycReviewView();
       case AdminNavSection.bookings:
+        return const AdminBookingsCenterView();
       case AdminNavSection.dispatch:
-        return const AdminBookingsView();
+        return const AdminLiveDispatchBoardView();
       case AdminNavSection.payments:
+        return const AdminMoneyHubView(initialTab: 1);
       case AdminNavSection.payouts:
-        return const AdminPaymentsPayoutsView();
+        return const AdminMoneyHubView(initialTab: 3);
       case AdminNavSection.customers:
         return const AdminCustomersHubView();
       case AdminNavSection.disputes:
@@ -1532,7 +1826,7 @@ class _AdminShellState extends State<AdminShell> {
         return const AdminStaffView();
       case AdminNavSection.inventory:
       case AdminNavSection.inventoryOps:
-        return const AdminInventoryOpsView();
+        return AdminBusinessOpsLightView(repository: _repository, initialTab: 0);
       case AdminNavSection.attendance:
         return const AdminAttendanceView();
       case AdminNavSection.warranty:
@@ -1546,7 +1840,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.workforceCapacity:
         return const AdminWorkforceCapacityView();
       case AdminNavSection.pricingEconomics:
-        return const AdminPricingUnitEconomicsView();
+        return AdminPricingToolsView(repository: _repository);
       case AdminNavSection.dataGovernance:
         return const AdminDataGovernanceView();
       case AdminNavSection.featureFlags:
@@ -1564,11 +1858,11 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.communicationCampaign:
         return const AdminCommunicationCampaignView();
       case AdminNavSection.refundPolicy:
-        return const AdminRefundPolicyView();
+        return AdminCancellationPolicyView(repository: _repository);
       case AdminNavSection.documentVault:
         return const AdminDocumentVaultView();
       case AdminNavSection.opsCommand:
-        return const AdminOpsCommandView();
+        return AdminLiveOpsWallView(repository: _repository);
       case AdminNavSection.businessForecasting:
         return const AdminBusinessForecastingView();
       case AdminNavSection.partnerAccounts:
@@ -1598,7 +1892,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.operationalCostPlanning:
         return const AdminCostPlanningView();
       case AdminNavSection.knowledgeSop:
-        return const AdminKnowledgeSopView();
+        return AdminOnboardingHelpView(repository: _repository);
       case AdminNavSection.aiCopilot:
         return const AdminAiCopilotView();
       case AdminNavSection.dataPipeline:
@@ -1634,7 +1928,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.financialSettlement:
         return const AdminFinancialSettlementView();
       case AdminNavSection.enterpriseB2b:
-        return const AdminEnterpriseB2bView();
+        return AdminBusinessOpsLightView(repository: _repository, initialTab: 3);
       case AdminNavSection.platformIntelligenceDecision:
         return const AdminPlatformIntelligenceDecisionView();
       case AdminNavSection.workerAssetEquipment:
@@ -1670,7 +1964,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.unitEconomicsControl:
         return AdminUnitEconomicsControlView(repository: _repository);
       case AdminNavSection.launchCityCommand:
-        return AdminLaunchCityCommandView(repository: _repository);
+        return AdminServiceAreaOpsView(repository: _repository);
       case AdminNavSection.customerChurnIntelligence:
         return AdminCustomerChurnIntelligenceView(repository: _repository);
       case AdminNavSection.workerRetentionPerformance:
@@ -1690,7 +1984,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.workerEarningsIncentive:
         return AdminWorkerEarningsIncentiveView(repository: _repository);
       case AdminNavSection.serviceQualityAssurance:
-        return AdminServiceQualityAssuranceView(repository: _repository);
+        return AdminServiceQualityOpsView(repository: _repository);
       case AdminNavSection.membershipBenefitsOptimization:
         return AdminMembershipBenefitsOptimizationView(repository: _repository);
       case AdminNavSection.marketplaceCapacitySimulation:
@@ -1698,7 +1992,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.executiveKpiCommand:
         return AdminExecutiveKpiCommandView(repository: _repository);
       case AdminNavSection.marketingAttributionGrowth:
-        return AdminMarketingAttributionGrowthView(repository: _repository);
+        return AdminBusinessOpsLightView(repository: _repository, initialTab: 2);
 
       case AdminNavSection.dataMigrationSeeding:
         return AdminDataMigrationSeedingView(repository: _repository);
@@ -1717,7 +2011,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.fileSecurityScanning:
         return AdminFileSecurityScanningView(repository: _repository);
       case AdminNavSection.auditLogIntegrityCenter:
-        return AdminAuditLogIntegrityView(repository: _repository);
+        return AdminBusinessOpsLightView(repository: _repository, initialTab: 4);
       case AdminNavSection.cloudCostOptimization:
         return AdminCloudCostOptimizationView(repository: _repository);
 
@@ -1741,6 +2035,55 @@ class _AdminShellState extends State<AdminShell> {
         return AdminSecurityAssessmentPentestView(repository: _repository);
       case AdminNavSection.firstCityGoliveCommand:
         return AdminFirstCityGoliveCommandView(repository: _repository);
+
+      // B16 App Control views
+      case AdminNavSection.appCoverage:
+        return AdminAppCoverageView(repository: _repository);
+      case AdminNavSection.appControlPanel:
+        return AdminAppControlPanelView(repository: _repository);
+      case AdminNavSection.versionsAndPlatforms:
+        return AdminVersionsAndPlatformsView(repository: _repository);
+      case AdminNavSection.cmsAndSeo:
+        return AdminCmsAndSeoView(repository: _repository);
+      case AdminNavSection.workerConductLadder:
+        return AdminWorkerConductLadderView(repository: _repository);
+      case AdminNavSection.deviceIntegrity:
+        return AdminDeviceIntegrityView(repository: _repository);
+      case AdminNavSection.eventTracking:
+        return AdminEventTrackingView(repository: _repository);
+      case AdminNavSection.leakageDetection:
+        return AdminLeakageDetectionView(repository: _repository);
+      case AdminNavSection.cityLaunchManager:
+        return AdminCityLaunchManagerView(repository: _repository);
+      case AdminNavSection.incidentBannerManager:
+        return AdminIncidentBannerView(repository: _repository);
+      case AdminNavSection.damageClaimsQueue:
+        return AdminDamageClaimsView(repository: _repository);
+      case AdminNavSection.viewAsUser:
+        return AdminViewAsView(repository: _repository);
+      case AdminNavSection.workerOnboardingConfig:
+        return AdminWorkerOnboardingConfigView(repository: _repository);
+      // B17 Extended App Control views
+      case AdminNavSection.checkoutBookingFlags:
+        return AdminCheckoutBookingFlagsView(repository: _repository);
+      case AdminNavSection.trustDisplayRules:
+        return AdminTrustDisplayRulesView(repository: _repository);
+      case AdminNavSection.jobOfferEngine:
+        return AdminJobOfferEngineView(repository: _repository);
+      case AdminNavSection.earningsWithdrawals:
+        return AdminEarningsWithdrawalsView(repository: _repository);
+      case AdminNavSection.workerSafetyConfig:
+        return AdminWorkerSafetyConfigView(repository: _repository);
+      case AdminNavSection.workerContent:
+        return AdminWorkerContentView(repository: _repository);
+      case AdminNavSection.integrationsHealth:
+        return AdminIntegrationsHealthView(repository: _repository);
+      case AdminNavSection.schedulerJobs:
+        return AdminSchedulerJobsView(repository: _repository);
+      case AdminNavSection.configLifecycle:
+        return AdminConfigLifecycleView(repository: _repository);
+      case AdminNavSection.discoveryAndRobots:
+        return AdminDiscoveryAndRobotsView(repository: _repository);
     }
   }
 }

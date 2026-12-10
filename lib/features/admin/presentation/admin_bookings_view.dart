@@ -88,6 +88,8 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
               final items = detail['items'] as List<dynamic>? ?? [];
               final totalPaise = (detail['totalPaise'] as num?) ?? 0;
               final totalRupees = (totalPaise / 100).toStringAsFixed(0);
+              final payments = detail['payments'] as List<dynamic>? ?? [];
+              final paymentStatus = payments.isNotEmpty ? (payments[0]['status']?.toString() ?? 'PENDING') : 'PENDING';
 
               return SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
@@ -103,7 +105,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                           children: [
                             Text('Booking $ref', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 2),
-                            Text('UUID: $bookingId', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 11)),
+                            Text('UUID: $bookingId', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                           ],
                         ),
                         FixKaroStatusBadge(label: status, color: status == 'COMPLETED' ? FixKaroDesignSystem.successGreen : Colors.amber),
@@ -125,7 +127,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                         children: [
                           Text('Name: ${customer['fullName'] ?? 'Customer'}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                           const SizedBox(height: 4),
-                          Text('Phone: ${customer['phone'] ?? 'Protected'}', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                          Text('Phone: ${customer['phone'] ?? 'Protected'}', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                           if (address.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text('Address: ${address['streetAddress'] ?? ''}, ${address['city'] ?? ''} - ${address['pincode'] ?? ''}', style: const TextStyle(fontSize: 12)),
@@ -139,7 +141,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                     const Text('Booked Services', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 8),
                     if (items.isEmpty)
-                      const Text('Standard Service Package', style: TextStyle(color: const Color(0xFF9CA3AF), fontSize: 13))
+                      const Text('Standard Service Package', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 13))
                     else
                       Column(
                         children: items.map((item) {
@@ -163,31 +165,222 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Total Booking Value:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        Text('₹$totalRupees', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: const Color(0xFFF4F4F5))),
+                        Text('₹$totalRupees', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFFF4F4F5))),
                       ],
                     ),
+                    const SizedBox(height: 12),
+
+                    // Unit Economics Breakdown (Phase 2.5)
+                    FutureBuilder<Map<String, dynamic>?>(
+                      future: _repository.fetchBookingEconomics(bookingId),
+                      builder: (context, econSnap) {
+                        if (econSnap.connectionState == ConnectionState.waiting) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Center(child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))),
+                          );
+                        }
+                        final econ = econSnap.data;
+                        if (econ == null) return const SizedBox.shrink();
+                        final workerPayout = econ['workerPayoutRupees']?.toString() ?? '0';
+                        final commission = econ['platformCommissionRupees']?.toString() ?? '0';
+                        final margin = econ['platformMarginRupees']?.toString() ?? '0';
+                        final discount = (econ['discountRupees'] as num?) ?? 0;
+                        final express = (econ['expressFeeRupees'] as num?) ?? 0;
+                        final refund = (econ['refundRupees'] as num?) ?? 0;
+
+                        return Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E293B),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFF334155)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.account_balance_wallet_outlined, size: 14, color: Color(0xFF38BDF8)),
+                                  const SizedBox(width: 6),
+                                  const Text('Unit Economics Breakdown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF38BDF8))),
+                                  const Spacer(),
+                                  Text('${econ["commissionRatePercent"] ?? 20}% Commission', style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('Worker Payout:', style: TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
+                                  Text('₹$workerPayout', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Color(0xFF4ADE80))),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('Platform Commission:', style: TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
+                                  Text('₹$commission', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Color(0xFF38BDF8))),
+                                ],
+                              ),
+                              if (express > 0) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Express Priority Fee:', style: TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
+                                    Text('+₹$express', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Color(0xFFFBBF24))),
+                                  ],
+                                ),
+                              ],
+                              if (discount > 0) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Coupon Discount (Absorbed):', style: TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
+                                    Text('-₹$discount', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Color(0xFFF87171))),
+                                  ],
+                                ),
+                              ],
+                              if (refund > 0) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Refunded to Customer:', style: TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
+                                    Text('-₹$refund', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Color(0xFFF87171))),
+                                  ],
+                                ),
+                              ],
+                              if (econ['platformFeeRupees'] != null) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Platform Fee:', style: TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
+                                    Text(
+                                      econ['platformFeeRupees'] == 'not recorded' ? 'not recorded' : '₹${econ['platformFeeRupees']}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12,
+                                        color: econ['platformFeeRupees'] == 'not recorded' ? const Color(0xFF94A3B8) : const Color(0xFF38BDF8),
+                                        fontStyle: econ['platformFeeRupees'] == 'not recorded' ? FontStyle.italic : FontStyle.normal,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              if (econ['cancellationFeeRupees'] != null) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Cancellation Fee Policy:', style: TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
+                                    Text(
+                                      econ['cancellationFeeRupees'] == 'not recorded' ? 'not recorded' : '₹${econ['cancellationFeeRupees']}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12,
+                                        color: econ['cancellationFeeRupees'] == 'not recorded' ? const Color(0xFF94A3B8) : const Color(0xFF38BDF8),
+                                        fontStyle: econ['cancellationFeeRupees'] == 'not recorded' ? FontStyle.italic : FontStyle.normal,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const Divider(height: 16, color: Color(0xFF334155)),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('Net Platform Margin:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.white)),
+                                  Text('₹$margin', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF38BDF8))),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+
                     const SizedBox(height: 20),
 
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    const Divider(height: 32),
+                    const Text(
+                      'Operational Overrides',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: FixKaroDesignSystem.brandGold,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        if (status != 'COMPLETED' && status != 'CANCELLED')
+                        if (status != 'COMPLETED' && status != 'CANCELLED') ...[
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: FixKaroDesignSystem.errorRose,
                               side: const BorderSide(color: FixKaroDesignSystem.errorRose),
                             ),
                             icon: const Icon(Icons.cancel_outlined, size: 16),
-                            label: const Text('Cancel / Refund Booking'),
+                            label: const Text('Cancel / Refund'),
                             onPressed: () {
                               Navigator.of(ctx).pop();
                               _handleAdminCancelBooking(bookingId, ref);
                             },
-                          )
-                        else
-                          const SizedBox.shrink(),
+                          ),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                            label: const Text('Reassign Worker'),
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              _handleAdminReassignWorker(bookingId, ref);
+                            },
+                          ),
+                        ],
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.currency_rupee_rounded, size: 16),
+                          label: const Text('Adjust Price'),
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _handleAdminAdjustPrice(bookingId, ref, totalPaise);
+                          },
+                        ),
+                        if (paymentStatus != 'CAPTURED')
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FixKaroDesignSystem.successGreen,
+                              side: const BorderSide(color: FixKaroDesignSystem.successGreen),
+                            ),
+                            icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
+                            label: const Text('Mark Paid'),
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              _handleAdminMarkPaid(bookingId, ref);
+                            },
+                          ),
+                        if (paymentStatus == 'CAPTURED')
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FixKaroDesignSystem.warningAmber,
+                              side: const BorderSide(color: FixKaroDesignSystem.warningAmber),
+                            ),
+                            icon: const Icon(Icons.money_off_rounded, size: 16),
+                            label: const Text('Mark Unpaid'),
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              _handleAdminMarkUnpaid(bookingId, ref);
+                            },
+                          ),
                         ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFD5B572),
+                            foregroundColor: const Color(0xFF08080A),
+                          ),
                           onPressed: () => Navigator.of(ctx).pop(),
                           child: const Text('Close'),
                         ),
@@ -388,6 +581,308 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
     }
   }
 
+
+
+  Future<void> _handleAdminReassignWorker(String bookingId, String bookingRef) async {
+    final workers = await _repository.fetchWorkers();
+    if (!mounted) return;
+    final verified = workers.where((w) => w['verificationStatus'] == 'VERIFIED').toList();
+
+    String? selectedWorkerId;
+    final reasonController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Reassign Booking $bookingRef'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Select a new verified partner to reassign to this booking:', style: TextStyle(fontSize: 13)),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedWorkerId,
+                  hint: const Text('Select verified professional'),
+                  items: verified.map((w) => DropdownMenuItem<String>(
+                    value: w['id']?.toString(),
+                    child: Text('${w['fullName'] ?? 'Partner'} (${w['primarySkill'] ?? 'General'})'),
+                  )).toList(),
+                  onChanged: (val) => setDialogState(() => selectedWorkerId = val),
+                  decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: reasonController,
+                  decoration: const InputDecoration(
+                    labelText: 'Mandatory Audit Reason *',
+                    hintText: 'e.g. Prior worker reported emergency delay',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  maxLines: 2,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                if (selectedWorkerId == null || reasonController.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Both worker selection and reason are required.')),
+                  );
+                  return;
+                }
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Confirm Reassign'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true || !mounted || selectedWorkerId == null) return;
+
+    final success = await _repository.overrideBooking(bookingId, {
+      'action': 'REASSIGN_WORKER',
+      'reason': reasonController.text.trim(),
+      'payload': {'workerId': selectedWorkerId}
+    });
+
+    if (!mounted) return;
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Booking $bookingRef successfully reassigned.'), backgroundColor: FixKaroDesignSystem.successGreen),
+      );
+      _loadBookings();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to reassign booking.'), backgroundColor: FixKaroDesignSystem.errorRose),
+      );
+    }
+  }
+
+  Future<void> _handleAdminAdjustPrice(String bookingId, String bookingRef, num currentPricePaise) async {
+    final priceController = TextEditingController(text: (currentPricePaise / 100).toStringAsFixed(0));
+    final reasonController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Adjust Price for $bookingRef'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Enter new authoritative total amount (₹):', style: TextStyle(fontSize: 13)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: priceController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'New Total Amount (₹) *',
+                  prefixText: '₹ ',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: reasonController,
+                decoration: const InputDecoration(
+                  labelText: 'Mandatory Audit Reason *',
+                  hintText: 'e.g. Part discount applied by founder authorization',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              final rupees = num.tryParse(priceController.text.trim());
+              if (rupees == null || rupees < 0 || reasonController.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('A valid non-negative price and reason are required.')),
+                );
+                return;
+              }
+              Navigator.of(ctx).pop(true);
+            },
+            child: const Text('Save Adjustment'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    final rupees = num.tryParse(priceController.text.trim()) ?? 0;
+    final newTotalPaise = (rupees * 100).round();
+
+    final success = await _repository.overrideBooking(bookingId, {
+      'action': 'ADJUST_PRICE',
+      'reason': reasonController.text.trim(),
+      'payload': {'newTotalPaise': newTotalPaise}
+    });
+
+    if (!mounted) return;
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Price adjusted to ₹${rupees.toStringAsFixed(2)} for booking $bookingRef.'), backgroundColor: FixKaroDesignSystem.successGreen),
+      );
+      _loadBookings();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to adjust price. Above-limit adjustments route to Tasks & Approvals.'), backgroundColor: FixKaroDesignSystem.warningAmber),
+      );
+    }
+  }
+
+  Future<void> _handleAdminMarkPaid(String bookingId, String bookingRef) async {
+    final reasonController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Mark Booking $bookingRef as Paid'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Confirm transition of booking payment status to CAPTURED / PAID.', style: TextStyle(fontSize: 13)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: reasonController,
+                decoration: const InputDecoration(
+                  labelText: 'Mandatory Audit Reason *',
+                  hintText: 'e.g. Offline bank transfer receipt verified by Finance',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.successGreen, foregroundColor: Colors.white),
+            onPressed: () {
+              if (reasonController.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Reason is required to mark as paid.')),
+                );
+                return;
+              }
+              Navigator.of(ctx).pop(true);
+            },
+            child: const Text('Confirm Paid'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final success = await _repository.overrideBooking(bookingId, {
+      'action': 'MARK_PAID',
+      'reason': reasonController.text.trim(),
+    });
+
+    if (!mounted) return;
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Booking $bookingRef marked as paid.'), backgroundColor: FixKaroDesignSystem.successGreen),
+      );
+      _loadBookings();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to mark booking as paid. It may already be captured.'), backgroundColor: FixKaroDesignSystem.errorRose),
+      );
+    }
+  }
+
+  Future<void> _handleAdminMarkUnpaid(String bookingId, String bookingRef) async {
+    final reasonController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Mark Booking $bookingRef as Unpaid'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Confirm transition of booking payment status to FAILED / UNPAID.', style: TextStyle(fontSize: 13)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: reasonController,
+                decoration: const InputDecoration(
+                  labelText: 'Mandatory Audit Reason *',
+                  hintText: 'e.g. Payment chargeback received or cheque bounced',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose, foregroundColor: Colors.white),
+            onPressed: () {
+              if (reasonController.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Reason is required to mark as unpaid.')),
+                );
+                return;
+              }
+              Navigator.of(ctx).pop(true);
+            },
+            child: const Text('Confirm Unpaid'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final success = await _repository.overrideBooking(bookingId, {
+      'action': 'MARK_UNPAID',
+      'reason': reasonController.text.trim(),
+    });
+
+    if (!mounted) return;
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Booking $bookingRef marked as unpaid.'), backgroundColor: FixKaroDesignSystem.warningAmber),
+      );
+      _loadBookings();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to mark booking as unpaid.'), backgroundColor: FixKaroDesignSystem.errorRose),
+      );
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final query = _searchQuery.trim().toLowerCase();
@@ -582,7 +1077,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                                             ],
                                           ),
                                           const SizedBox(height: 6),
-                                          Text('Booking UUID: $id', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                          Text('Booking UUID: $id', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                                           const SizedBox(height: 4),
                                           Wrap(
                                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -592,11 +1087,11 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                                               Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
-                                                  const Icon(Icons.access_time_rounded, size: 14, color: const Color(0xFF9CA3AF)),
+                                                  const Icon(Icons.access_time_rounded, size: 14, color: Color(0xFF9CA3AF)),
                                                   const SizedBox(width: 4),
                                                   Text(
                                                     b['scheduledStartTime']?.toString() ?? 'Standard Doorstep Slot',
-                                                    style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12),
+                                                    style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
                                                   ),
                                                 ],
                                               ),

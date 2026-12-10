@@ -149,7 +149,7 @@ class _AdminIncidentResponseViewState extends State<AdminIncidentResponseView> {
                                     Expanded(child: Text(inc['title']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
                                     Chip(
                                       label: Text(status, style: TextStyle(color: _statusColor(status), fontWeight: FontWeight.bold, fontSize: 11)),
-                                      backgroundColor: _statusColor(status).withOpacity(0.15),
+                                      backgroundColor: _statusColor(status).withValues(alpha: 0.15),
                                     ),
                                   ]),
                                   const SizedBox(height: 6),
@@ -187,7 +187,7 @@ class _AdminIncidentResponseViewState extends State<AdminIncidentResponseView> {
               TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Incident Title *')),
               TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Description / Symptom Details')),
               DropdownButtonFormField<String>(
-                value: severity,
+                initialValue: severity,
                 decoration: const InputDecoration(labelText: 'Severity Level *'),
                 items: _severities.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
                 onChanged: (v) => setSt(() => severity = v!),
@@ -298,7 +298,7 @@ class _IncidentDetailSheet extends StatelessWidget {
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 4, children: ['OPEN', 'INVESTIGATING', 'MITIGATED', 'RESOLVED', 'CLOSED'].map((st) => ActionChip(
             label: Text(st),
-            backgroundColor: st == status ? statusColor(st).withOpacity(0.2) : null,
+            backgroundColor: st == status ? statusColor(st).withValues(alpha: 0.2) : null,
             side: BorderSide(color: st == status ? statusColor(st) : Colors.grey.shade300),
             onPressed: st == status ? null : () async {
               final ok = await repo.updateIncidentStatus(_id, status: st);

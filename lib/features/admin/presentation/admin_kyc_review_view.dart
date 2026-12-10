@@ -88,7 +88,7 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
 
                 Text('Document Number: $docNumber', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                 const SizedBox(height: 4),
-                Text('Partner UUID: $workerId', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                Text('Partner UUID: $workerId', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                 const SizedBox(height: 16),
 
                 // Visual Document Inspection Lightbox Canvas
@@ -398,7 +398,7 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
                                           ),
                                           const SizedBox(height: 6),
                                           Text('Document: $docNumber', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                                          Text('Partner ID: $workerId', style: const TextStyle(color: const Color(0xFF9CA3AF), fontSize: 12)),
+                                          Text('Partner ID: $workerId', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                                           const SizedBox(height: 4),
                                           const Text('Tap to inspect document file', style: TextStyle(color: Color(0xFF2563EB), fontSize: 11, fontWeight: FontWeight.bold)),
                                           if (reason != null && reason.isNotEmpty) ...[

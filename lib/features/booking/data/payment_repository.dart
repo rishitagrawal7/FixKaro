@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/services/analytics_service.dart';
 import '../../profile/data/profile_repository.dart';
 import '../domain/payment_model.dart';
 import 'booking_repository.dart';
@@ -24,6 +25,24 @@ class PaymentRepository {
   PaymentRepository._internal();
 
   static final PaymentRepository instance = PaymentRepository._internal();
+
+  @visibleForTesting
+  static String resolveRazorpayKeyId({
+    String? serverKeyId,
+    String? environmentKeyId,
+    required bool isReleaseMode,
+  }) {
+    final serverId = serverKeyId?.trim();
+    if (serverId != null && serverId.isNotEmpty) return serverId;
+
+    final environmentId = environmentKeyId?.trim();
+    if (environmentId != null && environmentId.isNotEmpty) return environmentId;
+
+    if (isReleaseMode) {
+      throw StateError('Razorpay key ID is not configured for this release.');
+    }
+    return 'rzp_test_placeholder';
+  }
 
   final List<PaymentTransaction> _transactions = [];
   Razorpay? _razorpay;
@@ -134,6 +153,11 @@ class PaymentRepository {
     _transactions.add(tx);
 
     if (tx.bookingId.isNotEmpty) {
+      if (isSuccess) {
+        AnalyticsService.instance.logPaymentSuccess(tx.bookingId);
+      } else {
+        AnalyticsService.instance.logPaymentFailed(tx.bookingId);
+      }
       BookingRepository.instance.updatePaymentStatus(
         tx.bookingId,
         paymentStatus: isSuccess ? 'Paid Online' : 'Payment Failed',
@@ -182,6 +206,7 @@ class PaymentRepository {
         failureReason: 'Transaction declined by bank or user cancelled gateway prompt.',
       );
       _transactions.add(failedTx);
+      AnalyticsService.instance.logPaymentFailed(bookingId);
       return PaymentResult(
         isSuccess: false,
         transaction: failedTx,
@@ -199,6 +224,7 @@ class PaymentRepository {
         createdAt: DateTime.now(),
       );
       _transactions.add(successTx);
+      AnalyticsService.instance.logPaymentSuccess(bookingId);
 
       return PaymentResult(
         isSuccess: true,
@@ -211,8 +237,11 @@ class PaymentRepository {
     try {
       final orderRes = await BookingRepository.instance.createPaymentOrder(bookingId);
       final gatewayOrderId = orderRes?['gatewayOrderId'] as String?;
-      final keyId = orderRes?['keyId'] as String? ??
-          const String.fromEnvironment('RAZORPAY_KEY_ID', defaultValue: 'rzp_test_placeholder');
+      final keyId = resolveRazorpayKeyId(
+        serverKeyId: orderRes?['keyId'] as String?,
+        environmentKeyId: const String.fromEnvironment('RAZORPAY_KEY_ID'),
+        isReleaseMode: kReleaseMode,
+      );
       final amountPaise = orderRes?['amountPaise'] as num? ?? (amount * 100).round();
 
       if (gatewayOrderId == null || gatewayOrderId.isEmpty) {
@@ -230,6 +259,7 @@ class PaymentRepository {
             gatewayPaymentId: 'test_pay_$txId',
           );
           _transactions.add(testTx);
+          AnalyticsService.instance.logPaymentSuccess(bookingId);
           return PaymentResult(
             isSuccess: true,
             transaction: testTx,
@@ -247,6 +277,7 @@ class PaymentRepository {
           failureReason: 'Failed to create Razorpay order on backend.',
         );
         _transactions.add(failedTx);
+        AnalyticsService.instance.logPaymentFailed(bookingId);
         return PaymentResult(
           isSuccess: false,
           transaction: failedTx,
@@ -294,6 +325,7 @@ class PaymentRepository {
         failureReason: e.toString(),
       );
       _transactions.add(failedTx);
+      AnalyticsService.instance.logPaymentFailed(bookingId);
       return PaymentResult(
         isSuccess: false,
         transaction: failedTx,

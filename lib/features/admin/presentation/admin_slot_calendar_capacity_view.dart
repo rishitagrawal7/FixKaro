@@ -256,7 +256,7 @@ class _AdminSlotCalendarCapacityViewState extends State<AdminSlotCalendarCapacit
                                 trailing: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                   decoration: BoxDecoration(
-                                    color: isFull ? Colors.red.withOpacity(0.2) : Colors.green.withOpacity(0.2),
+                                    color: isFull ? Colors.red.withValues(alpha: 0.2) : Colors.green.withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(

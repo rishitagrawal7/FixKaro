@@ -58,7 +58,7 @@ class _AdminPlatformRulesStudioViewState extends State<AdminPlatformRulesStudioV
                       const SizedBox(height: 8),
                       DropdownButtonFormField<String>(
                         dropdownColor: const Color(0xFF1E293B),
-                        value: category,
+                        initialValue: category,
                         style: const TextStyle(color: Colors.white),
                         decoration: const InputDecoration(labelText: 'Rule Category', labelStyle: TextStyle(color: Colors.white70)),
                         items: const [
@@ -261,7 +261,7 @@ class _AdminPlatformRulesStudioViewState extends State<AdminPlatformRulesStudioV
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _rules.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (ctx, i) {
                       final r = _rules[i];
                       return Container(

@@ -177,8 +177,8 @@ class _AdminFinancialSettlementViewState extends State<AdminFinancialSettlementV
                                       style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                                     ),
                                     backgroundColor: cycle['status'] == 'APPROVED' || cycle['status'] == 'PAID'
-                                        ? Colors.green.withOpacity(0.4)
-                                        : Colors.amber.withOpacity(0.4),
+                                        ? Colors.green.withValues(alpha: 0.4)
+                                        : Colors.amber.withValues(alpha: 0.4),
                                   ),
                                   if (isPending) ...[
                                     const SizedBox(width: 8),

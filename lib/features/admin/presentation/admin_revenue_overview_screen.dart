@@ -37,7 +37,7 @@ class _AdminRevenueOverviewScreenState extends State<AdminRevenueOverviewScreen>
 
   Future<Map<String, dynamic>?> _fetchAnalytics() async {
     try {
-      final uri = Uri.parse('http://localhost:3000/api/v1/admin/analytics/revenue?period=${_period}');
+      final uri = Uri.parse('http://localhost:3000/api/v1/admin/analytics/revenue?period=$_period');
       final response = await http.get(uri, headers: {'Content-Type':'application/json'});
       if (response.statusCode == 200) {
         final body = jsonDecode(response.body) as Map<String, dynamic>;
