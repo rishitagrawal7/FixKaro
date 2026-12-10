@@ -49,6 +49,36 @@ BEGIN
       DELETE FROM customer_favorites WHERE service_id = ANY(drop_ids);
     END IF;
 
+    -- Columns that hold service ids without a foreign key: repoint them too, so nothing is left
+    -- pointing at a deleted service (arrays keep each id once)
+    IF to_regclass('public.commission_rules') IS NOT NULL THEN
+      UPDATE commission_rules SET service_id = keep_id WHERE service_id = ANY(drop_ids);
+    END IF;
+    IF to_regclass('public.worker_certificates') IS NOT NULL THEN
+      UPDATE worker_certificates SET service_id = keep_id::text WHERE service_id = ANY(drop_ids::text[]);
+    END IF;
+    IF to_regclass('public.coupons') IS NOT NULL THEN
+      UPDATE coupons
+      SET service_ids = ARRAY(
+        SELECT DISTINCT CASE WHEN s = ANY(drop_ids::text[]) THEN keep_id::text ELSE s END FROM unnest(service_ids) s
+      )
+      WHERE service_ids && drop_ids::text[];
+    END IF;
+    IF to_regclass('public.worker_profiles') IS NOT NULL THEN
+      UPDATE worker_profiles
+      SET selected_services = ARRAY(
+        SELECT DISTINCT CASE WHEN s = ANY(drop_ids::text[]) THEN keep_id::text ELSE s END FROM unnest(selected_services) s
+      )
+      WHERE selected_services && drop_ids::text[];
+    END IF;
+    IF to_regclass('public.amc_service_plans') IS NOT NULL THEN
+      UPDATE amc_service_plans
+      SET eligible_services = ARRAY(
+        SELECT DISTINCT CASE WHEN s = ANY(drop_ids::text[]) THEN keep_id::text ELSE s END FROM unnest(eligible_services) s
+      )
+      WHERE eligible_services && drop_ids::text[];
+    END IF;
+
     -- Remove duplicate service rows
     DELETE FROM services WHERE id = ANY(drop_ids);
   END LOOP;
