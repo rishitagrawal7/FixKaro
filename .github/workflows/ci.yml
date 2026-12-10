@@ -65,3 +65,21 @@ jobs:
         run: npm run typecheck
       - name: Run full backend test suite
         run: npx vitest run --fileParallelism=false
+
+  secrets:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks version
+      - name: Scan every commit not yet on main
+        run: |
+          git fetch --no-tags origin main
+          # On main itself, scan the newest commit; elsewhere, everything this branch adds over main
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then RANGE="HEAD~1..HEAD"; else RANGE="origin/main..HEAD"; fi
+          ./gitleaks git --redact --no-banner --verbose --log-opts="${RANGE}" .

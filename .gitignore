@@ -106,3 +106,17 @@ backend/exports/
 
 # Firebase client config per app flavor (keys stay out of the public repo)
 android/app/src/*/google-services.json
+
+# Signing material and per-app Firebase config, anywhere in the tree
+*.jks
+*.keystore
+*.p12
+key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+local.properties
+# Environment files; templates are kept
+.env
+.env.*
+!.env.example
+!**/.env.example
