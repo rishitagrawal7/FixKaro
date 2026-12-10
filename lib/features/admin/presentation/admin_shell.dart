@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/config/admin_feature_flags.dart';
 import '../../../core/design_system/admin_editorial_theme.dart';
 import 'admin_login_view.dart';
+import 'admin_coupons_view.dart';
 import 'admin_notification_bell_dialog.dart';
 import 'admin_b15_ops_views.dart';
 import 'admin_b17_ops_views.dart';
@@ -75,6 +76,7 @@ import 'admin_marketplace_capacity_simulation_view.dart';
 import 'admin_executive_kpi_command_view.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_logo.dart';
+import '../data/admin_base_repository.dart';
 import '../data/admin_repository.dart';
 
 import 'admin_tasks_approvals_view.dart';
@@ -367,6 +369,9 @@ class _AdminShellState extends State<AdminShell> {
   void initState() {
     super.initState();
     _repository.adminContextNotifier.addListener(_onAdminCtxChanged);
+    AdminBaseRepository.onSessionExpired = () {
+      if (mounted) _repository.logout();
+    };
     _checkFragment();
     if (kIsWeb) {
       _routeCheckTimer = Timer.periodic(
@@ -1203,6 +1208,7 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.customerLifecycleAutomation:
       case AdminNavSection.customerCrm:
       case AdminNavSection.customerWalletLedger:
+      case AdminNavSection.attendance:
       case AdminNavSection.workerRecruitment:
       case AdminNavSection.workerTraining:
       case AdminNavSection.workerIncentives:
@@ -1764,9 +1770,9 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.issuesEscalations:
         return const AdminIssuesEscalationsView();
       case AdminNavSection.cashCollection:
-        return const AdminMoneyHubView(initialTab: 4);
+        return const AdminMoneyHubView(key: ValueKey('money_hub_4'), initialTab: 4);
       case AdminNavSection.coupons:
-        return const AdminMoneyHubView(initialTab: 7);
+        return const AdminCouponsView();
       case AdminNavSection.reviews:
         return const AdminReviewModerationView();
       case AdminNavSection.notifications:
@@ -1810,9 +1816,9 @@ class _AdminShellState extends State<AdminShell> {
       case AdminNavSection.dispatch:
         return const AdminLiveDispatchBoardView();
       case AdminNavSection.payments:
-        return const AdminMoneyHubView(initialTab: 1);
+        return const AdminMoneyHubView(key: ValueKey('money_hub_1'), initialTab: 1);
       case AdminNavSection.payouts:
-        return const AdminMoneyHubView(initialTab: 3);
+        return const AdminMoneyHubView(key: ValueKey('money_hub_3'), initialTab: 3);
       case AdminNavSection.customers:
         return const AdminCustomersHubView();
       case AdminNavSection.disputes:

@@ -1,4 +1,5 @@
 export const EXPECTED_LOCAL_DEV_DB = 'fixkaro_test_b';
+export const ALLOWED_LOCAL_DEV_DBS = ['fixkaro_test_b', 'fixkaro_test_admin'];
 
 export interface SafeDevEnvOptions {
   allowedDbNames?: string[];
@@ -35,9 +36,8 @@ export function assertSafeLocalDevEnvironment(options?: SafeDevEnvOptions): {
   }
 
   const isCi = (process.env.CI ?? '').trim().toLowerCase() === 'true';
-  const defaultAllowed = isCi
-    ? [EXPECTED_LOCAL_DEV_DB, 'fixkaro_ci']
-    : [EXPECTED_LOCAL_DEV_DB];
+  // fixkaro_ci only inside CI; locally only the named test databases
+  const defaultAllowed = isCi ? [...ALLOWED_LOCAL_DEV_DBS, 'fixkaro_ci'] : ALLOWED_LOCAL_DEV_DBS;
   const allowed = (options?.allowedDbNames ?? defaultAllowed).map((d) =>
     d.toLowerCase()
   );

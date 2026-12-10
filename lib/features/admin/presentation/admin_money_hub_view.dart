@@ -710,7 +710,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     final failedCount = _refunds.where((r) => r['status'] == 'FAILED').length;
     final filtered = _refundStatusFilter == 'ALL'
         ? _refunds
-        : _refunds.where((r) => r['status'] == _refundStatusFilter).toList();
+        : _refunds.where((r) => _refundStatusFilter == 'PENDING_APPROVAL'
+            ? (r['status'] == 'PENDING_APPROVAL' || r['status'] == 'PENDING')
+            : r['status'] == _refundStatusFilter).toList();
 
     return Column(
       children: [
@@ -796,7 +798,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                     final r = filtered[i];
                     final status = r['status'] ?? 'PENDING';
                     final amt = _formatPaise(r['amountPaise']);
-                    final isPending = status == 'PENDING_APPROVAL';
+                    final isPending = status == 'PENDING_APPROVAL' || status == 'PENDING';
                     final isFailed = status == 'FAILED';
 
                     return Card(
@@ -1061,8 +1063,30 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                   children: [
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cash deposit confirmed and settled')));
+                      onPressed: () async {
+                        final wid = (w['workerId'] ?? w['id'])?.toString();
+                        final amtPaise = ((w['balancePaise'] ?? w['cashInHandPaise']) as num?)?.toInt() ?? 0;
+                        if (wid != null && wid.isNotEmpty && amtPaise > 0) {
+                          try {
+                            await AdminRepository.instance.settleCashCollection({
+                              'workerId': wid,
+                              'amountPaise': amtPaise,
+                              'method': 'UPI',
+                              'note': 'Settled via Money Hub',
+                              'idempotencyKey': 'mh_settle_${wid}_${DateTime.now().millisecondsSinceEpoch}',
+                              'reason': 'Money Hub cash settlement',
+                            });
+                            _loadAll();
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Settlement failed: $e')));
+                            }
+                            return;
+                          }
+                        }
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cash deposit confirmed and settled')));
+                        }
                       },
                       child: const Text('Settle', style: TextStyle(color: Colors.white)),
                     ),

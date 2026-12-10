@@ -197,6 +197,9 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       let timelines: any[] = [];
       let notes: any[] = [];
       let adjustments: any[] = [];
+      let jobProofs: any[] = [];
+      let auditLogs: any[] = [];
+      let assignedWorker: any = null;
 
       try {
         timelines = await (prisma as any).bookingTimeline.findMany({
@@ -225,6 +228,30 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         adjustments = memoryAdjustments.get(id) || [];
       }
 
+      try {
+        jobProofs = await (prisma as any).workerJobProof.findMany({
+          where: { bookingId: id },
+          orderBy: { createdAt: 'desc' },
+        });
+      } catch {}
+
+      try {
+        auditLogs = await prisma.auditLog.findMany({
+          where: { entityId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        });
+      } catch {}
+
+      if (booking.workerId) {
+        try {
+          assignedWorker = await prisma.workerProfile.findUnique({
+            where: { id: booking.workerId },
+            select: { id: true, fullName: true, tier: true, ratingAvg: true, isOnline: true },
+          });
+        } catch {}
+      }
+
       const totalPaise = Number(booking.totalPaise);
       const subtotalPaise = Number(booking.subtotalPaise);
       const discountPaise = Number(booking.discountPaise);
@@ -234,6 +261,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         success: true,
         data: {
           ...booking,
+          assignedWorker,
           moneyBreakdown: {
             subtotalPaise,
             subtotalRupees: subtotalPaise / 100,
@@ -247,6 +275,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           timelineEntries: timelines,
           internalNotes: notes,
           priceAdjustments: adjustments,
+          jobProofs,
+          auditLogs,
           sla: calculateSla(booking),
         },
       });
@@ -1202,7 +1232,74 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         return true;
       });
 
-      return reply.send({ success: true, data: eligible });
+      const bookingPincode = booking?.address?.pincode ? String(booking.address.pincode) : null;
+      const workerIds = eligible.map((w: any) => w.id);
+      const workerUserIds = eligible.map((w: any) => w.userId).filter(Boolean);
+
+      const activeCounts = new Map<string, number>();
+      if (workerIds.length > 0) {
+        try {
+          const activeJobs = await prisma.booking.findMany({
+            where: {
+              workerId: { in: workerIds },
+              status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as any },
+            },
+            select: { workerId: true },
+          });
+          for (const j of activeJobs) {
+            if (j.workerId) activeCounts.set(j.workerId, (activeCounts.get(j.workerId) || 0) + 1);
+          }
+        } catch {}
+      }
+
+      const areaWorkerIds = new Set<string>();
+      if (bookingPincode && workerUserIds.length > 0) {
+        try {
+          const areas = await (prisma as any).workerServiceAreaRecord.findMany({
+            where: {
+              workerId: { in: workerUserIds },
+              pincode: bookingPincode,
+              isActive: true,
+            },
+            select: { workerId: true },
+          });
+          for (const a of areas) areaWorkerIds.add(a.workerId);
+        } catch {}
+      }
+
+      const ranked = eligible
+        .map((w: any) => {
+          const activeJobCount = activeCounts.get(w.id) || 0;
+          const maxJobs = Number(w.maxConcurrentJobs || 1);
+          const pincodeMatch = Boolean(
+            (bookingPincode && areaWorkerIds.has(w.userId)) ||
+              (bookingPincode && w.pincode === bookingPincode)
+          );
+          const rating = Number(w.ratingAvg || 0);
+          const rankScore = Math.round(
+            (w.isOnline ? 25 : 0) +
+              (pincodeMatch ? 40 : 0) +
+              rating * 5 -
+              activeJobCount * 15
+          );
+          const tags: string[] = [
+            w.isOnline ? 'Online' : 'Offline',
+            ...(pincodeMatch ? ['Same pincode'] : []),
+            `${activeJobCount}/${maxJobs} active`,
+            ...(rating > 0 ? [`${rating.toFixed(1)}★`] : []),
+          ];
+          return {
+            ...w,
+            rankScore,
+            activeJobCount,
+            atCapacity: activeJobCount >= maxJobs,
+            pincodeMatch,
+            reasonLabel: tags.join(' · '),
+          };
+        })
+        .sort((a: any, b: any) => b.rankScore - a.rankScore);
+
+      return reply.send({ success: true, data: ranked });
     } catch (err: any) {
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }

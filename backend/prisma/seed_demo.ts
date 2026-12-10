@@ -65,7 +65,7 @@ const DEMO_CUSTOMERS = [
 ];
 
 function assertSafeLocalDb() {
-  assertSafeLocalDevEnvironment({ allowedDbNames: ['fixkaro_test_b'] });
+  assertSafeLocalDevEnvironment({ allowedDbNames: ['fixkaro_test_b', 'fixkaro_test_admin'] });
 }
 
 async function main() {

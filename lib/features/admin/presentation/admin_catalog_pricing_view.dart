@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_catalog_repository.dart';
+import '../data/admin_repository.dart';
 
 class AdminCatalogPricingView extends StatefulWidget {
   const AdminCatalogPricingView({super.key});
@@ -61,6 +62,46 @@ class _AdminCatalogPricingViewState extends State<AdminCatalogPricingView> with 
         });
       }
     }
+  }
+
+  Future<void> _showPriceHistoryDialog(Map<String, dynamic> service) async {
+    final serviceId = service['id']?.toString() ?? '';
+    showDialog(
+      context: context,
+      builder: (ctx) => FutureBuilder<List<Map<String, dynamic>>>(
+        future: AdminRepository.instance.fetchServicePriceHistory(serviceId),
+        builder: (ctx, snap) => AlertDialog(
+          title: Text('Price History — ${service['title'] ?? 'Service'}'),
+          content: SizedBox(
+            width: 480,
+            height: 300,
+            child: snap.connectionState == ConnectionState.waiting
+                ? const Center(child: CircularProgressIndicator())
+                : snap.hasError
+                    ? Center(child: Text('Failed to load price history: ${snap.error}'))
+                    : (snap.data ?? []).isEmpty
+                        ? const Center(child: Text('No price changes recorded yet.'))
+                        : ListView.separated(
+                            itemCount: snap.data!.length,
+                            separatorBuilder: (_, _) => const Divider(height: 1),
+                            itemBuilder: (_, i) {
+                              final h = snap.data![i];
+                              final oldR = ((h['oldPricePaise'] as num?) ?? 0) / 100;
+                              final newR = ((h['newPricePaise'] as num?) ?? 0) / 100;
+                              return ListTile(
+                                dense: true,
+                                title: Text('Rs ${oldR.toStringAsFixed(0)} → Rs ${newR.toStringAsFixed(0)}'),
+                                subtitle: Text('${h['reason'] ?? 'Updated'} • ${h['createdAt'] ?? ''}'),
+                              );
+                            },
+                          ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          ],
+        ),
+      ),
+    );
   }
 
   void _showQuoteDialog() {
@@ -217,20 +258,31 @@ class _AdminCatalogPricingViewState extends State<AdminCatalogPricingView> with 
                                   'Base: Rs $bp  |  GST: $tax%  |  Duration: ${item['durationMinutes'] ?? 60}m',
                                   style: const TextStyle(color: Colors.white60),
                                 ),
-                                trailing: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: (item['isActive'] == true) ? Colors.green.withAlpha(51) : Colors.red.withAlpha(51),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    (item['isActive'] == true) ? 'ACTIVE' : 'INACTIVE',
-                                    style: TextStyle(
-                                      color: (item['isActive'] == true) ? Colors.green : Colors.red,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11,
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Price History',
+                                      icon: const Icon(Icons.history, color: Color(0xFF38BDF8), size: 20),
+                                      onPressed: () => _showPriceHistoryDialog(item),
                                     ),
-                                  ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: (item['isActive'] == true) ? Colors.green.withAlpha(51) : Colors.red.withAlpha(51),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        (item['isActive'] == true) ? 'ACTIVE' : 'INACTIVE',
+                                        style: TextStyle(
+                                          color: (item['isActive'] == true) ? Colors.green : Colors.red,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               );
                             },

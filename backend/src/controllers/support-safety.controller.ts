@@ -156,7 +156,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
 
     const schema = z.object({
       assignedTo: z.string().min(1, 'Assigned agent identifier is required'),
-      assignedToName: z.string().optional(),
+      assignedToName: z.string().nullish(),
       reason: z.string().min(5, 'Mandatory reason required for ticket assignment'),
     });
 

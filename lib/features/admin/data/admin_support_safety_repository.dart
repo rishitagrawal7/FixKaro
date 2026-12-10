@@ -25,7 +25,7 @@ class AdminSupportSafetyRepository extends AdminBaseRepository {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/support-safety/tickets/$id/assign';
       final res = await apiClient.post(url, body: {
         'assignedTo': assignedTo,
-        'assignedToName': assignedToName,
+        if (assignedToName != null) 'assignedToName': assignedToName,
         'reason': reason,
       });
       return unwrapItem(res);

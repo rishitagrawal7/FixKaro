@@ -212,7 +212,11 @@ class _AdminCouponsViewState extends State<AdminCouponsView> {
                         await _repository.createAdminCoupon({
                           'code': codeCtrl.text.trim().toUpperCase(),
                           'title': titleCtrl.text.trim().isEmpty ? codeCtrl.text.trim().toUpperCase() : titleCtrl.text.trim(),
-                          'description': descCtrl.text.trim(),
+                          'description': descCtrl.text.trim().isEmpty
+                              ? (titleCtrl.text.trim().isEmpty
+                                  ? codeCtrl.text.trim().toUpperCase()
+                                  : titleCtrl.text.trim())
+                              : descCtrl.text.trim(),
                           'type': type,
                           'valuePaise': val,
                           'minOrderPaise': minO,
