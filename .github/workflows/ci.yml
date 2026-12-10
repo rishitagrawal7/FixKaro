@@ -82,4 +82,9 @@ jobs:
           git fetch --no-tags origin main
           # On main itself, scan the newest commit; elsewhere, everything this branch adds over main
           if [ "${GITHUB_REF_NAME}" = "main" ]; then RANGE="HEAD~1..HEAD"; else RANGE="origin/main..HEAD"; fi
-          ./gitleaks git --redact --no-banner --verbose --log-opts="${RANGE}" .
+          ./gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path gitleaks.json --log-opts="${RANGE}" .
+          # One annotation per finding (file, line, rule, commit), never the secret itself
+          jq -r '.[] | "::error file=\(.File),line=\(.StartLine),title=gitleaks \(.RuleID)::\(.RuleID) in commit \(.Commit[0:7])"' gitleaks.json
+          COUNT=$(jq length gitleaks.json)
+          echo "gitleaks findings: ${COUNT}"
+          [ "${COUNT}" -eq 0 ]
