@@ -493,9 +493,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/kyc/review-queue$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -529,9 +531,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/workers',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -603,9 +607,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/bookings$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -688,9 +694,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/payments?page=$page',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -721,9 +729,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/payouts',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -772,9 +782,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/disputes',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -830,9 +842,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/incidents$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -1231,9 +1245,11 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/categories',
       );
       if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (_) {
@@ -1556,9 +1572,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/audit-logs',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -1587,9 +1605,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/inventory/parts',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -1658,9 +1678,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/attendance',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -1674,9 +1696,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/attendance/shifts',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -1691,9 +1715,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/warranty-claims',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -1730,9 +1756,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/service-cities',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -1881,9 +1909,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/announcements$queryStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -1970,9 +2000,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/exports/history',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2035,9 +2067,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/support/tickets$queryStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2145,9 +2179,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/loyalty/ledger',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2183,9 +2219,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/risk/queue',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2199,9 +2237,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/kyc/expiring-queue',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2216,9 +2256,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/automation/rules',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2272,9 +2314,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/automation/logs',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2339,9 +2383,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/suppliers',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2380,9 +2426,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/suppliers/purchase-orders',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2482,9 +2530,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/approvals/requests',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2631,9 +2681,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/feature-flags',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2695,9 +2747,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/experiments',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2762,9 +2816,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/sla/policies',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -2975,9 +3031,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/integrations',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3019,9 +3077,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/integrations/failures',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3048,9 +3108,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/integrations/events',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3065,9 +3127,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/api-events',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3081,9 +3145,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/webhooks',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3127,9 +3193,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/webhooks/deliveries',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3157,9 +3225,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/campaigns',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3246,9 +3316,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/compensation/policies',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3352,9 +3424,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/documents$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3418,9 +3492,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/documents/access-logs',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3449,9 +3525,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/ops-command/alerts',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3541,9 +3619,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/b2b/accounts',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3654,9 +3734,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/dr/history',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3684,9 +3766,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/memberships/plans',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3741,9 +3825,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/memberships/subscribers',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3787,9 +3873,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/recruitment/candidates',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3859,9 +3947,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/training/courses',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3900,9 +3990,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/training/enrollments',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3932,9 +4024,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/training/certifications',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -3965,9 +4059,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/procurement/requests',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4076,9 +4172,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/incentives/programs',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4122,9 +4220,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/incentives/worker-progress$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4160,9 +4260,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/partners?$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4226,9 +4328,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/import/jobs',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4285,9 +4389,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/changes?$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4367,9 +4473,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/knowledge/articles?$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4415,9 +4523,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/branches?$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4607,9 +4717,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/branches/city-comparison?$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4629,9 +4741,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/branches/alerts?$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4667,9 +4781,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/recovery/queue?$query',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4767,9 +4883,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/recovery/playbooks',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4822,9 +4940,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/gift-cards$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4873,9 +4993,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/reviews/moderation-queue$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -4925,9 +5047,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/waitlist$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5003,9 +5127,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/dispatch/recommendations$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5055,9 +5181,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/safety/sos-incidents$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5132,9 +5260,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/communication/messages$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5173,9 +5303,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/communication/providers',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5203,9 +5335,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/financial/ledger$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5230,9 +5364,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/financial/settlement-cycles$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5267,9 +5403,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/enterprise/organizations$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5344,9 +5482,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/intelligence/signals$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5371,9 +5511,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/intelligence/recommendations$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5415,9 +5557,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/worker-assets$qStr',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5475,9 +5619,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/slots/capacities',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5541,9 +5687,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/amc/plans',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5560,9 +5708,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/amc/subscriptions',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5642,9 +5792,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/tax/ledger',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5658,9 +5810,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/tax/exceptions',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5693,9 +5847,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/trust/profiles',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5743,9 +5899,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/search/synonyms',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5783,9 +5941,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/service-bundles',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {
@@ -5845,9 +6005,11 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/releases',
       );
-      if (res != null && res['data'] is List) {
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else if (res is Map && res['data'] is List) {
         return (res['data'] as List)
-            .map((e) => e as Map<String, dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
     } catch (e) {

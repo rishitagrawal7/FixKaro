@@ -204,7 +204,7 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.amber.shade800),
                   icon: const Icon(Icons.monetization_on_outlined, size: 16),
-                  label: const Text('Penalty / Bonus'),
+                  label: const Text('Adjustment / Bonus Credit'),
                   onPressed: () {
                     Navigator.pop(ctx);
                     _showPenaltyBonusDialog(worker['id']);

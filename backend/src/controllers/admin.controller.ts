@@ -2754,7 +2754,8 @@ export async function getAdminKycReviewQueueHandler(request: FastifyRequest, rep
       orderBy: { createdAt: 'desc' }
     });
     docs = allDocs.filter((d: any) => {
-      if (statusFilter && d.verificationStatus !== statusFilter) return false;
+      const docStatus = d.status ?? d.verificationStatus;
+      if (statusFilter && docStatus !== statusFilter) return false;
       if (docTypeFilter && d.documentType !== docTypeFilter) return false;
       return true;
     });
@@ -2768,7 +2769,7 @@ export async function getAdminKycReviewQueueHandler(request: FastifyRequest, rep
       id: k.id,
       workerId: k.workerId,
       documentType: k.documentType,
-      verificationStatus: k.verificationStatus,
+      verificationStatus: k.status ?? k.verificationStatus ?? 'PENDING',
       documentNumber: k.documentNumber ? `••••••••${k.documentNumber.slice(-4)}` : null,
       rejectionReason: k.rejectionReason || null,
       createdAt: k.createdAt
