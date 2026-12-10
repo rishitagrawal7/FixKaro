@@ -64,6 +64,20 @@ class Step21MockPrisma {
       const customer = this.customerProfiles.find((c) => c.id === b.customerId) || null;
       return { ...b, address, customer, bookingItems: b.bookingItems || [] };
     },
+    findFirst: async ({ where }: any) => {
+      const b = this.bookings.find((book) => {
+        if (where.id && book.id === where.id) return true;
+        if (where.bookingReference && book.bookingReference === where.bookingReference) return true;
+        if (where.OR) {
+          return where.OR.some((cond: any) => (cond.id && book.id === cond.id) || (cond.bookingReference && book.bookingReference === cond.bookingReference));
+        }
+        return false;
+      });
+      if (!b) return null;
+      const address = this.addresses.find((a) => a.id === b.addressId) || null;
+      const customer = this.customerProfiles.find((c) => c.id === b.customerId) || null;
+      return { ...b, address, customer, bookingItems: b.bookingItems || [] };
+    },
     update: async ({ where, data }: any) => {
       const b = this.bookings.find((book) => book.id === where.id);
       if (b) Object.assign(b, data);
@@ -229,7 +243,7 @@ afterAll(async () => {
   await app.close();
 });
 
-describe("Phase 7 — Worker Live Location, Smart Reassignment & Booking Reschedule", () => {
+describe("Phase 7 ï¿½ Worker Live Location, Smart Reassignment & Booking Reschedule", () => {
   // -- 1. WORKER LIVE LOCATION UPDATES ----------------------------------------
   it("assigned worker updates location successfully for active booking", async () => {
     const res = await app.inject({
@@ -320,7 +334,7 @@ describe("Phase 7 — Worker Live Location, Smart Reassignment & Booking Reschedul
       url: `/api/v1/bookings/${activeBookingId}/reschedule`,
       headers: { authorization: `Bearer ${custToken}` },
       payload: {
-        newScheduledDate: "2026-09-05",
+        newScheduledDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
         newScheduledSlot: "02:00 PM - 04:00 PM",
         reason: "Customer requested afternoon slot",
       },
@@ -367,7 +381,7 @@ describe("Phase 7 — Worker Live Location, Smart Reassignment & Booking Reschedul
     expect(res.json().error.code).toBe("RESCHEDULE_NOT_ALLOWED");
   });
 
-  it("Customer isolation — unrelated customer cannot reschedule booking (403 FORBIDDEN)", async () => {
+  it("Customer isolation ï¿½ unrelated customer cannot reschedule booking (403 FORBIDDEN)", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/bookings/${activeBookingId}/reschedule`,

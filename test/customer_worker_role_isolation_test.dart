@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
 import 'package:fixkaro_app/features/home/presentation/home_screen.dart';
 import 'package:fixkaro_app/core/network/auth_repository.dart';
 import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
@@ -63,8 +64,9 @@ void main() {
       expect(authRepo.currentUserNotifier.value, isNull);
       expect(workerRepo.isLoggedInNotifier.value, isFalse);
 
-      // Worker login does not affect Customer auth
-      await workerRepo.login(identifier: '+91 98765 12345', passwordOrOtp: '123456');
+      // A worker session (issued by the server) does not affect Customer auth
+      await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'worker-token');
+      workerRepo.isLoggedInNotifier.value = true;
       expect(workerRepo.isLoggedInNotifier.value, isTrue);
       expect(authRepo.currentUserNotifier.value, isNull);
 

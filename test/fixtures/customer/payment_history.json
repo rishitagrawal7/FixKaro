@@ -1,0 +1,32 @@
+{
+  "success": true,
+  "data": [
+    {
+      "paymentId": "f110935e-dc3f-4e57-acd4-773d784658f7",
+      "bookingId": "3fe38366-a444-4b64-bd74-0c2c0da30799",
+      "bookingReference": "FXK-2026-472472",
+      "gateway": "RAZORPAY",
+      "gatewayOrderId": "order_contract_1796834539290",
+      "gatewayPaymentId": null,
+      "amountPaise": 60000,
+      "status": "REFUNDED",
+      "createdAt": "2026-12-09T16:42:21.998Z",
+      "refunds": [
+        {
+          "refundId": "a610c804-ae30-4c47-bb16-374d6871f5d7",
+          "amountPaise": 50000,
+          "reason": "Cancelled",
+          "status": "FAILED",
+          "createdAt": "2026-12-09T16:42:21.998Z"
+        },
+        {
+          "refundId": "ef936011-31b2-41d4-98d9-59610d71cb14",
+          "amountPaise": 50000,
+          "reason": "Cancelled",
+          "status": "PROCESSED",
+          "createdAt": "2026-12-09T16:42:21.998Z"
+        }
+      ]
+    }
+  ]
+}

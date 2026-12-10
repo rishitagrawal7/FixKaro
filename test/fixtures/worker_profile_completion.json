@@ -1,0 +1,405 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/profile/completion",
+  "resolvedUrl": "/api/v1/worker/profile/completion",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "completionPercentage": 40,
+      "completedItems": 10,
+      "totalItems": 25,
+      "items": [
+        {
+          "key": "full_name",
+          "label": "Full Name",
+          "completed": true,
+          "category": "Personal"
+        },
+        {
+          "key": "phone",
+          "label": "Phone Number",
+          "completed": true,
+          "category": "Personal"
+        },
+        {
+          "key": "address",
+          "label": "Address",
+          "completed": false,
+          "category": "Personal"
+        },
+        {
+          "key": "city",
+          "label": "City",
+          "completed": true,
+          "category": "Personal"
+        },
+        {
+          "key": "pincode",
+          "label": "Pincode",
+          "completed": true,
+          "category": "Personal"
+        },
+        {
+          "key": "date_of_birth",
+          "label": "Date of Birth",
+          "completed": false,
+          "category": "Personal"
+        },
+        {
+          "key": "gender",
+          "label": "Gender",
+          "completed": false,
+          "category": "Personal"
+        },
+        {
+          "key": "headline",
+          "label": "Professional Headline",
+          "completed": true,
+          "category": "Professional"
+        },
+        {
+          "key": "bio",
+          "label": "Biography",
+          "completed": false,
+          "category": "Professional"
+        },
+        {
+          "key": "experience",
+          "label": "Years of Experience",
+          "completed": true,
+          "category": "Professional"
+        },
+        {
+          "key": "languages",
+          "label": "Languages",
+          "completed": true,
+          "category": "Professional"
+        },
+        {
+          "key": "skills",
+          "label": "Skill Tags",
+          "completed": true,
+          "category": "Professional"
+        },
+        {
+          "key": "kyc_aadhaar",
+          "label": "AADHAAR",
+          "completed": true,
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_pan",
+          "label": "PAN",
+          "completed": false,
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_driving_license",
+          "label": "DRIVING LICENSE",
+          "completed": false,
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_passport",
+          "label": "PASSPORT",
+          "completed": false,
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_voter_id",
+          "label": "VOTER ID",
+          "completed": false,
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_address_proof",
+          "label": "ADDRESS PROOF",
+          "completed": false,
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_gst_registration",
+          "label": "GST REGISTRATION",
+          "completed": false,
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_business_registration",
+          "label": "BUSINESS REGISTRATION",
+          "completed": false,
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_insurance_proof",
+          "label": "INSURANCE PROOF",
+          "completed": false,
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_equipment_license",
+          "label": "EQUIPMENT LICENSE",
+          "completed": false,
+          "category": "Documents"
+        },
+        {
+          "key": "payment_method",
+          "label": "Payment Method",
+          "completed": false,
+          "category": "Financial"
+        },
+        {
+          "key": "service_areas",
+          "label": "Service Areas",
+          "completed": true,
+          "category": "Services"
+        },
+        {
+          "key": "certificates",
+          "label": "Certificates",
+          "completed": false,
+          "category": "Professional"
+        }
+      ],
+      "missingItems": [
+        {
+          "key": "address",
+          "label": "Address",
+          "category": "Personal"
+        },
+        {
+          "key": "date_of_birth",
+          "label": "Date of Birth",
+          "category": "Personal"
+        },
+        {
+          "key": "gender",
+          "label": "Gender",
+          "category": "Personal"
+        },
+        {
+          "key": "bio",
+          "label": "Biography",
+          "category": "Professional"
+        },
+        {
+          "key": "kyc_pan",
+          "label": "PAN",
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_driving_license",
+          "label": "DRIVING LICENSE",
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_passport",
+          "label": "PASSPORT",
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_voter_id",
+          "label": "VOTER ID",
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_address_proof",
+          "label": "ADDRESS PROOF",
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_gst_registration",
+          "label": "GST REGISTRATION",
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_business_registration",
+          "label": "BUSINESS REGISTRATION",
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_insurance_proof",
+          "label": "INSURANCE PROOF",
+          "category": "Documents"
+        },
+        {
+          "key": "kyc_equipment_license",
+          "label": "EQUIPMENT LICENSE",
+          "category": "Documents"
+        },
+        {
+          "key": "payment_method",
+          "label": "Payment Method",
+          "category": "Financial"
+        },
+        {
+          "key": "certificates",
+          "label": "Certificates",
+          "category": "Professional"
+        }
+      ],
+      "categoryBreakdown": {
+        "Personal": [
+          {
+            "key": "full_name",
+            "label": "Full Name",
+            "completed": true,
+            "category": "Personal"
+          },
+          {
+            "key": "phone",
+            "label": "Phone Number",
+            "completed": true,
+            "category": "Personal"
+          },
+          {
+            "key": "address",
+            "label": "Address",
+            "completed": false,
+            "category": "Personal"
+          },
+          {
+            "key": "city",
+            "label": "City",
+            "completed": true,
+            "category": "Personal"
+          },
+          {
+            "key": "pincode",
+            "label": "Pincode",
+            "completed": true,
+            "category": "Personal"
+          },
+          {
+            "key": "date_of_birth",
+            "label": "Date of Birth",
+            "completed": false,
+            "category": "Personal"
+          },
+          {
+            "key": "gender",
+            "label": "Gender",
+            "completed": false,
+            "category": "Personal"
+          }
+        ],
+        "Professional": [
+          {
+            "key": "headline",
+            "label": "Professional Headline",
+            "completed": true,
+            "category": "Professional"
+          },
+          {
+            "key": "bio",
+            "label": "Biography",
+            "completed": false,
+            "category": "Professional"
+          },
+          {
+            "key": "experience",
+            "label": "Years of Experience",
+            "completed": true,
+            "category": "Professional"
+          },
+          {
+            "key": "languages",
+            "label": "Languages",
+            "completed": true,
+            "category": "Professional"
+          },
+          {
+            "key": "skills",
+            "label": "Skill Tags",
+            "completed": true,
+            "category": "Professional"
+          },
+          {
+            "key": "certificates",
+            "label": "Certificates",
+            "completed": false,
+            "category": "Professional"
+          }
+        ],
+        "Documents": [
+          {
+            "key": "kyc_aadhaar",
+            "label": "AADHAAR",
+            "completed": true,
+            "category": "Documents"
+          },
+          {
+            "key": "kyc_pan",
+            "label": "PAN",
+            "completed": false,
+            "category": "Documents"
+          },
+          {
+            "key": "kyc_driving_license",
+            "label": "DRIVING LICENSE",
+            "completed": false,
+            "category": "Documents"
+          },
+          {
+            "key": "kyc_passport",
+            "label": "PASSPORT",
+            "completed": false,
+            "category": "Documents"
+          },
+          {
+            "key": "kyc_voter_id",
+            "label": "VOTER ID",
+            "completed": false,
+            "category": "Documents"
+          },
+          {
+            "key": "kyc_address_proof",
+            "label": "ADDRESS PROOF",
+            "completed": false,
+            "category": "Documents"
+          },
+          {
+            "key": "kyc_gst_registration",
+            "label": "GST REGISTRATION",
+            "completed": false,
+            "category": "Documents"
+          },
+          {
+            "key": "kyc_business_registration",
+            "label": "BUSINESS REGISTRATION",
+            "completed": false,
+            "category": "Documents"
+          },
+          {
+            "key": "kyc_insurance_proof",
+            "label": "INSURANCE PROOF",
+            "completed": false,
+            "category": "Documents"
+          },
+          {
+            "key": "kyc_equipment_license",
+            "label": "EQUIPMENT LICENSE",
+            "completed": false,
+            "category": "Documents"
+          }
+        ],
+        "Financial": [
+          {
+            "key": "payment_method",
+            "label": "Payment Method",
+            "completed": false,
+            "category": "Financial"
+          }
+        ],
+        "Services": [
+          {
+            "key": "service_areas",
+            "label": "Service Areas",
+            "completed": true,
+            "category": "Services"
+          }
+        ]
+      }
+    }
+  }
+}

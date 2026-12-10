@@ -27,6 +27,11 @@ class Step24MockPrisma {
   customerProfile = { findUnique: async ({ where }: any) => this.customerProfiles.find(c => c.userId === where.userId) || null };
   workerProfile = {
     findUnique: async ({ where }: any) => this.workerProfiles.find(w => w.userId === where.userId) || null,
+    update: async ({ where, data }: any) => {
+      const profile = this.workerProfiles.find(w => w.id === where.id);
+      if (profile && data.totalJobs?.increment) profile.totalJobs += data.totalJobs.increment;
+      return profile || null;
+    },
     updateMany: async ({ where, data }: any) => {
       const w = this.workerProfiles.find(wp => wp.userId === where.userId);
       if (w) Object.assign(w, data);
@@ -75,6 +80,7 @@ class Step24MockPrisma {
       if (where.bookingId && l.bookingId !== where.bookingId) return false;
       if (where.referenceType && l.referenceType !== where.referenceType) return false;
       if (where.accountType && l.accountType !== where.accountType) return false;
+      if (where.entryType && l.entryType !== where.entryType) return false;
       return true;
     }) || null,
     create: async ({ data }: any) => {
@@ -85,12 +91,18 @@ class Step24MockPrisma {
   };
   workerSupportTicket = {
     findFirst: async ({ where }: any) => this.workerSupportTickets.find(t => {
-      if (where.bookingId && t.bookingId !== where.bookingId) return false;
+      if (where.bookingId) {
+        if (Array.isArray(where.bookingId.in) && !where.bookingId.in.includes(t.bookingId)) return false;
+        if (typeof where.bookingId === 'string' && t.bookingId !== where.bookingId) return false;
+      }
       if (where.status?.in && !where.status.in.includes(t.status)) return false;
       return true;
     }) || null,
     findMany: async ({ where }: any) => this.workerSupportTickets.filter(t => {
-      if (where.bookingId && t.bookingId !== where.bookingId) return false;
+      if (where.bookingId) {
+        if (Array.isArray(where.bookingId.in) && !where.bookingId.in.includes(t.bookingId)) return false;
+        if (typeof where.bookingId === 'string' && t.bookingId !== where.bookingId) return false;
+      }
       return true;
     }),
     create: async ({ data }: any) => {
@@ -150,14 +162,17 @@ beforeAll(async () => {
   );
 
   mockPrisma.customerProfiles.push({ id: custProfileId, userId: custUserId, fullName: "Pooja Sharma" });
-  mockPrisma.workerProfiles.push({ id: uuid("wp"), userId: workerUserId, fullName: "Amit Kumar", ratingAvg: 4.5, totalJobs: 15 });
+  const workerProfileId = uuid("wp");
+  mockPrisma.workerProfiles.push({ id: workerProfileId, userId: workerUserId, fullName: "Amit Kumar", ratingAvg: 4.5, totalJobs: 15 });
 
   // 1. Completed booking with captured payment & assigned worker
   mockPrisma.bookings.push({
     id: completedBkId,
     customerId: custProfileId,
+    workerId: workerProfileId,
     status: BookingStatus.COMPLETED,
     bookingReference: "FXK-BK-2401",
+    subtotalPaise: BigInt(100000),
     totalPaise: BigInt(100000)
   });
   mockPrisma.payments.push({
@@ -178,8 +193,10 @@ beforeAll(async () => {
   mockPrisma.bookings.push({
     id: inProgBkId,
     customerId: custProfileId,
+    workerId: workerProfileId,
     status: BookingStatus.WORK_IN_PROGRESS,
     bookingReference: "FXK-BK-2402",
+    subtotalPaise: BigInt(50000),
     totalPaise: BigInt(50000)
   });
   mockPrisma.auditLogs.push(
@@ -197,8 +214,10 @@ beforeAll(async () => {
   mockPrisma.bookings.push({
     id: unpaidBkId,
     customerId: custProfileId,
+    workerId: workerProfileId,
     status: BookingStatus.WORK_IN_PROGRESS,
     bookingReference: "FXK-BK-2403",
+    subtotalPaise: BigInt(30000),
     totalPaise: BigInt(30000)
   });
   mockPrisma.auditLogs.push(
@@ -214,7 +233,7 @@ beforeAll(async () => {
 
 afterAll(async () => { await app.close(); });
 
-describe("Phase 7 — Rating, Financial Sync & Customer Disputes", () => {
+describe("Phase 7 ï¿½ Rating, Financial Sync & Customer Disputes", () => {
   // -- 1. CUSTOMER POST-SERVICE RATING FLOW ----------------------------------
   it("customer rates completed booking with 5 stars and review text (201 Created)", async () => {
     const res = await app.inject({
@@ -278,10 +297,10 @@ describe("Phase 7 — Rating, Financial Sync & Customer Disputes", () => {
     expect(res.json().data.financialSync.synced).toBe(true);
     expect(res.json().data.financialSync.status).toBe("SETTLED_TO_LEDGER");
 
-    const ledger = mockPrisma.financialLedgers.find(l => l.bookingId === inProgBkId && l.accountType === "WORKER_PAYOUT");
+    const ledger = mockPrisma.financialLedgers.find(l => l.bookingId === inProgBkId && (l.accountType === "WORKER_EARNING" || l.accountType === "WORKER_PAYOUT"));
     expect(ledger).toBeDefined();
     expect(ledger.entryType).toBe("CREDIT");
-    expect(Number(ledger.amountPaise)).toBe(40000); // 80% of 50000 paise
+    expect(Number(ledger.amountPaise)).toBe(44960); // 80% of subtotal plus configured travel allowance
   });
 
   it("duplicate service confirmation does NOT create duplicate ledger entry (idempotency)", async () => {

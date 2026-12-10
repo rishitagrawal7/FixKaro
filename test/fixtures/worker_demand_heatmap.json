@@ -1,0 +1,82 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/demand-heatmap",
+  "resolvedUrl": "/api/v1/worker/demand-heatmap",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "city": "Delhi NCR",
+    "updatedAt": "2026-12-06T16:31:36.711Z",
+    "totalActiveOpportunities": 92,
+    "peakOpportunityZone": "Central Sector & Tech Hub",
+    "hotspots": [
+      {
+        "id": "HM-Z1",
+        "zoneName": "Central Sector & Tech Hub",
+        "city": "Delhi NCR",
+        "primaryCategory": "Appliance & AC Repair",
+        "demandLevel": "VERY_HIGH",
+        "opportunityScore": 96,
+        "demandMultiplier": 1.45,
+        "activeBookingsCount": 38,
+        "expectedHourlyEarningsRupees": "₹750 - ₹1,350",
+        "recommendedTimeSlots": [
+          "09:00 - 12:00",
+          "16:00 - 20:00"
+        ],
+        "latitude": 28.5355,
+        "longitude": 77.391
+      },
+      {
+        "id": "HM-Z2",
+        "zoneName": "Residential Towers & High-Rise Enclave",
+        "city": "Delhi NCR",
+        "primaryCategory": "Electrical & Inverter Servicing",
+        "demandLevel": "HIGH",
+        "opportunityScore": 88,
+        "demandMultiplier": 1.25,
+        "activeBookingsCount": 24,
+        "expectedHourlyEarningsRupees": "₹600 - ₹1,100",
+        "recommendedTimeSlots": [
+          "10:00 - 13:00",
+          "18:00 - 21:00"
+        ],
+        "latitude": 28.628,
+        "longitude": 77.3649
+      },
+      {
+        "id": "HM-Z3",
+        "zoneName": "Market Hub & Commercial Boulevard",
+        "city": "Delhi NCR",
+        "primaryCategory": "Plumbing & Drainage",
+        "demandLevel": "HIGH",
+        "opportunityScore": 82,
+        "demandMultiplier": 1.2,
+        "activeBookingsCount": 19,
+        "expectedHourlyEarningsRupees": "₹550 - ₹950",
+        "recommendedTimeSlots": [
+          "08:00 - 11:00",
+          "15:00 - 18:00"
+        ],
+        "latitude": 28.57,
+        "longitude": 77.32
+      },
+      {
+        "id": "HM-Z4",
+        "zoneName": "Old City & Metro Corridor",
+        "city": "Delhi NCR",
+        "primaryCategory": "Carpentry & Door Fittings",
+        "demandLevel": "MODERATE",
+        "opportunityScore": 68,
+        "demandMultiplier": 1.1,
+        "activeBookingsCount": 11,
+        "expectedHourlyEarningsRupees": "₹450 - ₹800",
+        "recommendedTimeSlots": [
+          "11:00 - 15:00"
+        ],
+        "latitude": 28.6139,
+        "longitude": 77.209
+      }
+    ]
+  }
+}

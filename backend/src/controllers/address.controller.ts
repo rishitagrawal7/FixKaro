@@ -102,14 +102,13 @@ export async function createAddressHandler(request: FastifyRequest, reply: Fasti
 
   const body = parseResult.data;
 
-  // Check existing address count to set as default if first address
-  const existingCount = await prisma.address.count({
-    where: { customerId: customerProfile.id, isArchived: false },
-  });
-
-  const shouldBeDefault = body.isDefault || existingCount === 0;
-
   return await prisma.$transaction(async (tx) => {
+    const existingCount = await tx.address.count({
+      where: { customerId: customerProfile.id, isArchived: false },
+    });
+
+    const shouldBeDefault = body.isDefault || existingCount === 0;
+
     if (shouldBeDefault) {
       await tx.address.updateMany({
         where: { customerId: customerProfile.id },
@@ -190,11 +189,22 @@ export async function updateAddressHandler(request: FastifyRequest, reply: Fasti
   const body = parseResult.data;
 
   return await prisma.$transaction(async (tx) => {
-    if (body.isDefault) {
+    if (body.isDefault === true) {
       await tx.address.updateMany({
         where: { customerId: customerProfile.id },
         data: { isDefault: false },
       });
+    } else if (body.isDefault === false && address.isDefault) {
+      const another = await tx.address.findFirst({
+        where: { customerId: customerProfile.id, isArchived: false, id: { not: id } },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (another) {
+        await tx.address.update({
+          where: { id: another.id },
+          data: { isDefault: true },
+        });
+      }
     }
 
     const updated = await tx.address.update({

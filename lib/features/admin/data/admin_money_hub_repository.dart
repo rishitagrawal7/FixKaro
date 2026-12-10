@@ -1,0 +1,375 @@
+import 'package:flutter/foundation.dart';
+import 'package:fixkaro_app/core/network/api_config.dart';
+import 'admin_base_repository.dart';
+
+class AdminMoneyHubRepository extends AdminBaseRepository {
+  static AdminMoneyHubRepository _instance = AdminMoneyHubRepository();
+  static AdminMoneyHubRepository get instance => _instance;
+  static set instance(AdminMoneyHubRepository repo) => _instance = repo;
+  Future<List<Map<String, dynamic>>> fetchCommissions() async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/commissions';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchCommissions failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> createCommission(Map<String, dynamic> data) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/commissions';
+      final res = await apiClient.post(url, body: data);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: createCommission failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> updateCommission(String id, Map<String, dynamic> data) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/commissions/$id';
+      final res = await apiClient.patch(url, body: data);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: updateCommission failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchRefunds({String? status}) async {
+    try {
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds';
+      if (status != null && status.isNotEmpty) url += '?status=$status';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchRefunds failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> requestRefund(Map<String, dynamic> data) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds/request';
+      final res = await apiClient.post(url, body: data);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: requestRefund failed: $e');
+      rethrow;
+    }
+  }
+
+  /// Retry a FAILED refund by calling the existing manual refund API.
+  /// [paymentId] is the payment to refund; [amountPaise] is the amount.
+  Future<Map<String, dynamic>> retryRefund(
+      String paymentId, {required int amountPaise, String reason = 'Admin retry of failed refund'}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/payments/$paymentId/refund';
+      final res = await apiClient.post(url, body: {
+        'amountPaise': amountPaise,
+        'reason': reason,
+      });
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: retryRefund failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> approveRefund(String id, {required String decision, required String reason}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds/$id/approve';
+      final res = await apiClient.post(url, body: {'decision': decision, 'reason': reason});
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: approveRefund failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPayoutBatches() async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchPayoutBatches failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> createPayoutBatch(Map<String, dynamic> data) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/create';
+      final res = await apiClient.post(url, body: data);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: createPayoutBatch failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> approvePayoutBatch(String id, String reason) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$id/approve';
+      final res = await apiClient.post(url, body: {'reason': reason});
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: approvePayoutBatch failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> markPayoutPaid(String id, {required String utrNumber, required String reason}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$id/mark-paid';
+      final res = await apiClient.post(url, body: {'utrNumber': utrNumber, 'reason': reason});
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: markPayoutPaid failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchReconciliation({String? status}) async {
+    try {
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/reconciliation';
+      if (status != null && status.isNotEmpty) url += '?status=$status';
+      final res = await apiClient.get(url);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchReconciliation failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> syncReconciliation(String reason) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/reconciliation/sync';
+      final res = await apiClient.post(url, body: {'reason': reason});
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: syncReconciliation failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchPnl({String? date}) async {
+    try {
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/pnl';
+      if (date != null) url += '?date=$date';
+      final res = await apiClient.get(url);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchPnl failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchInvoices({String? status}) async {
+    try {
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/invoices';
+      if (status != null && status.isNotEmpty) url += '?status=$status';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchInvoices failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchOverview({String range = '30d'}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/overview?range=$range';
+      final res = await apiClient.get(url);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchOverview failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchLedger({String? bookingId}) async {
+    try {
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/ledger';
+      if (bookingId != null && bookingId.isNotEmpty) url += '?bookingId=$bookingId';
+      final res = await apiClient.get(url);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchLedger failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPayments({String? status, String? search, String? mode}) async {
+    try {
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payments';
+      final params = <String>[];
+      if (status != null && status.isNotEmpty) params.add('status=$status');
+      if (search != null && search.isNotEmpty) params.add('search=${Uri.encodeComponent(search)}');
+      if (mode != null && mode.isNotEmpty) params.add('mode=$mode');
+      if (params.isNotEmpty) url += '?${params.join('&')}';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchPayments failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> markPaymentPaid(String id, {required String reason, String? idempotencyKey}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payments/$id/mark-paid';
+      final res = await apiClient.post(url, body: {
+        'reason': reason,
+        'idempotencyKey': idempotencyKey ?? 'idem_pay_${id}_${DateTime.now().millisecondsSinceEpoch}',
+      });
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: markPaymentPaid failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> markPaymentFailed(String id, {required String reason, String? idempotencyKey}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payments/$id/mark-failed';
+      final res = await apiClient.post(url, body: {
+        'reason': reason,
+        'idempotencyKey': idempotencyKey ?? 'idem_pay_fail_${id}_${DateTime.now().millisecondsSinceEpoch}',
+      });
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: markPaymentFailed failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> verifyPaymentGateway(String id) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payments/$id/verify-gateway';
+      final res = await apiClient.post(url, body: {});
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: verifyPaymentGateway failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchAdjustments({String? workerId, String? type}) async {
+    try {
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/adjustments';
+      final params = <String>[];
+      if (workerId != null && workerId.isNotEmpty) params.add('workerId=$workerId');
+      if (type != null && type.isNotEmpty) params.add('type=$type');
+      if (params.isNotEmpty) url += '?${params.join('&')}';
+      final res = await apiClient.get(url);
+      return unwrapList(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchAdjustments failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> createAdjustment({
+    required String workerId,
+    required String workerName,
+    required String type,
+    required int amountPaise,
+    required String reasonCode,
+    required String reason,
+    String? idempotencyKey,
+  }) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/adjustments';
+      final res = await apiClient.post(url, body: {
+        'workerId': workerId,
+        'workerName': workerName,
+        'type': type,
+        'amountPaise': amountPaise,
+        'reasonCode': reasonCode,
+        'reason': reason,
+        'idempotencyKey': idempotencyKey ?? 'idem_adj_${workerId}_${DateTime.now().millisecondsSinceEpoch}',
+      });
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: createAdjustment failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> simulateCommission({required double ratePercent, String scope = 'GLOBAL'}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/commissions/simulate';
+      final res = await apiClient.post(url, body: {
+        'ratePercent': ratePercent,
+        'scope': scope,
+      });
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: simulateCommission failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchSettings() async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/settings';
+      final res = await apiClient.get(url);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: fetchSettings failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> updateSettings(Map<String, dynamic> data) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/settings';
+      final res = await apiClient.patch(url, body: data);
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: updateSettings failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> issueCreditNote(String invoiceId, {int? amountPaise, String? reason}) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/invoices/$invoiceId/credit-note';
+      final res = await apiClient.post(url, body: {
+        'amountPaise': ?amountPaise,
+        'reason': ?reason,
+      });
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: issueCreditNote failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> regenerateInvoicePdf(String invoiceId) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/invoices/$invoiceId/regenerate-pdf';
+      final res = await apiClient.post(url, body: {});
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: regenerateInvoicePdf failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> markInvoiceSent(String invoiceId) async {
+    try {
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/invoices/$invoiceId/mark-sent';
+      final res = await apiClient.patch(url, body: {});
+      return unwrapItem(res);
+    } catch (e) {
+      debugPrint('AdminMoneyHubRepository: markInvoiceSent failed: $e');
+      rethrow;
+    }
+  }
+}

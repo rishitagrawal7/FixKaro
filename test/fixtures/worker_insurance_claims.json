@@ -1,0 +1,45 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/insurance/claims",
+  "resolvedUrl": "/api/v1/worker/insurance/claims",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "claims": [
+      {
+        "id": "CLM-001",
+        "claimNumber": "CLM-FK-2026-091",
+        "claimType": "TOOL_DAMAGE_TRANSIT",
+        "incidentDate": "2026-11-06T16:31:36.723Z",
+        "description": "Multimeter and AC manifold gauge set crushed during transit to booking site",
+        "hospitalOrVendorName": "Metro Hardware & Electricals",
+        "requestedAmountPaise": 650000,
+        "requestedAmountRupees": 6500,
+        "approvedAmountPaise": 600000,
+        "approvedAmountRupees": 6000,
+        "status": "SETTLED",
+        "timeline": [
+          {
+            "title": "Claim Submitted",
+            "date": "2026-11-06T16:31:36.723Z",
+            "note": "Proof bill & incident report uploaded"
+          },
+          {
+            "title": "TPA Verification Complete",
+            "date": "2026-11-10T16:31:36.723Z",
+            "note": "Vendor invoice validated by surveyor"
+          },
+          {
+            "title": "Disbursement Settled",
+            "date": "2026-11-12T16:31:36.723Z",
+            "note": "NEFT credit sent to registered bank account"
+          }
+        ],
+        "proofDocuments": [
+          "https://fixkaro.in/docs/proof_tool_bill.pdf"
+        ],
+        "createdAt": "2026-11-06T16:31:36.723Z"
+      }
+    ]
+  }
+}

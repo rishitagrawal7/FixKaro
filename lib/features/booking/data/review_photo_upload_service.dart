@@ -1,10 +1,8 @@
-import 'dart:io';
-
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 
-/// Handles uploading review photos to Firebase Storage.
+import '../../../core/network/api_client.dart';
+
+/// Uploads review photos through the backend.
 /// Returns download URLs that are safe to persist in [BookingReview.photoUrls].
 class ReviewPhotoUploadService {
   ReviewPhotoUploadService._();
@@ -48,68 +46,16 @@ class ReviewPhotoUploadService {
         );
       }
 
-      // ── Secure storage path: scoped to customer + booking ─────────
-      // Path: reviews/{customerId}/{bookingId}/{timestamp}_{index}.{ext}
-      final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final storagePath =
-          'reviews/$customerId/$bookingId/${timestamp}_$i.$ext';
-
-      final ref = FirebaseStorage.instance.ref(storagePath);
-
-      final UploadTask uploadTask;
-      if (kIsWeb) {
-        uploadTask = ref.putData(
-          bytes,
-          SettableMetadata(
-            contentType: 'image/$ext',
-            customMetadata: {
-              'bookingId': bookingId,
-              'customerId': customerId,
-              'uploadedAt': DateTime.now().toIso8601String(),
-            },
-          ),
-        );
-      } else {
-        uploadTask = ref.putFile(
-          File(photo.path),
-          SettableMetadata(
-            contentType: 'image/$ext',
-            customMetadata: {
-              'bookingId': bookingId,
-              'customerId': customerId,
-              'uploadedAt': DateTime.now().toIso8601String(),
-            },
-          ),
-        );
+      onProgress?.call(i, 0);
+      try {
+        downloadUrls.add(await ApiClient.instance.uploadFile('review', bytes, bookingId: bookingId));
+      } on ApiException catch (e) {
+        throw ReviewPhotoUploadException(e.message);
       }
-
-      // Track per-photo progress
-      uploadTask.snapshotEvents.listen((snapshot) {
-        if (snapshot.totalBytes > 0) {
-          final progress = snapshot.bytesTransferred / snapshot.totalBytes;
-          onProgress?.call(i, progress);
-        }
-      });
-
-      final snapshot = await uploadTask;
-      final downloadUrl = await snapshot.ref.getDownloadURL();
-      downloadUrls.add(downloadUrl);
+      onProgress?.call(i, 1);
     }
 
     return downloadUrls;
-  }
-
-  /// Deletes uploaded photos by their download URLs.
-  /// Used when review submission fails after photos were uploaded.
-  Future<void> deletePhotos(List<String> downloadUrls) async {
-    for (final url in downloadUrls) {
-      try {
-        final ref = FirebaseStorage.instance.refFromURL(url);
-        await ref.delete();
-      } catch (e) {
-        debugPrint('ReviewPhotoUploadService: failed to delete $url: $e');
-      }
-    }
   }
 }
 

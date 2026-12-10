@@ -1,0 +1,102 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/schedule/upcoming",
+  "resolvedUrl": "/api/v1/worker/schedule/upcoming",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": [
+      {
+        "id": "4af1c78a-a1e9-4616-b737-1bc28fde834a",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "885c354d-3266-41cd-b868-b63a3c329e37",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "09d4daf6-bbd8-4ea5-adc5-19e3e3c10eb8",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "e47b8c5d-e30e-45a5-b4c2-a8de9b27c17d",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "48a9bc4a-d2d1-4973-8bc6-53b2a736c9e0",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "639e2b6b-6dc9-4e03-bed9-4a6cb8ff7922",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "3d185641-9fbf-495d-94a8-36b34d7cb0db",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "6b8b2bb3-0740-4c2d-8c16-5d638aa0220b",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "c0143b51-4468-4e06-8457-e2761a0dd794",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "446770be-eacc-4c01-840d-9231e062d178",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-04T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-04T03:30:00.000Z"
+      },
+      {
+        "id": "0326fab8-0265-46be-9e66-00fd5b6cc483",
+        "serviceName": "Service",
+        "status": "WORKER_EN_ROUTE",
+        "scheduledDate": "2026-12-05T03:30:00.000Z",
+        "scheduledTimeSlot": "2026-12-05T03:30:00.000Z"
+      },
+      {
+        "id": "97c2967e-4a73-4155-9ccd-4108109588a4",
+        "serviceName": "Service",
+        "status": "WORK_IN_PROGRESS",
+        "scheduledDate": "2026-12-06T15:25:25.014Z",
+        "scheduledTimeSlot": "2026-12-06T15:25:25.014Z"
+      },
+      {
+        "id": "7149f5ff-73b4-47a2-baf9-9cafe17a1576",
+        "serviceName": "Service",
+        "status": "ASSIGNED",
+        "scheduledDate": "2026-12-06T20:25:25.014Z",
+        "scheduledTimeSlot": "2026-12-06T20:25:25.014Z"
+      }
+    ]
+  }
+}

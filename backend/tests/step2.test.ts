@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { FastifyInstance } from 'fastify';
-import { DevSmsProvider } from '../src/services/sms.service.js';
+import { DevSmsProvider, getTestOtp } from '../src/services/sms.service.js';
 import { requireAuth, requireRole } from '../src/middleware/auth.middleware.js';
 import { UserRole } from '@prisma/client';
 
@@ -70,6 +70,16 @@ class MockPrismaClient {
         if (data.attempts?.increment) record.attempts += data.attempts.increment;
       }
       return record;
+    },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const o of this.otpVerifications) {
+        if (where.phone && o.phone !== where.phone) continue;
+        if (where.isUsed !== undefined && o.isUsed !== where.isUsed) continue;
+        if (data.isUsed !== undefined) o.isUsed = data.isUsed;
+        count++;
+      }
+      return { count };
     }
   };
 
@@ -176,7 +186,7 @@ describe('FixKaro Step 2 Suite: Auth & Service Catalog APIs', () => {
       categoryId: catAc.id,
       title: 'AC Foam Jet Service',
       description: 'Deep AC Foam Cleaning',
-      basePricePaise: BigInt(59900), // ₹599.00
+      basePricePaise: BigInt(59900), // â‚¹599.00
       taxRateBasisPoints: 1800,
       durationMinutes: 60,
       isActive: true
@@ -305,7 +315,7 @@ describe('FixKaro Step 2 Suite: Auth & Service Catalog APIs', () => {
       payload: { phone }
     });
 
-    const testOtp = DevSmsProvider.getTestOtp(phone)!;
+    const testOtp = getTestOtp(phone)!;
     expect(testOtp).toBeDefined();
 
     const res = await app.inject({
@@ -331,7 +341,7 @@ describe('FixKaro Step 2 Suite: Auth & Service Catalog APIs', () => {
       payload: { phone }
     });
 
-    const testOtp = DevSmsProvider.getTestOtp(phone)!;
+    const testOtp = getTestOtp(phone)!;
 
     // First verify succeeds
     const res1 = await app.inject({
@@ -355,7 +365,7 @@ describe('FixKaro Step 2 Suite: Auth & Service Catalog APIs', () => {
   it('7. Access JWT authentication', async () => {
     const phone = '+919876543215';
     await app.inject({ method: 'POST', url: '/api/v1/auth/request-otp', payload: { phone } });
-    const testOtp = DevSmsProvider.getTestOtp(phone)!;
+    const testOtp = getTestOtp(phone)!;
     const verifyRes = await app.inject({ method: 'POST', url: '/api/v1/auth/verify-otp', payload: { phone, otp: testOtp } });
     const { accessToken } = JSON.parse(verifyRes.body).data.tokens;
 
@@ -386,7 +396,7 @@ describe('FixKaro Step 2 Suite: Auth & Service Catalog APIs', () => {
   it('9. Refresh token flow', async () => {
     const phone = '+919876543216';
     await app.inject({ method: 'POST', url: '/api/v1/auth/request-otp', payload: { phone } });
-    const testOtp = DevSmsProvider.getTestOtp(phone)!;
+    const testOtp = getTestOtp(phone)!;
     const verifyRes = await app.inject({ method: 'POST', url: '/api/v1/auth/verify-otp', payload: { phone, otp: testOtp } });
     const { refreshToken } = JSON.parse(verifyRes.body).data.tokens;
 
@@ -406,7 +416,7 @@ describe('FixKaro Step 2 Suite: Auth & Service Catalog APIs', () => {
   it('10. Logout / revocation', async () => {
     const phone = '+919876543217';
     await app.inject({ method: 'POST', url: '/api/v1/auth/request-otp', payload: { phone } });
-    const testOtp = DevSmsProvider.getTestOtp(phone)!;
+    const testOtp = getTestOtp(phone)!;
     const verifyRes = await app.inject({ method: 'POST', url: '/api/v1/auth/verify-otp', payload: { phone, otp: testOtp } });
     const { refreshToken } = JSON.parse(verifyRes.body).data.tokens;
 
@@ -443,7 +453,7 @@ describe('FixKaro Step 2 Suite: Auth & Service Catalog APIs', () => {
   it('12. Role authorization check', async () => {
     const phone = '+919876543218';
     await app.inject({ method: 'POST', url: '/api/v1/auth/request-otp', payload: { phone } });
-    const testOtp = DevSmsProvider.getTestOtp(phone)!;
+    const testOtp = getTestOtp(phone)!;
     const verifyRes = await app.inject({ method: 'POST', url: '/api/v1/auth/verify-otp', payload: { phone, otp: testOtp } });
     const { accessToken } = JSON.parse(verifyRes.body).data.tokens;
 

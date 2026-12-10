@@ -154,16 +154,41 @@ void main() {
       });
 
       final repo = BookingRepository.instance;
-      final booking = repo.createBooking(
+      var booking = repo.createBooking(
         service: sampleService,
         address: sampleAddress,
         date: DateTime.now(),
         timeSlot: '06:00 PM - 08:00 PM',
       );
 
+      // Supply test technician fixture
+      const testPro = AssignedProfessional(
+        id: 'pro-test-101',
+        name: 'Ramesh Sharma',
+        phone: '+91 98765 12345',
+        rating: 4.9,
+        completedJobs: 148,
+        isVerified: true,
+        vehicleNumber: 'DL 01 BK 4321',
+        category: 'Senior Specialist',
+        etaMinutes: 18,
+      );
+
+      final current = List<BookingModel>.from(repo.bookingsNotifier.value);
+      final idx = current.indexWhere((b) => b.id == booking.id);
+      if (idx != -1) {
+        current[idx] = current[idx].copyWith(assignedProfessional: testPro);
+        repo.bookingsNotifier.value = current;
+      }
+
       repo.updateBookingStatus(booking.id, BookingStatus.searchingForProfessional);
       repo.updateBookingStatus(booking.id, BookingStatus.professionalAssigned);
       repo.updateBookingStatus(booking.id, BookingStatus.professionalAccepted);
+
+      // Assigned, perhaps for another day: no arrival time yet
+      await tester.pumpWidget(MaterialApp(home: ActiveBookingTrackingScreen(bookingId: booking.id)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Estimated Arrival: ~'), findsNothing);
       repo.updateBookingStatus(booking.id, BookingStatus.onTheWay);
 
       await tester.pumpWidget(
@@ -176,15 +201,15 @@ void main() {
       // Professional details card
       expect(find.text('Assigned Service Specialist'), findsOneWidget);
       expect(find.text('Ramesh Sharma'), findsWidgets);
-      expect(find.text('Call Specialist'), findsOneWidget);
+      // No call button: there is no masked-number service to call through
+      expect(find.text('Call Specialist'), findsNothing);
       expect(find.text('In-App Chat'), findsOneWidget);
 
       // ETA card
       expect(find.textContaining('Estimated Arrival: ~18 mins'), findsOneWidget);
 
       // Static Map Boundary Placeholder
-      expect(find.textContaining('Boundary'), findsWidgets);
-      expect(find.textContaining('MAP'), findsWidgets);
+      expect(find.text('Map'), findsWidgets);
     });
 
     testWidgets('Displays neutral ETA text when no professional is on the way', (WidgetTester tester) async {
@@ -216,6 +241,106 @@ void main() {
         find.text('ETA will appear once your professional is on the way'),
         findsOneWidget,
       );
+    });
+
+    test('BookingModel exposes 4-digit start and end OTP matching backend handshake convention', () {
+      final booking = BookingModel.fromJson({
+        'id': 'FK-20261115-456789',
+        'status': 'WORK_IN_PROGRESS',
+        'service': sampleService.toJson(),
+        'address': sampleAddress.toJson(),
+        'date': DateTime.now().toIso8601String(),
+        'timeSlot': '10:00 AM - 12:00 PM',
+        'basePrice': 299.0,
+        'serviceFee': 49.0,
+        'tax': 17.4,
+        'totalPrice': 365.4,
+        'startJobOtp': '6789',
+        'completionPin': '4567',
+      });
+
+      expect(booking.startJobOtp, equals('6789'));
+      expect(booking.endJobOtp, equals('4567'));
+      expect(booking.effectiveStartOtp, equals('6789'));
+      expect(booking.effectiveEndOtp, equals('4567'));
+      expect(booking.effectiveStartOtp.length, equals(4));
+      expect(booking.effectiveEndOtp.length, equals(4));
+    });
+
+    testWidgets('ActiveBookingTrackingScreen renders 4-digit security verification OTP and PIN', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final repo = BookingRepository.instance;
+      final booking = repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '09:00 AM - 11:00 AM',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActiveBookingTrackingScreen(bookingId: booking.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Security Verification Codes'), findsOneWidget);
+      expect(find.text('Start Job OTP'), findsOneWidget);
+      expect(find.text('Completion PIN'), findsOneWidget);
+      expect(find.text(booking.effectiveStartOtp), findsOneWidget);
+      expect(find.text(booking.effectiveEndOtp), findsOneWidget);
+     });
+
+    testWidgets('ActiveBookingTrackingScreen renders post-service settlement and handles cash settlement', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final repo = BookingRepository.instance;
+      final booking = repo.createBooking(
+        service: sampleService,
+        address: sampleAddress,
+        date: DateTime.now(),
+        timeSlot: '09:00 AM - 11:00 AM',
+      );
+      repo.updateBookingStatus(booking.id, BookingStatus.searchingForProfessional);
+      repo.updateBookingStatus(booking.id, BookingStatus.professionalAssigned);
+      repo.updateBookingStatus(booking.id, BookingStatus.professionalAccepted);
+      repo.updateBookingStatus(booking.id, BookingStatus.onTheWay);
+      repo.updateBookingStatus(booking.id, BookingStatus.arrived);
+      repo.updateBookingStatus(booking.id, BookingStatus.serviceStarted);
+      repo.updateBookingStatus(booking.id, BookingStatus.serviceCompleted);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActiveBookingTrackingScreen(bookingId: booking.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Post-Service Payment Due'), findsOneWidget);
+      expect(find.text('Pay Online'), findsOneWidget);
+      expect(find.text('Paid in Cash'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Paid in Cash'));
+      await tester.tap(find.text('Paid in Cash'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm Cash Settlement'), findsOneWidget);
+      await tester.tap(find.text('Confirm Cash Paid'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Payment Settled'), findsOneWidget);
+      expect(find.text('Receipt'), findsOneWidget);
     });
   });
 }

@@ -20,9 +20,10 @@ async function readinessHandler(_request: FastifyRequest, reply: FastifyReply) {
   let dbStatus = 'disconnected';
   let isReady = false;
 
-  if (prismaClient) {
+  const client = prismaClient || (_request.server as any)?.prisma;
+  if (client) {
     try {
-      await prismaClient.$queryRaw`SELECT 1`;
+      await client.$queryRaw`SELECT 1`;
       dbStatus = 'connected';
       isReady = true;
     } catch (err) {

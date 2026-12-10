@@ -1,69 +1,201 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
+import '../../../core/network/auth_repository.dart';
+import '../../../core/services/storage_service.dart';
+import '../../booking/data/booking_repository.dart';
+import '../../booking/domain/booking_model.dart';
+import '../../home/data/saved_services_repository.dart';
 import '../domain/user_profile_model.dart';
+import '../services/customer_fcm_service.dart';
 
 class ProfileRepository {
   ProfileRepository._internal() {
-    _initDefaultProfile();
+    ApiClient.sessionExpired.addListener(() {
+      if (isLoggedInNotifier.value) logout();
+    });
   }
 
   static final ProfileRepository instance = ProfileRepository._internal();
 
-  late final ValueNotifier<UserProfile> profileNotifier;
-  final ValueNotifier<bool> isLoggedInNotifier = ValueNotifier<bool>(true);
+  // Starts false — set true only after real backend auth completes.
+  final ValueNotifier<bool> isLoggedInNotifier = ValueNotifier<bool>(false);
 
-  static final UserProfile defaultProfile = UserProfile(
-    id: 'usr-101',
-    name: 'Rishi Kumar',
-    email: 'rishi.kumar@fixkaro.com',
-    phone: '+91 98765 43210',
-    preferredLanguage: 'English',
-    preferredLocation: 'Delhi',
-    memberSince: DateTime(2025, 1, 15),
+  // Starts empty — populated only from real backend response after login.
+  final ValueNotifier<UserProfile> profileNotifier = ValueNotifier<UserProfile>(
+    UserProfile(id: '', name: '', email: '', phone: '', memberSince: DateTime.now()),
   );
-
-  void _initDefaultProfile() {
-    profileNotifier = ValueNotifier<UserProfile>(defaultProfile);
-  }
 
   UserProfile get currentProfile => profileNotifier.value;
 
-  void updateProfile({
-    String? name,
-    String? email,
-    String? phone,
-    String? avatarUrl,
-  }) {
-    final updated = profileNotifier.value.copyWith(
+  /// Called by auth flow after successful OTP verification.
+  /// Loads the real authenticated user profile from the backend.
+  Future<void> onLoginSuccess(String phone) async {
+    isLoggedInNotifier.value = true;
+    await _fetchAndApplyProfile(phone: phone);
+    try {
+      BookingRepository.instance.syncBookingsFromBackend().catchError((_) => <BookingModel>[]);
+      BookingRepository.instance.fetchAddressesFromBackend().catchError((_) => <UserAddress>[]);
+    } catch (_) {}
+    try {
+      CustomerFcmService.instance.initialize().catchError((_) {});
+    } catch (_) {}
+    try {
+      SavedServicesRepository.instance.syncOnLogin().catchError((_) {});
+    } catch (_) {}
+  }
+
+  Future<void> _fetchAndApplyProfile({String phone = ''}) async {
+    try {
+      final res = await ApiClient().get(ApiConfig.customerProfile);
+      if (res != null) {
+        final data = (res is Map<String, dynamic> && res.containsKey('data'))
+            ? (res['data'] as Map<String, dynamic>)
+            : (res is Map<String, dynamic> ? res : <String, dynamic>{});
+        final fetched = UserProfile.fromJson(data);
+        profileNotifier.value = fetched.id.isNotEmpty
+            ? (phone.isNotEmpty && fetched.phone.isEmpty
+                ? fetched.copyWith(phone: phone)
+                : fetched)
+            : profileNotifier.value.copyWith(phone: phone);
+      }
+    } catch (e) {
+      debugPrint('ProfileRepository: _fetchAndApplyProfile failed: $e');
+      // Preserve partial profile; never revert to hardcoded stub.
+      if (phone.isNotEmpty && profileNotifier.value.phone.isEmpty) {
+        profileNotifier.value = profileNotifier.value.copyWith(phone: phone);
+      }
+    }
+  }
+
+  /// Re-sync profile from backend (e.g. on app resume).
+  Future<void> refreshFromBackend() async {
+    if (!isLoggedInNotifier.value) return;
+    await _fetchAndApplyProfile(phone: profileNotifier.value.phone);
+  }
+
+  Future<bool> updateProfile({String? name, String? email, String? phone, String? avatarUrl}) async {
+    profileNotifier.value = profileNotifier.value.copyWith(
       name: name,
       email: email,
       phone: phone,
       avatarUrl: avatarUrl,
     );
-    profileNotifier.value = updated;
+    try {
+      final body = <String, dynamic>{};
+      if (name != null) body['name'] = name;
+      if (email != null) body['email'] = email;
+
+      final res = await ApiClient().patch(
+        ApiConfig.customerProfile,
+        body: body,
+      );
+
+      final data = (res is Map<String, dynamic> && res.containsKey('data'))
+          ? (res['data'] as Map<String, dynamic>)
+          : (res is Map<String, dynamic> ? res : null);
+
+      if (data != null) {
+        final updated = UserProfile.fromJson(data);
+        profileNotifier.value = updated.copyWith(
+          phone: phone ?? updated.phone,
+        );
+      }
+      return true;
+    } catch (e) {
+      debugPrint('ProfileRepository: updateProfile failed: $e');
+      return false;
+    }
   }
 
-  void updatePreferences({
+  Future<bool> updatePreferences({
     bool? notificationsEnabled,
     bool? emailUpdatesEnabled,
     String? preferredLanguage,
     String? preferredLocation,
-  }) {
-    final updated = profileNotifier.value.copyWith(
+  }) async {
+    profileNotifier.value = profileNotifier.value.copyWith(
       notificationsEnabled: notificationsEnabled,
       emailUpdatesEnabled: emailUpdatesEnabled,
       preferredLanguage: preferredLanguage,
       preferredLocation: preferredLocation,
     );
-    profileNotifier.value = updated;
+    try {
+      final body = <String, dynamic>{};
+      if (notificationsEnabled != null) body['notificationsEnabled'] = notificationsEnabled;
+      if (emailUpdatesEnabled != null) body['emailUpdatesEnabled'] = emailUpdatesEnabled;
+      if (preferredLanguage != null) body['preferredLanguage'] = preferredLanguage;
+      if (preferredLocation != null) body['preferredLocation'] = preferredLocation;
+
+      final res = await ApiClient().patch(
+        ApiConfig.customerProfile,
+        body: body,
+      );
+
+      final data = (res is Map<String, dynamic> && res.containsKey('data'))
+          ? (res['data'] as Map<String, dynamic>)
+          : (res is Map<String, dynamic> ? res : null);
+
+      if (data != null) {
+        final updated = UserProfile.fromJson(data);
+        profileNotifier.value = updated;
+      }
+      return true;
+    } catch (e) {
+      debugPrint('ProfileRepository: updatePreferences failed: $e');
+      return false;
+    }
+  }
+
+  void setProfile(UserProfile profile) {
+    profileNotifier.value = profile;
+    isLoggedInNotifier.value = true;
+  }
+
+  void login({UserProfile? profile}) {
+    if (profile != null) {
+      profileNotifier.value = profile;
+    }
+    isLoggedInNotifier.value = true;
+  }
+
+  bool _isLoggingOut = false;
+
+  Future<Map<String, dynamic>> deleteAccount() async {
+    try {
+      await ApiClient().delete(ApiConfig.customerProfile);
+      logout();
+      return {'success': true, 'message': 'Your account has been deleted.'};
+    } catch (e) {
+      debugPrint('ProfileRepository: deleteAccount error: $e');
+      return {
+        'success': false,
+        'message': e is ApiException ? e.message : 'Could not delete your account. Please try again.',
+      };
+    }
   }
 
   void logout() {
-    isLoggedInNotifier.value = false;
-  }
-
-  void login() {
-    profileNotifier.value = defaultProfile;
-    isLoggedInNotifier.value = true;
+    if (_isLoggingOut) return;
+    _isLoggingOut = true;
+    try {
+      isLoggedInNotifier.value = false;
+      // Reset to blank — no hardcoded stub.
+      profileNotifier.value = UserProfile(
+        id: '',
+        name: '',
+        email: '',
+        phone: '',
+        memberSince: DateTime.now(),
+      );
+      FixKaroStorageService.instance.clearAuthSession();
+      if (AuthRepository.instance.currentUserNotifier.value != null) {
+        AuthRepository.instance.currentUserNotifier.value = null;
+      }
+      BookingRepository.instance.bookingsNotifier.value = <BookingModel>[];
+    } finally {
+      _isLoggingOut = false;
+    }
   }
 }

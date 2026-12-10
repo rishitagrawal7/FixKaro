@@ -1,0 +1,14 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/support/tickets/:id/messages",
+  "resolvedUrl": "/api/v1/worker/support/tickets/0326fab8-0265-46be-9e66-00fd5b6cc483/messages",
+  "statusCode": 404,
+  "body": {
+    "success": false,
+    "error": {
+      "code": "NOT_FOUND",
+      "message": "Support ticket not found.",
+      "requestId": "req-q"
+    }
+  }
+}

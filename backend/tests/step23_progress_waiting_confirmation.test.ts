@@ -44,6 +44,19 @@ class Step23MockPrisma {
       const customer = this.customerProfiles.find(c => c.id === b.customerId) || null;
       return { ...b, customer, address: null, bookingItems: [] };
     },
+    findFirst: async ({ where }: any) => {
+      const b = this.bookings.find(book => {
+        if (where.id && book.id === where.id) return true;
+        if (where.bookingReference && book.bookingReference === where.bookingReference) return true;
+        if (where.OR) {
+          return where.OR.some((cond: any) => (cond.id && book.id === cond.id) || (cond.bookingReference && book.bookingReference === cond.bookingReference));
+        }
+        return false;
+      });
+      if (!b) return null;
+      const customer = this.customerProfiles.find(c => c.id === b.customerId) || null;
+      return { ...b, customer, address: null, bookingItems: [] };
+    },
     update: async ({ where, data }: any) => {
       const b = this.bookings.find(book => book.id === where.id);
       if (b) Object.assign(b, data);
@@ -51,6 +64,7 @@ class Step23MockPrisma {
     },
     findMany: async () => [],
   };
+  payment = { findFirst: async () => null };
   auditLog = {
     create: async ({ data }: any) => {
       const log = { id: uuid("log"), ...data, createdAt: new Date() };
@@ -144,7 +158,7 @@ beforeAll(async () => {
 
 afterAll(async () => { await app.close(); });
 
-describe("Phase 7 — Execution Progress, Waiting & Service Confirmation", () => {
+describe("Phase 7 ï¿½ Execution Progress, Waiting & Service Confirmation", () => {
   // -- 1. WORKER JOB EXECUTION PROGRESS --------------------------------------
   it("assigned worker updates progress to IN_PROGRESS (200 OK)", async () => {
     const res = await app.inject({

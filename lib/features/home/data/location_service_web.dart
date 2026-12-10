@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 
 import '../../profile/data/notification_repository.dart';
 import 'location_state.dart';
+import '../../../core/services/localization_service.dart';
 
 class WebFixKaroLocationService {
   const WebFixKaroLocationService();
@@ -28,15 +29,14 @@ class WebFixKaroLocationService {
         cityName: detectedCity,
         latitude: latitude,
         longitude: longitude,
-        message: 'Location set to $detectedCity via GPS.',
+        message: tr('location_msg.set_via_gps', {'city': detectedCity}),
       );
     } on TimeoutException {
-      const message =
-          'Location detection timed out. Please try again or choose a city manually.';
+      final message = tr('location_msg.web_timeout');
       NotificationRepository.instance.emitEvent(
-        const LocationUnavailableEvent(reason: message),
+        LocationUnavailableEvent(reason: message),
       );
-      return const FixKaroLocationState(
+      return FixKaroLocationState(
         status: FixKaroLocationStatus.timeout,
         source: FixKaroLocationSource.gps,
         message: message,
@@ -48,30 +48,29 @@ class WebFixKaroLocationService {
           NotificationRepository.instance.emitEvent(
             const LocationPermissionDeniedEvent(),
           );
-          return const FixKaroLocationState(
+          return FixKaroLocationState(
             status: FixKaroLocationStatus.permissionDenied,
             source: FixKaroLocationSource.gps,
-            message:
-                'Location permission is needed to use your current location.',
+            message: tr('location_msg.web_perm'),
           );
         }
 
-        const message = 'Unable to detect your location right now.';
+        final message = tr('location_msg.web_cannot');
         NotificationRepository.instance.emitEvent(
-          const LocationUnavailableEvent(reason: message),
+          LocationUnavailableEvent(reason: message),
         );
-        return const FixKaroLocationState(
+        return FixKaroLocationState(
           status: FixKaroLocationStatus.error,
           source: FixKaroLocationSource.gps,
           message: message,
         );
       }
 
-      const message = 'Something went wrong while detecting your location.';
+      final message = tr('location_msg.web_wrong');
       NotificationRepository.instance.emitEvent(
-        const LocationUnavailableEvent(reason: message),
+        LocationUnavailableEvent(reason: message),
       );
-      return const FixKaroLocationState(
+      return FixKaroLocationState(
         status: FixKaroLocationStatus.error,
         source: FixKaroLocationSource.gps,
         message: message,
@@ -129,38 +128,9 @@ class WebFixKaroLocationService {
         }
       }
     } catch (_) {
-      // Safe fallback to coordinate matching
+      // Without a name, the customer chooses their own location
     }
 
-    return estimateCityFromCoordinates(latitude, longitude);
-  }
-
-  String estimateCityFromCoordinates(double lat, double lon) {
-    final cities = <String, Map<String, double>>{
-      'Chennai': {'lat': 13.0827, 'lon': 80.2707},
-      'Delhi': {'lat': 28.6139, 'lon': 77.2090},
-      'Mumbai': {'lat': 19.0760, 'lon': 72.8777},
-      'Bengaluru': {'lat': 12.9716, 'lon': 77.5946},
-      'Hyderabad': {'lat': 17.3850, 'lon': 78.4867},
-      'Pune': {'lat': 18.5204, 'lon': 73.8567},
-      'Kolkata': {'lat': 22.5726, 'lon': 88.3639},
-      'Ahmedabad': {'lat': 23.0225, 'lon': 72.5714},
-      'Jaipur': {'lat': 26.9124, 'lon': 75.7873},
-    };
-
-    String closestCity = 'Delhi';
-    double minDistanceSq = double.infinity;
-
-    cities.forEach((city, coords) {
-      final dLat = lat - coords['lat']!;
-      final dLon = lon - coords['lon']!;
-      final distSq = dLat * dLat + dLon * dLon;
-      if (distSq < minDistanceSq) {
-        minDistanceSq = distSq;
-        closestCity = city;
-      }
-    });
-
-    return closestCity;
+    return '';
   }
 }

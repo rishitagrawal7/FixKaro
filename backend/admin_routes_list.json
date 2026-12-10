@@ -1,0 +1,242 @@
+[
+  {
+    "section": "aiCopilot",
+    "title": "AI Operations Copilot"
+  },
+  {
+    "section": "dashboard",
+    "title": "Analytics Dashboard"
+  },
+  {
+    "section": "queue",
+    "title": "Action Queue"
+  },
+  {
+    "section": "dispatchBoard",
+    "title": "Live Dispatch Board"
+  },
+  {
+    "section": "operationsAutomation",
+    "title": "Ops Automation"
+  },
+  {
+    "section": "approvalEngine",
+    "title": "Approval Engine"
+  },
+  {
+    "section": "supportInbox",
+    "title": "Support Inbox"
+  },
+  {
+    "section": "customerCrm",
+    "title": "Customer CRM"
+  },
+  {
+    "section": "loyaltyCenter",
+    "title": "Loyalty & Growth"
+  },
+  {
+    "section": "announcements",
+    "title": "Announcements"
+  },
+  {
+    "section": "reports",
+    "title": "Data Export Center"
+  },
+  {
+    "section": "health",
+    "title": "System Health"
+  },
+  {
+    "section": "supplierVendor",
+    "title": "Suppliers & Vendors"
+  },
+  {
+    "section": "qualityIntelligence",
+    "title": "Quality Intelligence"
+  },
+  {
+    "section": "workers",
+    "title": "Workers & Partners"
+  },
+  {
+    "section": "kyc",
+    "title": "KYC Approvals"
+  },
+  {
+    "section": "bookings",
+    "title": "Live Bookings"
+  },
+  {
+    "section": "payouts",
+    "title": "Worker Payouts"
+  },
+  {
+    "section": "payments",
+    "title": "Payments & Ledger"
+  },
+  {
+    "section": "customers",
+    "title": "Customers Directory"
+  },
+  {
+    "section": "services",
+    "title": "Service Catalog"
+  },
+  {
+    "section": "serviceAreas",
+    "title": "Service Areas"
+  },
+  {
+    "section": "businessIntelligence",
+    "title": "Business Intelligence"
+  },
+  {
+    "section": "workforceCapacity",
+    "title": "Workforce Capacity"
+  },
+  {
+    "section": "pricingEconomics",
+    "title": "Pricing & Economics"
+  },
+  {
+    "section": "dataGovernance",
+    "title": "Data Governance"
+  },
+  {
+    "section": "featureFlags",
+    "title": "Feature Flags"
+  },
+  {
+    "section": "slaEscalations",
+    "title": "SLA & Escalations"
+  },
+  {
+    "section": "revenueLeakage",
+    "title": "Revenue Leakage"
+  },
+  {
+    "section": "taskWorkflow",
+    "title": "Admin Tasks"
+  },
+  {
+    "section": "integrationControl",
+    "title": "API Integrations"
+  },
+  {
+    "section": "webhookEvent",
+    "title": "Webhooks & Events"
+  },
+  {
+    "section": "communicationCampaign",
+    "title": "Campaigns"
+  },
+  {
+    "section": "refundPolicy",
+    "title": "Refund Policies"
+  },
+  {
+    "section": "documentVault",
+    "title": "Document Vault"
+  },
+  {
+    "section": "opsCommand",
+    "title": "Ops Command Center"
+  },
+  {
+    "section": "businessForecasting",
+    "title": "Forecasting & Planning"
+  },
+  {
+    "section": "partnerAccounts",
+    "title": "B2B Partner Accounts"
+  },
+  {
+    "section": "disasterRecovery",
+    "title": "Disaster Recovery"
+  },
+  {
+    "section": "subscriptionManagement",
+    "title": "Subscriptions"
+  },
+  {
+    "section": "workerRecruitment",
+    "title": "Worker Recruitment"
+  },
+  {
+    "section": "workerTraining",
+    "title": "Worker Training"
+  },
+  {
+    "section": "procurementCost",
+    "title": "Procurement & Cost"
+  },
+  {
+    "section": "multiCityBranch",
+    "title": "Multi-City & Branches"
+  },
+  {
+    "section": "serviceRecovery",
+    "title": "Service Recovery"
+  },
+  {
+    "section": "workerIncentives",
+    "title": "Worker Incentives"
+  },
+  {
+    "section": "externalPartner",
+    "title": "External Partners"
+  },
+  {
+    "section": "dataImport",
+    "title": "Data Import & Migration"
+  },
+  {
+    "section": "changeManagement",
+    "title": "Change Management"
+  },
+  {
+    "section": "operationalCostPlanning",
+    "title": "Cost & Resource Planning"
+  },
+  {
+    "section": "knowledgeSop",
+    "title": "Knowledge & SOPs"
+  },
+  {
+    "section": "dataPipeline",
+    "title": "Data Pipeline Control"
+  },
+  {
+    "section": "securityRisk",
+    "title": "Security & Risk"
+  },
+  {
+    "section": "inventoryOps",
+    "title": "Inventory Stock"
+  },
+  {
+    "section": "settings",
+    "title": "Platform Settings"
+  },
+  {
+    "section": "attendance",
+    "title": "Worker Shifts"
+  },
+  {
+    "section": "warranty",
+    "title": "Service Warranty"
+  },
+  {
+    "section": "staff",
+    "title": "Staff & Roles"
+  },
+  {
+    "section": "auditLogs",
+    "title": "Audit Logs"
+  },
+  {
+    "section": "incidentResponse",
+    "title": "Incident Management"
+  }
+]

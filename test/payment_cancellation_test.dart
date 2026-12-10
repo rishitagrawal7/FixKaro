@@ -28,12 +28,13 @@ void main() {
 
     final successResult = await PaymentRepository.instance.processPayment(
       bookingId: booking.id,
-      method: PaymentMethodType.upi,
+      method: PaymentMethodType.payOnCompletion,
       amount: booking.totalPrice,
     );
 
     expect(successResult.isSuccess, isTrue);
-    expect(successResult.transaction.status, PaymentStatus.successful);
+    expect(successResult.transaction.status, PaymentStatus.pending);
+
 
     final failResult = await PaymentRepository.instance.processPayment(
       bookingId: booking.id,

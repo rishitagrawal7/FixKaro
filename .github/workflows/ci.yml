@@ -1,0 +1,90 @@
+name: FixKaro CI
+
+on:
+  push:
+    branches: [main, security-hardening, worker-polish, worker-finish, customer-complete, admin-complete, customer-final, pilot-rc]
+  pull_request:
+    branches: [main, security-hardening, admin-complete]
+
+jobs:
+  flutter-checks:
+    name: Flutter Analyze & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Run flutter analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Run flutter test
+        run: flutter test
+
+  backend-checks:
+    name: Backend Migrations & Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: fixkaro_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/fixkaro_ci?schema=public
+      JWT_SECRET: ci_test_jwt_secret_minimum_32_characters_long_12345
+      FIELD_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SIGNED_URL_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  # gitleaks:allow (CI-only dummy value)
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        run: npm ci
+      - name: Generate Prisma Client
+        run: npx prisma generate
+      - name: Run Prisma migrations on fresh Postgres
+        run: npx prisma migrate deploy
+      - name: Typecheck backend
+        run: npm run typecheck
+      - name: Run full backend test suite
+        run: npx vitest run --fileParallelism=false
+
+  secrets:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks version
+      - name: Scan every commit not yet on main
+        run: |
+          git fetch --no-tags origin main
+          # On main itself, scan the newest commit; elsewhere, everything this branch adds over main
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then RANGE="HEAD~1..HEAD"; else RANGE="origin/main..HEAD"; fi
+          ./gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path gitleaks.json --log-opts="${RANGE}" .
+          # One annotation per finding (file, line, rule, commit), never the secret itself
+          jq -r '.[] | "::error file=\(.File),line=\(.StartLine),title=gitleaks \(.RuleID)::\(.RuleID) in commit \(.Commit[0:7])"' gitleaks.json
+          COUNT=$(jq length gitleaks.json)
+          echo "gitleaks findings: ${COUNT}"
+          [ "${COUNT}" -eq 0 ]

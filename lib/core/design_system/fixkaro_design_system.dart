@@ -17,6 +17,13 @@ class FixKaroDesignSystem {
   static const Color successGreen = Color(0xFF4D7A4E);
   static const Color warningAmber = Color(0xFFB57A2E);
   static const Color errorRose = Color(0xFF9B4F4F);
+  static const Color brandNavy = Color(0xFF0A1B2D);
+  static const Color brandOrange = Color(0xFFDE5415);
+  static const Color brandNavySurface = Color(0xFF13283E);
+  static const Color brandNavyLight = Color(0xFF1B3654);
+  static const Color brandGold = Color(0xFFE5A93B);
+  static const Color brandGoldLight = Color(0xFFF9D58A);
+  static const Color brandIvory = Color(0xFFF8F2E1);
 
   static const double spacingXs = 8;
   static const double spacingSm = 12;
@@ -29,7 +36,72 @@ class FixKaroDesignSystem {
   static const double radiusMd = 16;
   static const double radiusLg = 20;
   static const double radiusXl = 24;
+  static const double radiusPill = 999;
 
   static const double elevationLow = 0;
   static const double elevationMedium = 4;
+
+  // 3D Visual System Shadows & Lighting
+  static List<BoxShadow> dimensionalShadow({
+    Color shadowColor = const Color(0xFF0A1B2D),
+    double depth = 1.0,
+    double? elevation,
+  }) {
+    final d = elevation != null ? (elevation / 4.0) : depth;
+    return [
+      BoxShadow(
+        color: shadowColor.withValues(alpha: (0.04 * d).clamp(0.0, 1.0)),
+        blurRadius: 4 * d,
+        offset: Offset(0, 2 * d),
+      ),
+      BoxShadow(
+        color: shadowColor.withValues(alpha: (0.08 * d).clamp(0.0, 1.0)),
+        blurRadius: 16 * d,
+        offset: Offset(0, 8 * d),
+      ),
+    ];
+  }
+
+  static List<BoxShadow> hover3DShadow({
+    Color shadowColor = const Color(0xFF0A1B2D),
+  }) => [
+    BoxShadow(
+      color: shadowColor.withValues(alpha: 0.06),
+      blurRadius: 6,
+      offset: const Offset(0, 3),
+    ),
+    BoxShadow(
+      color: shadowColor.withValues(alpha: 0.12),
+      blurRadius: 24,
+      offset: const Offset(0, 12),
+    ),
+  ];
+
+  static const LinearGradient hero3DGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color(0xFF0A1B2D),
+      Color(0xFF132A44),
+      Color(0xFF1E3A5F),
+    ],
+  );
+
+  static const LinearGradient card3DGloss = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color(0xFFFFFFFF),
+      Color(0xFFFCF9F2),
+    ],
+  );
+
+  static const LinearGradient orangeAccentGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color(0xFFFA6B2D),
+      Color(0xFFDE5415),
+    ],
+  );
 }

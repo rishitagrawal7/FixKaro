@@ -1,0 +1,63 @@
+{
+  "success": true,
+  "data": {
+    "id": "3fe38366-a444-4b64-bd74-0c2c0da30799",
+    "bookingReference": "FXK-2026-472472",
+    "status": "ASSIGNED",
+    "scheduledStartTime": "2026-12-10T16:42:20.520Z",
+    "scheduledEndTime": "2026-12-10T18:42:20.520Z",
+    "createdAt": "2026-12-09T16:42:20.588Z",
+    "subtotalPaise": 119800,
+    "discountPaise": 0,
+    "expressFeePaise": 10000,
+    "taxPaise": 21564,
+    "totalPaise": 151364,
+    "totalRupees": 1513.64,
+    "amountDuePaise": 151364,
+    "isExpress": true,
+    "couponCode": null,
+    "cancellationReason": null,
+    "cancellationFeePaise": 9900,
+    "paymentStatus": "Pending",
+    "paymentMethod": "Pay on Completion",
+    "refund": null,
+    "address": {
+      "id": "085a5530-7f32-4cdd-b46a-923d29f1c96e",
+      "label": "HOME",
+      "houseFlat": "14-B",
+      "streetArea": "Phool Bagh",
+      "landmark": "Moti Mahal",
+      "city": "Gwalior",
+      "state": "Madhya Pradesh",
+      "pincode": "907815",
+      "latitude": 26.21,
+      "longitude": 78.17
+    },
+    "items": [
+      {
+        "serviceId": "463c9ac8-b1db-4eb7-9758-13bcd9a43189",
+        "title": "Contract Tap Repair 1796834539290",
+        "categoryId": "35e74f30-f819-4408-b32d-ab69d76884ec",
+        "durationMinutes": 60,
+        "quantity": 2,
+        "unitPricePaise": 59900
+      }
+    ],
+    "itemsCount": 1,
+    "assignedProfessional": {
+      "id": "2266a6d7-1627-4531-8fb9-3ca894c59436",
+      "name": "Ramesh Contract",
+      "avatarUrl": null,
+      "rating": 4.6,
+      "completedJobs": 12,
+      "isVerified": true
+    },
+    "photos": {
+      "before": [],
+      "after": []
+    },
+    "review": null,
+    "startJobOtp": "2248",
+    "completionPin": "5753"
+  }
+}

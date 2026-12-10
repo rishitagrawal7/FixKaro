@@ -3,13 +3,28 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/services/localization_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_profile_model.dart';
 import '../domain/worker_service_model.dart';
 import '../domain/worker_validators.dart';
+import 'worker_certificates_screen.dart';
+import 'worker_earnings_payout_screen.dart';
+import 'worker_incentives_screen.dart';
+import 'worker_kyc_screen.dart';
+import 'worker_performance_screen.dart';
+import 'worker_referrals_screen.dart';
+import 'worker_reviews_screen.dart';
+import 'worker_schedule_calendar_screen.dart';
+import 'worker_security_sessions_screen.dart';
+import 'worker_service_areas_screen.dart';
 import 'worker_service_selection_grid.dart';
+import 'worker_support_screen.dart';
+import 'worker_accessibility_screen.dart';
+import 'worker_language_voice_screen.dart';
+import 'worker_tax_document_screen.dart';
 
 class WorkerProfileView extends StatefulWidget {
   const WorkerProfileView({super.key, required this.onLogout});
@@ -51,22 +66,28 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                     const SizedBox(height: 16),
                   ],
 
-                  _buildPerformanceStats(context, profile),
-                  const SizedBox(height: 16),
-
-                  // Availability Toggle
-                  _buildAvailabilityCard(context, profile, repository),
-                  const SizedBox(height: 16),
-
-                  _buildSkillsCard(context, profile),
-                  const SizedBox(height: 16),
-
                   // Personal Information
                   _buildPersonalInfoCard(context, profile, repository),
                   const SizedBox(height: 16),
 
-                  // Earnings Summary
-                  _buildEarningsCard(context, profile),
+                  // Section 1: Professional
+                  _buildProfessionalSection(context, profile),
+                  const SizedBox(height: 16),
+
+                  // Section 2: Operations
+                  _buildOperationsSection(context),
+                  const SizedBox(height: 16),
+
+                  // Section 3: Finance
+                  _buildFinanceSection(context, profile),
+                  const SizedBox(height: 16),
+
+                  // Section 4: Account
+                  _buildAccountSection(context),
+                  const SizedBox(height: 16),
+
+                  // Section 5: Support & Safety
+                  _buildSupportSafetySection(context),
                   const SizedBox(height: 24),
 
                   // Logout
@@ -77,8 +98,17 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     icon: const Icon(Icons.logout_rounded),
-                    label: const Text('Sign Out from Partner App'),
+                    label: Text(tr('worker.profile.sign_out_from_partner')),
                     onPressed: () => _confirmLogout(context, repository),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: FixKaroTheme.mutedText,
+                    ),
+                    icon: const Icon(Icons.delete_forever_outlined, size: 18),
+                    label: Text(tr('worker.profile.request_account_deletion')),
+                    onPressed: () => _confirmAccountDeletion(context, repository),
                   ),
                   const SizedBox(height: 24),
                 ],
@@ -117,17 +147,17 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                     : null,
               ),
               Positioned(
-                bottom: 0,
-                right: 0,
+                bottom: 8,
+                right: 8,
                 child: InkWell(
-                  onTap: () => _showEditProfileSheet(context, profile, repository),
+                  onTap: () => _showPhotoPicker(context, profile, repository),
                   child: Container(
                     padding: const EdgeInsets.all(6),
                     decoration: const BoxDecoration(
                       color: FixKaroTheme.softFawn,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.edit_rounded, size: 14, color: Colors.white),
+                    child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
                   ),
                 ),
               ),
@@ -162,8 +192,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               const SizedBox(width: 8),
               const Icon(Icons.verified_rounded, color: Color(0xFF3B82F6), size: 18),
               const SizedBox(width: 4),
-              const Text(
-                'Verified Specialist',
+              Text(
+                tr('worker.profile.verified_specialist'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -190,6 +220,49 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
 
   Widget _buildCompletionCard(BuildContext context, WorkerProfile profile) {
     final percent = profile.profileCompletionPercent;
+    final repository = WorkerRepository.instance;
+    final List<({String label, IconData icon, VoidCallback onTap})> missingItems = [];
+
+    if (profile.selectedServices.isEmpty) {
+      missingItems.add((
+        label: tr('worker.common.select_services'),
+        icon: Icons.handyman_outlined,
+        onTap: () => _showEditProfileSheet(context, profile, repository),
+      ));
+    }
+    if (profile.currentCity.isEmpty || profile.address.isEmpty) {
+      missingItems.add((
+        label: tr('worker.common.add_address_city'),
+        icon: Icons.home_outlined,
+        onTap: () => _showEditProfileSheet(context, profile, repository),
+      ));
+    }
+    if (profile.avatarUrl.isEmpty) {
+      missingItems.add((
+        label: tr('worker.profile.upload_photo'),
+        icon: Icons.camera_alt_outlined,
+        onTap: () => _showPhotoPicker(context, profile, repository),
+      ));
+    }
+    if (profile.serviceAreaCount == 0) {
+      missingItems.add((
+        label: tr('worker.profile.set_operating_areas'),
+        icon: Icons.map_outlined,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
+        ),
+      ));
+    }
+    if (profile.verificationStatus != 'VERIFIED') {
+      missingItems.add((
+        label: tr('worker.profile.kyc_documents'),
+        icon: Icons.badge_outlined,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
+        ),
+      ));
+    }
+
     return FixKaroSectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -198,14 +271,18 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Profile Completion',
+                tr('worker.common.profile_completion'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
-              Text('$percent%',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, color: FixKaroTheme.softFawn)),
+              Text(
+                tr('worker.common.percent', {'percent': percent}),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: FixKaroTheme.softFawn,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -218,181 +295,24 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               color: FixKaroTheme.softFawn,
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPerformanceStats(BuildContext context, WorkerProfile profile) {
-    return FixKaroSectionCard(
-      child: Row(
-        children: [
-          _buildStatTile(context,
-              label: 'Rating',
-              value: '${profile.rating}',
-              icon: Icons.star_rounded,
-              color: const Color(0xFFF59E0B)),
-          _buildStatDivider(),
-          _buildStatTile(context,
-              label: 'Jobs Done',
-              value: '${profile.totalJobsCompleted}',
-              icon: Icons.task_alt_rounded,
-              color: FixKaroDesignSystem.successGreen),
-          _buildStatDivider(),
-          _buildStatTile(context,
-              label: 'Week Earnings',
-              value: '₹${profile.weekEarnings.toStringAsFixed(0)}',
-              icon: Icons.currency_rupee_rounded,
-              color: const Color(0xFF8B5CF6)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatTile(
-    BuildContext context, {
-    required String label,
-    required String value,
-    required IconData icon,
-    required Color color,
-  }) {
-    return Expanded(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: color,
-                ),
-          ),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatDivider() {
-    return Container(
-      height: 40,
-      width: 1,
-      color: FixKaroDesignSystem.cardBorder,
-    );
-  }
-
-  Widget _buildAvailabilityCard(
-    BuildContext context,
-    WorkerProfile profile,
-    WorkerRepository repository,
-  ) {
-    return FixKaroSectionCard(
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: (profile.isOnline
-                      ? FixKaroDesignSystem.successGreen
-                      : FixKaroTheme.mutedText)
-                  .withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              profile.isOnline ? Icons.wifi_rounded : Icons.wifi_off_rounded,
-              color: profile.isOnline
-                  ? FixKaroDesignSystem.successGreen
-                  : FixKaroTheme.mutedText,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  profile.isOnline ? 'Available for Dispatch' : 'Off Duty (Not Receiving Jobs)',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                Text(
-                  profile.isOnline
-                      ? 'You will receive new service orders automatically.'
-                      : 'Toggle online to start receiving service requests.',
-                  style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: profile.isOnline,
-            activeThumbColor: FixKaroDesignSystem.successGreen,
-            onChanged: (val) {
-              repository.toggleAvailability(val);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(val
-                      ? 'Status: Online — ready for dispatch!'
-                      : 'Status: Offline — new jobs paused.'),
-                  duration: const Duration(seconds: 2),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSkillsCard(BuildContext context, WorkerProfile profile) {
-    return FixKaroSectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Selected Services',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
           const SizedBox(height: 10),
-          if (profile.selectedServices.isEmpty)
-            Text(
-              'No services selected yet.',
-              style: TextStyle(fontSize: 13, color: FixKaroTheme.mutedText),
-            )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: profile.selectedServices
-                  .map(
-                    (service) => Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: FixKaroTheme.softFawn.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                            color: FixKaroTheme.softFawn.withValues(alpha: 0.4)),
-                      ),
-                      child: Text(
-                        service,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: FixKaroTheme.softFawn,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
+          Text(
+            tr('worker.profile.actionable_steps_to_reach'),
+            style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: missingItems.take(4).map((item) {
+              return ActionChip(
+                avatar: Icon(item.icon, size: 14, color: FixKaroTheme.softFawn),
+                label: Text(item.label, style: const TextStyle(fontSize: 11)),
+                onPressed: item.onTap,
+                side: BorderSide(color: FixKaroTheme.softFawn.withValues(alpha: 0.3)),
+              );
+            }).toList(),
+          ),
         ],
       ),
     );
@@ -411,31 +331,58 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Contact Information',
+                tr('worker.profile.contact_information'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
               TextButton.icon(
                 icon: const Icon(Icons.edit_rounded, size: 14),
-                label: const Text('Edit'),
+                label: Text(tr('worker.profile.edit')),
                 onPressed: () => _showEditProfileSheet(context, profile, repository),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          _buildInfoRow(context, Icons.phone_rounded, 'Phone', profile.phone),
-          const Divider(height: 20),
-          _buildInfoRow(context, Icons.email_rounded, 'Email', profile.email),
+          _buildInfoRow(
+            context,
+            Icons.phone_rounded,
+            tr('worker.profile.field_phone'),
+            profile.phone,
+            onAdd: () => _showEditProfileSheet(context, profile, repository),
+          ),
           const Divider(height: 20),
           _buildInfoRow(
-              context, Icons.location_on_outlined, 'Address', profile.address),
+            context,
+            Icons.email_rounded,
+            tr('worker.profile.field_email'),
+            profile.email,
+            onAdd: () => _showEditProfileSheet(context, profile, repository),
+          ),
           const Divider(height: 20),
           _buildInfoRow(
-              context, Icons.location_city_rounded, 'City', profile.currentCity),
+            context,
+            Icons.location_on_outlined,
+            tr('worker.profile.field_address'),
+            profile.address,
+            onAdd: () => _showEditProfileSheet(context, profile, repository),
+          ),
           const Divider(height: 20),
           _buildInfoRow(
-              context, Icons.pin_drop_outlined, 'Pincode', profile.pincode),
+            context,
+            Icons.location_city_rounded,
+            tr('worker.profile.field_city'),
+            profile.currentCity,
+            onAdd: () => _showEditProfileSheet(context, profile, repository),
+          ),
+          const Divider(height: 20),
+          _buildInfoRow(
+            context,
+            Icons.pin_drop_outlined,
+            tr('worker.profile.field_pincode'),
+            profile.pincode,
+            onAdd: () => _showEditProfileSheet(context, profile, repository),
+          ),
         ],
       ),
     );
@@ -445,96 +392,438 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     BuildContext context,
     IconData icon,
     String label,
-    String value,
-  ) {
+    String value, {
+    VoidCallback? onAdd,
+  }) {
+    final isEmpty = value.trim().isEmpty;
     return Row(
       children: [
         Icon(icon, size: 18, color: FixKaroTheme.mutedText),
         const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label,
-                style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
-            Text(value,
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-          ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
+              Text(
+                isEmpty ? tr('worker.profile.not_added') : value,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: isEmpty ? FixKaroTheme.mutedText : FixKaroTheme.carbonBlack,
+                  fontStyle: isEmpty ? FontStyle.italic : FontStyle.normal,
+                ),
+              ),
+            ],
+          ),
         ),
+        if (isEmpty && onAdd != null)
+          TextButton(
+            onPressed: onAdd,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: const Size(0, 28),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(tr('worker.profile.add'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+          ),
       ],
     );
   }
 
-  Widget _buildEarningsCard(BuildContext context, WorkerProfile profile) {
-    return FixKaroSectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildCategoryHeader(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+      ),
+      child: Row(
         children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
           Text(
-            'Earnings Summary',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text("Today",
-                          style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
-                      const SizedBox(height: 4),
-                      Text(
-                        '₹${profile.todayEarnings.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: FixKaroDesignSystem.successGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF8B5CF6).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text("This Week",
-                          style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
-                      const SizedBox(height: 4),
-                      Text(
-                        '₹${profile.weekEarnings.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF8B5CF6),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            title,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
           ),
         ],
       ),
     );
   }
+
+  Widget _buildMenuTile(
+    BuildContext context, {
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    Widget? trailing,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        leading: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: iconColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 20, color: iconColor),
+        ),
+        title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+        trailing: trailing ?? const Icon(Icons.chevron_right_rounded, size: 18, color: FixKaroTheme.mutedText),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  Widget _buildProfessionalSection(BuildContext context, WorkerProfile profile) {
+    return FixKaroSectionCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCategoryHeader(context, title: tr('worker.profile.professional_qualifications'), icon: Icons.badge_rounded, color: const Color(0xFF3B82F6)),
+          _buildMenuTile(
+            context,
+            icon: Icons.handyman_outlined,
+            iconColor: FixKaroTheme.softFawn,
+            title: tr('worker.profile.skills_service_offerings'),
+            subtitle: tr('worker.profile.selectedservices_registered_service_trades', {'selectedServices': profile.selectedServices.length}),
+            onTap: () => _showEditProfileSheet(context, profile, WorkerRepository.instance),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.verified_rounded,
+            iconColor: const Color(0xFF0D9488),
+            title: tr('worker.profile.certificates'),
+            subtitle: tr('worker.profile.trade_licenses_government_certifications'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerCertificatesScreen()),
+            ),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.insights_rounded,
+            iconColor: const Color(0xFF0284C7),
+            title: tr('worker.profile.performance'),
+            subtitle: tr('worker.profile.kpi_scorecard_acceptance_fulfillment'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerPerformanceScreen()),
+            ),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.badge_outlined,
+            iconColor: const Color(0xFF10B981),
+            title: tr('worker.profile.kyc_identity'),
+            subtitle: profile.isRegistrationComplete ? tr('worker.profile.verified_partner_aadhaar_pan') : tr('worker.profile.pending_document_approval'),
+            trailing: profile.isRegistrationComplete
+                ? const Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen, size: 18)
+                : const Icon(Icons.chevron_right_rounded, size: 18, color: FixKaroTheme.mutedText),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerKycScreen()),
+            ),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.group_add_rounded,
+            iconColor: const Color(0xFFF59E0B),
+            title: tr('worker.profile.refer_earn_partner_rewards'),
+            subtitle: tr('worker.profile.invite_technicians_and_earn'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerReferralsScreen()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOperationsSection(BuildContext context) {
+    return FixKaroSectionCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCategoryHeader(context, title: tr('worker.profile.field_operations_tools'), icon: Icons.build_circle_rounded, color: const Color(0xFF0284C7)),
+          _buildMenuTile(
+            context,
+            icon: Icons.map_outlined,
+            iconColor: const Color(0xFF10B981),
+            title: tr('worker.common.service_areas'),
+            subtitle: tr('worker.profile.operating_cities_localities_serviceable'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerServiceAreasScreen()),
+            ),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.calendar_month_rounded,
+            iconColor: const Color(0xFFF59E0B),
+            title: tr('worker.profile.schedule'),
+            subtitle: tr('worker.profile.manage_working_hours_calendar'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerScheduleCalendarScreen()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFinanceSection(BuildContext context, WorkerProfile profile) {
+    return FixKaroSectionCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCategoryHeader(context, title: tr('worker.profile.finance_ledger'), icon: Icons.account_balance_wallet_rounded, color: FixKaroDesignSystem.successGreen),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: FixKaroDesignSystem.successGreen,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                icon: const Icon(Icons.account_balance_wallet_rounded, size: 18),
+                label: Text(tr('worker.profile.view_financial_statement_request'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const WorkerEarningsPayoutScreen()),
+                  );
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          _buildMenuTile(
+            context,
+            icon: Icons.receipt_long_rounded,
+            iconColor: const Color(0xFF0D9488),
+            title: tr('worker.common.tax_gst_document_center'),
+            subtitle: tr('worker.profile.monthly_statements_tds_certificates'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerTaxDocumentScreen()),
+            ),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.card_giftcard_rounded,
+            iconColor: const Color(0xFFF59E0B),
+            title: tr('worker.profile.incentives'),
+            subtitle: tr('worker.profile.milestone_target_bonuses_weekly'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerIncentivesScreen()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAccountSection(BuildContext context) {
+    return FixKaroSectionCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCategoryHeader(context, title: tr('worker.profile.account_device_settings'), icon: Icons.tune_rounded, color: const Color(0xFF64748B)),
+          ValueListenableBuilder<String>(
+            valueListenable: FixKaroLocalization.instance.currentLanguageNotifier,
+            builder: (context, currentLang, _) {
+              return _buildMenuTile(
+                context,
+                icon: Icons.language_rounded,
+                iconColor: FixKaroTheme.softFawn,
+                title: FixKaroLocalization.tr('preferred_language'),
+                subtitle: currentLang,
+                onTap: () => _showLanguageBottomSheet(context),
+              );
+            },
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.record_voice_over_rounded,
+            iconColor: const Color(0xFF3B82F6),
+            title: tr('worker.profile.language_voice_recognition'),
+            subtitle: tr('worker.profile.regional_speech_commands_voice'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerLanguageVoiceScreen()),
+            ),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.accessibility_new_rounded,
+            iconColor: const Color(0xFF0D9488),
+            title: tr('worker.profile.accessibility_readability'),
+            subtitle: tr('worker.profile.high_contrast_large_fonts'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerAccessibilityScreen()),
+            ),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.security_rounded,
+            iconColor: FixKaroDesignSystem.warningAmber,
+            title: tr('worker.profile.active_devices_security_sessions'),
+            subtitle: tr('worker.profile.manage_signed_in_devices'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerSecuritySessionsScreen()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSupportSafetySection(BuildContext context) {
+    return FixKaroSectionCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCategoryHeader(context, title: tr('worker.profile.support_partner_safety'), icon: Icons.health_and_safety_rounded, color: FixKaroDesignSystem.errorRose),
+          _buildMenuTile(
+            context,
+            icon: Icons.emergency_rounded,
+            iconColor: FixKaroDesignSystem.errorRose,
+            title: tr('worker.profile.emergency_sos_protocol'),
+            subtitle: tr('worker.profile.instant_gps_transmission_to'),
+            onTap: () => _showSosInfoDialog(context),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.help_outline_rounded,
+            iconColor: const Color(0xFF0284C7),
+            title: tr('worker.profile.support'),
+            subtitle: tr('worker.profile.raise_partner_inquiry_or'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerSupportScreen()),
+            ),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.star_outline_rounded,
+            iconColor: const Color(0xFFF59E0B),
+            title: tr('worker.profile.ratings_reviews'),
+            subtitle: tr('worker.profile.customer_reviews_ratings_breakdown'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerReviewsScreen()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSosInfoDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.emergency_rounded, color: FixKaroDesignSystem.errorRose),
+            SizedBox(width: 8),
+            Text(tr('worker.profile.safety_emergency_sos')),
+          ],
+        ),
+        content: Text(
+          tr('worker.profile.in_any_unsafe_situation'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('worker.profile.understood'))),
+        ],
+      ),
+    );
+  }
+
+  void _showLanguageBottomSheet(BuildContext context) {
+    final currentLang = FixKaroLocalization.instance.currentLanguageNotifier.value;
+    final languages = FixKaroLocalization.supportedLanguages;
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(
+                    FixKaroLocalization.tr('select_language'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: languages.length,
+                    itemBuilder: (context, i) {
+                      final lang = languages[i];
+                      final isSelected = currentLang == lang || currentLang.toLowerCase().contains(lang.split(' ')[0].toLowerCase());
+                      return ListTile(
+                        title: Text(
+                          lang,
+                          style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal),
+                        ),
+                        trailing: isSelected
+                            ? const Icon(Icons.check_circle_rounded, color: FixKaroTheme.softFawn)
+                            : null,
+                        onTap: () {
+                          FixKaroLocalization.instance.setLanguage(lang, saveToProfile: false);
+                          Navigator.of(ctx).pop();
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+
+
+
 
   void _showEditProfileSheet(
     BuildContext context,
@@ -566,7 +855,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Edit Profile',
+                  tr('worker.profile.edit_profile'),
                   style: Theme.of(bottomCtx)
                       .textTheme
                       .titleLarge
@@ -575,15 +864,15 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                 const SizedBox(height: 16),
                 FixKaroInputField(
                   controller: nameController,
-                  label: 'Full Name',
-                  hintText: 'Your legal name',
+                  label: tr('worker.common.full_name'),
+                  hintText: tr('worker.profile.your_legal_name'),
                   validator: WorkerValidators.validateName,
                 ),
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: phoneController,
-                  label: 'Mobile Number',
-                  hintText: '10-digit number',
+                  label: tr('worker.common.mobile_number'),
+                  hintText: tr('worker.common.10_digit_number'),
                   prefixText: '+91 ',
                   keyboardType: TextInputType.phone,
                   maxLength: 10,
@@ -592,35 +881,35 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: emailController,
-                  label: 'Email Address',
-                  hintText: 'name@example.com',
+                  label: tr('worker.common.email_address'),
+                  hintText: tr('worker.common.name_example_com'),
                   keyboardType: TextInputType.emailAddress,
                   validator: WorkerValidators.validateEmail,
                 ),
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: addressController,
-                  label: 'Address',
-                  hintText: 'House no., street, locality',
+                  label: tr('worker.common.address'),
+                  hintText: tr('worker.common.house_no_street_locality'),
                 ),
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: cityController,
-                  label: 'City',
-                  hintText: 'Service city',
+                  label: tr('worker.common.city'),
+                  hintText: tr('worker.profile.service_city'),
                 ),
                 const SizedBox(height: 12),
                 FixKaroInputField(
                   controller: pincodeController,
-                  label: 'Pincode',
-                  hintText: '6-digit pincode',
+                  label: tr('worker.common.pincode'),
+                  hintText: tr('worker.common.6_digit_pincode'),
                   keyboardType: TextInputType.number,
                   maxLength: 6,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Services',
+                  tr('worker.profile.services'),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -654,11 +943,11 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                     );
                     Navigator.of(bottomCtx).pop();
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Profile updated successfully!')),
+                      SnackBar(
+                          content: Text(tr('worker.profile.profile_updated_successfully'))),
                     );
                   },
-                  child: const Text('Save Changes'),
+                  child: Text(tr('worker.profile.save_changes')),
                 ),
               ],
             ),
@@ -668,18 +957,70 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     );
   }
 
-  void _confirmLogout(BuildContext context, WorkerRepository repository) {
+  void _confirmAccountDeletion(BuildContext context, WorkerRepository repository) {
+    final reasonController = TextEditingController();
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('Confirm Sign Out'),
-        content: const Text(
-          'You will be signed out from the Partner App. Any pending tasks will still be tracked by dispatch.',
+        title: Text(tr('worker.profile.request_account_deletion')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('worker.profile.account_deletion_is_blocked'),
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              decoration: InputDecoration(
+                labelText: tr('worker.profile.reason_optional'),
+                hintText: tr('worker.profile.tell_us_why_you'),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('worker.common.cancel')),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
+            onPressed: () async {
+              Navigator.of(dialogCtx).pop();
+              final res = await repository.requestAccountDeletion(reason: reasonController.text.trim());
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    res != null
+                        ? tr('worker.profile.account_deletion_request_submitted')
+                        : tr('worker.profile.could_not_submit_deletion'),
+                  ),
+                ),
+              );
+            },
+            child: Text(tr('worker.profile.submit_request')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmLogout(BuildContext context, WorkerRepository repository) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(tr('worker.profile.confirm_sign_out')),
+        content: Text(
+          tr('worker.profile.you_will_be_signed'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: Text(tr('worker.common.cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -691,10 +1032,18 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               await repository.logout();
               widget.onLogout();
             },
-            child: const Text('Sign Out'),
+            child: Text(tr('worker.profile.sign_out')),
           ),
         ],
       ),
     );
   }
 }
+
+  void _showPhotoPicker(BuildContext context, WorkerProfile profile, WorkerRepository repository) {
+    showModalBottomSheet(context: context, builder: (_) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(leading: const Icon(Icons.camera_alt), title: Text(tr('worker.common.take_photo')), onTap: () => Navigator.pop(context)),
+      ListTile(leading: const Icon(Icons.photo_library), title: Text(tr('worker.common.choose_from_gallery')), onTap: () => Navigator.pop(context)),
+      ListTile(leading: const Icon(Icons.delete), title: Text(tr('worker.profile.remove_photo')), onTap: () => Navigator.pop(context)),
+    ])));
+  }

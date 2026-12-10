@@ -1,0 +1,67 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/benefits-hub",
+  "resolvedUrl": "/api/v1/worker/benefits-hub",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "totalBenefits": 5,
+    "benefits": [
+      {
+        "id": "BEN-HLT-01",
+        "category": "HEALTHCARE",
+        "title": "Free 24x7 Doctor Teleconsultation",
+        "provider": "Practo HealthCare Direct",
+        "description": "Unlimited general physician & pediatrician consultations for you and immediate family.",
+        "status": "ACTIVE",
+        "rankRequired": "BRONZE",
+        "actionTitle": "Book Video Consultation",
+        "actionUrl": "https://fixkaro.in/partner/benefits/doctor"
+      },
+      {
+        "id": "BEN-INS-02",
+        "category": "INSURANCE",
+        "title": "₹5,00,000 Group Accident Insurance",
+        "provider": "Care Health Insurance",
+        "description": "Zero premium accident and on-duty injury coverage automatically active for all verified partners.",
+        "status": "ACTIVE",
+        "rankRequired": "BRONZE",
+        "actionTitle": "View Policy & Claims",
+        "actionUrl": "/worker/insurance-claims"
+      },
+      {
+        "id": "BEN-TOOL-03",
+        "category": "EQUIPMENT",
+        "title": "Bosch & Stanley Tool Kit 15% Cashback",
+        "provider": "Industrybuying Partner Perks",
+        "description": "Get verified partner cashback voucher on professional drills, multimeters, and tool sets.",
+        "status": "UNLOCKED",
+        "rankRequired": "SILVER",
+        "actionTitle": "Redeem Voucher Code",
+        "actionUrl": "https://fixkaro.in/partner/benefits/tools"
+      },
+      {
+        "id": "BEN-MOB-04",
+        "category": "MOBILITY",
+        "title": "Fuel & EV Charging 5% Monthly Rebate",
+        "provider": "HPCL & Jio-bp Fleet Card",
+        "description": "Exclusive fuel fleet discount at designated petrol pumps across metro clusters.",
+        "status": "UNLOCKED",
+        "rankRequired": "SILVER",
+        "actionTitle": "Apply Fleet Card",
+        "actionUrl": "https://fixkaro.in/partner/benefits/fuel"
+      },
+      {
+        "id": "BEN-WLF-05",
+        "category": "WELFARE",
+        "title": "Children Higher Education Annual Scholarship",
+        "provider": "FixKaro Foundation Trust",
+        "description": "Annual educational assistance grant of ₹15,000 for children of Gold & Platinum rank partners.",
+        "status": "LOCKED",
+        "rankRequired": "GOLD",
+        "actionTitle": "Check Eligibility Criteria",
+        "actionUrl": "https://fixkaro.in/partner/benefits/scholarship"
+      }
+    ]
+  }
+}

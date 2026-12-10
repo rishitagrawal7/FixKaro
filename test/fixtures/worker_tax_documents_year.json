@@ -1,0 +1,161 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/tax-documents/:year",
+  "resolvedUrl": "/api/v1/worker/tax-documents/2026",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "documentId": "TAX-STMT-2026-6755ac",
+      "financialYear": "2026",
+      "generatedAt": "2026-12-06T16:31:36.685Z",
+      "panMasked": "ABCDE••••F",
+      "summary": {
+        "grossEarningsPaise": 0,
+        "grossEarningsRupees": 0,
+        "platformFeePaise": 0,
+        "platformFeeRupees": 0,
+        "tdsDeductedPaise": 0,
+        "tdsDeductedRupees": 0,
+        "netPayablePaise": 0,
+        "netPayableRupees": 0,
+        "totalJobs": 37
+      },
+      "monthlyBreakdown": [
+        {
+          "month": "April",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "May",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "June",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "July",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "August",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "September",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "October",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "November",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "December",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "January",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "February",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        },
+        {
+          "month": "March",
+          "grossPaise": 0,
+          "tdsPaise": 0,
+          "platformFeePaise": 0,
+          "jobs": 0,
+          "grossRupees": 0,
+          "platformFeeRupees": 0,
+          "tdsRupees": 0,
+          "netRupees": 0
+        }
+      ],
+      "complianceDeclaration": "FixKaro certifies this annual summary is directly derived from authoritative escrow and banking settlements."
+    }
+  }
+}

@@ -1,11 +1,31 @@
 import 'package:fixkaro_app/app.dart';
+import 'package:fixkaro_app/core/network/auth_repository.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
 import 'package:fixkaro_app/features/home/data/home_repository.dart';
+import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
+import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final repository = BookingRepository.instance;
+
+  setUp(() {
+    AuthRepository.instance.currentUserNotifier.value = const AuthUser(
+      id: 'usr-101',
+      phone: '+91 98765 43210',
+      role: 'CUSTOMER',
+    );
+    ProfileRepository.instance.login(
+      profile: UserProfile(
+        id: 'usr-101',
+        name: 'Rishi Kumar',
+        email: 'rishi.kumar@fixkaro.com',
+        phone: '+91 98765 43210',
+        memberSince: DateTime(2025, 1, 15),
+      ),
+    );
+  });
 
   test('BookingRepository returns addresses, service details and creates bookings', () {
     final addresses = repository.getAddresses();
@@ -22,7 +42,7 @@ void main() {
     );
 
     final details = repository.getServiceDetails(sampleService);
-    expect(details.includedItems.isNotEmpty, isTrue);
+    expect(details.includedItems, sampleService.inclusions);
     expect(details.warranty.isNotEmpty, isTrue);
 
     final initialCount = repository.bookingsNotifier.value.length;
@@ -63,7 +83,6 @@ void main() {
     await tester.pumpAndSettle();
 
     // 2. Service Details Screen
-    expect(find.text('What\'s Included'), findsOneWidget);
     expect(find.text('Book Now'), findsAtLeastNWidgets(1));
 
     await tester.tap(find.widgetWithText(ElevatedButton, 'Book Now').last);

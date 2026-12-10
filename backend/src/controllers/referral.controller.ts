@@ -165,6 +165,13 @@ export async function applyReferral(
     });
   }
 
+  if (referrerProfile.id === referredProfile.id) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'SELF_REFERRAL', message: 'You cannot use your own referral code.' },
+    });
+  }
+
   // ── Create referral record (race-safe via unique constraint) ────────────
   try {
     const referral = await prisma.referral.create({
@@ -204,9 +211,15 @@ export async function applyReferral(
 // ── Internal: complete referral on first booking ───────────────────────────
 // Called by booking.controller after first booking COMPLETED status change.
 
-export async function completeReferralOnFirstBooking(customerId: string): Promise<void> {
-  const profile = await prisma.customerProfile.findUnique({
-    where: { userId: customerId },
+export async function completeReferralOnFirstBooking(customerIdOrUserId: string): Promise<void> {
+  if (!prisma) return;
+  const profile = await prisma.customerProfile.findFirst({
+    where: {
+      OR: [
+        { userId: customerIdOrUserId },
+        { id: customerIdOrUserId }
+      ]
+    },
     select: {
       id: true,
       referralReceived: {

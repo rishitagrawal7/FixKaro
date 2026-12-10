@@ -1,0 +1,33 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/jobs/active",
+  "resolvedUrl": "/api/v1/worker/jobs/active",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "id": "97c2967e-4a73-4155-9ccd-4108109588a4",
+      "bookingReference": "FK-DEMO-1003",
+      "status": "WORK_IN_PROGRESS",
+      "scheduledStartTime": "2026-12-06T15:25:25.014Z",
+      "scheduledEndTime": "2026-12-06T16:55:25.014Z",
+      "totalAmountPaise": 254800,
+      "address": {
+        "houseFlat": "204, Patel Nagar",
+        "streetArea": "City Centre",
+        "city": "Gwalior",
+        "pincode": "474002"
+      },
+      "items": [
+        {
+          "id": "c1351c27-ef69-4d05-990f-4e18ff8ca86f",
+          "serviceId": "41974e0e-ef69-4c67-b007-912960f6fced",
+          "title": "AC Gas Refill & Leak Check",
+          "category": "AC Service & Repair",
+          "quantity": 1,
+          "unitPricePaise": 249900
+        }
+      ]
+    }
+  }
+}

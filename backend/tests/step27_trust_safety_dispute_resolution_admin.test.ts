@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { FastifyInstance } from "fastify";
 import crypto from "node:crypto";
 import { buildApp } from "../src/app.js";
@@ -32,7 +32,8 @@ class Step27MockPrisma {
       const u = this.users.find(user => user.id === c.userId);
       return { ...c, user: u };
     }),
-    findUnique: async ({ where }: any) => this.customerProfiles.find(c => c.userId === where.userId || c.id === where.id) || null
+    findUnique: async ({ where }: any) => this.customerProfiles.find(c => c.userId === where.userId || c.id === where.id) || null,
+    count: async () => this.customerProfiles.length
   };
   workerProfile = {
     findMany: async () => this.workerProfiles,

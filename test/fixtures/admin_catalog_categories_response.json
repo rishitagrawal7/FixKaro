@@ -1,0 +1,231 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "7328a144-76fc-46da-b640-2675dcaec746",
+      "name": "CrossApp Cat 312543",
+      "slug": "cross-app-cat-312543",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T23:55:13.002Z",
+      "updatedAt": "2026-12-01T23:55:13.002Z"
+    },
+    {
+      "id": "59610459-76d8-4634-ace9-8db9355eded5",
+      "name": "CrossApp Cat 998291",
+      "slug": "cross-app-cat-998291",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T23:49:58.617Z",
+      "updatedAt": "2026-12-01T23:49:58.617Z"
+    },
+    {
+      "id": "e99b04a7-3893-4213-9f11-388109fb52f3",
+      "name": "CrossApp Cat 402887",
+      "slug": "cross-app-cat-402887",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T22:50:03.257Z",
+      "updatedAt": "2026-12-01T22:50:03.257Z"
+    },
+    {
+      "id": "d7a9cb82-7afc-468a-9d61-ba9174870eda",
+      "name": "CrossApp Cat 111507",
+      "slug": "cross-app-cat-111507",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T22:45:11.898Z",
+      "updatedAt": "2026-12-01T22:45:11.898Z"
+    },
+    {
+      "id": "b3f1bdfc-aa5d-4805-aef9-6140ede44191",
+      "name": "JourneyCat_39e8bc",
+      "slug": "jcat-39e8bc",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T22:36:40.693Z",
+      "updatedAt": "2026-12-01T22:36:40.693Z"
+    },
+    {
+      "id": "1a4c70da-bb8f-4abd-8dc4-b706588224f9",
+      "name": "CrossApp Cat 129327",
+      "slug": "cross-app-cat-129327",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T22:28:49.710Z",
+      "updatedAt": "2026-12-01T22:28:49.710Z"
+    },
+    {
+      "id": "4acc0b04-5412-43c3-9cfa-d1aa2c8b2ce5",
+      "name": "CrossApp Cat 786709",
+      "slug": "cross-app-cat-786709",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T22:23:07.767Z",
+      "updatedAt": "2026-12-01T22:23:07.767Z"
+    },
+    {
+      "id": "9d4c67f4-d54a-4a99-ac43-fbf9746a0b08",
+      "name": "CrossApp Cat 206026",
+      "slug": "cross-app-cat-206026",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T21:56:46.631Z",
+      "updatedAt": "2026-12-01T21:56:46.631Z"
+    },
+    {
+      "id": "5b6902c6-6492-44fa-8136-091dba0317d8",
+      "name": "CrossApp Cat 934282",
+      "slug": "cross-app-cat-934282",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T21:52:14.727Z",
+      "updatedAt": "2026-12-01T21:52:14.727Z"
+    },
+    {
+      "id": "bb48c3b4-f192-4752-81da-b38f3c0174dc",
+      "name": "CrossApp Cat 343138",
+      "slug": "cross-app-cat-343138",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T21:42:23.478Z",
+      "updatedAt": "2026-12-01T21:42:23.478Z"
+    },
+    {
+      "id": "297a490f-c2e1-4348-8d0b-db9493518593",
+      "name": "CrossApp Cat 327856",
+      "slug": "cross-app-cat-327856",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T20:02:08.284Z",
+      "updatedAt": "2026-12-01T20:02:08.284Z"
+    },
+    {
+      "id": "0376d20e-fac7-46c5-8f54-cf79e4f7510a",
+      "name": "CrossApp Cat 043841",
+      "slug": "cross-app-cat-043841",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T19:57:24.272Z",
+      "updatedAt": "2026-12-01T19:57:24.272Z"
+    },
+    {
+      "id": "85092bec-2b97-4652-a2c4-e34f048e98a8",
+      "name": "CrossApp Cat 534472",
+      "slug": "cross-app-cat-534472",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T19:48:54.817Z",
+      "updatedAt": "2026-12-01T19:48:54.817Z"
+    },
+    {
+      "id": "32bf70f4-9860-48d8-ab4d-0293776cd180",
+      "name": "CrossApp Cat 273477",
+      "slug": "cross-app-cat-273477",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T19:44:33.961Z",
+      "updatedAt": "2026-12-01T19:44:33.961Z"
+    },
+    {
+      "id": "32bf2d7d-2e01-4745-a1ec-e20ee2866936",
+      "name": "CrossApp Cat 871362",
+      "slug": "cross-app-cat-871362",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T19:37:51.893Z",
+      "updatedAt": "2026-12-01T19:37:51.893Z"
+    },
+    {
+      "id": "755250b6-2362-41ab-bc87-113d39168244",
+      "name": "CrossApp Cat 311802",
+      "slug": "cross-app-cat-311802",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-12-01T10:35:12.142Z",
+      "updatedAt": "2026-12-01T10:35:12.142Z"
+    },
+    {
+      "id": "05b8abf7-dbc8-48a2-8f29-04089563ba01",
+      "name": "CrossApp Cat 477824",
+      "slug": "cross-app-cat-477824",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-11-29T21:57:58.197Z",
+      "updatedAt": "2026-11-29T21:57:58.197Z"
+    },
+    {
+      "id": "3c455e5b-35e0-4c45-81a3-ca0876389a4b",
+      "name": "CrossApp Cat 168525",
+      "slug": "cross-app-cat-168525",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-11-29T21:52:48.867Z",
+      "updatedAt": "2026-11-29T21:52:48.867Z"
+    },
+    {
+      "id": "971373b6-e8ea-497e-989f-af4f785f01ec",
+      "name": "CrossApp Cat 464241",
+      "slug": "cross-app-cat-464241",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-11-29T21:41:04.714Z",
+      "updatedAt": "2026-11-29T21:41:04.714Z"
+    },
+    {
+      "id": "1b657d8e-20f1-43fd-80e2-aff2559a7b0d",
+      "name": "CrossApp Cat 176634",
+      "slug": "cross-app-cat-176634",
+      "description": null,
+      "iconUrl": null,
+      "sortOrder": 0,
+      "isActive": true,
+      "createdAt": "2026-11-29T21:36:16.992Z",
+      "updatedAt": "2026-11-29T21:36:16.992Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 96,
+    "pages": 5
+  }
+}

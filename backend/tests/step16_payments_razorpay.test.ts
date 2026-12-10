@@ -1,157 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
-import crypto from 'node:crypto';
+import { PrismaClient, UserRole, BookingStatus, PaymentStatus } from '@prisma/client';
 import { buildApp } from '../src/app.js';
-import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
-import { PaymentStatus, BookingStatus } from '@prisma/client';
+import { getEnv } from '../src/config/env.js';
+import crypto from 'node:crypto';
 
-function generateTestUuid(prefix: string): string {
-  const hash = crypto.createHash('md5').update(prefix).digest('hex');
-  return `${hash.substring(0, 8)}-${hash.substring(8, 12)}-4${hash.substring(13, 16)}-8${hash.substring(17, 20)}-${hash.substring(20, 32)}`;
-}
-
-class Step16MockPrismaClient {
-  users: any[] = [];
-  customerProfiles: any[] = [];
-  bookings: any[] = [];
-  payments: any[] = [];
-  paymentEvents: any[] = [];
-  paymentRefunds: any[] = [];
-  _financialLedger: any[] = [];
-
-  user = {
-    findUnique: async ({ where }: any) => this.users.find(u => u.id === where.id) || null
-  };
-
-  customerProfile = {
-    findUnique: async ({ where }: any) => this.customerProfiles.find(c => c.userId === where.userId) || null
-  };
-
-  booking = {
-    findUnique: async ({ where, include }: any) => {
-      const b = this.bookings.find(book => book.id === where.id);
-      if (!b) return null;
-      let customer = b.customer;
-      if (!customer && include?.customer) {
-        customer = this.customerProfiles.find(c => c.id === b.customerId);
-      }
-      let payments = b.payments || [];
-      if (include?.payments) {
-        payments = this.payments.filter(p => p.bookingId === b.id);
-      }
-      return { ...b, customer, payments };
-    },
-    findMany: async ({ where, include, orderBy }: any = {}) => {
-      let list = this.bookings.filter(b => b.customerId === where.customerId);
-      if (include?.payments) {
-        list = list.map(b => ({
-          ...b,
-          payments: this.payments.filter(p => p.bookingId === b.id).map(p => ({
-            ...p,
-            refunds: include.payments.include?.refunds ? this.paymentRefunds.filter(r => r.paymentId === p.id) : []
-          }))
-        }));
-      }
-      return list;
-    },
-    update: async ({ where, data }: any) => {
-      const idx = this.bookings.findIndex(b => b.id === where.id);
-      if (idx >= 0) {
-        this.bookings[idx] = { ...this.bookings[idx], ...data, updatedAt: new Date() };
-        return this.bookings[idx];
-      }
-      throw new Error('Booking not found');
-    }
-  };
-
-  payment = {
-    findFirst: async ({ where, include }: any) => {
-      const p = this.payments.find(pay => {
-        if (where.gatewayOrderId && pay.gatewayOrderId === where.gatewayOrderId) return true;
-        if (where.gatewayPaymentId && pay.gatewayPaymentId === where.gatewayPaymentId) return true;
-        if (where.OR) {
-          return where.OR.some((cond: any) =>
-            (cond.gatewayOrderId && pay.gatewayOrderId === cond.gatewayOrderId) ||
-            (cond.gatewayPaymentId && pay.gatewayPaymentId === cond.gatewayPaymentId)
-          );
-        }
-        return false;
-      });
-      if (!p) return null;
-      let booking = p.booking;
-      if (include?.booking) {
-        const b = this.bookings.find(b => b.id === p.bookingId);
-        let customer = b?.customer;
-        if (b && include.booking.include?.customer) {
-          customer = this.customerProfiles.find(c => c.id === b.customerId);
-        }
-        booking = b ? { ...b, customer } : null;
-      }
-      return { ...p, booking };
-    },
-    create: async ({ data }: any) => {
-      const rec = { id: `pay_${Date.now()}_${Math.floor(Math.random()*1000)}`, ...data, createdAt: new Date(), updatedAt: new Date() };
-      this.payments.push(rec);
-      return rec;
-    },
-    update: async ({ where, data }: any) => {
-      const idx = this.payments.findIndex(p => p.id === where.id);
-      if (idx >= 0) {
-        this.payments[idx] = { ...this.payments[idx], ...data, updatedAt: new Date() };
-        return this.payments[idx];
-      }
-      throw new Error('Payment not found');
-    }
-  };
-
-  paymentEvent = {
-    create: async ({ data }: any) => {
-      const existing = this.paymentEvents.find(e => e.idempotencyKey === data.idempotencyKey);
-      if (existing) {
-        const err: any = new Error('Unique constraint failed on idempotency_key');
-        err.code = 'P2002';
-        throw err;
-      }
-      const rec = { id: `pevt_${Date.now()}`, ...data, processedAt: new Date() };
-      this.paymentEvents.push(rec);
-      return rec;
-    }
-  };
-
-  paymentRefund = {
-    findMany: async ({ where }: any = {}) => {
-      return this.paymentRefunds.filter(r => r.paymentId === where.paymentId && (!where.status || r.status === where.status));
-    },
-    create: async ({ data }: any) => {
-      const rec = { id: `rfnd_${Date.now()}`, ...data, createdAt: new Date(), updatedAt: new Date() };
-      this.paymentRefunds.push(rec);
-      return rec;
-    }
-  };
-
-  financialLedger = {
-    create: async ({ data }: any) => {
-      const rec = { id: `ledger_${Date.now()}`, ...data, createdAt: new Date() };
-      this._financialLedger.push(rec);
-      return rec;
-    }
-  };
-
-  auditLog = {
-    create: async ({ data }: any) => {
-      return { id: `audit_${Date.now()}`, ...data, createdAt: new Date() };
-    }
-  };
-
-  async $transaction(fn: any) {
-    return fn(this);
-  }
-}
+const prisma = new PrismaClient();
 
 describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
   let app: FastifyInstance;
-  let mockPrisma: Step16MockPrismaClient;
+  let refundAdminToken: string;
   let cust1Token: string;
   let cust2Token: string;
   let cust1UserId: string;
@@ -160,56 +19,92 @@ describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
   let validBookingId: string;
   let cancelledBookingId: string;
   let createdOrderId: string;
-  let createdPaymentId: string;
+
+  const suffix = Date.now().toString().slice(-6);
 
   beforeAll(async () => {
     const env = getEnv();
-    mockPrisma = new Step16MockPrismaClient();
+    app = buildApp(prisma);
+    await app.ready();
 
-    cust1UserId = generateTestUuid('pay-cust1-user');
-    cust2UserId = generateTestUuid('pay-cust2-user');
-    cust1ProfileId = generateTestUuid('pay-cust1-profile');
-    validBookingId = generateTestUuid('pay-booking-valid');
-    cancelledBookingId = generateTestUuid('pay-booking-cancel');
+    const user1 = await prisma.user.create({
+      data: { phone: `+91981${suffix}1`, role: UserRole.CUSTOMER, isActive: true },
+    });
+    cust1UserId = user1.id;
 
-    mockPrisma.users.push(
-      { id: cust1UserId, phone: '+919811111111', role: 'CUSTOMER' },
-      { id: cust2UserId, phone: '+919822222222', role: 'CUSTOMER' }
-    );
+    const profile1 = await prisma.customerProfile.create({
+      data: { userId: cust1UserId, fullName: 'Customer One', referralCode: `PAY1${suffix}` },
+    });
+    cust1ProfileId = profile1.id;
 
-    mockPrisma.customerProfiles.push({
-      id: cust1ProfileId,
-      userId: cust1UserId,
-      fullName: 'Customer One'
+    const user2 = await prisma.user.create({
+      data: { phone: `+91981${suffix}2`, role: UserRole.CUSTOMER, isActive: true },
+    });
+    cust2UserId = user2.id;
+
+    await prisma.customerProfile.create({
+      data: { userId: cust2UserId, fullName: 'Customer Two', referralCode: `PAY2${suffix}` },
     });
 
-    mockPrisma.bookings.push(
-      {
-        id: validBookingId,
-        bookingReference: 'FXK-BK-1001',
+    const address = await prisma.address.create({
+      data: {
         customerId: cust1ProfileId,
+        houseFlat: '5', streetArea: 'Test Lane', city: 'Mumbai', state: 'Maharashtra',
+        pincode: '400001', label: 'HOME', isDefault: true,
+      },
+    });
+
+    const validBooking = await prisma.booking.create({
+      data: {
+        bookingReference: `FXK-BK-P16A-${suffix}`,
+        customerId: cust1ProfileId,
+        addressId: address.id,
         status: BookingStatus.CREATED,
         subtotalPaise: 100000n,
         totalPaise: 118000n,
-        customer: { id: cust1ProfileId, userId: cust1UserId }
+        discountPaise: 0n,
+        taxPaise: 18000n,
+        scheduledStartTime: new Date(Date.now() + 3600000),
+        scheduledEndTime: new Date(Date.now() + 7200000),
       },
-      {
-        id: cancelledBookingId,
-        bookingReference: 'FXK-BK-1002',
+    });
+    validBookingId = validBooking.id;
+
+    const cancelledBooking = await prisma.booking.create({
+      data: {
+        bookingReference: `FXK-BK-P16B-${suffix}`,
         customerId: cust1ProfileId,
+        addressId: address.id,
         status: BookingStatus.CANCELLED,
         subtotalPaise: 50000n,
         totalPaise: 59000n,
-        customer: { id: cust1ProfileId, userId: cust1UserId }
-      }
-    );
+        discountPaise: 0n,
+        taxPaise: 9000n,
+        scheduledStartTime: new Date(Date.now() + 3600000),
+        scheduledEndTime: new Date(Date.now() + 7200000),
+      },
+    });
+    cancelledBookingId = cancelledBooking.id;
 
-    app = await buildApp(mockPrisma as any);
+    refundAdminToken = signJwt({ userId: cust1UserId, role: 'ADMIN' }, env.JWT_SECRET, 3600);
     cust1Token = signJwt({ userId: cust1UserId, role: 'CUSTOMER' }, env.JWT_SECRET, 3600);
     cust2Token = signJwt({ userId: cust2UserId, role: 'CUSTOMER' }, env.JWT_SECRET, 3600);
   });
 
-  afterAll(async () => { await app.close(); });
+  afterAll(async () => {
+    try {
+      await prisma.paymentRefund.deleteMany({ where: { payment: { bookingId: { in: [validBookingId, cancelledBookingId] } } } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { bookingId: { in: [validBookingId, cancelledBookingId] } } });
+      await prisma.bookingItem.deleteMany({ where: { bookingId: { in: [validBookingId, cancelledBookingId] } } });
+      await prisma.booking.deleteMany({ where: { id: { in: [validBookingId, cancelledBookingId] } } });
+      await prisma.address.deleteMany({ where: { customerId: cust1ProfileId } });
+      await prisma.customerProfile.deleteMany({ where: { id: cust1ProfileId } });
+      await prisma.customerProfile.deleteMany({ where: { referralCode: `PAY2${suffix}` } });
+      await prisma.user.deleteMany({ where: { id: { in: [cust1UserId, cust2UserId] } } });
+    } catch (_) {}
+    await prisma.$disconnect();
+    await app.close();
+  });
 
   it('creates Razorpay payment order with authoritative amount', async () => {
     const res = await app.inject({
@@ -227,7 +122,6 @@ describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
     expect(data.keySecret).toBeUndefined(); // Secret NEVER returned to client
 
     createdOrderId = data.gatewayOrderId;
-    createdPaymentId = data.paymentId;
   });
 
   it('customer isolation — rejects order creation when Customer 2 tries to pay Customer 1 booking', async () => {
@@ -260,43 +154,64 @@ describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
   });
 
   it('verifies payment with valid signature and captures funds', async () => {
+    const rzpSecret = getEnv().RAZORPAY_KEY_SECRET;
+    const rzpPaymentId = `pay_rzp_p16_${suffix}`;
+    const sig = crypto.createHmac('sha256', rzpSecret)
+      .update(`${createdOrderId}|${rzpPaymentId}`)
+      .digest('hex');
+
     const res = await app.inject({
       method: 'POST', url: '/api/v1/payments/verify',
       headers: { authorization: `Bearer ${cust1Token}` },
       payload: {
         razorpayOrderId: createdOrderId,
-        razorpayPaymentId: 'pay_rzp_test_123',
-        razorpaySignature: 'mock_valid_signature'
+        razorpayPaymentId: rzpPaymentId,
+        razorpaySignature: sig,
       }
     });
 
     expect(res.statusCode).toBe(200);
     expect(res.json().data.status).toBe(PaymentStatus.CAPTURED);
-    expect(mockPrisma._financialLedger.length).toBe(1);
-    expect(mockPrisma._financialLedger[0].entryType).toBe('CREDIT');
+
+    // Real DB ledger check
+    const ledger = await prisma.financialLedger.findFirst({
+      where: { bookingId: validBookingId, entryType: 'CREDIT' },
+    });
+    expect(ledger).not.toBeNull();
   });
 
   it('idempotent verification — repeated verification of captured payment returns success without double-crediting ledger', async () => {
-    const initialLedgerCount = mockPrisma._financialLedger.length;
+    const rzpSecret = getEnv().RAZORPAY_KEY_SECRET;
+    const rzpPaymentId = `pay_rzp_p16_${suffix}`;
+    const sig = crypto.createHmac('sha256', rzpSecret)
+      .update(`${createdOrderId}|${rzpPaymentId}`)
+      .digest('hex');
+
+    const ledgerBefore = await prisma.financialLedger.count({
+      where: { bookingId: validBookingId, entryType: 'CREDIT' },
+    });
 
     const res = await app.inject({
       method: 'POST', url: '/api/v1/payments/verify',
       headers: { authorization: `Bearer ${cust1Token}` },
       payload: {
         razorpayOrderId: createdOrderId,
-        razorpayPaymentId: 'pay_rzp_test_123',
-        razorpaySignature: 'mock_valid_signature'
+        razorpayPaymentId: rzpPaymentId,
+        razorpaySignature: sig,
       }
     });
 
     expect(res.statusCode).toBe(200);
-    expect(mockPrisma._financialLedger.length).toBe(initialLedgerCount); // No double credit!
+    const ledgerAfter = await prisma.financialLedger.count({
+      where: { bookingId: validBookingId, entryType: 'CREDIT' },
+    });
+    expect(ledgerAfter).toBe(ledgerBefore); // No double credit!
   });
 
   it('processes refund for captured payment with authoritative limits', async () => {
     const res = await app.inject({
       method: 'POST', url: '/api/v1/payments/refund',
-      headers: { authorization: `Bearer ${cust1Token}` },
+      headers: { authorization: `Bearer ${refundAdminToken}` },
       payload: {
         bookingId: validBookingId,
         amountPaise: 50000,
@@ -306,14 +221,25 @@ describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json().data.status).toBe('PROCESSED');
-    expect(mockPrisma.paymentRefunds.length).toBe(1);
-    expect(mockPrisma._financialLedger.filter(l => l.entryType === 'DEBIT').length).toBe(1);
+
+    const refunds = await prisma.paymentRefund.findMany({
+      where: { payment: { bookingId: validBookingId } },
+    });
+    expect(refunds.length).toBe(1);
+    expect(await prisma.auditLog.findFirst({
+      where: { action: 'PAYMENT_REFUND_PROCESSED', entityId: refunds[0].id },
+    })).not.toBeNull();
+
+    const debitLedger = await prisma.financialLedger.findFirst({
+      where: { bookingId: validBookingId, entryType: 'DEBIT' },
+    });
+    expect(debitLedger).not.toBeNull();
   });
 
   it('rejects refund when requested amount exceeds available captured amount', async () => {
     const res = await app.inject({
       method: 'POST', url: '/api/v1/payments/refund',
-      headers: { authorization: `Bearer ${cust1Token}` },
+      headers: { authorization: `Bearer ${refundAdminToken}` },
       payload: {
         bookingId: validBookingId,
         amountPaise: 100000, // Exceeds remaining 68000
@@ -333,8 +259,9 @@ describe('Phase 6 — Customer Payments & Razorpay Integration', () => {
 
     expect(res.statusCode).toBe(200);
     const history = res.json().data;
-    expect(history.length).toBe(1);
-    expect(history[0].bookingReference).toBe('FXK-BK-1001');
-    expect(history[0].refunds.length).toBe(1);
+    expect(history.length).toBeGreaterThanOrEqual(1);
+    const thisBooking = history.find((h: any) => h.bookingReference === `FXK-BK-P16A-${suffix}`);
+    expect(thisBooking).toBeDefined();
+    expect(thisBooking.refunds.length).toBe(1);
   });
 });

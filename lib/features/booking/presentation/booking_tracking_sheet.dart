@@ -1,10 +1,11 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/booking_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 /// Customer-facing live worker tracking, server-derived waiting timer,
 /// service confirmation, rating & review, and dispute reporting sheet.
@@ -96,7 +97,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
         _syncCountdownFromServer();
         _syncMapCamera();
       } else if (!silent) {
-        _errorMessage = 'Unable to load real-time tracking.';
+        _errorMessage = tr('booking_tracking.load_failed');
       }
     });
   }
@@ -149,21 +150,21 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
       markers.add(Marker(
         markerId: const MarkerId('customer_service_location'),
         position: LatLng(widget.customerLatitude!, widget.customerLongitude!),
-        infoWindow: const InfoWindow(title: 'Service Delivery Spot'),
+        infoWindow: InfoWindow(title: tr('booking_tracking.service_delivery_spot')),
         icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
       ));
     }
     final lastKnown = _trackingData?['lastKnownLocation'] as Map<String, dynamic>?;
     if (lastKnown != null) {
       final workerName =
-          (_trackingData?['worker'] as Map<String, dynamic>?)?['fullName'] as String? ?? 'Worker';
+          (_trackingData?['worker'] as Map<String, dynamic>?)?['fullName'] as String? ?? tr('booking_tracking.worker');
       markers.add(Marker(
         markerId: const MarkerId('worker_live_location'),
         position: LatLng(
           (lastKnown['latitude'] as num).toDouble(),
           (lastKnown['longitude'] as num).toDouble(),
         ),
-        infoWindow: InfoWindow(title: '$workerName (Live)'),
+        infoWindow: InfoWindow(title: tr('booking_tracking.live', {'workerName': workerName})),
         icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
       ));
     }
@@ -174,13 +175,12 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Report Professional No-Show'),
-        content: const Text(
-            'Report that the assigned professional did not arrive? '
-            'We will immediately find another professional for you.'),
+        title: Text(tr('booking_tracking.report_professional_no_show')),
+        content: Text(
+            tr('booking_tracking.report_that_the_assigned_professional')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Report')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('booking_tracking.cancel'))),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('booking_tracking.report'))),
         ],
       ),
     );
@@ -188,7 +188,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
       final res = await _repo.reportWorkerNoShowOnBackend(widget.bookingId);
       if (mounted && res != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res['message'] ?? 'No-show recorded. Searching for another professional...')),
+          SnackBar(content: Text(tr('booking_tracking.no_show_recorded'))),
         );
         _loadTracking();
       }
@@ -202,12 +202,12 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
     setState(() => _isConfirming = false);
     if (res != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Service confirmed! Thank you for using FixKaro.')),
+        SnackBar(content: Text(tr('booking_tracking.service_confirmed_thank_you_for'))),
       );
       _loadTracking();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to confirm service. Please try again.')),
+        SnackBar(content: Text(tr('booking_tracking.unable_to_confirm_service_please'))),
       );
     }
   }
@@ -219,7 +219,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Rate Your Service'),
+          title: Text(tr('booking_tracking.rate_your_service')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -240,15 +240,15 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
               TextField(
                 controller: commentController,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  hintText: 'Share feedback about the service (optional)',
+                decoration: InputDecoration(
+                  hintText: tr('booking_tracking.share_feedback_about_the_service'),
                   border: OutlineInputBorder(),
                 ),
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Skip')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('booking_tracking.skip'))),
             ElevatedButton(
               onPressed: () async {
                 Navigator.pop(dialogContext);
@@ -260,16 +260,16 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
                 if (!mounted) return;
                 if (res['success'] == true) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Thank you! Your review has been submitted.')),
+                    SnackBar(content: Text(tr('booking_tracking.thank_you_your_review_has'))),
                   );
                   _loadTracking();
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(res['error']?['message'] ?? 'Review already submitted.')),
+                    SnackBar(content: Text(tr('booking_tracking.review_already'))),
                   );
                 }
               },
-              child: const Text('Submit Review'),
+              child: Text(tr('booking_tracking.submit_review')),
             ),
           ],
         ),
@@ -280,7 +280,8 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
   void _showDisputeModal() {
     String selectedCategory = 'SERVICE_QUALITY';
     final descController = TextEditingController();
-    final categories = {
+    // English names are sent to the server with the dispute; the dropdown shows them translated.
+    const categories = {
       'SERVICE_QUALITY': 'Service Quality Issue',
       'WORK_NOT_COMPLETED': 'Work Not Fully Completed',
       'DAMAGE': 'Property Damage',
@@ -288,51 +289,69 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
       'WORKER_CONDUCT': 'Professional Conduct',
       'OTHER': 'Other Complaint',
     };
+    String categoryLabel(String key) => switch (key) {
+          'SERVICE_QUALITY' => tr('booking_tracking.cat_quality'),
+          'WORK_NOT_COMPLETED' => tr('booking_tracking.cat_incomplete'),
+          'DAMAGE' => tr('booking_tracking.cat_damage'),
+          'BILLING' => tr('booking_tracking.cat_billing'),
+          'WORKER_CONDUCT' => tr('booking_tracking.cat_conduct'),
+          'OTHER' => tr('booking_tracking.cat_other'),
+          _ => key,
+        };
 
     showDialog(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Report an Issue / Dispute'),
+          title: Text(tr('booking_tracking.report_an_issue_dispute')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                Text(tr('booking_tracking.category'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   initialValue: selectedCategory,
                   items: categories.entries.map((e) {
-                    return DropdownMenuItem(value: e.key, child: Text(e.value));
+                    return DropdownMenuItem(value: e.key, child: Text(categoryLabel(e.key)));
                   }).toList(),
                   onChanged: (val) {
-                    if (val != null) setDialogState(() => selectedCategory = val);
+                    if (val != null) {
+                      setDialogState(() {
+                        selectedCategory = val;
+                        if (val != 'OTHER') descController.clear();
+                      });
+                    }
                   },
                   decoration: const InputDecoration(border: OutlineInputBorder()),
                 ),
-                const SizedBox(height: 12),
-                const Text('Description', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: descController,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    hintText: 'Please describe the problem in detail...',
-                    border: OutlineInputBorder(),
+                if (selectedCategory == 'OTHER') ...[
+                  const SizedBox(height: 12),
+                  Text(tr('booking_tracking.describe_your_issue'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: descController,
+                    minLines: 3,
+                    maxLines: 5,
+                    maxLength: 500,
+                    decoration: InputDecoration(
+                      hintText: tr('booking_tracking.please_describe_what_went_wrong'),
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('booking_tracking.cancel'))),
             ElevatedButton(
               onPressed: () async {
                 final desc = descController.text.trim();
-                if (desc.isEmpty) {
+                if (selectedCategory == 'OTHER' && desc.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Please enter a description for your complaint.')),
+                    SnackBar(content: Text(tr('booking_tracking.please_describe_your_issue'))),
                   );
                   return;
                 }
@@ -341,21 +360,21 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
                   widget.bookingId,
                   category: selectedCategory,
                   subject: categories[selectedCategory] ?? 'Complaint',
-                  description: desc,
+                  description: desc.isNotEmpty ? desc : (categories[selectedCategory] ?? 'Complaint'),
                 );
                 if (!mounted) return;
                 if (res != null) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Dispute submitted. Our support team will review your case.')),
+                    SnackBar(content: Text(tr('booking_tracking.dispute_submitted_our_support_team'))),
                   );
                   _loadTracking();
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Unable to submit dispute or an active dispute already exists.')),
+                    SnackBar(content: Text(tr('booking_tracking.unable_to_submit_dispute_or'))),
                   );
                 }
               },
-              child: const Text('Submit Report'),
+              child: Text(tr('booking_tracking.submit_report')),
             ),
           ],
         ),
@@ -396,15 +415,15 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Live Worker Tracking',
+              Text(tr('booking_tracking.live_worker_tracking'),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 2),
-              Text('Ref: ${widget.bookingReference}',
+              Text(tr('booking_tracking.ref', {'bookingReference': widget.bookingReference}),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FixKaroTheme.mutedText)),
             ],
           ),
         ),
-        IconButton(onPressed: _loadTracking, icon: const Icon(Icons.refresh_rounded), tooltip: 'Refresh'),
+        IconButton(onPressed: _loadTracking, icon: const Icon(Icons.refresh_rounded), tooltip: tr('booking_tracking.refresh')),
         IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded)),
       ],
     );
@@ -420,7 +439,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
             const SizedBox(height: 8),
             Text(_errorMessage!, style: const TextStyle(color: FixKaroTheme.mutedText)),
             const SizedBox(height: 12),
-            OutlinedButton(onPressed: _loadTracking, child: const Text('Retry')),
+            OutlinedButton(onPressed: _loadTracking, child: Text(tr('booking_tracking.retry'))),
           ],
         ),
       ),
@@ -515,13 +534,13 @@ class _StatusBadge extends StatelessWidget {
   final String progress;
 
   (String, Color) get _display {
-    if (status == 'COMPLETED') return ('Service Completed', Colors.green);
-    if (status == 'CANCELLED') return ('Booking Cancelled', Colors.red);
-    if (progress == 'READY_FOR_COMPLETION') return ('Worker Finished — Awaiting Your Confirmation', Colors.orange);
-    if (progress == 'IN_PROGRESS' || status == 'WORK_IN_PROGRESS') return ('Work In Progress', Colors.blue);
-    if (status == 'WORKER_EN_ROUTE') return ('Worker On The Way', const Color(0xFF7B5EA7));
-    if (status == 'ASSIGNED') return ('Worker Assigned', const Color(0xFF4A90D9));
-    return ('Booking Confirmed', Colors.teal);
+    if (status == 'COMPLETED') return (tr('booking_tracking.st_completed'), Colors.green);
+    if (status == 'CANCELLED') return (tr('booking_tracking.st_cancelled'), Colors.red);
+    if (progress == 'READY_FOR_COMPLETION') return (tr('booking_tracking.st_ready'), Colors.orange);
+    if (progress == 'IN_PROGRESS' || status == 'WORK_IN_PROGRESS') return (tr('booking_tracking.st_in_progress'), Colors.blue);
+    if (status == 'WORKER_EN_ROUTE') return (tr('booking_tracking.st_on_the_way'), const Color(0xFF7B5EA7));
+    if (status == 'ASSIGNED') return (tr('booking_tracking.st_assigned'), const Color(0xFF4A90D9));
+    return (tr('booking_tracking.st_confirmed'), Colors.teal);
   }
 
   @override
@@ -575,7 +594,7 @@ class _ArrivalWaitingCard extends StatelessWidget {
         Row(children: [
           const Icon(Icons.location_on_rounded, color: Colors.green, size: 20),
           const SizedBox(width: 8),
-          Text('Professional Arrived at $timeDisplay',
+          Text(tr('booking_tracking.professional_arrived_at', {'timeDisplay': timeDisplay}),
               style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green, fontSize: 15)),
         ]),
         if (!isTerminal) ...[
@@ -589,8 +608,8 @@ class _ArrivalWaitingCard extends StatelessWidget {
                 color: Colors.orange.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Text(
-                'Waiting period has expired. Please confirm the service or report a no-show.',
+              child: Text(
+                tr('booking_tracking.waiting_period_has_expired_please'),
                 style: TextStyle(color: Colors.orange, fontSize: 13),
               ),
             ),
@@ -611,7 +630,7 @@ class _CountdownRow extends StatelessWidget {
     return Row(children: [
       const Icon(Icons.timer_outlined, size: 18, color: Colors.green),
       const SizedBox(width: 6),
-      Text('Waiting period expires in $mins:$secs',
+      Text(tr('booking_tracking.waiting_period_expires_in', {'mins': mins, 'secs': secs}),
           style: const TextStyle(fontSize: 13, color: Colors.green, fontWeight: FontWeight.w600)),
     ]);
   }
@@ -630,10 +649,10 @@ class _EtaCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(color: Colors.grey.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-        child: const Row(children: [
+        child: Row(children: [
           Icon(Icons.location_off_outlined, color: Colors.grey, size: 20),
           SizedBox(width: 8),
-          Expanded(child: Text('Live location unavailable. Using dispatch ETA.', style: TextStyle(color: Colors.grey, fontSize: 12))),
+          Expanded(child: Text(tr('booking_tracking.live_location_unavailable_using_dispatch'), style: TextStyle(color: Colors.grey, fontSize: 12))),
         ]),
       );
     }
@@ -649,9 +668,9 @@ class _EtaCard extends StatelessWidget {
         const CircleAvatar(backgroundColor: Colors.blue, radius: 18, child: Icon(Icons.timer_outlined, color: Colors.white, size: 18)),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('ETA: ~${mins.toInt()} mins', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 15)),
+          Text(tr('booking_tracking.eta_mins', {'mins': mins.toInt()}), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 15)),
           if (distKm != null)
-            Text('${distKm.toStringAsFixed(1)} km away', style: TextStyle(fontSize: 12, color: Colors.blue.shade700)),
+            Text(tr('booking_tracking.km_away', {'distKm': distKm.toStringAsFixed(1)}), style: TextStyle(fontSize: 12, color: Colors.blue.shade700)),
         ])),
       ]),
     );
@@ -681,9 +700,9 @@ class _ConfirmationCard extends StatelessWidget {
           const Icon(Icons.check_circle_rounded, color: Colors.green, size: 24),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Service Confirmed', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green, fontSize: 15)),
+            Text(tr('booking_tracking.service_confirmed'), style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green, fontSize: 15)),
             if (display.isNotEmpty)
-              Text('Confirmed on $display', style: TextStyle(fontSize: 12, color: Colors.green.shade700)),
+              Text(tr('booking_tracking.confirmed_on', {'display': display}), style: TextStyle(fontSize: 12, color: Colors.green.shade700)),
           ])),
         ]),
       );
@@ -696,11 +715,11 @@ class _ConfirmationCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
       ),
-      child: const Row(children: [
+      child: Row(children: [
         Icon(Icons.pending_outlined, color: Colors.orange, size: 22),
         SizedBox(width: 10),
         Expanded(child: Text(
-          'The professional has completed the work. Please confirm the service below.',
+          tr('booking_tracking.the_professional_has_completed_the'),
           style: TextStyle(color: Colors.orange, fontSize: 13),
         )),
       ]),
@@ -721,12 +740,12 @@ class _WorkerInfoTile extends StatelessWidget {
         child: Text((worker['fullName'] as String? ?? 'W')[0].toUpperCase(),
             style: const TextStyle(fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack)),
       ),
-      title: Text(worker['fullName'] as String? ?? 'Service Professional',
+      title: Text(worker['fullName'] as String? ?? tr('booking_tracking.service_professional'),
           style: const TextStyle(fontWeight: FontWeight.bold)),
       subtitle: Row(children: [
         const Icon(Icons.star_rounded, size: 16, color: Colors.amber),
         const SizedBox(width: 4),
-        Text('${worker['ratingAvg'] ?? '4.8'} (${worker['totalJobs'] ?? 0} jobs)'),
+        Text(tr('booking_tracking.jobs', {'rating': worker['ratingAvg'] ?? '0.0', 'jobs': worker['totalJobs'] ?? 0})),
       ]),
     );
   }
@@ -780,7 +799,7 @@ class _ActionButtons extends StatelessWidget {
               icon: isConfirming
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.check_circle_outline_rounded),
-              label: Text(isConfirming ? 'Confirming...' : 'Confirm Service Completed'),
+              label: Text(isConfirming ? tr('booking_tracking.confirming') : tr('booking_tracking.confirm_completed')),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.green,
                 foregroundColor: Colors.white,
@@ -798,7 +817,7 @@ class _ActionButtons extends StatelessWidget {
             child: ElevatedButton.icon(
               onPressed: onRateService,
               icon: const Icon(Icons.star_rate_rounded, color: Colors.amber),
-              label: const Text('Rate & Review Service'),
+              label: Text(tr('booking_tracking.rate_review_service')),
               style: ElevatedButton.styleFrom(
                 backgroundColor: FixKaroTheme.softFawn,
                 foregroundColor: FixKaroTheme.carbonBlack,
@@ -815,7 +834,7 @@ class _ActionButtons extends StatelessWidget {
             child: OutlinedButton.icon(
               onPressed: onReportDispute,
               icon: const Icon(Icons.report_problem_outlined, size: 18, color: Colors.redAccent),
-              label: const Text('Report an Issue / Dispute', style: TextStyle(color: Colors.redAccent)),
+              label: Text(tr('booking_tracking.report_an_issue_dispute'), style: TextStyle(color: Colors.redAccent)),
             ),
           ),
         ),
@@ -826,7 +845,7 @@ class _ActionButtons extends StatelessWidget {
           child: OutlinedButton.icon(
             onPressed: onReportNoShow,
             icon: const Icon(Icons.person_off_outlined, size: 18, color: Colors.orange),
-            label: const Text('Report Professional No-Show', style: TextStyle(color: Colors.orange)),
+            label: Text(tr('booking_tracking.report_professional_no_show'), style: TextStyle(color: Colors.orange)),
           ),
         ),
     ]);

@@ -1,0 +1,14 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/expenses/:id",
+  "resolvedUrl": "/api/v1/worker/expenses/0326fab8-0265-46be-9e66-00fd5b6cc483",
+  "statusCode": 404,
+  "body": {
+    "success": false,
+    "error": {
+      "code": "NOT_FOUND",
+      "message": "Expense record not found.",
+      "requestId": "req-d"
+    }
+  }
+}

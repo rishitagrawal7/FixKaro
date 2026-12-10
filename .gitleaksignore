@@ -1,0 +1,8 @@
+# Reviewed gitleaks findings: commit:file:rule:line. Each was checked to be a dummy, not a secret.
+# CI-only dummy signing secret (0123456789abcdef repeated) for the test job
+576edbb834033cd450287d53c9b0943b12989b05:.github/workflows/ci.yml:generic-api-key:47
+273d9dd6dad9b6989a2e0ca4a91db04d9ab543db:.github/workflows/ci.yml:generic-api-key:47
+# A masked display string ("apiKeyMasked"), not a key
+481676b91d30024ecd720cec95b4005992392a70:backend/src/services/maps-activation-workflow.service.ts:generic-api-key:37
+# backend/.env.example template line confirmed by the owner as a placeholder (2026-12-10)
+481676b91d30024ecd720cec95b4005992392a70:backend/.env.example:generic-api-key:35

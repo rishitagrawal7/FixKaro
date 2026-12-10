@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/services/localization_service.dart';
 import '../../profile/data/notification_repository.dart';
 
 enum TrackingStatusState {
@@ -15,7 +16,7 @@ extension TrackingStatusStateX on TrackingStatusState {
   String get displayName {
     switch (this) {
       case TrackingStatusState.connecting:
-        return 'Connecting Location Stream';
+        return 'Waiting for location';
       case TrackingStatusState.live:
         return 'Live GPS Tracking';
       case TrackingStatusState.recent:
@@ -28,6 +29,9 @@ extension TrackingStatusStateX on TrackingStatusState {
         return 'Location Unavailable';
     }
   }
+
+  /// Translated name for showing on screen (`displayName` stays English).
+  String get label => tr('tracking_state_$name');
 
   bool get isTrackingActive =>
       this == TrackingStatusState.live || this == TrackingStatusState.recent;

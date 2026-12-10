@@ -1,10 +1,28 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../profile/data/notification_repository.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
+import 'worker_job_receipt_screen.dart';
+import 'worker_job_chat_screen.dart';
+import 'worker_extra_work_quotes_screen.dart';
+import 'worker_material_requests_screen.dart';
+import 'worker_customer_no_show_screen.dart';
+import '../services/worker_offline_sync_service.dart';
+import '../services/worker_location_service.dart';
+import '../services/worker_language_voice_service.dart';
+import 'package:geolocator/geolocator.dart';
+import '../../../core/services/localization_service.dart';
+
 
 class WorkerTaskDetailsScreen extends StatefulWidget {
   const WorkerTaskDetailsScreen({
@@ -20,9 +38,57 @@ class WorkerTaskDetailsScreen extends StatefulWidget {
 
 class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   final WorkerRepository _repository = WorkerRepository.instance;
+  final Set<String> _checkedChecklistItems = {};
+  List<Map<String, dynamic>>? _serverChecklist;
+  bool _isActionInProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncLocationTracking();
+    _repository.tasksNotifier.addListener(_syncLocationTracking);
+    _loadDetails();
+  }
+
+  /// The full job from the server (customer's notes, payment), then its checklist once it is this worker's.
+  Future<void> _loadDetails() async {
+    final task = await _repository.fetchJobDetailsFromBackend(widget.taskId);
+    if (mounted && task != null && task.status != WorkerTaskStatus.pending) await _loadServerChecklist();
+  }
+
+  Future<void> _loadServerChecklist() async {
+    final items = await _repository.fetchJobChecklist(widget.taskId);
+    if (mounted && items.isNotEmpty) {
+      setState(() {
+        _serverChecklist = items;
+        for (final item in items) {
+          if (item['completed'] == true) {
+            _checkedChecklistItems.add(item['id']?.toString() ?? item['title']?.toString() ?? '');
+          }
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _repository.tasksNotifier.removeListener(_syncLocationTracking);
+    WorkerLocationService.instance.stopTracking();
+    super.dispose();
+  }
+
+  void _syncLocationTracking() {
+    final task = _repository.getTaskById(widget.taskId);
+    if (task != null && task.status == WorkerTaskStatus.onTheWay) {
+      WorkerLocationService.instance.startTrackingForJob(task.id);
+    } else {
+      WorkerLocationService.instance.stopTracking();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+
     return ValueListenableBuilder<List<WorkerTask>>(
       valueListenable: _repository.tasksNotifier,
       builder: (context, tasks, _) {
@@ -30,11 +96,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
 
         if (task == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Task Details')),
-            body: const Center(
+            appBar: AppBar(title: Text(tr('worker.task_details.task_details'))),
+            body: Center(
               child: FixKaroEmptyState(
-                title: 'Task not found',
-                description: 'This service task may have been reassigned or removed.',
+                title: tr('worker.task_details.task_not_found'),
+                description: tr('worker.task_details.this_service_task_may'),
               ),
             ),
           );
@@ -42,16 +108,52 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(task.taskNumber),
+            title: Text(
+              task.taskNumber,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             actions: [
               IconButton(
-                tooltip: 'Copy Task ID',
+                tooltip: tr('worker.task_details.emergency_sos_alert'),
+                icon: const Icon(Icons.emergency_rounded, color: FixKaroDesignSystem.errorRose),
+                onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: Text(tr('worker.task_details.emergency_sos')),
+                      content: Text(tr('worker.task_details.trigger_high_priority_emergency', {'taskNumber': task.taskNumber})),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('worker.common.cancel'))),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: Text(tr('worker.task_details.trigger_sos')),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true && context.mounted) {
+                    await _repository.triggerSos(bookingId: task.id, reason: 'Job emergency from Task Screen');
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(tr('worker.task_details.emergency_sos_sent_to')),
+                          backgroundColor: FixKaroDesignSystem.errorRose,
+                        ),
+                      );
+                    }
+                  }
+                },
+              ),
+              IconButton(
+                tooltip: tr('worker.task_details.copy_task_id'),
                 icon: const Icon(Icons.copy_rounded, size: 20),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: task.taskNumber));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Task reference copied to clipboard'),
+                    SnackBar(
+                      content: Text(tr('worker.task_details.task_reference_copied_to')),
                       duration: Duration(seconds: 1),
                     ),
                   );
@@ -75,12 +177,12 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                             _buildStatusHeader(context, task),
                             const SizedBox(height: 16),
 
-                            // 2. Service Description Card
-                            _buildServiceInfoCard(context, task),
+                            // 2. Client & Contact Information
+                            _buildClientCard(context, task),
                             const SizedBox(height: 16),
 
-                            // 3. Client & Contact Information
-                            _buildClientCard(context, task),
+                            // 3. Service Description Card
+                            _buildServiceInfoCard(context, task),
                             const SizedBox(height: 16),
 
                             // 4. Location & Directions
@@ -93,7 +195,20 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                               const SizedBox(height: 16),
                             ],
 
-                            // 6. Workflow Timeline & History
+                            // 6. Service Execution Checklist (for active/in-progress jobs)
+                            if (task.status == WorkerTaskStatus.inProgress ||
+                                task.status == WorkerTaskStatus.onTheWay) ...[
+                              _buildExecutionChecklistCard(context, task),
+                              const SizedBox(height: 16),
+                            ],
+
+                            // 7. Daily-Use Job Tools (active or upcoming jobs)
+                            if (task.status != WorkerTaskStatus.pending) ...[
+                              _buildJobToolsSection(context, task),
+                              const SizedBox(height: 16),
+                            ],
+
+                            // 8. Workflow Timeline & History
                             _buildTimelineSection(context, task),
                             const SizedBox(height: 24),
                           ],
@@ -120,23 +235,40 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              FixKaroStatusBadge(
-                label: task.status.label,
-                color: task.status.color,
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FixKaroStatusBadge(
+                      label: task.status.label,
+                      color: task.status.color,
+                    ),
+                    _buildSyncStatusBadge(task.id),
+                  ],
+                ),
               ),
-              Text(
-                'Earnings: ₹${task.estimatedEarnings.toStringAsFixed(0)}',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: FixKaroDesignSystem.successGreen,
+              const SizedBox(width: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  tr('worker.task_details.earnings_estimatedearnings', {'estimatedEarnings': task.estimatedEarnings.toStringAsFixed(0)}),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: FixKaroDesignSystem.successGreen,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          _buildSyncFailureBanner(task.id),
+          if (task.status == WorkerTaskStatus.onTheWay)
+            _buildGpsTelemetryBanner(),
+          _buildLifecycleProgressStepper(task.status),
+          const SizedBox(height: 8),
           Text(
             task.title,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -144,7 +276,10 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 ),
           ),
           const SizedBox(height: 6),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -161,12 +296,166 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
               FixKaroStatusBadge(
                 label: task.priority.label,
                 color: task.priority.color,
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGpsTelemetryBanner() {
+    return ValueListenableBuilder<WorkerGpsTelemetry>(
+      valueListenable: WorkerLocationService.instance.telemetryNotifier,
+      builder: (context, telemetry, _) {
+        final isLive = telemetry.isLive;
+        final color = isLive
+            ? FixKaroDesignSystem.successGreen
+            : (telemetry.status == WorkerGpsStatus.gpsDisabled ||
+                    telemetry.status == WorkerGpsStatus.permissionDenied ||
+                    telemetry.status == WorkerGpsStatus.permissionDeniedForever
+                ? FixKaroDesignSystem.errorRose
+                : FixKaroDesignSystem.warningAmber);
+
+        return Container(
+          margin: const EdgeInsets.only(top: 8, bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isLive
+                    ? Icons.gps_fixed_rounded
+                    : (telemetry.status == WorkerGpsStatus.gpsDisabled
+                        ? Icons.gps_off_rounded
+                        : Icons.satellite_alt_rounded),
+                size: 18,
+                color: color,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      telemetry.statusDisplay,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: color,
+                      ),
+                    ),
+                    if (isLive && telemetry.lastSentAt != null)
+                      Text(
+                        tr('worker.task_details.last_sync', {'time': '${telemetry.lastSentAt!.hour.toString().padLeft(2, '0')}:${telemetry.lastSentAt!.minute.toString().padLeft(2, '0')}:${telemetry.lastSentAt!.second.toString().padLeft(2, '0')}'}),
+                        style: const TextStyle(fontSize: 10, color: FixKaroTheme.mutedText),
+                      ),
+                  ],
+                ),
+              ),
+              if (telemetry.status == WorkerGpsStatus.gpsDisabled ||
+                  telemetry.status == WorkerGpsStatus.permissionDenied ||
+                  telemetry.status == WorkerGpsStatus.permissionDeniedForever)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () {
+                    if (telemetry.status == WorkerGpsStatus.gpsDisabled) {
+                      Geolocator.openLocationSettings();
+                    } else {
+                      Geolocator.openAppSettings();
+                    }
+                  },
+                  child: Text(tr('worker.task_details.enable'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildLifecycleProgressStepper(WorkerTaskStatus currentStatus) {
+    final steps = [
+      (label: tr('worker.task_details.assigned'), active: currentStatus != WorkerTaskStatus.rejected),
+      (label: tr('worker.task_details.travelling'), active: currentStatus == WorkerTaskStatus.onTheWay || currentStatus == WorkerTaskStatus.inProgress || currentStatus == WorkerTaskStatus.completed),
+      (label: tr('worker.task_details.arrived'), active: currentStatus == WorkerTaskStatus.inProgress || currentStatus == WorkerTaskStatus.completed),
+      (label: tr('worker.task_details.working'), active: currentStatus == WorkerTaskStatus.inProgress || currentStatus == WorkerTaskStatus.completed),
+      (label: tr('worker.task_details.completed'), active: currentStatus == WorkerTaskStatus.completed),
+    ];
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: FixKaroDesignSystem.cardSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: FixKaroDesignSystem.cardBorder.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: List.generate(steps.length * 2 - 1, (index) {
+              if (index.isOdd) {
+                final prevIndex = index ~/ 2;
+                final isPassed = steps[prevIndex + 1].active;
+                return Expanded(
+                  child: Container(
+                    height: 2,
+                    color: isPassed ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.cardBorder,
+                  ),
+                );
+              }
+              final stepIndex = index ~/ 2;
+              final step = steps[stepIndex];
+              return Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: step.active ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.cardBorder,
+                ),
+                child: Center(
+                  child: Icon(
+                    step.active ? Icons.check_rounded : Icons.circle,
+                    size: 11,
+                    color: step.active ? Colors.white : FixKaroTheme.mutedText,
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: steps.map((s) => Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 1),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    s.label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: s.active ? FontWeight.bold : FontWeight.w500,
+                      color: s.active ? FixKaroDesignSystem.carbonBlack : FixKaroTheme.mutedText,
+                    ),
+                  ),
+                ),
+              ),
+            )).toList(),
           ),
         ],
       ),
@@ -179,7 +468,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Job Requirements',
+            tr('worker.task_details.job_requirements'),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -189,13 +478,25 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             task.description,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.4),
           ),
+          if (task.customerNotes != null && task.customerNotes!.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              tr('worker.task_details.customer_notes'),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              task.customerNotes!.trim(),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.4),
+            ),
+          ],
           const Divider(height: 24),
           Row(
             children: [
               const Icon(Icons.event_rounded, size: 18, color: FixKaroTheme.mutedText),
               const SizedBox(width: 8),
               Text(
-                'Date: ${task.scheduledDate.day}/${task.scheduledDate.month}/${task.scheduledDate.year}',
+                tr('worker.task_details.date_day_month_year', {'day': task.scheduledDate.day, 'month': task.scheduledDate.month, 'year': task.scheduledDate.year}),
                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
               ),
               const Spacer(),
@@ -221,7 +522,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Rejection Reason: ${task.rejectReason}',
+                      tr('worker.task_details.rejection_reason_rejectreason', {'rejectReason': task.rejectReason}),
                       style: const TextStyle(
                         color: FixKaroDesignSystem.errorRose,
                         fontSize: 13,
@@ -248,7 +549,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Completion Notes: ${task.completionNotes}',
+                      tr('worker.task_details.completion_notes_completionnotes', {'completionNotes': task.completionNotes}),
                       style: const TextStyle(
                         color: FixKaroDesignSystem.successGreen,
                         fontSize: 13,
@@ -274,7 +575,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Customer Details',
+                tr('worker.task_details.customer_details'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -297,46 +598,243 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.clientName,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-                    Text(
-                      task.clientPhone,
-                      style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
-                    ),
-                  ],
-                ),
+                child: Text(task.clientName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
               ),
               IconButton.filledTonal(
-                icon: const Icon(Icons.call_rounded, size: 20),
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
                 onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Calling customer ${task.clientName} at ${task.clientPhone}...'),
-                      duration: const Duration(seconds: 2),
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => WorkerJobChatScreen(
+                        jobId: task.id,
+                        clientName: task.clientName,
+                        taskNumber: task.taskNumber,
+                        isTerminal: task.status == WorkerTaskStatus.completed ||
+                            task.status == WorkerTaskStatus.rejected,
+                      ),
                     ),
                   );
                 },
               ),
               const SizedBox(width: 8),
               IconButton.filledTonal(
-                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Opening chat with ${task.clientName}...'),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
+                icon: const Icon(Icons.warning_amber_rounded, size: 20, color: FixKaroDesignSystem.warningAmber),
+                tooltip: tr('worker.task_details.report_field_issue'),
+                onPressed: () => _showJobIssueReportSheet(context, task),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildExecutionChecklistCard(BuildContext context, WorkerTask task) {
+    final defaultChecklist = [
+      '1. Initial Diagnostic & Client Consultation',
+      '2. Safety Inspection & Electrical/Pressure Verification',
+      '3. Part / Spare Material Verification & Installation',
+      '4. Final Service Performance & Quality Test',
+      '5. Work Area Clean-up & Client Sign-off',
+    ];
+
+    final serverItems = _serverChecklist;
+    final useServer = serverItems != null && serverItems.isNotEmpty;
+    final checklistKeys = useServer
+        ? serverItems.map((e) => e['id']?.toString() ?? e['title']?.toString() ?? '').toList()
+        : defaultChecklist;
+    final checklistLabels = useServer
+        ? serverItems.map((e) => e['title']?.toString() ?? e['id']?.toString() ?? '').toList()
+        : defaultChecklist;
+
+    return FixKaroSectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr('worker.task_details.service_execution_checklist'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  tr('worker.task_details.checkedchecklistitems_checklistkeys_done', {'checkedChecklistItems': _checkedChecklistItems.length, 'checklistKeys': checklistKeys.length}),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: FixKaroTheme.softFawn,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...List.generate(checklistKeys.length, (idx) {
+            final key = checklistKeys[idx];
+            final label = checklistLabels[idx];
+            final isChecked = _checkedChecklistItems.contains(key);
+            return CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              activeColor: FixKaroDesignSystem.successGreen,
+              title: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isChecked ? FontWeight.bold : FontWeight.normal,
+                  decoration: isChecked ? TextDecoration.lineThrough : null,
+                  color: isChecked ? FixKaroTheme.mutedText : FixKaroTheme.carbonBlack,
+                ),
+              ),
+              value: isChecked,
+              onChanged: (val) {
+                setState(() {
+                  if (val == true) {
+                    _checkedChecklistItems.add(key);
+                  } else {
+                    _checkedChecklistItems.remove(key);
+                  }
+                });
+                if (useServer) {
+                  final itemId = serverItems[idx]['id']?.toString() ?? key;
+                  _repository.updateJobChecklistItem(task.id, itemId, completed: val == true);
+                }
+              },
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  void _showJobIssueReportSheet(BuildContext context, WorkerTask task) {
+    // English values go to dispatch in the report; the screen shows them translated.
+    final issueLabels = <String, String>{
+      'Customer Unavailable at Address': 'worker.task_details.customer_unavailable_at_address',
+      'Address / Gate Access Problem': 'worker.task_details.address_gate_access_problem',
+      'Specialized Tool / Spare Part Missing': 'worker.task_details.specialized_tool_spare_part',
+      'Safety / Worksite Hazard': 'worker.task_details.safety_worksite_hazard',
+      'Price / Scope Dispute with Client': 'worker.task_details.price_scope_dispute_with',
+    };
+    final issueTypes = issueLabels.keys.toList();
+
+    String selectedIssue = issueTypes[0];
+    final notesController = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (bottomCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(bottomCtx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.report_problem_rounded, color: FixKaroDesignSystem.warningAmber, size: 22),
+                      SizedBox(width: 8),
+                      Text(
+                        tr('worker.task_details.report_field_job_issue'),
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: FixKaroTheme.carbonBlack),
+                      ),
+                    ],
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => Navigator.of(bottomCtx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                tr('worker.task_details.report_an_obstacle_for', {'taskNumber': task.taskNumber}),
+                style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: selectedIssue,
+                decoration: InputDecoration(
+                  labelText: tr('worker.task_details.select_issue_category'),
+                  border: OutlineInputBorder(),
+                ),
+                items: issueTypes
+                    .map((type) => DropdownMenuItem(value: type, child: Text(tr(issueLabels[type]!), style: const TextStyle(fontSize: 13))))
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) setSheetState(() => selectedIssue = val);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: notesController,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: tr('worker.task_details.additional_details'),
+                  hintText: tr('worker.task_details.describe_the_situation_for'),
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: FixKaroDesignSystem.warningAmber,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  onPressed: () async {
+                    // A report goes to support; it never takes the worker off the job
+                    final notes = notesController.text.trim();
+                    final messenger = ScaffoldMessenger.of(context);
+                    final ticket = await _repository.createSupportTicket(
+                      category: 'JOB_ISSUE',
+                      priority: 'HIGH',
+                      bookingId: task.id,
+                      subject: 'Field issue: $selectedIssue (${task.taskNumber})',
+                      description: notes.isNotEmpty ? notes : selectedIssue,
+                    );
+                    if (bottomCtx.mounted) Navigator.of(bottomCtx).pop();
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(ticket != null
+                            ? tr('worker.task_details.issue_reported_for_task', {'taskNumber': task.taskNumber})
+                            : tr('worker.task_details.could_not_reach_server')),
+                        backgroundColor: ticket != null ? FixKaroDesignSystem.warningAmber : FixKaroDesignSystem.errorRose,
+                      ),
+                    );
+                  },
+                  child: Text(tr('worker.task_details.submit_field_issue_report')),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -350,7 +848,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Service Location',
+                tr('worker.task_details.service_location'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -365,7 +863,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
           ),
           const SizedBox(height: 2),
           Text(
-            '${task.city} - ${task.pincode}',
+            tr('worker.task_details.city_pincode', {'city': task.city, 'pincode': task.pincode}),
             style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
           ),
           const SizedBox(height: 14),
@@ -374,14 +872,14 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.copy_rounded, size: 16),
-                  label: const Text('Copy Address'),
+                  label: Text(tr('worker.task_details.copy_address')),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(
-                      text: '${task.address}, ${task.city} - ${task.pincode}',
+                      text: tr('worker.task_details.address_city_pincode', {'address': task.address, 'city': task.city, 'pincode': task.pincode}),
                     ));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Full address copied to clipboard'),
+                      SnackBar(
+                        content: Text(tr('worker.task_details.full_address_copied_to')),
                         duration: Duration(seconds: 1),
                       ),
                     );
@@ -392,14 +890,28 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               Expanded(
                 child: ElevatedButton.icon(
                   icon: const Icon(Icons.directions_rounded, size: 16),
-                  label: const Text('Get Directions'),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Opening Google Maps navigation to ${task.address}...'),
-                        duration: const Duration(seconds: 2),
-                      ),
+                  label: Text(tr('worker.task_details.get_directions')),
+                  onPressed: () async {
+                    final query = Uri.encodeComponent(
+                      '${task.address}, ${task.city} ${task.pincode}',
                     );
+                    // geo: URI opens Maps on Android; fallback to https Maps URL
+                    final geoUri = Uri.parse('geo:0,0?q=$query');
+                    final webUri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
+                    if (await canLaunchUrl(geoUri)) {
+                      await launchUrl(geoUri, mode: LaunchMode.externalApplication);
+                    } else if (await canLaunchUrl(webUri)) {
+                      await launchUrl(webUri, mode: LaunchMode.externalApplication);
+                    } else {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(tr('worker.task_details.could_not_open_maps')),
+                            backgroundColor: FixKaroDesignSystem.errorRose,
+                          ),
+                        );
+                      }
+                    }
                   },
                 ),
               ),
@@ -415,27 +927,84 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Verified Job Photos (${task.photoUrls.length})',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                tr('worker.task_details.verified_job_photos_photourls', {'photoUrls': task.photoUrls.length}),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const Icon(Icons.photo_library_outlined, size: 18, color: FixKaroTheme.mutedText),
+            ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: task.photoUrls.map((url) {
-              return Container(
-                width: 72,
-                height: 72,
-                margin: const EdgeInsets.only(right: 10),
-                decoration: BoxDecoration(
-                  color: FixKaroTheme.softFawn.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: FixKaroDesignSystem.cardBorder),
-                ),
-                child: const Icon(Icons.image_rounded, color: FixKaroTheme.softFawn),
-              );
-            }).toList(),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: task.photoUrls.asMap().entries.map((entry) {
+                final index = entry.key;
+                final url = entry.value;
+
+                return GestureDetector(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => _FullScreenPhotoViewer(
+                          photoUrls: task.photoUrls,
+                          initialIndex: index,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    width: 80,
+                    height: 80,
+                    margin: const EdgeInsets.only(right: 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.network(
+                          url,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            color: FixKaroTheme.softFawn.withValues(alpha: 0.1),
+                            child: const Icon(Icons.broken_image_rounded, color: FixKaroTheme.mutedText),
+                          ),
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) return child;
+                            return Container(
+                              color: FixKaroTheme.softFawn.withValues(alpha: 0.05),
+                              child: const Center(
+                                child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                              ),
+                            );
+                          },
+                        ),
+                        Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Icon(Icons.zoom_in_rounded, size: 12, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
           ),
         ],
       ),
@@ -448,15 +1017,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Workflow Timeline',
+            tr('worker.task_details.workflow_timeline'),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
           ),
           const SizedBox(height: 14),
           if (task.timeline.isEmpty)
-            const Text(
-              'No status events recorded yet.',
+            Text(
+              tr('worker.task_details.no_status_events_recorded'),
               style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
             )
           else
@@ -504,7 +1073,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                                 ),
                               ),
                               Text(
-                                '${event.timestamp.hour.toString().padLeft(2, '0')}:${event.timestamp.minute.toString().padLeft(2, '0')}',
+                                tr('worker.common.time_only', {'time': '${event.timestamp.hour.toString().padLeft(2, '0')}:${event.timestamp.minute.toString().padLeft(2, '0')}'}),
                                 style: const TextStyle(
                                   color: FixKaroTheme.mutedText,
                                   fontSize: 11,
@@ -533,6 +1102,108 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     );
   }
 
+  Widget _buildJobToolsSection(BuildContext context, WorkerTask task) {
+    final isActive = task.status == WorkerTaskStatus.inProgress ||
+        task.status == WorkerTaskStatus.onTheWay;
+    final isTerminal = task.status == WorkerTaskStatus.completed ||
+        task.status == WorkerTaskStatus.rejected;
+
+    return FixKaroSectionCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: Row(
+              children: [
+                const Icon(Icons.build_circle_outlined, size: 18, color: FixKaroTheme.softFawn),
+                const SizedBox(width: 8),
+                Text(
+                  tr('worker.task_details.job_tools'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+
+          // ── Extra Work Quotation ─────────────────────────────────────
+          if (isActive) ...[
+            _buildToolTile(
+              context,
+              icon: Icons.add_chart_rounded,
+              iconColor: FixKaroDesignSystem.warningAmber,
+              title: tr('worker.task_details.extra_work_quotation'),
+              subtitle: tr('worker.task_details.quote_additional_work_customer'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => WorkerExtraWorkQuotesScreen(jobId: task.id, taskNumber: task.taskNumber)),
+              ),
+            ),
+          ],
+
+          // ── Material Request ──────────────────────────────────────────
+          if (isActive) ...[
+            const Divider(height: 1),
+            _buildToolTile(
+              context,
+              icon: Icons.inventory_2_outlined,
+              iconColor: const Color(0xFF10B981),
+              title: tr('worker.task_details.material_request'),
+              subtitle: tr('worker.task_details.request_parts_materials_approval'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => WorkerMaterialRequestsScreen(jobId: task.id, taskNumber: task.taskNumber)),
+              ),
+            ),
+          ],
+
+          // ── Customer No-Show ──────────────────────────────────────────
+          if (!isTerminal) ...[
+            const Divider(height: 1),
+            _buildToolTile(
+              context,
+              icon: Icons.person_off_outlined,
+              iconColor: FixKaroDesignSystem.errorRose,
+              title: tr('worker.task_details.customer_no_show'),
+              subtitle: tr('worker.task_details.verified_arrival_waiting_timer'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => WorkerCustomerNoShowScreen(jobId: task.id, taskNumber: task.taskNumber, customerName: task.clientName)),
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToolTile(
+    BuildContext context, {
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: iconColor.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: iconColor, size: 20),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+      trailing: const Icon(Icons.chevron_right_rounded, size: 18, color: FixKaroTheme.mutedText),
+      onTap: onTap,
+    );
+  }
+
   Widget _buildActionBottomBar(BuildContext context, WorkerTask task) {
     if (task.status == WorkerTaskStatus.completed ||
         task.status == WorkerTaskStatus.rejected) {
@@ -545,7 +1216,23 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 800),
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Cash for an unpaid job is confirmed here; the amount comes from the server
+                if (task.status == WorkerTaskStatus.completed) ...[
+                  _buildWorkflowButtons(context, task),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    key: const Key('view_receipt_button'),
+                    icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                    label: Text(tr('worker.task_details.view_receipt')),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => WorkerJobReceiptScreen(bookingId: task.id)),
+                    ),
+                  ),
+                ],
+                Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
@@ -558,13 +1245,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 const SizedBox(width: 8),
                 Text(
                   task.status == WorkerTaskStatus.completed
-                      ? 'Task Completed & Settled'
-                      : 'Task Closed (Rejected)',
+                      ? tr('worker.task_details.task_completed_settled')
+                      : tr('worker.task_details.task_closed_rejected'),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: task.status.color,
                   ),
                 ),
+              ],
+            ),
               ],
             ),
           ),
@@ -597,10 +1286,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: FixKaroDesignSystem.errorRose,
                   side: const BorderSide(color: FixKaroDesignSystem.errorRose),
+                  minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                onPressed: () => _showRejectSheet(context, task),
-                child: const Text('Decline Job'),
+                onPressed: _isActionInProgress ? null : () => _showRejectSheet(context, task),
+                child: Text(WorkerLanguageVoiceService.instance.t('decline_job')),
               ),
             ),
             const SizedBox(width: 12),
@@ -609,16 +1299,40 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: FixKaroDesignSystem.successGreen,
                   foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                label: const Text('Accept Job'),
-                onPressed: () {
-                  _repository.acceptTask(task.id);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Job accepted! You can now start transit.')),
-                  );
-                },
+                icon: _isActionInProgress
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.check_circle_outline_rounded, size: 18),
+                label: Text(WorkerLanguageVoiceService.instance.t('accept_job')),
+                onPressed: _isActionInProgress
+                    ? null
+                    : () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        setState(() => _isActionInProgress = true);
+                        try {
+                          final success = await _repository.acceptTask(task.id);
+                          if (!mounted) return;
+                          if (success) {
+                            NotificationRepository.instance.emitEvent(
+                              WorkerAcceptedEvent(task.id, task.title),
+                            );
+                            messenger.showSnackBar(
+                              SnackBar(content: Text(tr('worker.task_details.job_accepted_you_can'))),
+                            );
+                          } else {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(_repository.lastAcceptError ?? tr('worker.task_details.could_not_reach_server')),
+                                backgroundColor: FixKaroDesignSystem.errorRose,
+                              ),
+                            );
+                          }
+                        } finally {
+                          if (mounted) setState(() => _isActionInProgress = false);
+                        }
+                      },
               ),
             ),
           ],
@@ -633,16 +1347,33 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
-            icon: const Icon(Icons.navigation_rounded, size: 18),
-            label: const Text('Start Transit (On the Way)'),
-            onPressed: () {
-              _repository.startTransit(task.id);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Status updated to On the Way! Customer notified.')),
-              );
-            },
+            icon: _isActionInProgress
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.navigation_rounded, size: 18),
+            label: Text(tr('worker.task_details.start_transit_on_the')),
+            onPressed: _isActionInProgress
+                ? null
+                : () async {
+                    setState(() => _isActionInProgress = true);
+                    try {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final success = await _repository.startTransit(task.id);
+                      if (!mounted) return;
+                      if (success) {
+                        NotificationRepository.instance.emitEvent(
+                          WorkerEnRouteEvent(task.id, task.title),
+                        );
+                        messenger.showSnackBar(
+                          SnackBar(content: Text(tr('worker.task_details.status_updated_to_on'))),
+                        );
+                      }
+                    } finally {
+                      if (mounted) setState(() => _isActionInProgress = false);
+                    }
+                  },
           ),
         );
+
 
       case WorkerTaskStatus.onTheWay:
         return SizedBox(
@@ -651,42 +1382,147 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFEC4899),
               foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(48),
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
-            icon: const Icon(Icons.play_arrow_rounded, size: 18),
-            label: const Text('Arrived at Location (Start Task)'),
-            onPressed: () {
-              _repository.startTask(task.id);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Task started! Work in progress.')),
-              );
-            },
+            icon: _isActionInProgress
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.location_on_rounded, size: 18),
+            label: Text(WorkerLanguageVoiceService.instance.t('arrived_at_location')),
+            onPressed: _isActionInProgress
+                ? null
+                : () async {
+                    setState(() => _isActionInProgress = true);
+                    try {
+                      Position? pos;
+                      try {
+                        pos = await Geolocator.getCurrentPosition(
+                          locationSettings: const LocationSettings(
+                            accuracy: LocationAccuracy.high,
+                            timeLimit: Duration(seconds: 4),
+                          ),
+                        ).timeout(const Duration(seconds: 4));
+                      } catch (_) {}
+                      await _repository.arriveAtLocation(
+                        task.id,
+                        latitude: pos?.latitude,
+                        longitude: pos?.longitude,
+                        isMockLocation: pos?.isMocked,
+                        accuracyMeters: pos?.accuracy,
+                      );
+                      if (!context.mounted) return;
+                      NotificationRepository.instance.emitEvent(
+                        WorkerArrivedEvent(task.id, task.title),
+                      );
+                      _showStartJobOtpDialog(context, task);
+                    } finally {
+                      if (mounted) setState(() => _isActionInProgress = false);
+                    }
+                  },
           ),
         );
 
       case WorkerTaskStatus.inProgress:
-        return SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: FixKaroDesignSystem.successGreen,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 12),
+        return Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                label: Text(tr('worker.task_details.add_material_bill')),
+                onPressed: () => _showMaterialExpenseSheet(context, task),
+              ),
             ),
-            icon: const Icon(Icons.check_circle_rounded, size: 18),
-            label: const Text('Complete Task & Upload Proof'),
-            onPressed: () => _showCompletionSheet(context, task),
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: FixKaroDesignSystem.successGreen,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                icon: const Icon(Icons.check_circle_rounded, size: 18),
+                label: Text(WorkerLanguageVoiceService.instance.t('complete_service')),
+                onPressed: () => _showCompletionSheet(context, task),
+              ),
+            ),
+          ],
         );
 
       case WorkerTaskStatus.completed:
+        return OutlinedButton.icon(
+          key: const Key('confirm_cash_button'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          icon: const Icon(Icons.payments_rounded, size: 16),
+          label: Text(tr('worker.task_details.confirm_cash_received')),
+          onPressed: () => _promptCashCollection(task, announceNoneDue: true),
+        );
+
       case WorkerTaskStatus.rejected:
         return const SizedBox.shrink();
     }
   }
 
-  void _showRejectSheet(BuildContext context, WorkerTask task) {
-    final reasonController = TextEditingController();
+  /// Asks the worker to confirm cash for an unpaid job. The amount always comes from the server.
+  Future<void> _promptCashCollection(WorkerTask task, {bool announceNoneDue = false}) async {
+    void notify(String text, {bool isError = false}) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(text),
+          backgroundColor: isError ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.successGreen,
+        ),
+      );
+    }
+
+    final int duePaise;
+    try {
+      duePaise = await _repository.fetchCashDuePaise(task.id);
+    } catch (e) {
+      debugPrint('WorkerTaskDetailsScreen: cash due check failed: $e');
+      if (announceNoneDue) notify(tr('worker.task_details.could_not_check_payment'), isError: true);
+      return;
+    }
+    if (!mounted) return;
+    if (duePaise <= 0) {
+      if (announceNoneDue) notify(tr('worker.task_details.no_cash_is_due'));
+      return;
+    }
+
+    final amount = '₹${(duePaise / 100).toStringAsFixed(2)}';
+    final received = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('worker.task_details.collect_amount_in_cash', {'amount': amount})),
+        content: Text(tr('worker.task_details.this_booking_is_not', {'amount': amount})),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(tr('worker.task_details.not_yet')),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tr('worker.task_details.cash_received')),
+          ),
+        ],
+      ),
+    );
+    if (received != true) return;
+    final ok = await _repository.confirmCashCollection(task.id, duePaise);
+    notify(
+      ok ? tr('worker.task_details.amount_cash_recorded', {'amount': amount}) : tr('worker.task_details.cash_was_not_recorded'),
+      isError: !ok,
+    );
+  }
+
+
+  void _showMaterialExpenseSheet(BuildContext context, WorkerTask task) {
+    final nameController = TextEditingController();
+    final amountController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    bool isSubmitting = false;
 
     showModalBottomSheet(
       context: context,
@@ -694,54 +1530,310 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (bottomCtx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          16,
-          16,
-          MediaQuery.of(bottomCtx).viewInsets.bottom + 16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Decline Task ${task.taskNumber}',
-              style: Theme.of(bottomCtx).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        tr('worker.task_details.add_spare_part_material'),
+                        style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
                   ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Please let the dispatch team know why you cannot service this order:',
-              style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: reasonController,
-              decoration: const InputDecoration(
-                hintText: 'e.g., Heavy traffic, specialized spare parts not in stock, outside working hours',
+                  const SizedBox(height: 6),
+                  Text(
+                    tr('worker.task_details.attach_purchased_parts_e'),
+                    style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: nameController,
+                    decoration: InputDecoration(
+                      labelText: tr('worker.task_details.material_spare_part_description'),
+                      hintText: tr('worker.task_details.e_g_2_5m'),
+                    ),
+                    validator: (v) => v == null || v.trim().isEmpty ? tr('worker.task_details.please_enter_description') : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: amountController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: tr('worker.common.amount'),
+                      hintText: tr('worker.task_details.e_g_450'),
+                      prefixText: '₹ ',
+                    ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return tr('worker.task_details.please_enter_amount');
+                      final numVal = double.tryParse(v.trim());
+                      if (numVal == null || numVal <= 0) return tr('worker.earnings_payout.enter_a_valid_amount');
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: isSubmitting
+                          ? null
+                          : () async {
+                              if (!formKey.currentState!.validate()) return;
+                              setSheetState(() => isSubmitting = true);
+                              final amt = double.tryParse(amountController.text.trim()) ?? 0.0;
+                              final scaffoldMessenger = ScaffoldMessenger.of(context);
+                              final success = await _repository.createJobExpense(
+                                task.id,
+                                amountInRupees: amt,
+                                description: nameController.text.trim(),
+                                category: 'SPARE_PARTS',
+                              );
+
+                              if (ctx.mounted) {
+                                Navigator.of(ctx).pop();
+                              }
+                              if (success) {
+                                scaffoldMessenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(tr('worker.task_details.material_expense_amt_added', {'amt': amt.toStringAsFixed(0)})),
+                                    backgroundColor: FixKaroDesignSystem.successGreen,
+                                  ),
+                                );
+                              } else {
+                                scaffoldMessenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(tr('worker.task_details.failed_to_add_material')),
+                                    backgroundColor: FixKaroDesignSystem.errorRose,
+                                  ),
+                                );
+                              }
+                            },
+
+                      child: isSubmitting
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(tr('worker.task_details.submit_expense_claim')),
+                    ),
+                  ),
+                ],
               ),
-              maxLines: 3,
             ),
-            const SizedBox(height: 16),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showRejectSheet(BuildContext context, WorkerTask task) {
+    final reasonController = TextEditingController();
+    bool isSubmitting = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (bottomCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            MediaQuery.of(bottomCtx).viewInsets.bottom + 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                tr('worker.task_details.decline_task_tasknumber', {'taskNumber': task.taskNumber}),
+                style: Theme.of(bottomCtx).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Text(
+                  tr('worker.task_details.penalty_policy_cancelling_or', {'cancellationFeePaise': ((task.cancellationFeePaise ?? 9900) / 100).toStringAsFixed(0)}),
+                  style: TextStyle(fontSize: 12, color: Colors.red.shade900),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tr('worker.task_details.please_let_the_dispatch'),
+                style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: reasonController,
+                decoration: InputDecoration(
+                  hintText: tr('worker.task_details.e_g_heavy_traffic'),
+                ),
+                maxLines: 3,
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: FixKaroDesignSystem.errorRose,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        setSheetState(() => isSubmitting = true);
+                        try {
+                          final reason = reasonController.text.trim();
+                          final declined = await _repository.rejectTask(
+                            task.id,
+                            reason.isNotEmpty ? reason : 'Declined by specialist',
+                          );
+                          if (!declined) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                content: Text(_repository.lastActionError ?? tr('worker.task_details.could_not_reach_server')),
+                                backgroundColor: FixKaroDesignSystem.errorRose,
+                              ));
+                            }
+                            return;
+                          }
+                          if (bottomCtx.mounted) {
+                            Navigator.of(bottomCtx).pop();
+                          }
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(tr('worker.task_details.task_tasknumber_declined', {'taskNumber': task.taskNumber}))),
+                            );
+                          }
+                        } finally {
+                          if (sheetCtx.mounted) {
+                            setSheetState(() => isSubmitting = false);
+                          }
+                        }
+                      },
+                child: isSubmitting
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : Text(tr('worker.task_details.submit_decline')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showStartJobOtpDialog(BuildContext context, WorkerTask task) {
+    final otpController = TextEditingController();
+    bool isSubmitting = false;
+    String? errorMessage;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.security_rounded, color: FixKaroDesignSystem.warningAmber, size: 22),
+              const SizedBox(width: 8),
+              Text(tr('worker.task_details.customer_job_otp'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr('worker.task_details.ask_the_customer_for'),
+                style: TextStyle(fontSize: 13, color: FixKaroTheme.mutedText),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: otpController,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, letterSpacing: 8),
+                decoration: InputDecoration(
+                  hintText: '••••',
+                  counterText: '',
+                  errorText: errorMessage,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.of(dialogCtx).pop(),
+              child: Text(tr('worker.common.cancel')),
+            ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: FixKaroDesignSystem.errorRose,
+                backgroundColor: FixKaroTheme.softFawn,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () {
-                final reason = reasonController.text.trim();
-                _repository.rejectTask(
-                  task.id,
-                  reason.isNotEmpty ? reason : 'Declined by specialist',
-                );
-                Navigator.of(bottomCtx).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Task ${task.taskNumber} declined.')),
-                );
-              },
-              child: const Text('Submit Decline'),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final otp = otpController.text.trim();
+                      if (otp.length != 4) {
+                        setDialogState(() => errorMessage = tr('worker.task_details.enter_4_digit_otp'));
+                        return;
+                      }
+
+                      setDialogState(() {
+                        isSubmitting = true;
+                        errorMessage = null;
+                      });
+
+                      final messenger = ScaffoldMessenger.of(context);
+                      final success = await _repository.startTask(task.id, startJobOtp: otp);
+                      if (!dialogCtx.mounted) return;
+
+                      if (success) {
+                        Navigator.of(dialogCtx).pop();
+                        NotificationRepository.instance.emitEvent(
+                          JobStartedEvent(task.id, task.title),
+                        );
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(tr('worker.task_details.otp_verified_successfully_work')),
+                            backgroundColor: FixKaroDesignSystem.successGreen,
+                          ),
+                        );
+                      } else {
+                        setDialogState(() {
+                          isSubmitting = false;
+                          errorMessage = tr('worker.task_details.invalid_otp_please_verify');
+                        });
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text(tr('worker.task_details.verify_start')),
             ),
           ],
         ),
@@ -751,16 +1843,89 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
 
   void _showCompletionSheet(BuildContext context, WorkerTask task) {
     final notesController = TextEditingController();
-    int photoCount = 1;
+    final pinController = TextEditingController();
+    String? pinError;
+    final List<XFile> pickedFiles = [];
+    final List<String> uploadedUrls = [];
+    bool isUploading = false;
+    bool isSubmitting = false;
+    String? uploadError;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      isDismissible: false,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (bottomCtx) => StatefulBuilder(
-        builder: (context, setSheetState) {
+        builder: (sheetCtx, setSheetState) {
+          Future<void> pickAndUpload(ImageSource source) async {
+            if (pickedFiles.length >= 3) return;
+            final picker = ImagePicker();
+            final XFile? file = await picker.pickImage(
+              source: source,
+              imageQuality: 75,
+              maxWidth: 1280,
+            );
+            if (file == null) return;
+
+            setSheetState(() {
+              isUploading = true;
+              uploadError = null;
+              pickedFiles.add(file);
+            });
+
+            try {
+              final url = await _repository.api.uploadFile(
+                'job-proof',
+                await file.readAsBytes(),
+                bookingId: task.id,
+              );
+              // Save it on the job, so the office sees it too
+              await _repository.attachJobProof(task.id, fileUrl: url, proofType: 'AFTER_PHOTO');
+              setSheetState(() {
+                uploadedUrls.add(url);
+                isUploading = false;
+              });
+            } catch (e) {
+              setSheetState(() {
+                pickedFiles.removeLast();
+                isUploading = false;
+                uploadError = tr('worker.kyc.upload_failed_please_retry');
+              });
+            }
+          }
+
+          void showSourcePicker() {
+            showModalBottomSheet<void>(
+              context: sheetCtx,
+              builder: (_) => SafeArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.camera_alt_rounded),
+                      title: Text(tr('worker.common.take_photo')),
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        pickAndUpload(ImageSource.camera);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.photo_library_rounded),
+                      title: Text(tr('worker.common.choose_from_gallery')),
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        pickAndUpload(ImageSource.gallery);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
           return Padding(
             padding: EdgeInsets.fromLTRB(
               16,
@@ -777,7 +1942,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     const Icon(Icons.verified_rounded, color: FixKaroDesignSystem.successGreen),
                     const SizedBox(width: 8),
                     Text(
-                      'Complete Job & Submit Proof',
+                      tr('worker.task_details.complete_job_submit_proof'),
                       style: Theme.of(bottomCtx).textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -785,37 +1950,124 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Record work summary and attach inspection photos for client invoice verification.',
+                Text(
+                  tr('worker.task_details.record_work_summary_and'),
                   style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: notesController,
-                  decoration: const InputDecoration(
-                    labelText: 'Work Resolution Notes',
-                    hintText: 'Describe parts replaced, pressure testing, and final checks...',
+                  decoration: InputDecoration(
+                    labelText: tr('worker.task_details.work_resolution_notes'),
+                    hintText: tr('worker.task_details.describe_parts_replaced_pressure'),
                   ),
                   maxLines: 3,
                 ),
                 const SizedBox(height: 14),
+
+                // Photo thumbnails
+                if (pickedFiles.isNotEmpty) ...[
+                  SizedBox(
+                    height: 80,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: pickedFiles.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) => Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: kIsWeb
+                                ? Image.network(
+                                    pickedFiles[i].path,
+                                    width: 80,
+                                    height: 80,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Image.file(
+                                    File(pickedFiles[i].path),
+                                    width: 80,
+                                    height: 80,
+                                    fit: BoxFit.cover,
+                                  ),
+                          ),
+                          // Overlay: uploading spinner or success tick
+                          Positioned.fill(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: i < uploadedUrls.length
+                                  ? Container(
+                                      color: Colors.black26,
+                                      child: const Icon(Icons.check_circle, color: Colors.white),
+                                    )
+                                  : Container(
+                                      color: Colors.black38,
+                                      child: const Center(
+                                        child: SizedBox(
+                                          width: 24,
+                                          height: 24,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
+                if (uploadError != null) ...[
+                  Text(
+                    uploadError!,
+                    style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+
                 Row(
                   children: [
                     OutlinedButton.icon(
                       icon: const Icon(Icons.add_a_photo_outlined, size: 16),
-                      label: Text('Attach Photo ($photoCount/3)'),
-                      onPressed: () {
-                        if (photoCount < 3) {
-                          setSheetState(() => photoCount++);
-                        }
-                      },
+                      label: Text(
+                        pickedFiles.length >= 3
+                            ? tr('worker.task_details.max_3_photos')
+                            : tr('worker.task_details.add_photo_pickedfiles_3', {'pickedFiles': pickedFiles.length}),
+                      ),
+                      onPressed: (isUploading || pickedFiles.length >= 3)
+                          ? null
+                          : showSourcePicker,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '$photoCount photo(s) attached',
-                      style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
-                    ),
+                    if (isUploading) ...[
+                      const SizedBox(width: 12),
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(tr('worker.common.uploading'), style: TextStyle(fontSize: 12)),
+                    ],
                   ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  key: const Key('completion_pin_field'),
+                  controller: pinController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    labelText: tr('worker.task_details.customer_completion_pin'),
+                    helperText: tr('worker.task_details.ask_the_customer_for_2'),
+                    counterText: '',
+                    errorText: pinError,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(
@@ -824,30 +2076,274 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  onPressed: () {
-                    final notes = notesController.text.trim();
-                    _repository.completeTask(
-                      taskId: task.id,
-                      notes: notes.isNotEmpty ? notes : 'Job completed and verified by client.',
-                      photoUrls: List.generate(
-                        photoCount,
-                        (i) => 'https://media.fixkaro.in/reviews/proof_${task.id}_$i.jpg',
-                      ),
-                    );
-                    Navigator.of(bottomCtx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Task ${task.taskNumber} marked COMPLETED! 🎉'),
-                        backgroundColor: FixKaroDesignSystem.successGreen,
-                      ),
-                    );
-                  },
-                  child: const Text('Confirm Completion'),
+                  onPressed: (isUploading || isSubmitting || uploadedUrls.isEmpty)
+                      ? null
+                      : () async {
+                          final pin = pinController.text.trim();
+                          if (pin.length != 4) {
+                            setSheetState(() => pinError = tr('worker.task_details.enter_the_4_digit'));
+                            return;
+                          }
+                          setSheetState(() {
+                            isSubmitting = true;
+                            pinError = null;
+                          });
+                          final notes = notesController.text.trim();
+                          final success = await _repository.completeTask(
+                            completionPin: pin,
+                            taskId: task.id,
+                            notes: notes.isNotEmpty
+                                ? notes
+                                : 'Job completed and verified by client.',
+                            photoUrls: List<String>.from(uploadedUrls),
+                          );
+                          if (!bottomCtx.mounted) return;
+                          if (!success) {
+                            setSheetState(() {
+                              isSubmitting = false;
+                              pinError = tr('worker.task_details.not_accepted_check_the');
+                            });
+                            return;
+                          }
+                          Navigator.of(bottomCtx).pop();
+                          if (success) {
+                            NotificationRepository.instance.emitEvent(
+                              JobCompletedEvent(
+                                task.id,
+                                task.title,
+                                task.estimatedEarnings.toStringAsFixed(0),
+                              ),
+                            );
+                          }
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  success
+                                      ? tr('worker.task_details.task_tasknumber_marked_completed', {'taskNumber': task.taskNumber})
+                                      : tr('worker.task_details.completion_failed_please_retry'),
+                                ),
+                                backgroundColor: success
+                                    ? FixKaroDesignSystem.successGreen
+                                    : FixKaroDesignSystem.errorRose,
+                              ),
+                            );
+                          }
+                          if (success) await _promptCashCollection(task);
+                        },
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : Text(
+                          uploadedUrls.isEmpty
+                              ? tr('worker.task_details.add_at_least_1')
+                              : tr('worker.task_details.confirm_completion_photos', {'count': uploadedUrls.length}),
+                        ),
                 ),
               ],
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildSyncStatusBadge(String taskId) {
+    return ValueListenableBuilder<List<WorkerQueuedAction>>(
+      valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
+      builder: (context, queue, _) {
+        final state = WorkerOfflineSyncService.instance.getSyncStateForTask(taskId);
+        switch (state) {
+          case WorkerSyncState.pendingSync:
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Colors.amber, width: 0.8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.sync_rounded, size: 12, color: Colors.amber),
+                  SizedBox(width: 4),
+                  Text(tr('worker.task_details.pending_sync'), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amber)),
+                ],
+              ),
+            );
+          case WorkerSyncState.failed:
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: FixKaroDesignSystem.errorRose, width: 0.8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.error_outline_rounded, size: 12, color: FixKaroDesignSystem.errorRose),
+                  SizedBox(width: 4),
+                  Text(tr('worker.task_details.sync_failed'), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.errorRose)),
+                ],
+              ),
+            );
+          case WorkerSyncState.synced:
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.successGreen.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.cloud_done_rounded, size: 12, color: FixKaroDesignSystem.successGreen),
+                  SizedBox(width: 4),
+                  Text(tr('worker.task_details.synced'), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.successGreen)),
+                ],
+              ),
+            );
+        }
+      },
+    );
+  }
+
+  Widget _buildSyncFailureBanner(String taskId) {
+    return ValueListenableBuilder<List<WorkerQueuedAction>>(
+      valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
+      builder: (context, queue, _) {
+        final failure = WorkerOfflineSyncService.instance.getFailureMessageForTask(taskId);
+        if (failure == null) return const SizedBox.shrink();
+        return Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, size: 16, color: FixKaroDesignSystem.errorRose),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr('worker.task_details.sync_issue_failure', {'failure': failure}),
+                  style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.errorRose),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Full-Screen Interactive Photo Viewer (Pinch-to-zoom & Swipe)
+// ---------------------------------------------------------------------------
+class _FullScreenPhotoViewer extends StatefulWidget {
+  const _FullScreenPhotoViewer({
+    required this.photoUrls,
+    this.initialIndex = 0,
+  });
+
+  final List<String> photoUrls;
+  final int initialIndex;
+
+  @override
+  State<_FullScreenPhotoViewer> createState() => _FullScreenPhotoViewerState();
+}
+
+class _FullScreenPhotoViewerState extends State<_FullScreenPhotoViewer> {
+  late final PageController _pageController;
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _pageController = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Text(
+          tr('worker.task_details.photo_currentindex_of_photourls', {'currentIndex': _currentIndex + 1, 'photoUrls': widget.photoUrls.length}),
+          style: const TextStyle(fontSize: 16, color: Colors.white),
+        ),
+      ),
+      body: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          PageView.builder(
+            controller: _pageController,
+            itemCount: widget.photoUrls.length,
+            onPageChanged: (index) => setState(() => _currentIndex = index),
+            itemBuilder: (context, index) {
+              final url = widget.photoUrls[index];
+              return InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: Center(
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.broken_image_rounded, color: Colors.white54, size: 48),
+                        SizedBox(height: 12),
+                        Text(tr('worker.task_details.failed_to_load_image'), style: TextStyle(color: Colors.white54)),
+                      ],
+                    ),
+                    loadingBuilder: (context, child, progress) {
+                      if (progress == null) return child;
+                      return const Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+          ),
+          if (widget.photoUrls.length > 1)
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(
+                  widget.photoUrls.length,
+                  (i) => Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _currentIndex == i ? Colors.white : Colors.white38,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

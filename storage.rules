@@ -1,19 +1,97 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Review photos storage security rules
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (request.auth.token.role == 'ADMIN' || request.auth.token.role == 'STAFF' || request.auth.token.admin == true);
+    }
+
+    function isValidImage() {
+      return request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+    }
+
+    function isValidDocument() {
+      return request.resource.size <= 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/(jpeg|jpg|png|webp)')
+            || request.resource.contentType == 'application/pdf');
+    }
+
+    // 1. Customer Review Photos
+    // Path: reviews/{userId}/{bookingId}/{fileName}
     match /reviews/{userId}/{bookingId}/{fileName} {
-      // Anyone can read review photos attached to verified reviews
+      // Public read for verified review photos
       allow read: if true;
 
-      // Only the authenticated customer can upload/modify photos in their own directory
-      allow create, update: if request.auth != null
-        && request.auth.uid == userId
-        && request.resource.size <= 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+      // Customer can create only under their own userId path with valid image size & format
+      allow create: if isOwner(userId) && isValidImage();
 
-      // User can delete their own uploaded review photos if needed
-      allow delete: if request.auth != null && request.auth.uid == userId;
+      // Overwrites are strictly prohibited
+      allow update: if false;
+
+      // Customer can delete only their own uploaded review photos (or Admin moderation)
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // 2. Worker KYC Documents (Strictly private & isolated)
+    // Path: kyc-documents/{workerId}/{fileName}
+    match /kyc-documents/{workerId}/{fileName} {
+      // Only the owning worker or Admin/Staff can read uploaded KYC documents
+      allow read: if isOwner(workerId) || isAdmin();
+
+      // Only the owning worker can upload, max 10MB valid document/image
+      allow create: if isOwner(workerId) && isValidDocument();
+
+      // No overwrite or deletion except by Admin
+      allow update, delete: if isAdmin();
+    }
+
+    // 3. Worker Job Completion Proofs
+    // Path: worker-proof/{workerId}/{taskId}/{fileName}
+    match /worker-proof/{workerId}/{taskId}/{fileName} {
+      // Owning worker or Admin can view task completion proof
+      allow read: if isOwner(workerId) || isAdmin();
+
+      // Owning worker can upload completion photos
+      allow create: if isOwner(workerId) && isValidImage();
+
+      allow update, delete: if isAdmin();
+    }
+
+    // Legacy/direct task path: worker-proof/{taskId}/{fileName}
+    match /worker-proof/{taskId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidImage();
+      allow update, delete: if isAdmin();
+    }
+
+    // 4. Support Ticket Evidence & Attachments
+    // Path: support-tickets/{userId}/{fileName}
+    match /support-tickets/{userId}/{fileName} {
+      // Only the ticket owner or Admin/Staff can read attachments
+      allow read: if isOwner(userId) || isAdmin();
+
+      // Only the owner can upload attachments
+      allow create: if isOwner(userId) && isValidDocument();
+
+      allow update, delete: if isAdmin();
+    }
+
+    // 5. Customer Profile Photos
+    // Path: customer-profile/{userId}/{fileName}
+    match /customer-profile/{userId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow create, update: if isOwner(userId) && isValidImage();
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     // Default deny for all other paths

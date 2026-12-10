@@ -7,9 +7,21 @@ import '../../booking/presentation/active_booking_tracking_screen.dart';
 import '../data/notification_repository.dart';
 import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
+import '../../../core/services/localization_service.dart';
 
-class NotificationsScreen extends StatelessWidget {
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    NotificationRepository.instance.syncFromServer();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +30,7 @@ class NotificationsScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: Text(tr('notifications.notifications')),
         actions: [
           ValueListenableBuilder<List<FixKaroNotification>>(
             valueListenable: notificationRepository.notificationsNotifier,
@@ -35,13 +47,13 @@ class NotificationsScreen extends StatelessWidget {
                 },
                 itemBuilder: (context) => [
                   if (hasUnread)
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'mark_all',
-                      child: Text('Mark all as read'),
+                      child: Text(tr('notifications.mark_all_as_read')),
                     ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'clear_all',
-                    child: Text('Clear all notifications'),
+                    child: Text(tr('notifications.clear_all_notifications')),
                   ),
                 ],
               );
@@ -66,12 +78,12 @@ class NotificationsScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Notification Preferences',
+                              tr('notifications.notification_preferences'),
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Manage how FixKaro sends updates and offers.',
+                              tr('notifications.manage_how_fixkaro_sends_updates'),
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                             const SizedBox(
@@ -79,9 +91,9 @@ class NotificationsScreen extends StatelessWidget {
                             ),
                             SwitchListTile(
                               activeThumbColor: FixKaroTheme.softFawn,
-                              title: const Text('Push Notifications'),
-                              subtitle: const Text(
-                                'Real-time booking status & location alerts',
+                              title: Text(tr('notifications.push_notifications')),
+                              subtitle: Text(
+                                tr('notifications.real_time_booking_status_location'),
                               ),
                               value: profile.notificationsEnabled,
                               onChanged: (val) {
@@ -92,9 +104,9 @@ class NotificationsScreen extends StatelessWidget {
                             ),
                             SwitchListTile(
                               activeThumbColor: FixKaroTheme.softFawn,
-                              title: const Text('Email & SMS Alerts'),
-                              subtitle: const Text(
-                                'Invoices, receipts, & promotional offers',
+                              title: Text(tr('notifications.email_sms_alerts')),
+                              subtitle: Text(
+                                tr('notifications.invoices_receipts_promotional_offers'),
                               ),
                               value: profile.emailUpdatesEnabled,
                               onChanged: (val) {
@@ -110,7 +122,7 @@ class NotificationsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: FixKaroDesignSystem.spacingXl),
                   Text(
-                    'Recent Notifications',
+                    tr('notifications.recent_notifications'),
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
@@ -118,10 +130,9 @@ class NotificationsScreen extends StatelessWidget {
                     valueListenable: notificationRepository.notificationsNotifier,
                     builder: (context, notifications, _) {
                       if (notifications.isEmpty) {
-                        return const FixKaroEmptyState(
-                          title: 'No Notifications Yet',
-                          description:
-                              'You\'re all caught up! You will receive real-time location and service updates here.',
+                        return FixKaroEmptyState(
+                          title: tr('notifications.no_notifications_yet'),
+                          description: tr('notifications.all_caught_up'),
                         );
                       }
 
@@ -266,9 +277,9 @@ class NotificationsScreen extends StatelessWidget {
 
   static String _formatTimeAgo(DateTime timestamp) {
     final diff = DateTime.now().difference(timestamp);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
+    if (diff.inMinutes < 1) return tr('notifications.just_now');
+    if (diff.inMinutes < 60) return tr('notifications.m_ago', {'n': diff.inMinutes});
+    if (diff.inHours < 24) return tr('notifications.h_ago', {'n': diff.inHours});
+    return tr('notifications.d_ago', {'n': diff.inDays});
   }
 }

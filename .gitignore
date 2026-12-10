@@ -62,18 +62,61 @@ backend/.env
 backend/.env.*
 !backend/.env.example
 
+# Dependencies and test caches
+node_modules/
+**/.vitest-cache/
+
+# Local generated artifacts
+backend/exports/export_bookings_EXP-*.csv
+backend/test-run-*.json
+backend/test-results.json
+*.pyc
+/test_screenshots/*.png
+/assets/.3d_cache/
+
 # Logs
 *.log
 npm-debug.log*
 yarn-debug.log*
 
 # IDE
-.vscode/
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
 .idea/
 
 # Local tooling
 .kilo/
+/scratch/
+scripts/dev/.state/
 
 # OS
 .DS_Store
 Thumbs.db
+
+# Local artefacts: never commit (screenshots, dumps, scratch scripts, test exports)
+/*.png
+/errors.txt
+/test_window_dump.xml
+/admin_full_uat_report.*
+/scratch/
+/exports/
+backend/exports/
+
+# Firebase client config per app flavor (keys stay out of the public repo)
+android/app/src/*/google-services.json
+
+# Signing material and per-app Firebase config, anywhere in the tree
+*.jks
+*.keystore
+*.p12
+key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+local.properties
+# Environment files; templates are kept
+.env
+.env.*
+!.env.example
+!**/.env.example

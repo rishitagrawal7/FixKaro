@@ -1,0 +1,44 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/insurance/policy",
+  "resolvedUrl": "/api/v1/worker/insurance/policy",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "policy": {
+      "policyNumber": "FK-INS-2026-6755AC",
+      "providerName": "Care Health & National General Insurance Co-op",
+      "policyHolder": "FixKaro Partner Welfare Trust",
+      "planName": "FixKaro Active Field Technician Comprehensive Cover",
+      "status": "ACTIVE_COVERAGE",
+      "validFrom": "2026-01-01T00:00:00.000Z",
+      "validUntil": "2026-12-31T23:59:59.000Z",
+      "coverageBreakdown": [
+        {
+          "benefit": "Accidental Death & Permanent Total Disability",
+          "sumInsuredRupees": 500000,
+          "sumInsuredPaise": 50000000,
+          "deductibleRupees": 0,
+          "status": "FULL_COVER"
+        },
+        {
+          "benefit": "Emergency Hospital Cash / OPD Allowance",
+          "sumInsuredRupees": 25000,
+          "sumInsuredPaise": 2500000,
+          "deductibleRupees": 500,
+          "status": "PER_INCIDENT_COVER"
+        },
+        {
+          "benefit": "Tool & Equipment Damage in Transit",
+          "sumInsuredRupees": 15000,
+          "sumInsuredPaise": 1500000,
+          "deductibleRupees": 1000,
+          "status": "ON_DUTY_COVER"
+        }
+      ],
+      "helplinePhone": "1800-419-7700",
+      "claimsEmail": "claims@fixkaro.in",
+      "termsDocumentUrl": "https://fixkaro.in/docs/partner_insurance_policy_terms_2026.pdf"
+    }
+  }
+}

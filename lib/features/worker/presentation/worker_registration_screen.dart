@@ -12,6 +12,7 @@ import '../domain/worker_service_model.dart';
 import '../domain/worker_validators.dart';
 import 'worker_main_navigation.dart';
 import 'worker_service_selection_grid.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerRegistrationScreen extends StatefulWidget {
   const WorkerRegistrationScreen({super.key, required this.phone});
@@ -129,14 +130,14 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
       } else {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Registration failed. Please try again.')),
+          SnackBar(content: Text(tr('worker.registration.registration_failed_please_try'))),
         );
       }
     } catch (_) {
       if (mounted) {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Something went wrong. Please try again.')),
+          SnackBar(content: Text(tr('worker.registration.something_went_wrong_please'))),
         );
       }
     }
@@ -145,7 +146,7 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Partner Registration')),
+      appBar: AppBar(title: Text(tr('worker.registration.partner_registration'))),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -153,14 +154,14 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
             padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
             children: [
               Text(
-                'Complete your profile',
+                tr('worker.registration.complete_your_profile'),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
               const SizedBox(height: 4),
               Text(
-                'Tell us about yourself to start receiving jobs.',
+                tr('worker.registration.tell_us_about_yourself'),
                 style: TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
               ),
               const SizedBox(height: 20),
@@ -203,23 +204,23 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
               const SizedBox(height: 8),
               Center(
                 child: Text(
-                  'Tap to add profile photo',
+                  tr('worker.registration.tap_to_add_profile'),
                   style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
                 ),
               ),
               const SizedBox(height: 20),
               FixKaroInputField(
                 controller: _nameController,
-                label: 'Full Name',
-                hintText: 'As per Aadhaar / ID',
+                label: tr('worker.common.full_name'),
+                hintText: tr('worker.registration.as_per_aadhaar_id'),
                 prefixIcon: Icons.person_outline,
                 validator: WorkerValidators.validateName,
               ),
               const SizedBox(height: 12),
               FixKaroInputField(
                 controller: _phoneController,
-                label: 'Mobile Number',
-                hintText: '10-digit number',
+                label: tr('worker.common.mobile_number'),
+                hintText: tr('worker.common.10_digit_number'),
                 prefixText: '+91 ',
                 keyboardType: TextInputType.phone,
                 maxLength: 10,
@@ -229,8 +230,8 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
               const SizedBox(height: 12),
               FixKaroInputField(
                 controller: _emailController,
-                label: 'Email Address',
-                hintText: 'name@example.com',
+                label: tr('worker.common.email_address'),
+                hintText: tr('worker.common.name_example_com'),
                 prefixIcon: Icons.email_outlined,
                 keyboardType: TextInputType.emailAddress,
                 validator: WorkerValidators.validateEmail,
@@ -242,24 +243,24 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
               const SizedBox(height: 12),
               FixKaroInputField(
                 controller: _addressController,
-                label: 'Address',
-                hintText: 'House no., street, locality',
+                label: tr('worker.common.address'),
+                hintText: tr('worker.common.house_no_street_locality'),
                 prefixIcon: Icons.home_outlined,
                 validator: WorkerValidators.validateAddress,
               ),
               const SizedBox(height: 12),
               FixKaroInputField(
                 controller: _cityController,
-                label: 'City',
-                hintText: 'Your service city',
+                label: tr('worker.common.city'),
+                hintText: tr('worker.registration.your_service_city'),
                 prefixIcon: Icons.location_city_outlined,
                 validator: WorkerValidators.validateCity,
               ),
               const SizedBox(height: 12),
               FixKaroInputField(
                 controller: _pincodeController,
-                label: 'Pincode',
-                hintText: '6-digit pincode',
+                label: tr('worker.common.pincode'),
+                hintText: tr('worker.common.6_digit_pincode'),
                 prefixIcon: Icons.pin_drop_outlined,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
@@ -268,14 +269,14 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
               ),
               const SizedBox(height: 20),
               Text(
-                'Select Services You Offer',
+                tr('worker.registration.select_services_you_offer'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
               ),
               const SizedBox(height: 4),
               Text(
-                'Choose one or more services.',
+                tr('worker.registration.choose_one_or_more'),
                 style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
               ),
               const SizedBox(height: 12),
@@ -297,7 +298,7 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('Complete Registration'),
+                      : Text(tr('worker.registration.complete_registration')),
                 ),
               ),
               const SizedBox(height: 24),
@@ -310,13 +311,13 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
 
   Widget _buildDateField() {
     final label = _dateOfBirth == null
-        ? 'Select date of birth'
+        ? tr('worker.registration.select_date_of_birth')
         : '${_dateOfBirth!.day}/${_dateOfBirth!.month}/${_dateOfBirth!.year}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Date of Birth', style: Theme.of(context).textTheme.labelLarge),
+        Text(tr('worker.registration.date_of_birth'), style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 8),
         InkWell(
           onTap: _pickDateOfBirth,
@@ -328,7 +329,7 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
                   color: FixKaroTheme.softFawn),
             ),
             child: Text(
-              _dateOfBirth == null ? 'Tap to select' : label,
+              _dateOfBirth == null ? tr('worker.registration.tap_to_select') : label,
               style: TextStyle(
                 color: _dateOfBirth == null
                     ? FixKaroTheme.mutedText
@@ -358,14 +359,14 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Gender', style: Theme.of(context).textTheme.labelLarge),
+        Text(tr('worker.registration.gender'), style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           initialValue: _gender,
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.wc_outlined, color: FixKaroTheme.softFawn),
           ),
-          hint: const Text('Select gender'),
+          hint: Text(tr('worker.registration.select_gender')),
           items: _genders
               .map((g) => DropdownMenuItem(value: g, child: Text(g)))
               .toList(),

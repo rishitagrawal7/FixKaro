@@ -1,0 +1,37 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/academy/courses",
+  "resolvedUrl": "/api/v1/worker/academy/courses",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "totalCourses": 2,
+    "completedCount": 0,
+    "courses": [
+      {
+        "id": "CRS-SFT-101",
+        "title": "Customer Experience & Field Service Etiquette",
+        "category": "Soft Skills & SOP",
+        "durationMinutes": 25,
+        "totalLessons": 4,
+        "rewardBadge": "Customer Champion",
+        "certificateEligible": true,
+        "completedLessons": 0,
+        "isCompleted": false,
+        "progressPercent": 0
+      },
+      {
+        "id": "CRS-ELE-201",
+        "title": "High-Voltage Safety & Inverter Diagnostics",
+        "category": "Technical Mastery",
+        "durationMinutes": 35,
+        "totalLessons": 5,
+        "rewardBadge": "Master Electrical Specialist",
+        "certificateEligible": true,
+        "completedLessons": 0,
+        "isCompleted": false,
+        "progressPercent": 0
+      }
+    ]
+  }
+}

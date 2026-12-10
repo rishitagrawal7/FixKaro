@@ -22,6 +22,7 @@ class Step10MockPrismaClient {
   bookings: any[] = [];
   bookingItems: any[] = [];
   auditLogs: any[] = [];
+  financialLedgers: any[] = [];
 
   user = {
     findUnique: async ({ where }: any) => this.users.find(u => u.id === where.id || u.phone === where.phone) || null
@@ -113,6 +114,17 @@ class Step10MockPrismaClient {
       const al = { id: generateTestUuid('audit'), ...data, createdAt: new Date() };
       this.auditLogs.push(al);
       return al;
+    }
+  };
+
+  financialLedger = {
+    findFirst: async ({ where }: any) => this.financialLedgers.find((entry) =>
+      entry.bookingId === where.bookingId && entry.accountType === where.accountType
+    ) || null,
+    create: async ({ data }: any) => {
+      const entry = { id: generateTestUuid('ledger'), ...data, createdAt: new Date() };
+      this.financialLedgers.push(entry);
+      return entry;
     }
   };
 
@@ -314,6 +326,13 @@ describe('Phase 4 Batch 3: Worker Job Lifecycle, Details, Decline & Completion T
 
     const workerInDb = mockPrisma.workerProfiles.find(w => w.id === assignedWorkerProfileId);
     expect(workerInDb?.totalJobs).toBe(13); // Incremented from 12 to 13
+    const earning = mockPrisma.financialLedgers.find(entry =>
+      entry.bookingId === testBookingId && entry.accountType === 'WORKER_EARNING'
+    );
+    expect(earning).toBeTruthy();
+    expect(mockPrisma.auditLogs.some(entry =>
+      entry.action === 'WORKER_EARNING_CREDITED' && entry.entityId === earning.id
+    )).toBe(true);
   });
 
   it('Task 3: Worker Job Decline moves ASSIGNED booking safely back to ASSIGNING_WORKER for redispatch', async () => {

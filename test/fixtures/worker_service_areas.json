@@ -1,0 +1,51 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/service-areas",
+  "resolvedUrl": "/api/v1/worker/service-areas",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": [
+      {
+        "id": "43355e56-d576-4db7-ba78-265cd0645d1e",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "city": "Gwalior",
+        "areaName": "Lashkar / Phool Bagh",
+        "pincode": "474001",
+        "isActive": true,
+        "createdAt": "2026-12-01T22:59:30.939Z",
+        "updatedAt": "2026-12-06T16:25:24.990Z"
+      },
+      {
+        "id": "6164af3e-3481-4106-9ae2-8e0ec0898d63",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "city": "Gwalior",
+        "areaName": "City Centre / Patel Nagar",
+        "pincode": "474002",
+        "isActive": true,
+        "createdAt": "2026-12-01T22:59:30.947Z",
+        "updatedAt": "2026-12-06T16:25:24.996Z"
+      },
+      {
+        "id": "feaa690c-f5a5-48f0-b6f4-21d4854415f5",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "city": "Gwalior",
+        "areaName": "Morar",
+        "pincode": "474003",
+        "isActive": true,
+        "createdAt": "2026-12-01T22:59:30.948Z",
+        "updatedAt": "2026-12-06T16:25:24.997Z"
+      },
+      {
+        "id": "e8f18ed9-da93-4664-90c8-74c5d88bc75d",
+        "workerId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "city": "Gwalior",
+        "areaName": "Thatipur",
+        "pincode": "474004",
+        "isActive": true,
+        "createdAt": "2026-12-01T22:59:30.949Z",
+        "updatedAt": "2026-12-06T16:25:24.998Z"
+      }
+    ]
+  }
+}

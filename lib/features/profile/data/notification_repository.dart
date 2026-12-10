@@ -1,5 +1,11 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
+import '../../../core/services/localization_service.dart';
+import '../../../core/services/storage_service.dart';
+import 'profile_repository.dart';
+
 /// Strongly typed base class for FixKaro Notification Events.
 abstract class FixKaroNotificationEvent {
   const FixKaroNotificationEvent();
@@ -260,6 +266,285 @@ class TrackingStatusChangedEvent extends FixKaroNotificationEvent {
 }
 
 // -----------------------------------------------------------------------------
+// Phase 2 Notification Events — Booking Lifecycle
+// -----------------------------------------------------------------------------
+
+class WorkerAssignedEvent extends FixKaroNotificationEvent {
+  const WorkerAssignedEvent(this.targetBookingId, this.workerName);
+
+  final String targetBookingId;
+  final String workerName;
+
+  @override
+  String get type => 'worker_assigned';
+
+  @override
+  String get title => 'Worker Assigned';
+
+  @override
+  String get body =>
+      '$workerName has been assigned to your booking #$targetBookingId.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class WorkerAcceptedEvent extends FixKaroNotificationEvent {
+  const WorkerAcceptedEvent(this.targetBookingId, this.workerName);
+
+  final String targetBookingId;
+  final String workerName;
+
+  @override
+  String get type => 'worker_accepted';
+
+  @override
+  String get title => 'Job Accepted';
+
+  @override
+  String get body =>
+      '$workerName has accepted your booking #$targetBookingId and will arrive soon.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class WorkerEnRouteEvent extends FixKaroNotificationEvent {
+  const WorkerEnRouteEvent(this.targetBookingId, this.workerName, {this.eta});
+
+  final String targetBookingId;
+  final String workerName;
+  final String? eta;
+
+  @override
+  String get type => 'worker_en_route';
+
+  @override
+  String get title => 'Worker On The Way';
+
+  @override
+  String get body => eta != null
+      ? '$workerName is heading to your location. ETA: $eta.'
+      : '$workerName is on the way to your location for booking #$targetBookingId.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class WorkerArrivedEvent extends FixKaroNotificationEvent {
+  const WorkerArrivedEvent(this.targetBookingId, this.workerName);
+
+  final String targetBookingId;
+  final String workerName;
+
+  @override
+  String get type => 'worker_arrived';
+
+  @override
+  String get title => 'Specialist Has Arrived';
+
+  @override
+  String get body =>
+      '$workerName has arrived at your location for booking #$targetBookingId. Please share your start OTP.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class JobStartedEvent extends FixKaroNotificationEvent {
+  const JobStartedEvent(this.targetBookingId, this.serviceName);
+
+  final String targetBookingId;
+  final String serviceName;
+
+  @override
+  String get type => 'job_started';
+
+  @override
+  String get title => 'Service Started';
+
+  @override
+  String get body =>
+      'Your $serviceName service has started for booking #$targetBookingId.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class JobCompletedEvent extends FixKaroNotificationEvent {
+  const JobCompletedEvent(this.targetBookingId, this.serviceName, this.amount);
+
+  final String targetBookingId;
+  final String serviceName;
+  final String amount;
+
+  @override
+  String get type => 'job_completed';
+
+  @override
+  String get title => 'Service Completed';
+
+  @override
+  String get body =>
+      'Your $serviceName service (booking #$targetBookingId) has been completed. Total: ₹$amount.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+// -----------------------------------------------------------------------------
+// Phase 2 Notification Events — Payment & Refund
+// -----------------------------------------------------------------------------
+
+class PaymentSuccessEvent extends FixKaroNotificationEvent {
+  const PaymentSuccessEvent(this.targetBookingId, this.amount, this.method);
+
+  final String targetBookingId;
+  final String amount;
+  final String method;
+
+  @override
+  String get type => 'payment_success';
+
+  @override
+  String get title => 'Payment Successful';
+
+  @override
+  String get body =>
+      'Payment of ₹$amount via $method for booking #$targetBookingId was successful.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class PaymentFailedEvent extends FixKaroNotificationEvent {
+  const PaymentFailedEvent(this.targetBookingId, {this.reason});
+
+  final String targetBookingId;
+  final String? reason;
+
+  @override
+  String get type => 'payment_failed';
+
+  @override
+  String get title => 'Payment Failed';
+
+  @override
+  String get body => reason != null && reason!.isNotEmpty
+      ? 'Payment for booking #$targetBookingId failed: $reason.'
+      : 'Payment for booking #$targetBookingId was not successful. Please retry.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class RefundInitiatedEvent extends FixKaroNotificationEvent {
+  const RefundInitiatedEvent(this.targetBookingId, this.amount);
+
+  final String targetBookingId;
+  final String amount;
+
+  @override
+  String get type => 'refund_initiated';
+
+  @override
+  String get title => 'Refund Initiated';
+
+  @override
+  String get body =>
+      'A refund of ₹$amount for booking #$targetBookingId has been initiated and will reflect in 3–5 business days.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class RefundCompletedEvent extends FixKaroNotificationEvent {
+  const RefundCompletedEvent(this.targetBookingId, this.amount);
+
+  final String targetBookingId;
+  final String amount;
+
+  @override
+  String get type => 'refund_completed';
+
+  @override
+  String get title => 'Refund Processed';
+
+  @override
+  String get body =>
+      'Your refund of ₹$amount for booking #$targetBookingId has been credited to your account.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+// -----------------------------------------------------------------------------
+// Phase 2 Notification Events — Worker Side
+// -----------------------------------------------------------------------------
+
+class NewJobAssignedEvent extends FixKaroNotificationEvent {
+  const NewJobAssignedEvent(this.targetBookingId, this.serviceName, {this.scheduledTime});
+
+  final String targetBookingId;
+  final String serviceName;
+  final String? scheduledTime;
+
+  @override
+  String get type => 'new_job_assigned';
+
+  @override
+  String get title => 'New Job Assigned';
+
+  @override
+  String get body => scheduledTime != null
+      ? 'New $serviceName job assigned (booking #$targetBookingId) scheduled for $scheduledTime.'
+      : 'A new $serviceName job (booking #$targetBookingId) has been assigned to you.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class BookingCancelledWorkerEvent extends FixKaroNotificationEvent {
+  const BookingCancelledWorkerEvent(this.targetBookingId, this.serviceName);
+
+  final String targetBookingId;
+  final String serviceName;
+
+  @override
+  String get type => 'booking_cancelled_worker';
+
+  @override
+  String get title => 'Job Cancelled';
+
+  @override
+  String get body =>
+      'Booking #$targetBookingId ($serviceName) has been cancelled by the customer.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+class SettlementUpdatedEvent extends FixKaroNotificationEvent {
+  const SettlementUpdatedEvent(this.targetBookingId, this.netAmount);
+
+  final String targetBookingId;
+  final String netAmount;
+
+  @override
+  String get type => 'settlement_updated';
+
+  @override
+  String get title => 'Settlement Updated';
+
+  @override
+  String get body =>
+      'Your earnings settlement for booking #$targetBookingId has been updated. Net: ₹$netAmount.';
+
+  @override
+  String? get bookingId => targetBookingId;
+}
+
+// -----------------------------------------------------------------------------
 // Notification Model & Repository
 // -----------------------------------------------------------------------------
 
@@ -330,6 +615,53 @@ class FixKaroNotification {
 class NotificationRepository {
   NotificationRepository._internal() {
     _initDefaultNotifications();
+    // Signed in: fetch what happened to the customer's bookings
+    ProfileRepository.instance.isLoggedInNotifier.addListener(() {
+      if (ProfileRepository.instance.isLoggedInNotifier.value) syncFromServer();
+    });
+  }
+
+  static const _readKey = 'customer_read_notifications';
+
+  Set<String> get _readIds =>
+      ((FixKaroStorageService.instance.getJson(_readKey)?['ids'] as List?) ?? const []).map((e) => '$e').toSet();
+
+  void _saveRead(Iterable<String> ids) =>
+      FixKaroStorageService.instance.setJson(_readKey, {'ids': ids.toList()});
+
+  /// Adds the server's record of the customer's bookings (status changes and refunds), worded in the
+  /// customer's language. Read or unread is remembered on this device. Quietly keeps what is shown
+  /// when the server cannot be reached.
+  Future<void> syncFromServer() async {
+    if (!ProfileRepository.instance.isLoggedInNotifier.value) return;
+    try {
+      final res = await ApiClient().get(ApiConfig.customerNotifications);
+      final list = res is List ? res : (res is Map ? res['data'] : null);
+      if (list is! List) return;
+      final read = _readIds;
+      final fromServer = <FixKaroNotification>[
+        for (final item in list)
+          if (item is Map)
+            FixKaroNotification(
+              id: 'srv-${item['id']}',
+              title: tr('notif_${item['kind']}_title'),
+              body: tr('notif_${item['kind']}_body', {
+                'ref': item['bookingReference'] ?? '',
+                'amount': (((item['amountPaise'] as num?) ?? 0) / 100).toStringAsFixed(2),
+              }),
+              type: 'server_${item['kind']}',
+              timestamp: DateTime.tryParse('${item['createdAt']}')?.toLocal() ?? DateTime.now(),
+              isRead: read.contains('srv-${item['id']}'),
+              bookingId: item['bookingId']?.toString(),
+            ),
+      ];
+      final ids = fromServer.map((n) => n.id).toSet();
+      final local = notificationsNotifier.value.where((n) => !ids.contains(n.id));
+      notificationsNotifier.value = [...fromServer, ...local]
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    } catch (e) {
+      debugPrint('NotificationRepository: sync failed: $e');
+    }
   }
 
   static final NotificationRepository instance =
@@ -346,6 +678,10 @@ class NotificationRepository {
   }
 
   List<FixKaroNotification> get notifications => notificationsNotifier.value;
+
+  /// Number of notifications the user has not yet read.
+  int get unreadCount => notificationsNotifier.value.where((n) => !n.isRead).length;
+
 
   /// Emit a strongly-typed event, adding it to notification history while ignoring rapid duplicates.
   void emitEvent(FixKaroNotificationEvent event) {
@@ -406,6 +742,7 @@ class NotificationRepository {
     if (index != -1) {
       current[index] = current[index].copyWith(isRead: true);
       notificationsNotifier.value = current;
+      if (notificationId.startsWith('srv-')) _saveRead({..._readIds, notificationId});
     }
   }
 
@@ -415,6 +752,7 @@ class NotificationRepository {
       current[i] = current[i].copyWith(isRead: true);
     }
     notificationsNotifier.value = current;
+    _saveRead({..._readIds, ...current.map((n) => n.id).where((id) => id.startsWith('srv-'))});
   }
 
   void clearAll() {

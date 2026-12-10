@@ -1,0 +1,18 @@
+# FixKaro Android Local Configuration Template
+# Copy this file to `android/local.properties` and fill in your local Android SDK and API keys.
+# DO NOT COMMIT `android/local.properties` TO GIT.
+
+# Path to the Android SDK
+sdk.dir=C:\\Users\\YOUR_USERNAME\\AppData\\Local\\Android\\sdk
+
+# Path to the Flutter SDK
+flutter.sdk=C:\\src\\flutter
+
+# Build configuration
+flutter.buildMode=release
+flutter.versionName=1.0.0
+flutter.versionCode=1
+
+# Google Maps Android API Key (Obtain from Google Cloud Console with Maps SDK for Android enabled)
+# For production releases, a valid non-empty restricted API key is required.
+MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY

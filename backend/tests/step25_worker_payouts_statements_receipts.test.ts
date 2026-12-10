@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { FastifyInstance } from "fastify";
 import crypto from "node:crypto";
 import { VerificationStatus, BookingStatus, PaymentStatus } from "@prisma/client";
@@ -53,8 +53,31 @@ class Step25MockPrisma {
   };
   financialLedger = {
     findMany: async ({ where }: any) => this.financialLedgers.filter(l => {
-      if (where.actorId && l.actorId !== where.actorId) return false;
-      if (where.accountType && l.accountType !== where.accountType) return false;
+      const matchAssignedWorker = (cond: any) => {
+        const uid = cond?.booking?.assignedWorker?.userId;
+        if (!uid) return false;
+        const bk = this.bookings.find(b => b.id === l.bookingId);
+        if (!bk) return false;
+        const wp = this.workerProfiles.find(w => w.id === bk.assignedWorkerId);
+        return wp?.userId === uid;
+      };
+      if (where.OR) {
+        const matchesOr = where.OR.some((cond: any) => {
+          if (cond.actorId && l.actorId === cond.actorId) return true;
+          if (cond.booking?.assignedWorker?.userId && matchAssignedWorker(cond)) return true;
+          if (cond.bookingId && cond.bookingId.in && cond.bookingId.in.includes(l.bookingId)) return true;
+          return false;
+        });
+        if (!matchesOr) return false;
+      } else {
+        if (where.actorId && l.actorId !== where.actorId) return false;
+        if (where.booking?.assignedWorker?.userId && !matchAssignedWorker(where)) return false;
+        if (where.bookingId && where.bookingId.in && !where.bookingId.in.includes(l.bookingId)) return false;
+      }
+      if (where.accountType) {
+        if (typeof where.accountType === 'string' && l.accountType !== where.accountType) return false;
+        if (where.accountType.in && !where.accountType.in.includes(l.accountType)) return false;
+      }
       if (where.entryType && l.entryType !== where.entryType) return false;
       return true;
     }),
@@ -102,6 +125,7 @@ beforeAll(async () => {
   mockPrisma.bookings.push({
     id: bookingId,
     customerId: custProfileId,
+    assignedWorkerId: uuid("wp"),
     status: BookingStatus.COMPLETED,
     bookingReference: "FXK-BK-2501",
     subtotalPaise: BigInt(80000),
@@ -126,7 +150,7 @@ beforeAll(async () => {
     bookingId,
     actorId: workerUserId,
     entryType: "CREDIT",
-    accountType: "WORKER_PAYOUT",
+    accountType: "WORKER_EARNING",
     amountPaise: BigInt(64000),
     referenceType: "BOOKING_COMPLETION",
     description: "Worker earnings for booking FXK-BK-2501",

@@ -1,0 +1,36 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/profile",
+  "resolvedUrl": "/api/v1/worker/profile",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "id": "0bd42d28-ac71-4fc5-95a3-ef379da46b4e",
+      "userId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+      "fullName": "Ramesh Sharma",
+      "avatarUrl": null,
+      "dateOfBirth": null,
+      "gender": null,
+      "address": null,
+      "city": "Gwalior",
+      "pincode": "474001",
+      "selectedServices": [
+        "ac",
+        "plumbing",
+        "electrical"
+      ],
+      "verificationStatus": "VERIFIED",
+      "isOnline": true,
+      "ratingAvg": 4.85,
+      "totalJobs": 24,
+      "cashInHandPaise": 0,
+      "cashLimitPaise": 500000,
+      "pendingJobCount": 13,
+      "unreadNotifCount": 0,
+      "monthEarnings": 1548,
+      "createdAt": "2026-12-01T22:59:30.934Z",
+      "updatedAt": "2026-12-06T16:25:24.987Z"
+    }
+  }
+}

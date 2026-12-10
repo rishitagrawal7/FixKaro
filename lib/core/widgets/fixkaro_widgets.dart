@@ -3,25 +3,34 @@ import 'package:flutter/services.dart';
 
 import '../design_system/fixkaro_design_system.dart';
 import '../theme/fixkaro_theme.dart';
+import '../services/localization_service.dart';
 
 class FixKaroSectionCard extends StatelessWidget {
   const FixKaroSectionCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
+    this.color,
+    this.borderColor,
   });
 
   final Widget child;
   final EdgeInsets padding;
+  final Color? color;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final defaultBg = isDark ? const Color(0xFF121316) : FixKaroDesignSystem.cardSurface;
+    final defaultBorder = isDark ? const Color(0xFF22232A) : FixKaroDesignSystem.cardBorder;
+
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: FixKaroDesignSystem.cardSurface,
+        color: color ?? defaultBg,
         borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-        border: Border.all(color: FixKaroDesignSystem.cardBorder),
+        border: Border.all(color: borderColor ?? defaultBorder),
       ),
       child: Material(
         color: Colors.transparent,
@@ -57,13 +66,47 @@ class FixKaroStatusBadge extends StatelessWidget {
   }
 }
 
+class FixKaroListSkeleton extends StatelessWidget {
+  const FixKaroListSkeleton({super.key, this.itemCount = 3});
+
+  final int itemCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Column(
+        children: List.generate(
+          itemCount,
+          (_) => Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: FixKaroDesignSystem.cardSurface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(height: 14, width: 160, decoration: BoxDecoration(color: FixKaroDesignSystem.cardBorder, borderRadius: BorderRadius.circular(4))),
+                const SizedBox(height: 8),
+                Container(height: 12, width: double.infinity, decoration: BoxDecoration(color: FixKaroDesignSystem.cardBorder.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(4))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class FixKaroLoadingState extends StatelessWidget {
   const FixKaroLoadingState({
     super.key,
-    this.message = 'Preparing your experience',
+    this.message,
   });
 
-  final String message;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +120,7 @@ class FixKaroLoadingState extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2.5),
           ),
           const SizedBox(height: 12),
-          Text(message, style: Theme.of(context).textTheme.bodyMedium),
+          Text(message ?? tr('loading_state_message'), style: Theme.of(context).textTheme.bodyMedium),
         ],
       ),
     );
@@ -90,26 +133,167 @@ class FixKaroEmptyState extends StatelessWidget {
     required this.title,
     required this.description,
     this.action,
+    this.icon,
+    this.padding,
   });
 
   final String title;
   final String description;
   final Widget? action;
+  final IconData? icon;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
-    return FixKaroSectionCard(
-      child: Column(
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Text(
-            description,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF111827) : FixKaroDesignSystem.cardSurface;
+    final cardBorder = isDark ? const Color(0xFF1F2937) : FixKaroDesignSystem.cardBorder;
+    final titleColor = isDark ? const Color(0xFFF4F4F5) : FixKaroDesignSystem.carbonBlack;
+    final descColor = isDark ? const Color(0xFF9CA3AF) : FixKaroTheme.mutedText;
+
+    return Container(
+      width: double.infinity,
+      padding: padding ?? const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+        border: Border.all(color: cardBorder),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: (isDark ? const Color(0xFFD5B572) : FixKaroDesignSystem.softFawn).withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 32,
+                    color: isDark ? const Color(0xFFD5B572) : FixKaroDesignSystem.softFawn,
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: titleColor,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                description,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: descColor,
+                  height: 1.4,
+                ),
+              ),
+              if (action != null) ...[
+                const SizedBox(height: 20),
+                action!,
+              ],
+            ],
           ),
-          if (action != null) ...[const SizedBox(height: 12), action!],
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class FixKaroErrorState extends StatelessWidget {
+  const FixKaroErrorState({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.title,
+  });
+
+  final String message;
+  final VoidCallback? onRetry;
+  final String? title;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF111827) : FixKaroDesignSystem.cardSurface;
+    final cardBorder = isDark ? const Color(0xFF1F2937) : FixKaroDesignSystem.cardBorder;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+      margin: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+        border: Border.all(color: cardBorder),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.error_outline_rounded,
+                  color: FixKaroDesignSystem.errorRose,
+                  size: 32,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title ?? tr('error_state_title'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? const Color(0xFFF4F4F5) : FixKaroDesignSystem.carbonBlack,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: isDark ? const Color(0xFF9CA3AF) : FixKaroTheme.mutedText,
+                  height: 1.4,
+                ),
+              ),
+              if (onRetry != null) ...[
+                const SizedBox(height: 20),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFD5B572),
+                    foregroundColor: const Color(0xFF08080A),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  ),
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: Text(tr('fixkaro_widgets.retry')),
+                  onPressed: onRetry,
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -131,6 +315,8 @@ class FixKaroInputField extends StatelessWidget {
     this.suffixIcon,
     this.validator,
     this.onChanged,
+    this.enabled = true,
+    this.readOnly = false,
   });
 
   final String label;
@@ -146,6 +332,8 @@ class FixKaroInputField extends StatelessWidget {
   final Widget? suffixIcon;
   final String? Function(String?)? validator;
   final ValueChanged<String>? onChanged;
+  final bool enabled;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -162,6 +350,8 @@ class FixKaroInputField extends StatelessWidget {
           obscureText: obscureText,
           validator: validator,
           onChanged: onChanged,
+          enabled: enabled,
+          readOnly: readOnly,
           decoration: InputDecoration(
             hintText: hintText,
             prefixIcon: prefixIcon != null

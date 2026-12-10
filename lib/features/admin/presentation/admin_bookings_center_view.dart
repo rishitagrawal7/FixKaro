@@ -1,0 +1,1109 @@
+import 'package:flutter/material.dart';
+import '../data/admin_bookings_center_repository.dart';
+
+class AdminBookingsCenterView extends StatefulWidget {
+  const AdminBookingsCenterView({
+    super.key,
+    this.initialStatus,
+    this.initialSlaState,
+    this.repository,
+  });
+
+  final String? initialStatus;
+  final String? initialSlaState;
+  final AdminBookingsCenterRepository? repository;
+
+  @override
+  State<AdminBookingsCenterView> createState() => _AdminBookingsCenterViewState();
+}
+
+class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
+  AdminBookingsCenterRepository get _repository => widget.repository ?? AdminBookingsCenterRepository.instance;
+
+  bool _isLoading = false;
+  String? _errorMessage;
+  List<Map<String, dynamic>> _bookings = [];
+  List<Map<String, dynamic>> _presets = [];
+  final Set<String> _selectedIds = {};
+
+  String _selectedStatus = 'ALL';
+  String _selectedPaymentMode = 'ALL';
+  String _selectedSlaState = 'ALL';
+  String _selectedSource = 'ALL';
+  bool _hideTest = true;
+  int _page = 1;
+
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _areaController = TextEditingController();
+
+  final Set<String> _visibleColumns = {
+    'Reference',
+    'Customer',
+    'Status',
+    'SLA',
+    'Area',
+    'Total',
+    'Actions',
+  };
+
+  final List<String> _statuses = ['ALL', 'CREATED', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialStatus != null && widget.initialStatus!.isNotEmpty) {
+      _selectedStatus = widget.initialStatus!;
+    }
+    if (widget.initialSlaState != null && widget.initialSlaState!.isNotEmpty) {
+      _selectedSlaState = widget.initialSlaState!;
+    }
+    _loadBookings();
+    _loadPresets();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _areaController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadPresets() async {
+    final p = await _repository.fetchPresets();
+    if (mounted) setState(() => _presets = p);
+  }
+
+  Future<void> _loadBookings() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final results = await _repository.fetchBookings(
+        status: _selectedStatus == 'ALL' ? null : _selectedStatus,
+        area: _areaController.text.trim().isEmpty ? null : _areaController.text.trim(),
+        search: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
+        paymentMode: _selectedPaymentMode == 'ALL' ? null : _selectedPaymentMode,
+        source: _selectedSource == 'ALL' ? null : _selectedSource,
+        slaState: _selectedSlaState == 'ALL' ? null : _selectedSlaState,
+        hideTest: _hideTest,
+        page: _page,
+      );
+      if (mounted) {
+        setState(() {
+          _bookings = results;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _toast(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700,
+      ),
+    );
+  }
+
+  Future<void> _showCreateOnBehalfDialog() async {
+    final custCtrl = TextEditingController();
+    final addrCtrl = TextEditingController();
+    final svcCtrl = TextEditingController();
+    final couponCtrl = TextEditingController();
+    String paymentMode = 'COD';
+    String? err;
+    bool saving = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('Create Booking on Behalf', style: TextStyle(color: Colors.white)),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (err != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(err!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+                    ),
+                  TextField(
+                    controller: custCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(labelText: 'Customer ID / Phone *', labelStyle: TextStyle(color: Colors.white70)),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: addrCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(labelText: 'Address ID *', labelStyle: TextStyle(color: Colors.white70)),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: svcCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(labelText: 'Service ID *', labelStyle: TextStyle(color: Colors.white70)),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: couponCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(labelText: 'Coupon Code (optional)', labelStyle: TextStyle(color: Colors.white70)),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: paymentMode,
+                    dropdownColor: const Color(0xFF0F172A),
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(labelText: 'Payment Mode', labelStyle: TextStyle(color: Colors.white70)),
+                    items: const [
+                      DropdownMenuItem(value: 'COD', child: Text('Cash on Delivery (COD)')),
+                      DropdownMenuItem(value: 'ONLINE', child: Text('Online / UPI')),
+                    ],
+                    onChanged: (v) => setD(() => paymentMode = v ?? 'COD'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (custCtrl.text.trim().isEmpty || svcCtrl.text.trim().isEmpty) {
+                        setD(() => err = 'Customer and Service ID are required');
+                        return;
+                      }
+                      setD(() {
+                        saving = true;
+                        err = null;
+                      });
+                      try {
+                        await _repository.createOnBehalf({
+                          'customerId': custCtrl.text.trim(),
+                          'addressId': addrCtrl.text.trim().isEmpty ? custCtrl.text.trim() : addrCtrl.text.trim(),
+                          'serviceId': svcCtrl.text.trim(),
+                          'paymentMethod': paymentMode,
+                          if (couponCtrl.text.trim().isNotEmpty) 'couponCode': couponCtrl.text.trim(),
+                          'scheduledStartTime': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
+                        });
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _toast('Booking created on behalf of customer');
+                        _loadBookings();
+                      } catch (e) {
+                        setD(() {
+                          saving = false;
+                          err = e.toString();
+                        });
+                      }
+                    },
+              child: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Create Booking'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showReassignDialog(Map<String, dynamic> booking) async {
+    final reasonCtrl = TextEditingController();
+    final searchCtrl = TextEditingController();
+    String? selectedWorkerId;
+    String? err;
+    bool saving = false;
+    List<Map<String, dynamic>> workers = await _repository.fetchEligibleWorkers(booking['id']?.toString() ?? '');
+    if (workers.isEmpty) {
+      workers = await _repository.fetchAvailableWorkers();
+    }
+
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final filtered = workers.where((w) {
+            final q = searchCtrl.text.trim().toLowerCase();
+            if (q.isEmpty) return true;
+            return (w['fullName']?.toString().toLowerCase().contains(q) ?? false) ||
+                (w['city']?.toString().toLowerCase().contains(q) ?? false);
+          }).toList();
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF1E293B),
+            title: Text('Reassign ${booking['bookingReference'] ?? ''}', style: const TextStyle(color: Colors.white)),
+            content: SingleChildScrollView(
+              child: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (err != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(err!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+                      ),
+                    TextField(
+                      controller: searchCtrl,
+                      style: const TextStyle(color: Colors.white),
+                      onChanged: (_) => setD(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Search eligible KYC-approved workers',
+                        labelStyle: TextStyle(color: Colors.white70),
+                        prefixIcon: Icon(Icons.search, color: Colors.white54),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: selectedWorkerId,
+                      hint: const Text('Select worker (no default)', style: TextStyle(color: Colors.white54)),
+                      dropdownColor: const Color(0xFF0F172A),
+                      style: const TextStyle(color: Colors.white),
+                      items: filtered
+                          .map((w) {
+                            final reason = w['reasonLabel']?.toString() ?? '';
+                            final suffix = reason.isNotEmpty ? ' — $reason' : '';
+                            return DropdownMenuItem<String>(
+                              value: w['id']?.toString(),
+                              child: Text(
+                                '${w['fullName'] ?? 'Worker'} (${w['tier'] ?? 'BRONZE'})$suffix',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          })
+                          .toList(),
+                      onChanged: (v) => setD(() => selectedWorkerId = v),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: reasonCtrl,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(labelText: 'Mandatory Reason *', labelStyle: TextStyle(color: Colors.white70)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (selectedWorkerId == null) {
+                          setD(() => err = 'Please select an eligible worker');
+                          return;
+                        }
+                        if (reasonCtrl.text.trim().length < 2) {
+                          setD(() => err = 'Reason is mandatory');
+                          return;
+                        }
+                        setD(() {
+                          saving = true;
+                          err = null;
+                        });
+                        try {
+                          await _repository.reassignWorker(booking['id'].toString(), {
+                            'workerId': selectedWorkerId,
+                            'reason': reasonCtrl.text.trim(),
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          _toast('Worker reassigned & notification logged');
+                          _loadBookings();
+                        } catch (e) {
+                          setD(() {
+                            saving = false;
+                            err = e.toString();
+                          });
+                        }
+                      },
+                child: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Confirm Reassign'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showCancelDialog(Map<String, dynamic> booking) async {
+    final reasonCtrl = TextEditingController();
+    final feeCtrl = TextEditingController(text: '99');
+    final compCtrl = TextEditingController(text: '0');
+    bool applyFee = false;
+    String refundChoice = 'ORIGINAL';
+    String? err;
+    bool saving = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final totalRupees = (booking['totalRupees'] ?? 0).toDouble();
+          final feeRupees = applyFee ? (double.tryParse(feeCtrl.text) ?? 99) : 0;
+          final estRefund = (totalRupees - feeRupees).clamp(0, totalRupees);
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF1E293B),
+            title: Text('Cancel ${booking['bookingReference'] ?? ''}', style: const TextStyle(color: Colors.white)),
+            content: SingleChildScrollView(
+              child: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (err != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(err!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+                      ),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: Colors.white.withAlpha(15), borderRadius: BorderRadius.circular(8)),
+                      child: Text(
+                        'Fee Preview: Total Rs ${totalRupees.toStringAsFixed(0)} | Fee Rs ${feeRupees.toStringAsFixed(0)} | Refund Rs ${estRefund.toStringAsFixed(0)}',
+                        style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                      ),
+                    ),
+                    SwitchListTile(
+                      value: applyFee,
+                      title: const Text('Apply Cancellation Fee', style: TextStyle(color: Colors.white)),
+                      onChanged: (v) => setD(() => applyFee = v),
+                    ),
+                    if (applyFee)
+                      TextField(
+                        controller: feeCtrl,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(color: Colors.white),
+                        onChanged: (_) => setD(() {}),
+                        decoration: const InputDecoration(labelText: 'Fee (Rs)', labelStyle: TextStyle(color: Colors.white70)),
+                      ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: refundChoice,
+                      dropdownColor: const Color(0xFF0F172A),
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(labelText: 'Refund Destination', labelStyle: TextStyle(color: Colors.white70)),
+                      items: const [
+                        DropdownMenuItem(value: 'ORIGINAL', child: Text('Original Payment Method')),
+                        DropdownMenuItem(value: 'NONE', child: Text('No Refund')),
+                      ],
+                      onChanged: (v) => setD(() => refundChoice = v ?? 'ORIGINAL'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: compCtrl,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(labelText: 'Worker Compensation (Rs)', labelStyle: TextStyle(color: Colors.white70)),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: reasonCtrl,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(labelText: 'Mandatory Cancellation Reason *', labelStyle: TextStyle(color: Colors.white70)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (reasonCtrl.text.trim().length < 2) {
+                          setD(() => err = 'Reason is mandatory');
+                          return;
+                        }
+                        setD(() {
+                          saving = true;
+                          err = null;
+                        });
+                        try {
+                          await _repository.cancelBooking(booking['id'].toString(), {
+                            'applyCancellationFee': applyFee,
+                            'cancellationFeePaise': ((double.tryParse(feeCtrl.text) ?? 99) * 100).round(),
+                            'refundChoice': refundChoice,
+                            'workerCompensationPaise': ((double.tryParse(compCtrl.text) ?? 0) * 100).round(),
+                            'reason': reasonCtrl.text.trim(),
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          _toast('Booking cancelled');
+                          _loadBookings();
+                        } catch (e) {
+                          setD(() {
+                            saving = false;
+                            err = e.toString();
+                          });
+                        }
+                      },
+                child: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Confirm Cancel'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showSimpleReasonAction(
+    Map<String, dynamic> booking, {
+    required String title,
+    required Future<void> Function(String reason) onSubmit,
+  }) async {
+    final ctrl = TextEditingController();
+    String? err;
+    bool saving = false;
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: Text(title, style: const TextStyle(color: Colors.white)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (err != null) Text(err!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+              TextField(
+                controller: ctrl,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(labelText: 'Reason *', labelStyle: TextStyle(color: Colors.white70)),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (ctrl.text.trim().length < 3) {
+                        setD(() => err = 'Reason must be at least 3 chars');
+                        return;
+                      }
+                      setD(() {
+                        saving = true;
+                        err = null;
+                      });
+                      try {
+                        await onSubmit(ctrl.text.trim());
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _toast('$title completed');
+                        _loadBookings();
+                      } catch (e) {
+                        setD(() {
+                          saving = false;
+                          err = e.toString();
+                        });
+                      }
+                    },
+              child: const Text('Submit'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDetailDrawer(Map<String, dynamic> booking) {
+    final noteCtrl = TextEditingController();
+    Map<String, dynamic> detail = Map<String, dynamic>.from(booking);
+    bool loadingDetail = true;
+    bool fetchedOnce = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          if (!fetchedOnce) {
+            fetchedOnce = true;
+            final id = booking['id']?.toString() ?? '';
+            if (id.isNotEmpty) {
+              _repository.fetchBookingDetails(id).then((res) {
+                if (ctx.mounted) {
+                  setD(() {
+                    detail = {...booking, ...res};
+                    loadingDetail = false;
+                  });
+                }
+              }).catchError((_) {
+                if (ctx.mounted) setD(() => loadingDetail = false);
+              });
+            } else {
+              loadingDetail = false;
+            }
+          }
+
+          final timelines = (detail['timelineEntries'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+          final proofs = (detail['jobProofs'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+          final notes = (detail['internalNotes'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+          final audits = (detail['auditLogs'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+          final money = detail['moneyBreakdown'] as Map<String, dynamic>? ?? {};
+          final assignedWorker = detail['assignedWorker'] as Map<String, dynamic>?;
+
+          return DefaultTabController(
+            length: 9,
+            child: AlertDialog(
+              backgroundColor: const Color(0xFF1E293B),
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Booking ${detail['bookingReference'] ?? detail['id'] ?? ''}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (loadingDetail)
+                    const Padding(
+                      padding: EdgeInsets.only(right: 8),
+                      child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white70),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: MediaQuery.of(context).size.width > 760 ? 700 : MediaQuery.of(context).size.width * 0.85,
+                height: 460,
+                child: Column(
+                  children: [
+                    const TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      labelColor: Color(0xFF38BDF8),
+                      unselectedLabelColor: Colors.white60,
+                      tabs: [
+                        Tab(text: 'Overview'),
+                        Tab(text: 'Timeline'),
+                        Tab(text: 'Money'),
+                        Tab(text: 'Customer'),
+                        Tab(text: 'Worker'),
+                        Tab(text: 'Chat'),
+                        Tab(text: 'Photos'),
+                        Tab(text: 'Notes'),
+                        Tab(text: 'Audit'),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          ListView(
+                            children: [
+                              Text('Status: ${detail['status'] ?? 'CREATED'}', style: const TextStyle(color: Colors.white)),
+                              Text('Source: ${detail['source'] ?? 'APP'}', style: const TextStyle(color: Colors.white70)),
+                              Text('Scheduled: ${detail['scheduledStartTime'] ?? 'N/A'}', style: const TextStyle(color: Colors.white70)),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ElevatedButton(onPressed: () => _showReassignDialog(detail), child: const Text('Reassign')),
+                                  ElevatedButton(
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Reschedule (+2h)',
+                                      onSubmit: (r) => _repository.rescheduleBooking(detail['id'].toString(), {
+                                        'newScheduledStartTime': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
+                                        'reason': r,
+                                      }),
+                                    ),
+                                    child: const Text('Reschedule'),
+                                  ),
+                                  ElevatedButton(onPressed: () => _showCancelDialog(detail), child: const Text('Cancel')),
+                                  ElevatedButton(
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Mark Paid',
+                                      onSubmit: (r) => _repository.markPaid(detail['id'].toString(), r, 'paid_${detail['id']}_${DateTime.now().millisecondsSinceEpoch}'),
+                                    ),
+                                    child: const Text('Mark Paid'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Redo Job',
+                                      onSubmit: (r) => _repository.redoBooking(detail['id'].toString(), r),
+                                    ),
+                                    child: const Text('Redo Job'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Escalate to Dispute',
+                                      onSubmit: (r) => _repository.escalateBooking(detail['id'].toString(), r),
+                                    ),
+                                    child: const Text('Escalate'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          timelines.isEmpty
+                              ? const Center(child: Text('No status timeline entries yet.', style: TextStyle(color: Colors.white60)))
+                              : ListView.builder(
+                                  itemCount: timelines.length,
+                                  itemBuilder: (_, i) {
+                                    final t = timelines[i];
+                                    return ListTile(
+                                      dense: true,
+                                      leading: const Icon(Icons.timeline, color: Color(0xFF38BDF8), size: 18),
+                                      title: Text('${t['status'] ?? t['event'] ?? 'Update'}', style: const TextStyle(color: Colors.white)),
+                                      subtitle: Text('${t['notes'] ?? ''} • ${t['createdAt'] ?? ''}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                                    );
+                                  },
+                                ),
+                          ListView(
+                            children: [
+                              Text('Subtotal: Rs ${money['subtotalRupees'] ?? detail['subtotalRupees'] ?? 0}', style: const TextStyle(color: Colors.white)),
+                              Text('Discount: Rs ${money['discountRupees'] ?? detail['discountRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
+                              Text('GST / Tax: Rs ${money['taxRupees'] ?? detail['taxRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
+                              Text('Total Paid: Rs ${money['totalRupees'] ?? detail['totalRupees'] ?? 0}', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ElevatedButton.icon(
+                                    icon: const Icon(Icons.undo, size: 16),
+                                    label: const Text('Refund / Cancel'),
+                                    onPressed: () {
+                                      Navigator.pop(ctx);
+                                      _showCancelDialog(detail);
+                                    },
+                                  ),
+                                  OutlinedButton.icon(
+                                    icon: const Icon(Icons.price_change, size: 16),
+                                    label: const Text('Price Adjust / Credit'),
+                                    onPressed: () => _showSimpleReasonAction(
+                                      detail,
+                                      title: 'Credit / Price Adjust',
+                                      onSubmit: (r) => _repository.adjustPrice(detail['id'].toString(), {
+                                        'newTotalPaise': ((detail['totalPaise'] as num?)?.toInt() ?? 0),
+                                        'reason': r,
+                                      }),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          ListView(
+                            children: [
+                              Text('Customer: ${(detail['customer'] as Map?)?['fullName'] ?? 'Customer'}', style: const TextStyle(color: Colors.white)),
+                              Text('Address: ${(detail['address'] as Map?)?['houseFlat'] ?? ''} ${(detail['address'] as Map?)?['streetArea'] ?? ''} ${(detail['address'] as Map?)?['city'] ?? ''} ${(detail['address'] as Map?)?['pincode'] ?? ''}', style: const TextStyle(color: Colors.white70)),
+                            ],
+                          ),
+                          ListView(
+                            children: [
+                              Text('Worker: ${assignedWorker?['fullName'] ?? detail['workerId'] ?? 'Unassigned'}', style: const TextStyle(color: Colors.white)),
+                              if (assignedWorker != null)
+                                Text('Tier: ${assignedWorker['tier'] ?? 'BRONZE'} • Rating: ${assignedWorker['ratingAvg'] ?? 0}', style: const TextStyle(color: Colors.white70)),
+                            ],
+                          ),
+                          const Center(child: Text('Read-only chat moderation log', style: TextStyle(color: Colors.white70))),
+                          proofs.isEmpty
+                              ? const Center(child: Text('No job start/completion proof photos uploaded yet.', style: TextStyle(color: Colors.white60)))
+                              : ListView.builder(
+                                  itemCount: proofs.length,
+                                  itemBuilder: (_, i) {
+                                    final p = proofs[i];
+                                    return ListTile(
+                                      leading: const Icon(Icons.photo_camera, color: Colors.amberAccent),
+                                      title: Text('${p['proofType'] ?? 'PHOTO'}', style: const TextStyle(color: Colors.white)),
+                                      subtitle: Text('${p['fileUrl'] ?? ''}', style: const TextStyle(color: Colors.white60, fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                    );
+                                  },
+                                ),
+                          Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: noteCtrl,
+                                      style: const TextStyle(color: Colors.white),
+                                      decoration: const InputDecoration(labelText: 'Internal Note', labelStyle: TextStyle(color: Colors.white70)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  ElevatedButton(
+                                    onPressed: () async {
+                                      final txt = noteCtrl.text.trim();
+                                      if (txt.isEmpty) return;
+                                      try {
+                                        final created = await _repository.addNote(detail['id'].toString(), txt);
+                                        noteCtrl.clear();
+                                        if (ctx.mounted) {
+                                          setD(() {
+                                            detail['internalNotes'] = [created, ...notes];
+                                          });
+                                        }
+                                        _toast('Note added');
+                                      } catch (e) {
+                                        _toast('Error: $e', isError: true);
+                                      }
+                                    },
+                                    child: const Text('Save'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Expanded(
+                                child: notes.isEmpty
+                                    ? const Center(child: Text('No internal notes yet.', style: TextStyle(color: Colors.white60)))
+                                    : ListView.builder(
+                                        itemCount: notes.length,
+                                        itemBuilder: (_, i) {
+                                          final n = notes[i];
+                                          return ListTile(
+                                            dense: true,
+                                            title: Text('${n['note'] ?? ''}', style: const TextStyle(color: Colors.white)),
+                                            subtitle: Text('${n['createdAt'] ?? ''}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                                          );
+                                        },
+                                      ),
+                              ),
+                            ],
+                          ),
+                          audits.isEmpty
+                              ? const Center(child: Text('No audit log entries yet.', style: TextStyle(color: Colors.white60)))
+                              : ListView.builder(
+                                  itemCount: audits.length,
+                                  itemBuilder: (_, i) {
+                                    final a = audits[i];
+                                    return ListTile(
+                                      dense: true,
+                                      title: Text('${a['action'] ?? 'ACTION'}', style: const TextStyle(color: Colors.white)),
+                                      subtitle: Text('Actor: ${a['actorId'] ?? 'system'} • ${a['createdAt'] ?? ''}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                                    );
+                                  },
+                                ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showColumnsChooser() async {
+    final allCols = ['Reference', 'Customer', 'Status', 'SLA', 'Area', 'Total', 'Actions'];
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('Choose Columns', style: TextStyle(color: Colors.white)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: allCols
+                .map((c) => CheckboxListTile(
+                      value: _visibleColumns.contains(c),
+                      title: Text(c, style: const TextStyle(color: Colors.white)),
+                      onChanged: (v) => setD(() {
+                        if (v == true) {
+                          _visibleColumns.add(c);
+                        } else {
+                          _visibleColumns.remove(c);
+                        }
+                      }),
+                    ))
+                .toList(),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                setState(() {});
+              },
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F172A),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            color: const Color(0xFF1E293B),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  'Live Bookings Command Center',
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                SizedBox(
+                  width: 220,
+                  child: TextField(
+                    controller: _searchController,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    decoration: const InputDecoration(
+                      hintText: 'Search ref / customer...',
+                      hintStyle: TextStyle(color: Colors.white54),
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _loadBookings(),
+                  ),
+                ),
+                DropdownButton<String>(
+                  value: _selectedStatus,
+                  dropdownColor: const Color(0xFF0F172A),
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  items: _statuses.map((s) => DropdownMenuItem(value: s, child: Text('Status: $s'))).toList(),
+                  onChanged: (v) {
+                    setState(() => _selectedStatus = v ?? 'ALL');
+                    _loadBookings();
+                  },
+                ),
+                DropdownButton<String>(
+                  value: _selectedSlaState,
+                  dropdownColor: const Color(0xFF0F172A),
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  items: const [
+                    DropdownMenuItem(value: 'ALL', child: Text('SLA: ALL')),
+                    DropdownMenuItem(value: 'ON_TRACK', child: Text('SLA: ON_TRACK')),
+                    DropdownMenuItem(value: 'BREACHED', child: Text('SLA: BREACHED')),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _selectedSlaState = v ?? 'ALL');
+                    _loadBookings();
+                  },
+                ),
+                DropdownButton<String>(
+                  value: _selectedPaymentMode,
+                  dropdownColor: const Color(0xFF0F172A),
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  items: const [
+                    DropdownMenuItem(value: 'ALL', child: Text('Mode: ALL')),
+                    DropdownMenuItem(value: 'COD', child: Text('Mode: COD')),
+                    DropdownMenuItem(value: 'ONLINE', child: Text('Mode: ONLINE')),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _selectedPaymentMode = v ?? 'ALL');
+                    _loadBookings();
+                  },
+                ),
+                FilterChip(
+                  selected: _hideTest,
+                  label: const Text('Hide Test'),
+                  onSelected: (v) {
+                    setState(() => _hideTest = v);
+                    _loadBookings();
+                  },
+                ),
+                OutlinedButton.icon(
+                  onPressed: _showColumnsChooser,
+                  icon: const Icon(Icons.view_column, size: 16),
+                  label: const Text('Columns'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    try {
+                      await _repository.exportCsv();
+                      _toast('CSV exported');
+                    } catch (e) {
+                      _toast('Export failed: $e', isError: true);
+                    }
+                  },
+                  icon: const Icon(Icons.download, size: 16),
+                  label: const Text('Export CSV'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: _showCreateOnBehalfDialog,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Create Booking'),
+                ),
+                if (_presets.isNotEmpty)
+                  DropdownButton<String>(
+                    hint: const Text('Presets', style: TextStyle(color: Colors.white70)),
+                    dropdownColor: const Color(0xFF0F172A),
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    items: _presets.map((p) => DropdownMenuItem(value: p['id']?.toString(), child: Text(p['name']?.toString() ?? 'Preset'))).toList(),
+                    onChanged: (_) => _loadBookings(),
+                  ),
+              ],
+            ),
+          ),
+          if (_selectedIds.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: const Color(0xFF0EA5E9).withAlpha(30),
+              child: Wrap(
+                spacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('${_selectedIds.length} selected', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ElevatedButton(
+                    onPressed: () async {
+                      try {
+                        await _repository.bulkActions({'bookingIds': _selectedIds.toList(), 'action': 'CANCEL', 'reason': 'Bulk cancel from Command Center'});
+                        setState(() => _selectedIds.clear());
+                        _toast('Bulk cancel executed');
+                        _loadBookings();
+                      } catch (e) {
+                        _toast('Bulk action failed: $e', isError: true);
+                      }
+                    },
+                    child: const Text('Bulk Cancel'),
+                  ),
+                  TextButton(onPressed: () => setState(() => _selectedIds.clear()), child: const Text('Clear')),
+                ],
+              ),
+            ),
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _errorMessage != null
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Error loading bookings: $_errorMessage', style: const TextStyle(color: Colors.redAccent)),
+                            const SizedBox(height: 12),
+                            ElevatedButton(onPressed: _loadBookings, child: const Text('Retry')),
+                          ],
+                        ),
+                      )
+                    : _bookings.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text('No bookings match your filters', style: TextStyle(color: Colors.white70)),
+                                const SizedBox(height: 8),
+                                ElevatedButton(onPressed: _showCreateOnBehalfDialog, child: const Text('Create Booking')),
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: _bookings.length,
+                            itemBuilder: (ctx, i) {
+                              final b = _bookings[i];
+                              final id = b['id']?.toString() ?? '$i';
+                              final sla = (b['sla'] as Map?)?['slaStatus']?.toString() ?? 'ON_TRACK';
+                              final isBreached = sla == 'BREACHED';
+                              return Card(
+                                color: const Color(0xFF1E293B),
+                                margin: const EdgeInsets.only(bottom: 10),
+                                child: ListTile(
+                                  leading: Checkbox(
+                                    value: _selectedIds.contains(id),
+                                    onChanged: (v) => setState(() {
+                                      if (v == true) {
+                                        _selectedIds.add(id);
+                                      } else {
+                                        _selectedIds.remove(id);
+                                      }
+                                    }),
+                                  ),
+                                  title: Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      Text(
+                                        b['bookingReference']?.toString() ?? id,
+                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                      ),
+                                      Chip(
+                                        label: Text(b['status']?.toString() ?? 'CREATED', style: const TextStyle(fontSize: 11)),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      Chip(
+                                        backgroundColor: isBreached ? Colors.red.withAlpha(60) : Colors.green.withAlpha(60),
+                                        label: Text('SLA: $sla', style: TextStyle(fontSize: 11, color: isBreached ? Colors.redAccent : Colors.greenAccent)),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ],
+                                  ),
+                                  subtitle: Text(
+                                    'Customer: ${(b['customer'] as Map?)?['fullName'] ?? 'Customer'} • Total: Rs ${b['totalRupees'] ?? 0}',
+                                    style: const TextStyle(color: Colors.white70),
+                                  ),
+                                  trailing: Wrap(
+                                    spacing: 6,
+                                    children: [
+                                      TextButton(onPressed: () => _showReassignDialog(b), child: const Text('Reassign')),
+                                      TextButton(onPressed: () => _showDetailDrawer(b), child: const Text('Details')),
+                                    ],
+                                  ),
+                                  onTap: () => _showDetailDrawer(b),
+                                ),
+                              );
+                            },
+                          ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            color: const Color(0xFF1E293B),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Total: ${_bookings.length} • Page $_page', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: _page > 1
+                          ? () {
+                              setState(() => _page--);
+                              _loadBookings();
+                            }
+                          : null,
+                      child: const Text('Prev'),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        setState(() => _page++);
+                        _loadBookings();
+                      },
+                      child: const Text('Next'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

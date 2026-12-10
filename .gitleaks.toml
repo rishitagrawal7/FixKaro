@@ -1,0 +1,17 @@
+# gitleaks: secret scan for every commit not yet on main (see .github/workflows/ci.yml).
+title = "FixKaro gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public Firebase client identifiers and deliberate fake values in tests"
+paths = [
+  # Firebase client config: public identifiers by design, protected by key restrictions
+  # (docs/KEY_RESTRICTION_CHECKLIST.md). google-services.json is no longer tracked but is in history.
+  '''lib/firebase_options\.dart''',
+  '''android/app/src/[a-z]+/google-services\.json''',
+  # Tests carry made-up tokens, passwords and keys on purpose
+  '''backend/tests/''',
+  '''^test/''',
+]

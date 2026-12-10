@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify';
-import { requireAuth } from '../middleware/auth.middleware.js';
+import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 import {
   getBookingQuoteHandler,
   createBookingHandler,
@@ -9,7 +9,10 @@ import {
   getBookingReviewHandler,
   uploadReviewPhotoHandler,
   getBookingTrackingHandler,
+  getBookingAvailableSlotsHandler,
+  checkBookingAvailabilityHandler,
   rescheduleBookingHandler,
+  getBookingRescheduleHistoryHandler,
   customerReportWorkerNoShowHandler,
   cancelCustomerBookingHandler,
   updateWorkerJobProgressHandler,
@@ -18,24 +21,36 @@ import {
   getCustomerDisputesHandler,
   addCustomerDisputeMessageHandler,
   resolveCustomerDisputeHandler,
+  expireUnpaidBookingsHandler,
+  getCustomerExtraWorkQuotesHandler,
+  customerRespondExtraWorkQuoteHandler,
 } from '../controllers/booking.controller.js';
 
 export async function bookingRoutes(fastify: FastifyInstance) {
-  fastify.post('/api/v1/bookings/quote', { preHandler: [requireAuth] }, getBookingQuoteHandler);
-  fastify.post('/api/v1/bookings', { preHandler: [requireAuth] }, createBookingHandler);
+  const customerAuth = [requireAuth, requireRole('CUSTOMER', 'ADMIN')];
+
+  fastify.post('/api/v1/bookings/quote', { preHandler: customerAuth }, getBookingQuoteHandler);
+  fastify.post('/api/v1/bookings', { preHandler: customerAuth }, createBookingHandler);
   fastify.get('/api/v1/bookings/:id', { preHandler: [requireAuth] }, getBookingByIdHandler);
   fastify.get('/api/v1/bookings/:id/tracking', { preHandler: [requireAuth] }, getBookingTrackingHandler);
-  fastify.post('/api/v1/bookings/:id/reschedule', { preHandler: [requireAuth] }, rescheduleBookingHandler);
-  fastify.post('/api/v1/bookings/:id/worker-no-show', { preHandler: [requireAuth] }, customerReportWorkerNoShowHandler);
-  fastify.post('/api/v1/bookings/:id/cancel', { preHandler: [requireAuth] }, cancelCustomerBookingHandler);
-  fastify.patch('/api/v1/bookings/:id/progress', { preHandler: [requireAuth] }, updateWorkerJobProgressHandler);
-  fastify.post('/api/v1/bookings/:id/confirm', { preHandler: [requireAuth] }, customerConfirmServiceHandler);
-  fastify.post('/api/v1/bookings/:id/dispute', { preHandler: [requireAuth] }, createCustomerDisputeHandler);
+  fastify.get('/api/v1/bookings/:id/available-slots', { preHandler: customerAuth }, getBookingAvailableSlotsHandler);
+  fastify.post('/api/v1/bookings/availability-check', { preHandler: customerAuth }, checkBookingAvailabilityHandler);
+  fastify.post('/bookings/availability-check', { preHandler: customerAuth }, checkBookingAvailabilityHandler);
+  fastify.post('/api/v1/bookings/:id/reschedule', { preHandler: customerAuth }, rescheduleBookingHandler);
+  fastify.get('/api/v1/bookings/:id/reschedule-history', { preHandler: [requireAuth] }, getBookingRescheduleHistoryHandler);
+  fastify.post('/api/v1/bookings/:id/worker-no-show', { preHandler: customerAuth }, customerReportWorkerNoShowHandler);
+  fastify.post('/api/v1/bookings/:id/cancel', { preHandler: customerAuth }, cancelCustomerBookingHandler);
+  fastify.patch('/api/v1/bookings/:id/progress', { preHandler: [requireAuth, requireRole('WORKER', 'ADMIN')] }, updateWorkerJobProgressHandler);
+  fastify.post('/api/v1/bookings/:id/confirm', { preHandler: customerAuth }, customerConfirmServiceHandler);
+  fastify.post('/api/v1/bookings/:id/dispute', { preHandler: customerAuth }, createCustomerDisputeHandler);
   fastify.get('/api/v1/bookings/:id/disputes', { preHandler: [requireAuth] }, getCustomerDisputesHandler);
   fastify.post('/api/v1/bookings/:id/disputes/:ticketId/messages', { preHandler: [requireAuth] }, addCustomerDisputeMessageHandler);
-  fastify.patch('/api/v1/bookings/:id/disputes/:ticketId/resolve', { preHandler: [requireAuth] }, resolveCustomerDisputeHandler);
-  fastify.get('/api/v1/bookings', { preHandler: [requireAuth] }, getCustomerBookingsHandler);
-  fastify.post('/api/v1/bookings/:id/review', { preHandler: [requireAuth] }, submitBookingReviewHandler);
+  fastify.patch('/api/v1/bookings/:id/disputes/:ticketId/resolve', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, resolveCustomerDisputeHandler);
+  fastify.get('/api/v1/bookings', { preHandler: customerAuth }, getCustomerBookingsHandler);
+  fastify.post('/api/v1/bookings/:id/review', { preHandler: customerAuth }, submitBookingReviewHandler);
   fastify.get('/api/v1/bookings/:id/review', { preHandler: [requireAuth] }, getBookingReviewHandler);
-  fastify.post('/api/v1/bookings/upload-photo', { preHandler: [requireAuth] }, uploadReviewPhotoHandler);
+  fastify.post('/api/v1/bookings/upload-photo', { preHandler: customerAuth }, uploadReviewPhotoHandler);
+  fastify.post('/api/v1/bookings/expire-unpaid', { preHandler: [requireAuth, requireRole('ADMIN')] }, expireUnpaidBookingsHandler);
+  fastify.get('/api/v1/bookings/:id/extra-work-quotes', { preHandler: [requireAuth] }, getCustomerExtraWorkQuotesHandler);
+  fastify.post('/api/v1/bookings/:id/extra-work-quotes/:quoteId/respond', { preHandler: customerAuth }, customerRespondExtraWorkQuoteHandler);
 }

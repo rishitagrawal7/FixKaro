@@ -38,12 +38,17 @@ class CartRepository {
     return double.parse(rawSubtotal.toStringAsFixed(2));
   }
 
+  /// Calculates full pricing breakdown for all active (non-saved) cart items.
+  ///
+  /// Delegates to [PricingEngine.calculateForItems] so both mobile and web
+  /// checkout always produce identical platform-fee, GST and coupon results.
   PriceBreakdown calculatePricing({
     double discountAmount = 0.0,
     String? couponCode,
   }) {
-    return PricingEngine.calculate(
-      basePrice: subtotal,
+    final activeItems = itemsNotifier.value.where((i) => !i.isSavedForLater);
+    return PricingEngine.calculateForItems(
+      activeItems.map((i) => (itemTotal: i.itemTotal)),
       discountAmount: discountAmount,
       couponCode: couponCode,
     );
@@ -52,6 +57,9 @@ class CartRepository {
   bool containsService(String serviceId) {
     return itemsNotifier.value.any((item) => item.service.id == serviceId);
   }
+
+  /// The server's limit per service in one booking.
+  static const int maxQuantity = 10;
 
   int getServiceQuantity(String serviceId) {
     return itemsNotifier.value
@@ -100,7 +108,7 @@ class CartRepository {
         final existing = currentList[index];
         final updatedQuantity = existing.quantity + quantity;
         currentList[index] = existing.copyWith(
-          quantity: updatedQuantity > 99 ? 99 : updatedQuantity,
+          quantity: updatedQuantity > maxQuantity ? maxQuantity : updatedQuantity,
           customNote: customNote ?? existing.customNote,
           unitPrice: unitPrice,
         );
@@ -137,7 +145,7 @@ class CartRepository {
 
     if (index != -1) {
       currentList[index] = currentList[index].copyWith(
-        quantity: newQuantity > 99 ? 99 : newQuantity,
+        quantity: newQuantity > maxQuantity ? maxQuantity : newQuantity,
       );
       itemsNotifier.value = currentList;
       _saveToStorage();

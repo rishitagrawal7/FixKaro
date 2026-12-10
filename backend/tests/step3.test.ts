@@ -54,7 +54,8 @@ class Step3MockPrismaClient {
   };
 
   serviceArea = {
-    findUnique: async ({ where }: any) => this.serviceAreas.find(sa => sa.pincode === where.pincode) || null
+    findUnique: async ({ where }: any) => this.serviceAreas.find(sa => sa.pincode === where.pincode) || null,
+    findFirst: async ({ where }: any) => this.serviceAreas.find(sa => sa.pincode === where.pincode) || null
   };
 
   serviceCategory = {
@@ -85,6 +86,19 @@ class Step3MockPrismaClient {
   booking = {
     findUnique: async ({ where, include }: any) => {
       const b = this.bookings.find(x => x.id === where.id || x.bookingReference === where.bookingReference);
+      if (!b) return null;
+      const customer = this.customerProfiles.find(c => c.id === b.customerId);
+      const address = this.addresses.find(a => a.id === b.addressId);
+      const bItems = this.bookingItems
+        .filter(bi => bi.bookingId === b.id)
+        .map(bi => ({ ...bi, service: this.services.find(s => s.id === bi.serviceId) }));
+      const bPayments = this.payments.filter(p => p.bookingId === b.id);
+      return { ...b, customer, address, bookingItems: bItems, payments: bPayments };
+    },
+    findFirst: async ({ where, include }: any) => {
+      const id = where?.id || where?.OR?.[0]?.id;
+      const ref = where?.bookingReference || where?.OR?.[1]?.bookingReference || where?.OR?.[0]?.bookingReference;
+      const b = this.bookings.find(x => (id && x.id === id) || (ref && x.bookingReference === ref));
       if (!b) return null;
       const customer = this.customerProfiles.find(c => c.id === b.customerId);
       const address = this.addresses.find(a => a.id === b.addressId);
@@ -474,6 +488,26 @@ describe('FixKaro Step 3 Suite: Authoritative Booking, Pricing & Payments', () =
     expect(body.data.bookingReference).toMatch(/^FXK-\d{4}-\d{6}$/);
     expect(body.data.status).toBe('CREATED');
     expect(body.data.totalPaise).toBe(70682);
+  });
+
+  it.each([
+    ['Pay on Completion (Cash / UPI at Doorstep)', 'CONFIRMED'],
+    ['UPI Instant Pay (GPay / PhonePe / Paytm)', 'CREATED']
+  ])('9b. Booking paid by "%s" starts as %s', async (paymentMethod, status) => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/bookings',
+      headers: { authorization: `Bearer ${customerToken}` },
+      payload: {
+        items: [{ serviceId: activeService.id, quantity: 1 }],
+        addressId: validAddress.id,
+        scheduledStartTime: new Date(Date.now() + 86400000).toISOString(),
+        paymentMethod
+      }
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.status).toBe(status);
   });
 
   it('10. Unauthenticated customer rejected', async () => {

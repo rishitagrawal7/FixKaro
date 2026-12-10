@@ -1,46 +1,66 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="FixKaro - Reliable, on-demand home repair and maintenance services. Book verified electricians, plumbers, appliance technicians, and carpenters online.">
+  <meta name="fixkaro-admin-host" content="">
 
-  <!-- iOS meta tags & icons -->
+  <!-- OpenGraph / Social Meta Tags -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="FixKaro - On-Demand Home Services & Repairs">
+  <meta property="og:description" content="Fast, reliable, and transparent home repairs at your doorstep.">
+  <meta property="og:image" content="icons/Icon-512.png">
+
+  <!-- iOS PWA Meta Tags & Icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="fixkaro_app">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FixKaro">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>fixkaro_app</title>
+  <!-- Theme Color -->
+  <meta name="theme-color" content="#FAF8F5">
+
+  <title>FixKaro - Home Services &amp; Repairs</title>
+  <script>
+    const adminHost = document.querySelector('meta[name="fixkaro-admin-host"]').content.trim().toLowerCase();
+    if (window.location.port === "8081" ||
+        window.location.pathname.startsWith("/admin") ||
+        (adminHost !== "" && window.location.hostname.toLowerCase() === adminHost)) {
+      document.title = "FixKaro Operations Console";
+    }
+  </script>
   <link rel="manifest" href="manifest.json">
 </head>
-<body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
-  <script src="flutter_bootstrap.js" async></script>
+<body style="background-color: #FAF8F5; margin: 0; padding: 0; overflow-x: hidden;">
+  <script>
+    // Inline start-up (saves one round trip). On browsers that run the WebAssembly build, start
+    // the two big downloads now instead of after the loader has run; the loader reuses them.
+    {{flutter_js}}
+    {{flutter_build_config}}
+    (function () {
+      var builds = (_flutter.buildConfig && _flutter.buildConfig.builds) || [];
+      var hasWasm = builds.some(function (b) { return b.compileTarget === 'dart2wasm'; });
+      var wasmGc = typeof WebAssembly === 'object' &&
+        WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0]));
+      if (!hasWasm || !wasmGc) return;
+      ['main.dart.wasm', 'canvaskit/skwasm.wasm'].forEach(function (href) {
+        var link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'fetch';
+        link.crossOrigin = 'anonymous';
+        link.href = href;
+        document.head.appendChild(link);
+      });
+    })();
+    _flutter.loader.load();
+  </script>
 </body>
 </html>

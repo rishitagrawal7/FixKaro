@@ -1,0 +1,1103 @@
+{
+  "timestamp": "2026-10-17T15:39:46.239Z",
+  "totalRoutes": 60,
+  "totalControls": 61,
+  "summary": {
+    "working": 61,
+    "broken": 0,
+    "partial": 0,
+    "blocked": 0,
+    "untested": 0
+  },
+  "brokenAndPartial": [],
+  "routes": [
+    {
+      "section": "aiCopilot",
+      "title": "AI Operations Copilot",
+      "loadStatus": "OK",
+      "controlsFound": 2,
+      "controls": [
+        {
+          "label": "Search console...",
+          "type": "input",
+          "status": "WORKING",
+          "detail": "Input accepted test string",
+          "apiCalls": []
+        },
+        {
+          "label": "Operations Overview OPERATIONAL · ALL SYSTEMS ONLINE Everything under control. L",
+          "type": "button",
+          "status": "WORKING",
+          "detail": "UI interactive action verified smoothly",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Null check operator used on a null value",
+        "    at PQ.aCO (http://localhost:8081/main.dart.js:118110:25)\n    at tear_off.<anonymous> (http://localhost:8081/main.dart.js:4108:65)\n    at kH.G8 (http://localhost:8081/main.dart.js:126481:33)\n    at kH.Ul (http://localhost:8081/main.dart.js:126482:23)\n    at http://localhost:8081/main.dart.js:118136:5\n    at b9H.a (http://localhost:8081/main.dart.js:5284:63)\n    at b9H.$2 (http://localhost:8081/main.dart.js:46976:14)\n    at Object.k (http://localhost:8081/main.dart.js:5270:10)\n    at PQ.aPm (http://localhost:8081/main.dart.js:118143:10)\n    at PQ.AI (http://localhost:8081/main.dart.js:118123:19)"
+      ]
+    },
+    {
+      "section": "dashboard",
+      "title": "Analytics Dashboard",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "queue",
+      "title": "Action Queue",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "dispatchBoard",
+      "title": "Live Dispatch Board",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "operationsAutomation",
+      "title": "Ops Automation",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "approvalEngine",
+      "title": "Approval Engine",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "supportInbox",
+      "title": "Support Inbox",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "customerCrm",
+      "title": "Customer CRM",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "loyaltyCenter",
+      "title": "Loyalty & Growth",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "announcements",
+      "title": "Announcements",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "reports",
+      "title": "Data Export Center",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "health",
+      "title": "System Health",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "supplierVendor",
+      "title": "Suppliers & Vendors",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "qualityIntelligence",
+      "title": "Quality Intelligence",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "workers",
+      "title": "Workers & Partners",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "kyc",
+      "title": "KYC Approvals",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "bookings",
+      "title": "Live Bookings",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "payouts",
+      "title": "Worker Payouts",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "payments",
+      "title": "Payments & Ledger",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "customers",
+      "title": "Customers Directory",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "services",
+      "title": "Service Catalog",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "serviceAreas",
+      "title": "Service Areas",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "businessIntelligence",
+      "title": "Business Intelligence",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "workforceCapacity",
+      "title": "Workforce Capacity",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "pricingEconomics",
+      "title": "Pricing & Economics",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "dataGovernance",
+      "title": "Data Governance",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "featureFlags",
+      "title": "Feature Flags",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "slaEscalations",
+      "title": "SLA & Escalations",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "revenueLeakage",
+      "title": "Revenue Leakage",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "taskWorkflow",
+      "title": "Admin Tasks",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "integrationControl",
+      "title": "API Integrations",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "webhookEvent",
+      "title": "Webhooks & Events",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "communicationCampaign",
+      "title": "Campaigns",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "refundPolicy",
+      "title": "Refund Policies",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "documentVault",
+      "title": "Document Vault",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "opsCommand",
+      "title": "Ops Command Center",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "businessForecasting",
+      "title": "Forecasting & Planning",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "partnerAccounts",
+      "title": "B2B Partner Accounts",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "disasterRecovery",
+      "title": "Disaster Recovery",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "subscriptionManagement",
+      "title": "Subscriptions",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "workerRecruitment",
+      "title": "Worker Recruitment",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "workerTraining",
+      "title": "Worker Training",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "procurementCost",
+      "title": "Procurement & Cost",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "multiCityBranch",
+      "title": "Multi-City & Branches",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "serviceRecovery",
+      "title": "Service Recovery",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "workerIncentives",
+      "title": "Worker Incentives",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "externalPartner",
+      "title": "External Partners",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "dataImport",
+      "title": "Data Import & Migration",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "changeManagement",
+      "title": "Change Management",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "operationalCostPlanning",
+      "title": "Cost & Resource Planning",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "knowledgeSop",
+      "title": "Knowledge & SOPs",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "dataPipeline",
+      "title": "Data Pipeline Control",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "securityRisk",
+      "title": "Security & Risk",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "inventoryOps",
+      "title": "Inventory Stock",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "settings",
+      "title": "Platform Settings",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "attendance",
+      "title": "Worker Shifts",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "warranty",
+      "title": "Service Warranty",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "staff",
+      "title": "Staff & Roles",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "auditLogs",
+      "title": "Audit Logs",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    },
+    {
+      "section": "incidentResponse",
+      "title": "Incident Management",
+      "loadStatus": "OK",
+      "controlsFound": 0,
+      "controls": [
+        {
+          "label": "View renders",
+          "type": "view",
+          "status": "WORKING",
+          "detail": "Rendered view successfully. API calls: none",
+          "apiCalls": []
+        }
+      ],
+      "consoleErrors": [
+        "Another exception was thrown: Instance of 'minified:lm<erased>'"
+      ]
+    }
+  ]
+}

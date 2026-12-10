@@ -1,216 +1,176 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import crypto from 'node:crypto';
+import { PrismaClient, UserRole, BookingStatus, VerificationStatus } from '@prisma/client';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { FastifyInstance } from 'fastify';
-import { BookingStatus, VerificationStatus, UserRole } from '@prisma/client';
 import { signJwt } from '../src/utils/crypto.js';
 
-function generateTestUuid(prefix: string): string {
-  const hex = crypto.createHash('md5').update(`${prefix}-${Date.now()}-${Math.random()}`).digest('hex');
-  return `${hex.substring(0, 8)}-${hex.substring(8, 12)}-4${hex.substring(13, 16)}-8${hex.substring(17, 20)}-${hex.substring(20, 32)}`;
-}
-
-class Step14MockPrismaClient {
-  users: any[] = [];
-  customerProfiles: any[] = [];
-  workerProfiles: any[] = [];
-  addresses: any[] = [];
-  serviceCategories: any[] = [];
-  services: any[] = [];
-  serviceAreas: any[] = [];
-  bookings: any[] = [];
-  bookingItems: any[] = [];
-  auditLogs: any[] = [];
-
-  user = {
-    findUnique: async ({ where }: any) => this.users.find(u => u.id === where.id || u.phone === where.phone) || null
-  };
-
-  workerProfile = {
-    findUnique: async ({ where }: any) => this.workerProfiles.find(w => w.id === where.id || w.userId === where.userId) || null,
-    findMany: async () => this.workerProfiles
-  };
-
-  booking = {
-    findUnique: async ({ where }: any) => {
-      const b = this.bookings.find(x => x.id === where.id);
-      if (!b) return null;
-      const address = this.addresses.find(a => a.id === b.addressId) || null;
-      const bItems = this.bookingItems
-        .filter(bi => bi.bookingId === b.id)
-        .map(bi => ({ ...bi, service: this.services.find(s => s.id === bi.serviceId) }));
-      return { ...b, address, bookingItems: bItems };
-    },
-    findMany: async ({ where }: any = {}) => {
-      return this.bookings.filter(b => {
-        if (where?.status?.in && !where.status.in.includes(b.status)) return false;
-        if (where?.status && typeof where.status === 'string' && b.status !== where.status) return false;
-        return true;
-      }).map(b => {
-        const address = this.addresses.find(a => a.id === b.addressId) || null;
-        const bItems = this.bookingItems
-          .filter(bi => bi.bookingId === b.id)
-          .map(bi => ({ ...bi, service: this.services.find(s => s.id === bi.serviceId) }));
-        return { ...b, address, bookingItems: bItems };
-      });
-    },
-    update: async ({ where, data }: any) => {
-      const b = this.bookings.find(x => x.id === where.id);
-      if (b) {
-        if (data.status) b.status = data.status;
-        if (data.cancellationReason !== undefined) b.cancellationReason = data.cancellationReason;
-        b.updatedAt = new Date();
-      }
-      return b;
-    }
-  };
-
-  auditLog = {
-    findMany: async ({ where }: any = {}) => {
-      return this.auditLogs.filter(l => {
-        if (where?.entityId && l.entityId !== where.entityId) return false;
-        if (where?.action?.in && !where.action.in.includes(l.action)) return false;
-        return true;
-      });
-    },
-    findFirst: async ({ where }: any = {}) => {
-      const matches = this.auditLogs.filter(l => {
-        if (where?.entityId && l.entityId !== where.entityId) return false;
-        if (where?.action?.in && !where.action.in.includes(l.action)) return false;
-        if (where?.action && typeof where.action === 'string' && l.action !== where.action) return false;
-        return true;
-      });
-      return matches[matches.length - 1] || null;
-    },
-    create: async ({ data }: any) => {
-      const al = { id: generateTestUuid('audit'), ...data, createdAt: new Date() };
-      this.auditLogs.push(al);
-      return al;
-    }
-  };
-
-  async $transaction(fn: any) {
-    return await fn(this);
-  }
-}
+const prisma = new PrismaClient();
 
 describe('Phase 4 Batches 9 & 10: Idempotency & Job Detail Execution Data Integration Tests', () => {
   let app: FastifyInstance;
-  let mockPrisma: Step14MockPrismaClient;
   const env = getEnv();
 
+  const suffix = Date.now().toString().slice(-6);
   let workerUserId: string;
   let workerProfileId: string;
   let workerToken: string;
-
+  let worker2UserId: string;
+  let worker2ProfileId: string;
+  let worker2Token: string;
   let acceptBookingId: string;
   let cancelBookingId: string;
   let completedBookingId: string;
+  let customerProfileId: string;
+  let addressId: string;
+  let serviceId: string;
+  let categoryId: string;
 
   beforeAll(async () => {
-    mockPrisma = new Step14MockPrismaClient();
+    app = buildApp(prisma);
+    await app.ready();
 
-    workerUserId = generateTestUuid('w14_usr');
-    workerProfileId = generateTestUuid('w14_prof');
-    mockPrisma.users.push({ id: workerUserId, phone: '+919811155001', role: UserRole.WORKER });
-    mockPrisma.workerProfiles.push({
-      id: workerProfileId,
-      userId: workerUserId,
-      fullName: 'Idempotent Worker',
-      verificationStatus: VerificationStatus.VERIFIED,
-      isOnline: true,
-      selectedServices: ['appliance'],
-      ratingAvg: 4.9,
-      totalJobs: 15
+    const workerUser = await prisma.user.create({
+      data: { phone: `+91881${suffix}5`, role: UserRole.WORKER, isActive: true },
     });
+    workerUserId = workerUser.id;
+    const workerProf = await prisma.workerProfile.create({
+      data: {
+        userId: workerUserId, fullName: 'Idempotent Worker',  city: 'Noida', verificationStatus: VerificationStatus.VERIFIED,
+        isOnline: true, accountStatus: 'ACTIVE', ratingAvg: 4.9, totalJobs: 15,
+      },
+    });
+    workerProfileId = workerProf.id;
     workerToken = signJwt({ userId: workerUserId, role: UserRole.WORKER }, env.JWT_SECRET);
 
-    const catId = generateTestUuid('cat');
-    mockPrisma.serviceCategories.push({ id: catId, name: 'Appliance', slug: 'appliance', isActive: true });
-    const srvId = generateTestUuid('srv');
-    mockPrisma.services.push({ id: srvId, categoryId: catId, title: 'AC Filter Cleaning', isActive: true });
-    const addrId = generateTestUuid('addr');
-    mockPrisma.addresses.push({ id: addrId, customerId: generateTestUuid('cust'), houseFlat: 'B-404', streetArea: 'Sector 30', city: 'Noida', pincode: '201301' });
+    const worker2User = await prisma.user.create({
+      data: { phone: `+91881${suffix}9`, role: UserRole.WORKER, isActive: true },
+    });
+    worker2UserId = worker2User.id;
+    const worker2Prof = await prisma.workerProfile.create({
+      data: {
+        userId: worker2UserId, fullName: 'Idempotent Worker 2',  city: 'Noida', verificationStatus: VerificationStatus.VERIFIED,
+        isOnline: true, accountStatus: 'ACTIVE',
+        ratingAvg: 4.9, totalJobs: 15,
+      },
+    });
+    worker2ProfileId = worker2Prof.id;
+    worker2Token = signJwt({ userId: worker2UserId, role: UserRole.WORKER }, env.JWT_SECRET);
 
-    // 1. Accept Booking
-    acceptBookingId = generateTestUuid('bk_acc');
-    mockPrisma.bookings.push({
-      id: acceptBookingId,
-      bookingReference: 'FXK-AC-901',
-      customerId: generateTestUuid('cust'),
-      addressId: addrId,
-      status: BookingStatus.CONFIRMED,
-      scheduledStartTime: new Date(),
-      scheduledEndTime: new Date(Date.now() + 3600000),
-      subtotalPaise: BigInt(59900),
-      totalPaise: BigInt(59900),
-      createdAt: new Date()
+    const cat = await prisma.serviceCategory.upsert({
+      where: { slug: `appliance-s14-${suffix}` },
+      create: { name: `Appliance S14 ${suffix}`, slug: `appliance-s14-${suffix}`, isActive: true },
+      update: {},
     });
-    mockPrisma.bookingItems.push({
-      id: generateTestUuid('bi_acc'),
-      bookingId: acceptBookingId,
-      serviceId: srvId,
-      unitPricePaise: BigInt(59900),
-      quantity: 1
+    categoryId = cat.id;
+
+    const srv = await prisma.service.upsert({
+      where: { categoryId_title: { categoryId: cat.id, title: `AC Filter S14 ${suffix}` } },
+      create: { categoryId: cat.id, title: `AC Filter S14 ${suffix}`, isActive: true, basePricePaise: 59900n, durationMinutes: 60 },
+      update: {},
+    });
+    serviceId = srv.id;
+
+    const custUser = await prisma.user.create({ data: { phone: `+91881${suffix}6`, role: UserRole.CUSTOMER, isActive: true } });
+    const custProfile = await prisma.customerProfile.create({
+      data: { userId: custUser.id, fullName: 'Idempotent Customer', referralCode: `IC14${suffix}` },
+    });
+    customerProfileId = custProfile.id;
+
+    const addr = await prisma.address.create({
+      data: {
+        customerId: customerProfileId, houseFlat: 'B-404', streetArea: 'Sector 30',
+        city: 'Noida', state: 'UP', pincode: '201301', label: 'HOME', isDefault: true,
+      },
+    });
+    addressId = addr.id;
+
+    // 1. Accept Booking (CONFIRMED)
+    const acceptBk = await prisma.booking.create({
+      data: {
+        bookingReference: `FXK-AC-S14A-${suffix}`,
+        customerId: customerProfileId,
+        addressId,
+        status: BookingStatus.CONFIRMED,
+        totalPaise: 59900n,
+        subtotalPaise: 59900n,
+        discountPaise: 0n,
+        taxPaise: 0n,
+        scheduledStartTime: new Date(Date.now() + 3600000),
+        scheduledEndTime: new Date(Date.now() + 7200000),
+      },
+    });
+    acceptBookingId = acceptBk.id;
+    await prisma.bookingItem.create({
+      data: { bookingId: acceptBookingId, serviceId, unitPricePaise: 59900n, quantity: 1 },
     });
 
-    // 2. Cancel Booking
-    cancelBookingId = generateTestUuid('bk_cnl');
-    mockPrisma.bookings.push({
-      id: cancelBookingId,
-      bookingReference: 'FXK-AC-902',
-      customerId: generateTestUuid('cust'),
-      addressId: addrId,
-      status: BookingStatus.ASSIGNED,
-      scheduledStartTime: new Date(),
-      scheduledEndTime: new Date(Date.now() + 3600000),
-      subtotalPaise: BigInt(59900),
-      totalPaise: BigInt(59900),
-      createdAt: new Date()
+    // 2. Cancel Booking (ASSIGNED to worker2 so worker1 has no active job during test 1)
+    const cancelBk = await prisma.booking.create({
+      data: {
+        bookingReference: `FXK-AC-S14B-${suffix}`,
+        customerId: customerProfileId,
+        addressId,
+        status: BookingStatus.ASSIGNED,
+        workerId: worker2ProfileId,
+        totalPaise: 59900n,
+        subtotalPaise: 59900n,
+        discountPaise: 0n,
+        taxPaise: 0n,
+        scheduledStartTime: new Date(Date.now() + 3600000),
+        scheduledEndTime: new Date(Date.now() + 7200000),
+      },
     });
-    mockPrisma.auditLogs.push({
-      id: generateTestUuid('aud_cnl'),
-      actorId: workerUserId,
-      action: 'WORKER_ACCEPTED_JOB',
-      entityType: 'Booking',
-      entityId: cancelBookingId,
-      newState: { workerProfileId, workerUserId, status: BookingStatus.ASSIGNED },
-      createdAt: new Date()
+    cancelBookingId = cancelBk.id;
+    // Seed audit log for cancel booking
+    await prisma.auditLog.create({
+      data: {
+        actorId: worker2UserId,
+        action: 'WORKER_ACCEPTED_JOB',
+        entityType: 'Booking',
+        entityId: cancelBookingId,
+        newState: { workerProfileId: worker2ProfileId, workerUserId: worker2UserId, status: BookingStatus.ASSIGNED },
+      },
     });
 
     // 3. Completed Booking
-    completedBookingId = generateTestUuid('bk_cmp');
-    mockPrisma.bookings.push({
-      id: completedBookingId,
-      bookingReference: 'FXK-AC-903',
-      customerId: generateTestUuid('cust'),
-      addressId: addrId,
-      status: BookingStatus.COMPLETED,
-      scheduledStartTime: new Date(Date.now() - 86400000),
-      scheduledEndTime: new Date(Date.now() - 82800000),
-      subtotalPaise: BigInt(59900),
-      totalPaise: BigInt(59900),
-      createdAt: new Date(Date.now() - 86400000)
+    const completedBk = await prisma.booking.create({
+      data: {
+        bookingReference: `FXK-AC-S14C-${suffix}`,
+        customerId: customerProfileId,
+        addressId,
+        status: BookingStatus.COMPLETED,
+        workerId: workerProfileId,
+        totalPaise: 59900n,
+        subtotalPaise: 59900n,
+        discountPaise: 0n,
+        taxPaise: 0n,
+        scheduledStartTime: new Date(Date.now() - 86400000),
+        scheduledEndTime: new Date(Date.now() - 82800000),
+      },
     });
-    mockPrisma.auditLogs.push({
-      id: generateTestUuid('aud_cmp'),
-      actorId: workerUserId,
-      action: 'WORKER_ACCEPTED_JOB',
-      entityType: 'Booking',
-      entityId: completedBookingId,
-      newState: { workerProfileId, workerUserId, status: BookingStatus.COMPLETED },
-      createdAt: new Date()
+    completedBookingId = completedBk.id;
+    await prisma.bookingItem.create({
+      data: { bookingId: completedBookingId, serviceId, unitPricePaise: 59900n, quantity: 1 },
     });
-
-    app = buildApp(mockPrisma as any);
-    await app.ready();
   });
 
   afterAll(async () => {
-    if (app) {
-      await app.close();
-    }
+    try {
+      await prisma.auditLog.deleteMany({ where: { entityId: { in: [acceptBookingId, cancelBookingId, completedBookingId] } } }).catch(() => {});
+      await prisma.bookingItem.deleteMany({ where: { bookingId: { in: [acceptBookingId, cancelBookingId, completedBookingId] } } });
+      await prisma.booking.deleteMany({ where: { id: { in: [acceptBookingId, cancelBookingId, completedBookingId] } } });
+      await prisma.address.deleteMany({ where: { id: addressId } });
+      await prisma.customerProfile.deleteMany({ where: { id: customerProfileId } });
+      const custUser = await prisma.user.findFirst({ where: { phone: `+91881${suffix}6` } });
+      if (custUser) await prisma.user.delete({ where: { id: custUser.id } });
+      await prisma.workerProfile.deleteMany({ where: { id: { in: [workerProfileId, worker2ProfileId] } } });
+      await prisma.user.deleteMany({ where: { id: { in: [workerUserId, worker2UserId] } } });
+      await prisma.service.deleteMany({ where: { id: serviceId } }).catch(() => {});
+      await prisma.serviceCategory.deleteMany({ where: { id: categoryId } }).catch(() => {});
+    } catch (_) {}
+    await prisma.$disconnect();
+    await app.close();
   });
 
   it('1. Repeated accept request by same worker is idempotent (200 OK)', async () => {
@@ -239,7 +199,7 @@ describe('Phase 4 Batches 9 & 10: Idempotency & Job Detail Execution Data Integr
     const res1 = await app.inject({
       method: 'POST',
       url: `/api/v1/worker/jobs/${cancelBookingId}/cancel`,
-      headers: { authorization: `Bearer ${workerToken}` },
+      headers: { authorization: `Bearer ${worker2Token}` },
       payload: { reason: 'Customer requested reschedule' }
     });
     expect(res1.statusCode).toBe(200);
@@ -248,7 +208,7 @@ describe('Phase 4 Batches 9 & 10: Idempotency & Job Detail Execution Data Integr
     const res2 = await app.inject({
       method: 'POST',
       url: `/api/v1/worker/jobs/${cancelBookingId}/cancel`,
-      headers: { authorization: `Bearer ${workerToken}` },
+      headers: { authorization: `Bearer ${worker2Token}` },
       payload: { reason: 'Customer requested reschedule' }
     });
     expect(res2.statusCode).toBe(200);
@@ -275,9 +235,9 @@ describe('Phase 4 Batches 9 & 10: Idempotency & Job Detail Execution Data Integr
 
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
-    expect(body.data.bookingReference).toBe('FXK-AC-901');
+    expect(body.data.bookingReference).toBe(`FXK-AC-S14A-${suffix}`);
     expect(body.data.address.city).toBe('Noida');
     expect(body.data.items.length).toBe(1);
-    expect(body.data.items[0].title).toBe('AC Filter Cleaning');
+    expect(body.data.items[0].title).toBe(`AC Filter S14 ${suffix}`);
   });
 });

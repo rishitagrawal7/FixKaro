@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/earning-goals",
+  "resolvedUrl": "/api/v1/worker/earning-goals",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "dailyTargetPaise": 200000,
+    "dailyEarnedPaise": 145000,
+    "dailyProgressPercent": 73,
+    "remainingDailyPaise": 55000,
+    "weeklyTargetPaise": 1200000,
+    "weeklyEarnedPaise": 875000,
+    "weeklyProgressPercent": 73,
+    "remainingWeeklyPaise": 325000,
+    "projectedJobsNeeded": 2
+  }
+}

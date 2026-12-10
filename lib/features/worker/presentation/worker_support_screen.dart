@@ -1,0 +1,665 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../../core/config/support_config.dart';
+import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/theme/fixkaro_theme.dart';
+import '../../../core/widgets/fixkaro_widgets.dart';
+import '../data/worker_repository.dart';
+import '../../../core/services/localization_service.dart';
+
+class WorkerSupportScreen extends StatefulWidget {
+  const WorkerSupportScreen({super.key});
+
+  @override
+  State<WorkerSupportScreen> createState() => _WorkerSupportScreenState();
+}
+
+class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
+  final WorkerRepository _repository = WorkerRepository.instance;
+  bool _isLoading = false;
+  List<Map<String, dynamic>> _tickets = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTickets();
+  }
+
+  Future<void> _loadTickets() async {
+    setState(() => _isLoading = true);
+    try {
+      _tickets = await _repository.fetchSupportTickets();
+    } catch (_) {}
+    if (mounted) setState(() => _isLoading = false);
+  }
+
+  void _showCreateTicketSheet() {
+    String category = 'JOB_PAYMENT';
+    String priority = 'MEDIUM';
+    final subjectController = TextEditingController();
+    final descController = TextEditingController();
+    final bookingIdController = TextEditingController();
+    final List<XFile> pickedPhotos = [];
+    final List<String> uploadedPhotoUrls = [];
+    bool isUploadingPhoto = false;
+    bool isSubmittingTicket = false;
+    String? uploadError;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> pickAndUpload(ImageSource source) async {
+            if (pickedPhotos.length >= 3) return;
+            final picker = ImagePicker();
+            final XFile? file = await picker.pickImage(
+              source: source,
+              imageQuality: 75,
+              maxWidth: 1280,
+            );
+            if (file == null) return;
+
+            setSheetState(() {
+              isUploadingPhoto = true;
+              uploadError = null;
+              pickedPhotos.add(file);
+            });
+
+            try {
+              final url = await _repository.api.uploadFile('support', await file.readAsBytes());
+              setSheetState(() {
+                uploadedPhotoUrls.add(url);
+                isUploadingPhoto = false;
+              });
+            } catch (e) {
+              setSheetState(() {
+                pickedPhotos.removeLast();
+                isUploadingPhoto = false;
+                uploadError = tr('worker.support.photo_upload_failed_please');
+              });
+            }
+          }
+
+          void showSourcePicker() {
+            showModalBottomSheet<void>(
+              context: ctx,
+              builder: (_) => SafeArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.camera_alt_rounded),
+                      title: Text(tr('worker.common.take_photo')),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        pickAndUpload(ImageSource.camera);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.photo_library_rounded),
+                      title: Text(tr('worker.common.choose_from_gallery')),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        pickAndUpload(ImageSource.gallery);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('worker.support.raise_support_ticket'),
+                    style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    initialValue: category,
+                    decoration: InputDecoration(labelText: tr('worker.support.issue_category')),
+                    items: [
+                      DropdownMenuItem(value: 'JOB_PAYMENT', child: Text(tr('worker.support.payment_payouts'))),
+                      DropdownMenuItem(value: 'DISPATCH_ASSIGNMENT', child: Text(tr('worker.support.dispatch_reassignment'))),
+                      DropdownMenuItem(value: 'CUSTOMER_DISPUTE', child: Text(tr('worker.support.customer_behavior_dispute'))),
+                      DropdownMenuItem(value: 'TECHNICAL_APP', child: Text(tr('worker.support.app_issue_bug'))),
+                      DropdownMenuItem(value: 'KYC_ACCOUNT', child: Text(tr('worker.support.kyc_account_verification'))),
+                    ],
+                    onChanged: (val) => setSheetState(() => category = val ?? 'JOB_PAYMENT'),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: priority,
+                    decoration: InputDecoration(labelText: tr('worker.support.priority')),
+                    items: [
+                      DropdownMenuItem(value: 'LOW', child: Text(tr('worker.support.low'))),
+                      DropdownMenuItem(value: 'MEDIUM', child: Text(tr('worker.support.medium'))),
+                      DropdownMenuItem(value: 'HIGH', child: Text(tr('worker.support.high_urgent'))),
+                    ],
+                    onChanged: (val) => setSheetState(() => priority = val ?? 'MEDIUM'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: bookingIdController,
+                    decoration: InputDecoration(
+                      labelText: tr('worker.support.related_job_reference_optional'),
+                      hintText: tr('worker.support.e_g_tsk_1002'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: subjectController,
+                    decoration: InputDecoration(
+                      labelText: tr('worker.support.subject'),
+                      hintText: tr('worker.support.brief_summary_of_the'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: descController,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      labelText: tr('worker.support.description'),
+                      hintText: tr('worker.support.detailed_explanation_of_the'),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Attachments Section
+                  Text(
+                    tr('worker.support.attachments_optional'),
+                    style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+
+                  if (pickedPhotos.isNotEmpty) ...[
+                    SizedBox(
+                      height: 80,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: pickedPhotos.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (_, i) => Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.file(
+                                File(pickedPhotos[i].path),
+                                width: 80,
+                                height: 80,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: i < uploadedPhotoUrls.length
+                                    ? Container(
+                                        color: Colors.black26,
+                                        child: const Icon(Icons.check_circle, color: Colors.white),
+                                      )
+                                    : Container(
+                                        color: Colors.black38,
+                                        child: const Center(
+                                          child: SizedBox(
+                                            width: 24,
+                                            height: 24,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                            ),
+                            if (!isUploadingPhoto)
+                              Positioned(
+                                top: 2,
+                                right: 2,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    setSheetState(() {
+                                      if (i < uploadedPhotoUrls.length) {
+                                        uploadedPhotoUrls.removeAt(i);
+                                      }
+                                      pickedPhotos.removeAt(i);
+                                    });
+                                  },
+                                  child: Container(
+                                    decoration: const BoxDecoration(
+                                      color: Colors.black54,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    padding: const EdgeInsets.all(3),
+                                    child: const Icon(Icons.close, color: Colors.white, size: 14),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+
+                  if (uploadError != null) ...[
+                    Text(
+                      uploadError!,
+                      style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.attach_file_rounded, size: 16),
+                        label: Text(
+                          pickedPhotos.length >= 3
+                              ? tr('worker.support.max_3_photos_attached')
+                              : tr('worker.support.attach_photo_pickedphotos_3', {'pickedPhotos': pickedPhotos.length}),
+                        ),
+                        onPressed: (isUploadingPhoto || pickedPhotos.length >= 3)
+                            ? null
+                            : showSourcePicker,
+                      ),
+                      if (isUploadingPhoto) ...[
+                        const SizedBox(width: 12),
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(tr('worker.common.uploading'), style: TextStyle(fontSize: 12)),
+                      ],
+                    ],
+                  ),
+
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: (isUploadingPhoto || isSubmittingTicket)
+                          ? null
+                          : () async {
+                              final subj = subjectController.text.trim();
+                              final rawDesc = descController.text.trim();
+                              if (subj.isEmpty || rawDesc.isEmpty) return;
+
+                              setSheetState(() => isSubmittingTicket = true);
+
+                              // Append photo URLs cleanly to ticket description so operations staff has direct proof
+                              String finalDesc = rawDesc;
+                              if (uploadedPhotoUrls.isNotEmpty) {
+                                finalDesc = '$rawDesc\n\n--- Attachments ---\n${uploadedPhotoUrls.map((u) => '[Photo Attachment]: $u').join('\n')}';
+                              }
+
+                              Navigator.of(ctx).pop();
+                              await _repository.createSupportTicket(
+                                category: category,
+                                subject: subj,
+                                description: finalDesc,
+                                bookingId: bookingIdController.text.trim().isNotEmpty
+                                    ? bookingIdController.text.trim()
+                                    : null,
+                                priority: priority,
+                              );
+                              _loadTickets();
+                            },
+                      child: isSubmittingTicket
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : Text(tr('worker.support.submit_ticket')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildQuickHelpAndFaqSection(BuildContext context) {
+    final faqs = [
+      (tr('worker.support.when_will_i_receive'), tr('worker.support.payouts_are_processed_within')),
+      (tr('worker.support.how_do_i_settle'), tr('worker.support.use_the_upi_qr')),
+      (tr('worker.support.what_if_the_customer'), tr('worker.support.wait_at_the_location')),
+      (tr('worker.support.why_is_my_kyc'), tr('worker.support.check_kyc_status_under')),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FixKaroSectionCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr('worker.support.partner_helpline'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              const SizedBox(height: 4),
+              const Text(SupportConfig.supportHours, style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.call_rounded, size: 18),
+                      label: Text(tr('worker.support.call_helpline')),
+                      onPressed: SupportService.launchCall,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.chat_rounded, size: 18),
+                      label: Text(tr('worker.support.whatsapp')),
+                      onPressed: SupportService.launchWhatsapp,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(tr('worker.support.frequently_asked_questions'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        ...faqs.map((faq) => Card(
+          margin: const EdgeInsets.only(bottom: 6),
+          child: ExpansionTile(
+            title: Text(faq.$1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(faq.$2, style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                ),
+              ),
+            ],
+          ),
+        )),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(tr('worker.support.support_tickets'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            TextButton.icon(
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(tr('worker.support.new_ticket')),
+              onPressed: _showCreateTicketSheet,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('worker.support.partner_support_helpdesk')),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_comment_rounded),
+            onPressed: _showCreateTicketSheet,
+          ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
+              children: [
+                _buildQuickHelpAndFaqSection(context),
+                if (_tickets.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Column(
+                      children: [
+                        FixKaroEmptyState(
+                          title: tr('worker.support.no_support_tickets'),
+                          description: tr('worker.support.need_assistance_with_a'),
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.add_rounded),
+                          label: Text(tr('worker.support.raise_a_support_ticket')),
+                          onPressed: _showCreateTicketSheet,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ..._tickets.map((t) {
+                    final status = t['status'] ?? 'OPEN';
+                    final isClosed = status == 'RESOLVED' || status == 'CLOSED';
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => WorkerTicketDetailScreen(ticket: t),
+                            ),
+                          ).then((_) => _loadTickets());
+                        },
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: isClosed
+                                ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15)
+                                : FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            isClosed ? Icons.check_circle_outline_rounded : Icons.support_agent_rounded,
+                            color: isClosed ? FixKaroDesignSystem.successGreen : FixKaroTheme.softFawn,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text(t['subject'] ?? 'Support Ticket', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text(tr('worker.support.category_status', {'category': t['category'] ?? 'General', 'status': status})),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+    );
+  }
+}
+
+class WorkerTicketDetailScreen extends StatefulWidget {
+  const WorkerTicketDetailScreen({super.key, required this.ticket});
+
+  final Map<String, dynamic> ticket;
+
+  @override
+  State<WorkerTicketDetailScreen> createState() => _WorkerTicketDetailScreenState();
+}
+
+class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
+  final WorkerRepository _repository = WorkerRepository.instance;
+  final TextEditingController _msgController = TextEditingController();
+  bool _isLoading = false;
+  bool _isSending = false;
+  List<Map<String, dynamic>> _messages = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMessages();
+  }
+
+  @override
+  void dispose() {
+    _msgController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadMessages() async {
+    setState(() => _isLoading = true);
+    final ticketId = widget.ticket['id']?.toString() ?? '';
+    try {
+      _messages = await _repository.fetchSupportTicketMessages(ticketId);
+    } catch (_) {}
+    if (mounted) setState(() => _isLoading = false);
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _msgController.text.trim();
+    final ticketId = widget.ticket['id']?.toString() ?? '';
+    if (text.isEmpty || ticketId.isEmpty || _isSending) return;
+
+    setState(() => _isSending = true);
+    _msgController.clear();
+
+    try {
+      final success = await _repository.addSupportTicketMessage(ticketId, text);
+      if (success) {
+        await _loadMessages();
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _isSending = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = widget.ticket['status'] ?? 'OPEN';
+    final isClosed = status == 'RESOLVED' || status == 'CLOSED';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.ticket['subject'] ?? 'Ticket Discussion'),
+      ),
+      body: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            color: FixKaroDesignSystem.cardSurface,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(tr('worker.support.category_value', {'category': widget.ticket['category'] ?? 'General'}), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Chip(label: Text(status, style: const TextStyle(fontSize: 11))),
+                  ],
+                ),
+                if (widget.ticket['description'] != null) ...[
+                  const SizedBox(height: 6),
+                  Text(widget.ticket['description'].toString(), style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13)),
+                ],
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _messages.isEmpty
+                    ? Center(
+                        child: Text(
+                          tr('worker.support.no_response_messages_yet'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: FixKaroTheme.mutedText),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
+                        itemCount: _messages.length,
+                        itemBuilder: (ctx, i) {
+                          final m = _messages[i];
+                          final isStaff = m['senderRole'] == 'STAFF' || m['senderRole'] == 'ADMIN';
+                          return Align(
+                            alignment: isStaff ? Alignment.centerLeft : Alignment.centerRight,
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(12),
+                              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+                              decoration: BoxDecoration(
+                                color: isStaff ? FixKaroTheme.softFawn.withValues(alpha: 0.15) : FixKaroDesignSystem.cardSurface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isStaff ? tr('worker.support.fixkaro_support_staff') : tr('worker.support.you'),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 11,
+                                      color: isStaff ? FixKaroTheme.softFawn : FixKaroTheme.mutedText,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(m['messageText'] ?? m['content'] ?? '', style: const TextStyle(fontSize: 13)),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+          if (!isClosed)
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: const BoxDecoration(
+                color: FixKaroDesignSystem.cardSurface,
+                border: Border(top: BorderSide(color: FixKaroDesignSystem.cardBorder)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _msgController,
+                      decoration: InputDecoration(
+                        hintText: tr('worker.support.type_response_to_support'),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      ),
+                      onSubmitted: (_) => _sendMessage(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    style: IconButton.styleFrom(backgroundColor: FixKaroTheme.softFawn),
+                    icon: _isSending
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                    onPressed: _sendMessage,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

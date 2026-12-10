@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "data": {
+    "isEligible": true,
+    "bookingId": "3fe38366-a444-4b64-bd74-0c2c0da30799",
+    "completedAt": "2026-12-09T16:42:21.911Z",
+    "warrantyExpiresAt": "2027-01-08T16:42:21.911Z",
+    "daysRemaining": 30
+  }
+}

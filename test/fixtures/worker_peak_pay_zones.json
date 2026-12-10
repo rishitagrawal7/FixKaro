@@ -1,0 +1,44 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/peak-pay/zones",
+  "resolvedUrl": "/api/v1/worker/peak-pay/zones",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "currentHour": 22,
+    "activeSurgeCount": 0,
+    "rules": [
+      {
+        "id": "SURGE-EVENING-RUSH",
+        "title": "Evening Peak Demand Surge",
+        "zone": "All Central Zones",
+        "city": "Delhi NCR",
+        "startHour": 17,
+        "endHour": 22,
+        "bonusPaise": 15000,
+        "bonusRupees": 150,
+        "multiplier": 1.3,
+        "reason": "High density post-work customer appointment bookings",
+        "isActive": true,
+        "isCurrentlyActive": false,
+        "activeWindow": "17:00 - 22:00"
+      },
+      {
+        "id": "SURGE-WEEKEND-AC",
+        "title": "Weekend AC Cleaning Rush",
+        "zone": "Sector 62 & High-Rise Hub",
+        "city": "Delhi NCR",
+        "category": "Appliance Repair",
+        "startHour": 8,
+        "endHour": 14,
+        "bonusPaise": 20000,
+        "bonusRupees": 200,
+        "multiplier": 1.4,
+        "reason": "Surge weekend demand for seasonal HVAC and cooling maintenance",
+        "isActive": true,
+        "isCurrentlyActive": false,
+        "activeWindow": "08:00 - 14:00"
+      }
+    ]
+  }
+}

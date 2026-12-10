@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../services/storage_service.dart';
 import 'api_config.dart';
+import 'upload_content_type.dart';
 
 class ApiException implements Exception {
   final String code;
@@ -24,6 +25,7 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
+  static final ApiClient instance = ApiClient();
   final http.Client _httpClient;
   final FixKaroStorageService _storage;
 
@@ -39,7 +41,7 @@ class ApiClient {
     return 'req-flt-$now-$rand';
   }
 
-  Map<String, String> _buildHeaders(Map<String, String>? customHeaders) {
+    Map<String, String> _buildHeaders(Map<String, String>? customHeaders) {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'x-request-id': _generateRequestId(),
@@ -90,21 +92,40 @@ class ApiClient {
         ));
   }
 
-  Future<dynamic> delete(String url, {Map<String, String>? headers}) async {
+  Future<dynamic> delete(String url, {Map<String, String>? headers, Object? body}) async {
+    final encodedBody = body != null ? jsonEncode(body) : null;
     return _sendWithRetry(() => _httpClient.delete(
           Uri.parse(url),
           headers: _buildHeaders(headers),
+          body: encodedBody,
         ));
   }
 
-  Future<dynamic> _sendWithRetry(Future<http.Response> Function() requestFn) async {
+  /// Uploads a photo and returns its URL.
+  Future<String> uploadFile(String kind, Uint8List bytes, {String? bookingId}) async {
+    final contentType = uploadContentType(bytes);
+    final data = await _sendWithRetry(
+      () => _httpClient.post(
+        ApiConfig.upload(kind, bookingId: bookingId),
+        headers: _buildHeaders({'Content-Type': contentType}),
+        body: bytes,
+      ),
+      timeout: ApiConfig.uploadTimeout,
+    );
+    return (data as Map<String, dynamic>)['url'] as String;
+  }
+
+  Future<dynamic> _sendWithRetry(
+    Future<http.Response> Function() requestFn, {
+    Duration timeout = ApiConfig.requestTimeout,
+  }) async {
     try {
-      final response = await requestFn().timeout(ApiConfig.requestTimeout);
+      final response = await requestFn().timeout(timeout);
       if (response.statusCode == 401) {
         // Attempt automatic refresh if refresh token available
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
-          final retryResponse = await requestFn().timeout(ApiConfig.requestTimeout);
+          final retryResponse = await requestFn().timeout(timeout);
           return _handleResponse(retryResponse);
         }
       }
@@ -143,42 +164,54 @@ class ApiClient {
     }
   }
 
-  Future<bool> _attemptRefreshToken() async {
+  /// Counts sessions the server has ended, so that screens can ask for a fresh login.
+  static final ValueNotifier<int> sessionExpired = ValueNotifier<int>(0);
+
+  static Future<bool>? _refreshing;
+
+  /// Every request that finds the token expired shares one refresh: the server treats a second
+  /// use of the same refresh token as theft and ends the session.
+  Future<bool> _attemptRefreshToken() => _refreshing ??= _refreshToken().whenComplete(() => _refreshing = null);
+
+  Future<bool> _refreshToken() async {
     final refreshToken = _storage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) {
       await _storage.clearAuthSession();
       return false;
     }
 
+    final http.Response response;
     try {
-      final response = await _httpClient
+      response = await _httpClient
           .post(
             Uri.parse(ApiConfig.refreshToken),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({'refreshToken': refreshToken}),
           )
           .timeout(ApiConfig.requestTimeout);
-
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-        if (decoded['success'] == true && decoded['data'] != null) {
-          final data = decoded['data'] as Map<String, dynamic>;
-          final newAccess = data['accessToken'] as String?;
-          final newRefresh = data['refreshToken'] as String?;
-          if (newAccess != null && newRefresh != null) {
-            await _storage.saveAuthTokens(
-              accessToken: newAccess,
-              refreshToken: newRefresh,
-            );
-            return true;
-          }
-        }
-      }
     } catch (e) {
+      // Offline is not logged out: the next request tries again
       debugPrint('ApiClient: Refresh token failed: $e');
+      return false;
     }
 
-    await _storage.clearAuthSession();
+    if (response.statusCode == 200) {
+      try {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = decoded['data'] as Map<String, dynamic>;
+        await _storage.saveAuthTokens(
+          accessToken: data['accessToken'] as String,
+          refreshToken: data['refreshToken'] as String,
+        );
+        return true;
+      } catch (e) {
+        debugPrint('ApiClient: Refresh token response was not understood: $e');
+      }
+    }
+    if (response.statusCode < 500 && response.statusCode != 429) {
+      await _storage.clearAuthSession();
+      sessionExpired.value++;
+    }
     return false;
   }
 
@@ -209,8 +242,18 @@ class ApiClient {
     // Process Error Payload
     final errorObj = body['error'] as Map<String, dynamic>?;
     final code = errorObj?['code'] as String? ?? 'HTTP_${response.statusCode}';
-    final message = errorObj?['message'] as String? ?? 'Request failed with status code ${response.statusCode}';
+    String message = errorObj?['message'] as String? ?? 'Request failed with status code ${response.statusCode}';
     final requestId = errorObj?['requestId'] as String? ?? response.headers['x-request-id'];
+
+    if (response.statusCode >= 500) {
+      if (message.contains('PrismaClient') ||
+          message.contains('syntax error') ||
+          message.contains('ECONNREFUSED') ||
+          message.contains('Stack trace') ||
+          message.toLowerCase().contains('fatal error')) {
+        message = 'An unexpected server error occurred. Please try again shortly.';
+      }
+    }
 
     throw ApiException(
       code: code,

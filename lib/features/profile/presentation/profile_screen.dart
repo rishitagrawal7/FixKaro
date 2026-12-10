@@ -2,15 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/network/auth_repository.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../booking/data/booking_repository.dart';
+import '../../booking/domain/booking_model.dart';
 import '../../booking/presentation/address_form_sheet.dart';
+import 'package:fixkaro_app/features/booking/presentation/payment_history_screen.dart';
+import '../data/notification_repository.dart';
 import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
+import 'customer_auth_gate.dart';
+import '../../../core/config/support_config.dart';
 import 'customer_support_screen.dart';
+import 'legal_pages.dart';
 import 'notifications_screen.dart';
 import 'referral_screen.dart';
+import 'refund_policy_screen.dart';
+import 'rewards_wallet_screen.dart';
+import '../../booking/presentation/select_address_screen.dart';
+import '../../booking/presentation/service_details_screen.dart';
+import '../../home/data/home_repository.dart';
+import '../../home/data/saved_services_repository.dart';
+import '../../../core/services/localization_service.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -77,25 +91,20 @@ class ProfileScreen extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
         child: FixKaroEmptyState(
-          title: 'You are Logged Out',
-          description:
-              'Log in to view your profile, manage addresses, check bookings, and update preferences.',
+          title: tr('profile.you_are_logged_out'),
+          description: tr('profile.logged_out_desc'),
           action: ElevatedButton.icon(
             onPressed: () {
-              repository.login();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Logged back in as Rishi Kumar.'),
-                ),
-              );
+              ensureCustomerAuthenticated(context);
             },
             icon: const Icon(Icons.login_rounded),
-            label: const Text('Log In / Demo Login'),
+            label: Text(tr('profile.log_in')),
           ),
         ),
       ),
     );
   }
+
 
   Widget _buildProfileHeader(
     BuildContext context,
@@ -106,37 +115,41 @@ class ProfileScreen extends StatelessWidget {
       padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
       child: Row(
         children: [
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 36,
-                backgroundColor: FixKaroDesignSystem.heroSurface,
-                child: Text(
-                  profile.initials,
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    color: FixKaroTheme.carbonBlack,
+          InkWell(
+            onTap: () => _showEditProfileSheet(context, profile, repository),
+            borderRadius: BorderRadius.circular(36),
+            child: Stack(
+              children: [
+                CircleAvatar(
+                  radius: 36,
+                  backgroundColor: FixKaroDesignSystem.heroSurface,
+                  child: Text(
+                    profile.initials,
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      color: FixKaroTheme.carbonBlack,
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: FixKaroTheme.softFawn,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.edit_rounded,
-                    size: 14,
-                    color: FixKaroTheme.carbonBlack,
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: FixKaroTheme.softFawn,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.edit_rounded,
+                      size: 14,
+                      color: FixKaroTheme.carbonBlack,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(width: FixKaroDesignSystem.spacingMd),
           Expanded(
@@ -186,7 +199,7 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(width: 8),
           OutlinedButton(
             onPressed: () => _showEditProfileSheet(context, profile, repository),
-            child: const Text('Edit'),
+            child: Text(tr('profile.edit')),
           ),
         ],
       ),
@@ -199,44 +212,68 @@ class ProfileScreen extends StatelessWidget {
     ProfileRepository repository,
   ) {
     return _ProfileGroup(
-      title: 'Account',
+      title: tr('profile.account'),
       children: [
         _ProfileTile(
           icon: Icons.person_outline_rounded,
-          title: 'Personal Information',
-          subtitle: 'View your profile details & account ID',
+          title: tr('profile.personal_information'),
+          subtitle: tr('profile.view_your_profile_details_account'),
           onTap: () => _showPersonalInfoModal(context, profile),
         ),
         _ProfileTile(
           icon: Icons.location_on_outlined,
-          title: 'Saved Addresses',
-          subtitle: '${BookingRepository.instance.getAddresses().length} saved addresses',
+          title: tr('profile.saved_addresses'),
+          subtitle: tr('profile.saved_addresses_2', {'getAddresses': BookingRepository.instance.getAddresses().length}),
           onTap: () => _showSavedAddressesModal(context),
         ),
         _ProfileTile(
           icon: Icons.receipt_long_rounded,
-          title: 'My Bookings',
-          subtitle: 'View active and past bookings',
+          title: tr('profile.my_bookings'),
+          subtitle: tr('profile.view_active_and_past_bookings'),
           onTap: () {
             if (onNavigateToTab != null) {
               onNavigateToTab!(1);
             }
           },
         ),
+        ValueListenableBuilder<Set<String>>(
+          valueListenable: SavedServicesRepository.instance.savedServiceIdsNotifier,
+          builder: (context, savedIds, _) {
+            final count = savedIds.length;
+            return _ProfileTile(
+              icon: count > 0 ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              title: tr('profile.saved_services'),
+              subtitle: count == 0
+                  ? tr('profile.no_saved')
+                  : (count == 1 ? tr('profile.saved_one') : tr('profile.saved_many', {'count': count})),
+              onTap: () => _showSavedServicesModal(context),
+            );
+          },
+        ),
         _ProfileTile(
-          icon: Icons.favorite_border_rounded,
-          title: 'Saved Services',
-          subtitle: 'Quick access to bookmarked services',
+          icon: Icons.account_balance_wallet_outlined,
+          title: tr('profile.rewards_wallet'),
+          subtitle: tr('profile.referral_rewards_credits_refunds'),
           onTap: () {
-            if (onNavigateToTab != null) {
-              onNavigateToTab!(2);
-            }
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const RewardsWalletScreen()),
+            );
+          },
+        ),
+        _ProfileTile(
+          icon: Icons.history_rounded,
+          title: tr('profile.payment_history'),
+          subtitle: tr('profile.past_payments_refunds_transactions'),
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PaymentHistoryScreen()),
+            );
           },
         ),
         _ProfileTile(
           icon: Icons.card_giftcard_rounded,
-          title: 'Refer & Earn',
-          subtitle: 'Invite friends and earn rewards',
+          title: tr('profile.refer_earn'),
+          subtitle: tr('profile.invite_friends_and_earn_rewards'),
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const ReferralScreen()),
@@ -253,30 +290,38 @@ class ProfileScreen extends StatelessWidget {
     ProfileRepository repository,
   ) {
     return _ProfileGroup(
-      title: 'Preferences',
+      title: tr('profile.preferences'),
       children: [
-        _ProfileTile(
-          icon: Icons.notifications_none_rounded,
-          title: 'Notifications',
-          subtitle: profile.notificationsEnabled
-              ? 'Push notifications enabled'
-              : 'Push notifications disabled',
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+        ValueListenableBuilder<List<FixKaroNotification>>(
+          valueListenable: NotificationRepository.instance.notificationsNotifier,
+          builder: (context, notifs, _) {
+            final unreadCount = notifs.where((n) => !n.isRead).length;
+            return _ProfileTile(
+              icon: Icons.notifications_none_rounded,
+              title: unreadCount > 0
+                  ? tr('profile.notifications_new', {'count': unreadCount})
+                  : tr('notifications'),
+              subtitle: profile.notificationsEnabled
+                  ? tr('profile.push_on')
+                  : tr('profile.push_off'),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                );
+              },
             );
           },
         ),
         _ProfileTile(
           icon: Icons.language_rounded,
-          title: 'Language',
+          title: tr('profile.language'),
           subtitle: profile.preferredLanguage,
           onTap: () => _showLanguageModal(context, profile, repository),
         ),
         _ProfileTile(
           icon: Icons.my_location_rounded,
-          title: 'Location Preferences',
-          subtitle: 'Default city: ${profile.preferredLocation}',
+          title: tr('profile.location_preferences'),
+          subtitle: tr('profile.default_city', {'preferredLocation': profile.preferredLocation}),
           onTap: () => _showLocationPrefModal(context, profile, repository),
         ),
       ],
@@ -285,12 +330,12 @@ class ProfileScreen extends StatelessWidget {
 
   Widget _buildSupportSection(BuildContext context) {
     return _ProfileGroup(
-      title: 'Support',
+      title: tr('profile.support'),
       children: [
         _ProfileTile(
           icon: Icons.help_outline_rounded,
-          title: 'Help & Support',
-          subtitle: 'Guides and assistance for service issues',
+          title: tr('profile.help_support'),
+          subtitle: tr('profile.guides_and_assistance_for_service'),
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const CustomerSupportScreen()),
@@ -299,14 +344,14 @@ class ProfileScreen extends StatelessWidget {
         ),
         _ProfileTile(
           icon: Icons.question_answer_outlined,
-          title: 'FAQs',
-          subtitle: 'Frequently asked questions',
+          title: tr('profile.faqs'),
+          subtitle: tr('profile.frequently_asked_questions'),
           onTap: () => _showFaqsModal(context),
         ),
         _ProfileTile(
           icon: Icons.support_agent_rounded,
-          title: 'Contact Us',
-          subtitle: 'Support hours, phone, & email',
+          title: tr('profile.contact_us'),
+          subtitle: tr('profile.support_hours_phone_email'),
           onTap: () => _showContactUsModal(context),
         ),
       ],
@@ -315,19 +360,27 @@ class ProfileScreen extends StatelessWidget {
 
   Widget _buildLegalSection(BuildContext context) {
     return _ProfileGroup(
-      title: 'Legal',
+      title: tr('profile.legal'),
       children: [
         _ProfileTile(
           icon: Icons.gavel_rounded,
-          title: 'Terms & Conditions',
-          subtitle: 'Service rules & customer agreement',
-          onTap: () => _showTermsModal(context),
+          title: tr('profile.terms_conditions'),
+          subtitle: tr('profile.service_rules_customer_agreement'),
+          onTap: () => showTerms(context),
         ),
         _ProfileTile(
           icon: Icons.privacy_tip_outlined,
-          title: 'Privacy Policy',
-          subtitle: 'Data usage & protection principles',
-          onTap: () => _showPrivacyModal(context),
+          title: tr('profile.privacy_policy'),
+          subtitle: tr('profile.data_usage_protection_principles'),
+          onTap: () => showPrivacyPolicy(context),
+        ),
+        _ProfileTile(
+          icon: Icons.policy_outlined,
+          title: tr('profile.cancellation_refund_policy'),
+          subtitle: tr('profile.tiers_99_dispatch_fee_refund'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const RefundPolicyScreen()),
+          ),
         ),
       ],
     );
@@ -339,23 +392,46 @@ class ProfileScreen extends StatelessWidget {
   ) {
     return FixKaroSectionCard(
       padding: EdgeInsets.zero,
-      child: ListTile(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-        ),
-        leading: const Icon(
-          Icons.logout_rounded,
-          color: FixKaroDesignSystem.errorRose,
-        ),
-        title: const Text(
-          'Logout',
-          style: TextStyle(
-            color: FixKaroDesignSystem.errorRose,
-            fontWeight: FontWeight.w600,
+      child: Column(
+        children: [
+          ListTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+            ),
+            leading: const Icon(
+              Icons.logout_rounded,
+              color: FixKaroDesignSystem.errorRose,
+            ),
+            title: Text(
+              tr('profile.logout'),
+              style: TextStyle(
+                color: FixKaroDesignSystem.errorRose,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(tr('profile.sign_out_of_your_fixkaro')),
+            onTap: () => _confirmLogout(context, repository),
           ),
-        ),
-        subtitle: const Text('Sign out of your FixKaro account'),
-        onTap: () => _confirmLogout(context, repository),
+          const Divider(height: 1),
+          ListTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+            ),
+            leading: const Icon(
+              Icons.delete_outline_rounded,
+              color: FixKaroDesignSystem.errorRose,
+            ),
+            title: Text(
+              tr('profile.delete_account'),
+              style: TextStyle(
+                color: FixKaroDesignSystem.errorRose,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(tr('profile.permanently_delete_account_and_personal')),
+            onTap: () => _confirmDeleteAccount(context, repository),
+          ),
+        ],
       ),
     );
   }
@@ -384,6 +460,7 @@ class ProfileScreen extends StatelessWidget {
     final emailController = TextEditingController(text: profile.email);
     final initialDigits = extractLocalIndianPhoneDigits(profile.phone);
     final phoneController = TextEditingController(text: initialDigits);
+    bool isSaving = false;
 
     showModalBottomSheet(
       context: context,
@@ -392,98 +469,143 @@ class ProfileScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: FixKaroDesignSystem.spacingLg,
-            right: FixKaroDesignSystem.spacingLg,
-            top: FixKaroDesignSystem.spacingLg,
-            bottom: MediaQuery.of(context).viewInsets.bottom +
-                FixKaroDesignSystem.spacingXl,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Edit Profile', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'Update your personal information below.',
-                style: Theme.of(context).textTheme.bodyMedium,
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: FixKaroDesignSystem.spacingLg,
+                right: FixKaroDesignSystem.spacingLg,
+                top: FixKaroDesignSystem.spacingLg,
+                bottom: MediaQuery.of(context).viewInsets.bottom +
+                    FixKaroDesignSystem.spacingXl,
               ),
-              const SizedBox(height: FixKaroDesignSystem.spacingMd),
-              FixKaroInputField(
-                label: 'Full Name',
-                hintText: 'Enter your full name',
-                prefixIcon: Icons.person_outline,
-                controller: nameController,
-              ),
-              const SizedBox(height: FixKaroDesignSystem.spacingSm),
-              FixKaroInputField(
-                label: 'Email Address',
-                hintText: 'Enter your email',
-                prefixIcon: Icons.email_outlined,
-                controller: emailController,
-              ),
-              const SizedBox(height: FixKaroDesignSystem.spacingSm),
-              FixKaroInputField(
-                label: 'Mobile Number',
-                hintText: '98765 43210',
-                prefixIcon: Icons.phone_outlined,
-                prefixText: '+91 ',
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                inputFormatters: const [
-                  IndianPhoneInputFormatter(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('profile.edit_profile'), style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text(
+                    tr('profile.update_your_personal_information_below'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
+                  FixKaroInputField(
+                    label: tr('profile.full_name'),
+                    hintText: tr('profile.enter_your_full_name'),
+                    prefixIcon: Icons.person_outline,
+                    controller: nameController,
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingSm),
+                  FixKaroInputField(
+                    label: tr('profile.email_address'),
+                    hintText: tr('profile.enter_your_email'),
+                    prefixIcon: Icons.email_outlined,
+                    controller: emailController,
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingSm),
+                  FixKaroInputField(
+                    label: tr('profile.mobile_number'),
+                    hintText: '98765 43210',
+                    prefixIcon: Icons.phone_outlined,
+                    prefixText: '+91 ',
+                    controller: phoneController,
+                    keyboardType: TextInputType.phone,
+                    maxLength: 10,
+                    enabled: false,
+                    readOnly: true,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tr('profile.mobile_number_is_verified_and'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: FixKaroTheme.mutedText,
+                        ),
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              final newName = nameController.text.trim();
+                              final newEmail = emailController.text.trim();
+
+                              if (newName.isEmpty || newName.length < 2) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text(tr('profile.name_must_be_at_least'))),
+                                );
+                                return;
+                              }
+
+                              if (newEmail.isNotEmpty) {
+                                final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                                if (!emailRegex.hasMatch(newEmail)) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                        content: Text(tr('profile.please_enter_a_valid_email'))),
+                                  );
+                                  return;
+                                }
+                              }
+
+                              setSheetState(() => isSaving = true);
+
+                              try {
+                                final success = await repository.updateProfile(
+                                  name: newName,
+                                  email: newEmail.isNotEmpty ? newEmail : null,
+                                  phone: profile.phone,
+                                );
+                                if (context.mounted) {
+                                  // Local state is already updated optimistically by updateProfile.
+                                  // Always close the sheet; show warning only if backend sync failed.
+                                  Navigator.of(context).pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    success
+                                        ? SnackBar(
+                                            content: Text(tr('profile.profile_updated_successfully')))
+                                        : SnackBar(
+                                            content: Text(
+                                                tr('profile.profile_saved_locally_could_not')),
+                                            duration: Duration(seconds: 4),
+                                          ),
+                                  );
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(tr('profile.profile_saved_locally_could_not_2')),
+                                      duration: Duration(seconds: 4),
+                                    ),
+                                  );
+                                }
+                              } finally {
+                                if (sheetContext.mounted) {
+                                  setSheetState(() => isSaving = false);
+                                }
+                              }
+                            },
+                      child: isSaving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(tr('profile.save_changes')),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: FixKaroDesignSystem.spacingLg),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    final newName = nameController.text.trim();
-                    final newEmail = emailController.text.trim();
-                    final rawPhoneDigits =
-                        phoneController.text.replaceAll(RegExp(r'\D'), '');
-
-                    if (newName.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('Name cannot be empty.')),
-                      );
-                      return;
-                    }
-
-                    if (rawPhoneDigits.length != 10) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Please enter a valid 10-digit Indian mobile number.',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
-                    final formattedPhone =
-                        '+91 ${rawPhoneDigits.substring(0, 5)} ${rawPhoneDigits.substring(5)}';
-
-                    repository.updateProfile(
-                      name: newName,
-                      email: newEmail.isNotEmpty ? newEmail : null,
-                      phone: formattedPhone,
-                    );
-                    Navigator.of(context).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Profile updated successfully.')),
-                    );
-                  },
-                  child: const Text('Save Changes'),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -507,17 +629,17 @@ class ProfileScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Personal Information',
+                  tr('profile.personal_information'),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
-                _InfoRow(label: 'Account ID', value: profile.id),
-                _InfoRow(label: 'Full Name', value: profile.name),
-                _InfoRow(label: 'Email Address', value: profile.email),
-                _InfoRow(label: 'Mobile Number', value: profile.phone),
-                _InfoRow(label: 'Member Since', value: memberDateStr),
+                _InfoRow(label: tr('profile.account_id'), value: profile.id),
+                _InfoRow(label: tr('profile.full_name'), value: profile.name),
+                _InfoRow(label: tr('profile.email_address'), value: profile.email),
+                _InfoRow(label: tr('profile.mobile_number'), value: profile.phone),
+                _InfoRow(label: tr('profile.member_since'), value: memberDateStr),
                 _InfoRow(
-                  label: 'Default City',
+                  label: tr('profile.default_city_2'),
                   value: profile.preferredLocation,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
@@ -525,7 +647,7 @@ class ProfileScreen extends StatelessWidget {
                   width: double.infinity,
                   child: OutlinedButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Close'),
+                    child: Text(tr('profile.close')),
                   ),
                 ),
               ],
@@ -536,7 +658,189 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  void _showSavedServicesModal(BuildContext context) {
+    final services = const HomeRepository().getPopularServices();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+            child: ValueListenableBuilder<Set<String>>(
+              valueListenable:
+                  SavedServicesRepository.instance.savedServiceIdsNotifier,
+              builder: (context, savedIds, _) {
+                final savedServices = SavedServicesRepository.instance
+                    .getSavedServices(services);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('profile.saved_services_2', {'savedServices': savedServices.length}),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 12),
+                    if (savedServices.isEmpty)
+                      FixKaroEmptyState(
+                        title: tr('profile.no_saved_services'),
+                        description: tr('profile.saved_hint'),
+                        action: ElevatedButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            if (onNavigateToTab != null) {
+                              onNavigateToTab!(0);
+                            }
+                          },
+                          child: Text(tr('profile.browse_services')),
+                        ),
+                      )
+                    else
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: savedServices.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final service = savedServices[index];
+                            return FixKaroSectionCard(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: FixKaroDesignSystem.heroSurface,
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        child: const Icon(
+                                          Icons.build_circle_outlined,
+                                          color: FixKaroTheme.softFawn,
+                                          size: 24,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              service.name,
+                                              style: Theme.of(context).textTheme.titleMedium,
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.star_rounded,
+                                                  size: 16,
+                                                  color: FixKaroDesignSystem.warningAmber,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  '${service.rating}',
+                                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                const Text('•', style: TextStyle(color: Colors.grey)),
+                                                const SizedBox(width: 8),
+                                                Icon(
+                                                  Icons.schedule_rounded,
+                                                  size: 14,
+                                                  color: Colors.grey[600],
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  service.duration,
+                                                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              service.price,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                color: FixKaroTheme.carbonBlack,
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.favorite_rounded,
+                                          color: FixKaroDesignSystem.errorRose,
+                                        ),
+                                        tooltip: tr('profile.remove_from_saved'),
+                                        onPressed: () {
+                                          SavedServicesRepository.instance.toggleSave(service);
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: () {
+                                            Navigator.of(context).pop();
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) => ServiceDetailsScreen(service: service),
+                                              ),
+                                            );
+                                          },
+                                          child: Text(tr('profile.view_details')),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: ElevatedButton(
+                                          onPressed: () {
+                                            Navigator.of(context).pop();
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) => SelectAddressScreen(service: service),
+                                              ),
+                                            );
+                                          },
+                                          child: Text(tr('profile.book_now')),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showSavedAddressesModal(BuildContext context) {
+    if (BookingRepository.instance.getAddresses().isEmpty) {
+      BookingRepository.instance.fetchAddressesFromBackend();
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -546,7 +850,9 @@ class ProfileScreen extends StatelessWidget {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final addresses = BookingRepository.instance.getAddresses();
+            return ValueListenableBuilder<List<UserAddress>>(
+              valueListenable: BookingRepository.instance.addressesNotifier,
+              builder: (context, addresses, _) {
 
             return SafeArea(
               child: Padding(
@@ -558,13 +864,13 @@ class ProfileScreen extends StatelessWidget {
                     Row(
                       children: [
                         Text(
-                          'Saved Addresses',
+                          tr('profile.saved_addresses'),
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const Spacer(),
                         IconButton(
                           icon: const Icon(Icons.add_location_alt_rounded),
-                          tooltip: 'Add New Address',
+                          tooltip: tr('profile.add_new_address'),
                           onPressed: () async {
                             final res = await AddressFormSheet.show(context);
                             if (res != null) {
@@ -576,9 +882,20 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     if (addresses.isEmpty)
-                      const FixKaroEmptyState(
-                        title: 'No addresses saved',
-                        description: 'Add your home or office address for fast checkout.',
+                      FixKaroEmptyState(
+                        title: tr('profile.no_addresses_saved'),
+                        description: tr('profile.address_hint'),
+                        action: ElevatedButton.icon(
+                          onPressed: () async {
+                            final res = await AddressFormSheet.show(context);
+                            if (res != null) {
+                              setModalState(() {});
+                            }
+                          },
+                          icon: const Icon(Icons.add_location_alt_rounded,
+                              size: 16),
+                          label: Text(tr('profile.add_address')),
+                        ),
                       )
                     else
                       Flexible(
@@ -615,8 +932,8 @@ class ProfileScreen extends StatelessWidget {
                                             ),
                                             if (addr.isDefault) ...[
                                               const SizedBox(width: 8),
-                                              const FixKaroStatusBadge(
-                                                label: 'Default',
+                                              FixKaroStatusBadge(
+                                                label: tr('profile.default'),
                                                 color: FixKaroDesignSystem.successGreen,
                                               ),
                                             ],
@@ -632,9 +949,9 @@ class ProfileScreen extends StatelessWidget {
                                       ],
                                     ),
                                   ),
-                                  IconButton(
+                                   IconButton(
                                     icon: const Icon(Icons.edit_outlined, size: 18),
-                                    tooltip: 'Edit Address',
+                                    tooltip: tr('profile.edit_address'),
                                     onPressed: () async {
                                       final res = await AddressFormSheet.show(
                                         context,
@@ -645,13 +962,72 @@ class ProfileScreen extends StatelessWidget {
                                       }
                                     },
                                   ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline_rounded, size: 18, color: FixKaroDesignSystem.errorRose),
-                                    tooltip: 'Delete Address',
-                                    onPressed: () {
-                                      BookingRepository.instance.deleteAddress(addr.id);
-                                      setModalState(() {});
+                                  PopupMenuButton<String>(
+                                    icon: const Icon(Icons.more_vert_rounded, size: 18),
+                                    tooltip: tr('profile.more_options'),
+                                    onSelected: (action) async {
+                                      if (action == 'default' && !addr.isDefault) {
+                                        await BookingRepository.instance
+                                            .setDefaultAddressOnBackend(addr.id);
+                                        setModalState(() {});
+                                      } else if (action == 'delete') {
+                                        final confirm = await showDialog<bool>(
+                                          context: context,
+                                          builder: (_) => AlertDialog(
+                                            title: Text(tr('profile.delete_address')),
+                                            content: Text(
+                                                tr('profile.remove_this_cannot_be_undone', {'title': addr.title})),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(context, false),
+                                                child: Text(tr('profile.cancel')),
+                                              ),
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(context, true),
+                                                child: Text(tr('profile.delete'),
+                                                    style: TextStyle(
+                                                        color: Colors.red)),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                        if (confirm == true) {
+                                          await BookingRepository.instance
+                                              .deleteAddressOnBackend(addr.id);
+                                          setModalState(() {});
+                                        }
+                                      }
                                     },
+                                    itemBuilder: (_) => [
+                                      if (!addr.isDefault)
+                                        PopupMenuItem(
+                                          value: 'default',
+                                          child: Row(
+                                            children: [
+                                              Icon(Icons.check_circle_outline,
+                                                  size: 18,
+                                                  color: Colors.green),
+                                              SizedBox(width: 8),
+                                              Text(tr('profile.set_as_default')),
+                                            ],
+                                          ),
+                                        ),
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: Row(
+                                          children: [
+                                            Icon(Icons.delete_outline_rounded,
+                                                size: 18, color: Colors.red),
+                                            SizedBox(width: 8),
+                                            Text(tr('profile.delete'),
+                                                style:
+                                                    TextStyle(color: Colors.red)),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -670,12 +1046,14 @@ class ProfileScreen extends StatelessWidget {
                           }
                         },
                         icon: const Icon(Icons.add_rounded),
-                        label: const Text('Add New Address'),
+                        label: Text(tr('profile.add_new_address')),
                       ),
                     ),
                   ],
                 ),
               ),
+            );
+              },
             );
           },
         );
@@ -689,18 +1067,7 @@ class ProfileScreen extends StatelessWidget {
     UserProfile profile,
     ProfileRepository repository,
   ) {
-    final languages = [
-      'English',
-      'Hindi (हिंदी)',
-      'Tamil (தமிழ்)',
-      'Telugu (తెలుగు)',
-      'Marathi (मराठी)',
-      'Bengali (বাংলা)',
-      'Gujarati (ગુજરાતી)',
-      'Kannada (ಕನ್ನಡ)',
-      'Malayalam (മലയാളം)',
-      'Punjabi (ਪੰਜਾਬੀ)'
-    ];
+    final languages = FixKaroLocalization.supportedLanguages;
 
     showModalBottomSheet(
       context: context,
@@ -741,12 +1108,12 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Select Language',
+                        tr('profile.select_language'),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'App interface will update to the selected language.',
+                        tr('profile.app_interface_will_update_to'),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
@@ -771,13 +1138,12 @@ class ProfileScreen extends StatelessWidget {
                                 )
                               : null,
                           onTap: () {
-                            repository.updatePreferences(
-                                preferredLanguage: lang);
+                            FixKaroLocalization.instance.setLanguage(lang);
                             Navigator.of(context).pop();
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                   content:
-                                      Text('Language changed to $lang.')),
+                                      Text(tr('profile.language_changed_to', {'lang': lang}))),
                             );
                           },
                         );
@@ -792,7 +1158,7 @@ class ProfileScreen extends StatelessWidget {
                       width: double.infinity,
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('Cancel'),
+                        child: Text(tr('profile.cancel')),
                       ),
                     ),
                   ),
@@ -810,7 +1176,7 @@ class ProfileScreen extends StatelessWidget {
     UserProfile profile,
     ProfileRepository repository,
   ) {
-    final cities = ['Delhi', 'Mumbai', 'Bengaluru', 'Hyderabad', 'Pune', 'Chennai'];
+    const cities = ['Gwalior'];
 
     showModalBottomSheet(
       context: context,
@@ -826,12 +1192,12 @@ class ProfileScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Location Preference',
+                  tr('profile.location_preference'),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Choose your preferred primary city for service recommendations.',
+                  tr('profile.choose_your_preferred_primary_city'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
@@ -853,7 +1219,7 @@ class ProfileScreen extends StatelessWidget {
                         Navigator.of(context).pop();
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Default city updated to $city.'),
+                            content: Text(tr('profile.default_city_updated_to', {'city': city})),
                           ),
                         );
                       },
@@ -873,20 +1239,20 @@ class ProfileScreen extends StatelessWidget {
   void _showFaqsModal(BuildContext context) {
     final faqs = [
       {
-        'q': 'How do I book a home service on FixKaro?',
-        'a': 'Select a service from the Home tab, review details, pick your address and date/time slot, and tap Confirm Booking.'
+        'q': tr('profile.faq1_q'),
+        'a': tr('profile.faq1_a')
       },
       {
-        'q': 'What if I need to reschedule my booking?',
-        'a': 'You can reschedule any active booking from the My Bookings tab up to 2 hours before your chosen slot.'
+        'q': tr('profile.faq2_q'),
+        'a': tr('profile.faq2_a')
       },
       {
-        'q': 'Are FixKaro service professionals background checked?',
-        'a': 'Yes! All technicians undergo identity verification, skills assessment, and police background verification.'
+        'q': tr('profile.faq3_q'),
+        'a': tr('profile.faq3_a')
       },
       {
-        'q': 'What is the 30-day FixKaro Guarantee?',
-        'a': 'If the issue recurs within 30 days of service, our technician will re-examine and fix it free of charge.'
+        'q': tr('profile.faq4_q'),
+        'a': tr('profile.faq4_a')
       },
     ];
 
@@ -906,7 +1272,7 @@ class ProfileScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Frequently Asked Questions',
+                    tr('profile.frequently_asked_questions_2'),
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: FixKaroDesignSystem.spacingMd),
@@ -933,7 +1299,7 @@ class ProfileScreen extends StatelessWidget {
                     width: double.infinity,
                     child: ElevatedButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
+                      child: Text(tr('profile.close')),
                     ),
                   ),
                 ],
@@ -960,143 +1326,53 @@ class ProfileScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Contact Us',
+                  tr('profile.contact_us'),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Our support team is available 7 days a week (8:00 AM - 9:00 PM).',
+                  SupportConfig.is24x7
+                      ? tr('profile.support_24x7')
+                      : tr('profile.support_hours', {'hours': SupportConfig.supportHours}),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
-                ListTile(
-                  leading: const Icon(Icons.phone_rounded, color: FixKaroTheme.softFawn),
-                  title: const Text('Toll-Free Support Line'),
-                  subtitle: const Text('1800-349-KARO (1800-349-5276)'),
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Calling FixKaro Support...')),
-                    );
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.chat_bubble_rounded, color: FixKaroTheme.softFawn),
-                  title: const Text('WhatsApp Assistant'),
-                  subtitle: const Text('+91 98765 00000'),
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Opening WhatsApp Support...')),
-                    );
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.email_rounded, color: FixKaroTheme.softFawn),
-                  title: const Text('Email Support'),
-                  subtitle: const Text('support@fixkaro.com'),
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Opening Email Client...')),
-                    );
-                  },
-                ),
+                if (SupportConfig.supportPhone.isNotEmpty) ...[
+                  ListTile(
+                    leading: const Icon(Icons.phone_rounded, color: FixKaroTheme.softFawn),
+                    title: Text(tr('profile.call_support')),
+                    subtitle: Text(SupportConfig.supportPhoneDisplay),
+                    trailing: const Icon(Icons.call, size: 20),
+                    onTap: () => SupportService.launchCall(),
+                  ),
+                ],
+                if (SupportConfig.supportWhatsapp.isNotEmpty) ...[
+                  ListTile(
+                    leading: const Icon(Icons.chat_bubble_rounded, color: FixKaroTheme.softFawn),
+                    title: Text(tr('profile.whatsapp_support')),
+                    subtitle: Text(SupportConfig.supportWhatsappDisplay),
+                    trailing: const Icon(Icons.open_in_new, size: 20),
+                    onTap: () => SupportService.launchWhatsapp(),
+                  ),
+                ],
+                if (SupportConfig.supportEmail.isNotEmpty) ...[
+                  ListTile(
+                    leading: const Icon(Icons.email_rounded, color: FixKaroTheme.softFawn),
+                    title: Text(tr('profile.email_support')),
+                    subtitle: Text(SupportConfig.supportEmail),
+                    trailing: const Icon(Icons.mail_outline, size: 20),
+                    onTap: () => SupportService.launchEmail(subject: 'FixKaro Customer Support'),
+                  ),
+                ],
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Close'),
+                    child: Text(tr('profile.close')),
                   ),
                 ),
               ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _showTermsModal(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Terms & Conditions',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
-                  Text(
-                    '1. Service Agreement\nFixKaro acts as an aggregator connecting customers with background-verified service professionals.\n\n'
-                    '2. Pricing & Payments\nAll estimates provided are transparent base charges. Final costs may vary if additional parts or scope of work are approved by customer.\n\n'
-                    '3. Cancellation Policy\nFree cancellation is available up to 2 hours prior to scheduled slot time.\n\n'
-                    '4. FixKaro Guarantee\nOur 30-day service warranty covers rework for the specific scope of service delivered.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingLg),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('I Understand'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _showPrivacyModal(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Privacy Policy',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
-                  Text(
-                    '1. Data Collection\nWe collect personal details (name, email, phone, location) solely to fulfill home service bookings and improve user experience.\n\n'
-                    '2. Data Protection\nYour personal data is encrypted in transit and at rest. We never sell your personal contact information to third parties.\n\n'
-                    '3. Location Permissions\nLocation access is strictly used to match you with nearby service technicians and present relevant local services.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingLg),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         );
@@ -1112,12 +1388,12 @@ class ProfileScreen extends StatelessWidget {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Log Out'),
-          content: const Text('Are you sure you want to log out of FixKaro?'),
+          title: Text(tr('profile.log_out')),
+          content: Text(tr('profile.are_you_sure_you_want')),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
+              child: Text(tr('profile.cancel')),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -1127,13 +1403,99 @@ class ProfileScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.of(context).pop();
                 repository.logout();
+                // Ends the session on the server too
+                AuthRepository.instance.logout();
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Logged out successfully.')),
+                  SnackBar(content: Text(tr('profile.logged_out_successfully'))),
                 );
               },
-              child: const Text('Log Out'),
+              child: Text(tr('profile.log_out')),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  void _confirmDeleteAccount(
+    BuildContext context,
+    ProfileRepository repository,
+  ) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        bool isDeleting = false;
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: Text(tr('profile.delete_account_2')),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('profile.this_action_permanently_deletes_your'),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                        border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded, size: 18, color: FixKaroDesignSystem.errorRose),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              tr('profile.accounts_with_active_bookings_cannot'),
+                              style: TextStyle(fontSize: 12, color: FixKaroDesignSystem.errorRose),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isDeleting) ...[ 
+                      const SizedBox(height: 16),
+                      const Center(child: CircularProgressIndicator()),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isDeleting ? null : () => Navigator.of(dialogContext).pop(),
+                  child: Text(tr('profile.keep_account')),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: FixKaroDesignSystem.errorRose,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: isDeleting
+                      ? null
+                      : () async {
+                          setDialogState(() => isDeleting = true);
+                          final result = await repository.deleteAccount();
+                          if (!dialogContext.mounted) return;
+                          Navigator.of(dialogContext).pop();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(result['message'] as String? ?? ''),
+                                duration: const Duration(seconds: 4),
+                              ),
+                            );
+                          }
+                        },
+                  child: Text(tr('profile.delete_account')),
+                ),
+              ],
+            );
+          },
         );
       },
     );

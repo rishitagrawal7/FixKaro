@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { FastifyInstance } from "fastify";
 import crypto from "node:crypto";
 import { VerificationStatus } from "@prisma/client";
@@ -32,7 +32,7 @@ class Step26MockPrisma {
   financialLedger = {
     findMany: async ({ where }: any) => this.financialLedgers.filter(l => {
       if (where.actorId && l.actorId !== where.actorId) return false;
-      if (where.accountType && l.accountType !== where.accountType) return false;
+      if (where.accountType?.in && !where.accountType.in.includes(l.accountType)) return false;
       if (where.entryType && l.entryType !== where.entryType) return false;
       return true;
     }),
@@ -49,9 +49,11 @@ let app: FastifyInstance;
 let mockPrisma: Step26MockPrisma;
 let verifiedWorkerToken: string;
 let unverifiedWorkerToken: string;
+let adminToken: string;
 
 const verifiedWorkerUserId = uuid("s26-v-worker");
 const unverifiedWorkerUserId = uuid("s26-unv-worker");
+const adminUserId = uuid("s26-admin");
 
 let createdDestinationId: string;
 let createdPayoutId: string;
@@ -62,7 +64,8 @@ beforeAll(async () => {
 
   mockPrisma.users.push(
     { id: verifiedWorkerUserId, role: "WORKER" },
-    { id: unverifiedWorkerUserId, role: "WORKER" }
+    { id: unverifiedWorkerUserId, role: "WORKER" },
+    { id: adminUserId, role: "ADMIN" }
   );
 
   mockPrisma.workerProfiles.push(
@@ -75,7 +78,7 @@ beforeAll(async () => {
     id: uuid("led-1"),
     actorId: verifiedWorkerUserId,
     entryType: "CREDIT",
-    accountType: "WORKER_PAYOUT",
+    accountType: "WORKER_EARNING",
     amountPaise: BigInt(100000),
     referenceType: "BOOKING_COMPLETION",
     createdAt: new Date()
@@ -84,6 +87,7 @@ beforeAll(async () => {
   app = await buildApp(mockPrisma as any);
   verifiedWorkerToken = signJwt({ userId: verifiedWorkerUserId, role: "WORKER" }, env.JWT_SECRET, 3600);
   unverifiedWorkerToken = signJwt({ userId: unverifiedWorkerUserId, role: "WORKER" }, env.JWT_SECRET, 3600);
+  adminToken = signJwt({ userId: adminUserId, role: "ADMIN", isWorker: false }, env.JWT_SECRET, 3600);
 });
 
 afterAll(async () => { await app.close(); });
@@ -193,7 +197,7 @@ describe("Phase 8 — Worker Payout Destination Management, Lifecycle & Eligibil
     const res = await app.inject({
       method: "PATCH",
       url: `/api/v1/worker/payouts/${createdPayoutId}/status`,
-      headers: { authorization: `Bearer ${verifiedWorkerToken}` },
+      headers: { authorization: `Bearer ${adminToken}` },
       payload: {
         status: "PROCESSING",
         providerReference: "rzp_payout_ref_123"
@@ -208,7 +212,7 @@ describe("Phase 8 — Worker Payout Destination Management, Lifecycle & Eligibil
     const res = await app.inject({
       method: "PATCH",
       url: `/api/v1/worker/payouts/${createdPayoutId}/status`,
-      headers: { authorization: `Bearer ${verifiedWorkerToken}` },
+      headers: { authorization: `Bearer ${adminToken}` },
       payload: { status: "PAID" }
     });
     expect(res.statusCode).toBe(200);
@@ -220,7 +224,7 @@ describe("Phase 8 — Worker Payout Destination Management, Lifecycle & Eligibil
     const res = await app.inject({
       method: "PATCH",
       url: `/api/v1/worker/payouts/${createdPayoutId}/status`,
-      headers: { authorization: `Bearer ${verifiedWorkerToken}` },
+      headers: { authorization: `Bearer ${adminToken}` },
       payload: { status: "FAILED" }
     });
     expect(res.statusCode).toBe(400);

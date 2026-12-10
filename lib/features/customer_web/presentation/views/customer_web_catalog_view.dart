@@ -1,0 +1,922 @@
+import '../../../home/presentation/service_content.dart';
+import 'customer_web_location_modal.dart';
+import 'package:flutter/material.dart';
+import '../../../../core/design_system/fixkaro_design_system.dart';
+import '../../../../features/home/data/home_repository.dart';
+import '../../../home/data/saved_services_repository.dart';
+import '../../../../features/booking/domain/pricing_engine.dart';
+import '../widgets/dimensional_3d_card.dart';
+import '../widgets/customer_web_responsive_container.dart';
+import '../widgets/service_appliance_graphic.dart';
+import '../../../../core/services/localization_service.dart';
+
+class CustomerWebCatalogView extends StatefulWidget {
+  final String? initialCategory;
+  final ValueChanged<PopularService>? onBookService;
+
+  const CustomerWebCatalogView({
+    super.key,
+    this.initialCategory,
+    this.onBookService,
+  });
+
+  @override
+  State<CustomerWebCatalogView> createState() => _CustomerWebCatalogViewState();
+}
+
+class _CustomerWebCatalogViewState extends State<CustomerWebCatalogView> {
+  final HomeRepository _homeRepository = const HomeRepository();
+  final TextEditingController _searchController = TextEditingController();
+
+  late String _selectedCategory;
+  String _searchQuery = '';
+  String _selectedSort = 'popularity';
+  double? _maxPrice;
+  String? _durationFilter;
+  List<PopularService> _remoteServices = [];
+
+  int _parseDurationMinutes(String raw) {
+    final match = RegExp(r'(\d+)').firstMatch(raw);
+    if (match != null) {
+      var val = int.parse(match.group(1)!);
+      if (raw.toLowerCase().contains('hr') || raw.toLowerCase().contains('hour')) val *= 60;
+      return val;
+    }
+    return 60;
+  }
+
+  List<String> get _categories =>
+      ['All Services', 'Saved Services', for (final c in _homeRepository.getCategories()) c.name];
+
+  /// What a filter is called on screen. The two built-in filters are translated; category names
+  /// come from the server as they are.
+  String _filterLabel(String filter) => switch (filter) {
+        'All Services' => tr('web.catalog.all_services'),
+        'Saved Services' => tr('saved_services'),
+        _ => filter,
+      };
+
+  String? _categoryId(String name) =>
+      _homeRepository.getCategories().where((c) => c.name == name).firstOrNull?.id;
+
+  String _categoryName(PopularService service) =>
+      _homeRepository.getCategories().where((c) => c.id == service.categoryId).firstOrNull?.name ?? '';
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = widget.initialCategory ?? 'All Services';
+    _fetchServicesCatalog();
+  }
+
+  Future<void> _fetchServicesCatalog() async {
+    try {
+      final results = await Future.wait<List<Object>>([
+        _homeRepository.fetchServicesFromApi(pincode: CustomerWebLocationNotifier.instance.locationNotifier.value.pincode),
+        _homeRepository.fetchCategoriesFromApi(),
+      ]);
+      if (mounted) setState(() => _remoteServices = results.first.cast<PopularService>());
+    } catch (e) {
+      debugPrint('CustomerWebCatalogView: catalog failed to load: $e');
+      if (mounted) setState(() => _remoteServices = _homeRepository.getPopularServices());
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  IconData _getCategoryIcon(String category) {
+    switch (category) {
+      case 'All Services':
+        return Icons.dashboard_rounded;
+      case 'Saved Services':
+        return Icons.favorite_rounded;
+      case 'Electrician':
+        return Icons.bolt_rounded;
+      case 'Plumber':
+        return Icons.water_drop_rounded;
+      case 'Appliance Repair':
+        return Icons.build_rounded;
+      case 'Carpenter':
+        return Icons.carpenter_rounded;
+      case 'Cleaning & Pest':
+        return Icons.cleaning_services_rounded;
+      case 'AC Service':
+        return Icons.ac_unit_rounded;
+      case 'Painting':
+        return Icons.format_paint_rounded;
+      case 'Beauty & Salon':
+        return Icons.spa_rounded;
+      case 'Home Tutor':
+        return Icons.school_rounded;
+      default:
+        return Icons.handyman_rounded;
+    }
+  }
+
+  List<PopularService> _getFilteredServices() {
+    final all = _remoteServices.isNotEmpty ? _remoteServices : _homeRepository.getPopularServices();
+
+    return all.where((s) {
+      final bool matchesCategory;
+      if (_selectedCategory == 'All Services') {
+        matchesCategory = true;
+      } else if (_selectedCategory == 'Saved Services') {
+        matchesCategory = SavedServicesRepository.instance.isSaved(s.id);
+      } else {
+        matchesCategory = s.categoryId == _categoryId(_selectedCategory);
+      }
+
+      final matchesQuery = _searchQuery.isEmpty ||
+          s.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          s.description.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          _categoryName(s).toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          s.keywords.any((keyword) => keyword.toLowerCase().contains(_searchQuery.toLowerCase())) ||
+          s.tags.any((tag) => tag.toLowerCase().contains(_searchQuery.toLowerCase()));
+
+      final matchesPrice = _maxPrice == null || PricingEngine.parsePriceString(s.price) <= _maxPrice!;
+      final matchesDuration = _durationFilter == null || _parseDurationMinutes(s.duration) < 60;
+
+      return matchesCategory && matchesQuery && matchesPrice && matchesDuration;
+    }).toList()
+      ..sort((a, b) {
+        if (_selectedSort == 'rating') {
+          return b.rating.compareTo(a.rating);
+        } else if (_selectedSort == 'price_asc') {
+          return PricingEngine.parsePriceString(a.price).compareTo(PricingEngine.parsePriceString(b.price));
+        } else if (_selectedSort == 'price_desc') {
+          return PricingEngine.parsePriceString(b.price).compareTo(PricingEngine.parsePriceString(a.price));
+        } else if (_selectedSort == 'fastest') {
+          return _parseDurationMinutes(a.duration).compareTo(_parseDurationMinutes(b.duration));
+        }
+        return 0;
+      });
+  }
+
+  void _showServiceDetails(BuildContext context, PopularService service) {
+    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+
+    if (isMobile) {
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (ctx) => _buildServiceDetailsSheet(ctx, service),
+      );
+    } else {
+      showDialog(
+        context: context,
+        builder: (ctx) => Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFFE2E8F0)),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 580),
+            child: _buildServiceDetailsSheet(ctx, service),
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _buildServiceDetailsSheet(BuildContext context, PopularService service) {
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: FixKaroDesignSystem.brandOrange.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    _categoryName(service).toUpperCase(),
+                    style: const TextStyle(
+                      color: FixKaroDesignSystem.brandOrange,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        service.name,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: FixKaroDesignSystem.brandNavy,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.star_rounded, color: FixKaroDesignSystem.brandGold, size: 18),
+                          const SizedBox(width: 4),
+                          Text(
+                            service.rating > 0 ? service.rating.toStringAsFixed(1) : tr('web.catalog.new'),
+                            style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 13, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(width: 12),
+                          const Icon(Icons.schedule_rounded, color: Color(0xFF64748B), size: 15),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              service.duration,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                ServiceApplianceGraphic.forService(
+                  service,
+                  width: 80,
+                  height: 80,
+                  withBackground: true,
+                  backgroundColor: const Color(0xFFF8FAFC),
+                ),
+              ],
+            ),
+            if (service.tags.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: service.tags.map((tag) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.1)),
+                    ),
+                    child: Text(
+                      tag,
+                      style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+            const SizedBox(height: 18),
+            Text(
+              tr('web.catalog.service_overview'),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              service.description,
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.5),
+            ),
+            const SizedBox(height: 18),
+            ServiceContent(service: service),
+            const SizedBox(height: 16),
+
+            // Assurance banner
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.verified_user_rounded, color: FixKaroDesignSystem.brandOrange, size: 20),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr('web.catalog.fixkaro_30_day_rework_guarantee'),
+                          style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.bold, fontSize: 12),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          tr('web.catalog.verified_technicians_transparent_billing_and'),
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
+              runSpacing: 12,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(tr('web.catalog.total_estimate'), style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                    Text(
+                      service.price,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: FixKaroDesignSystem.brandNavy,
+                      ),
+                    ),
+                  ],
+                ),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    widget.onBookService?.call(service);
+                  },
+                  icon: const Icon(Icons.flash_on_rounded, size: 18),
+                  label: Text(tr('web.catalog.book_this_service')),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: FixKaroDesignSystem.brandNavy,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    elevation: 2,
+                    shadowColor: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Compact Horizontal Service Card for Grid
+  // ---------------------------------------------------------------------------
+  Widget _buildCompactServiceCard(BuildContext context, PopularService service) {
+    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+    final thumbSize = isMobile ? 62.0 : 64.0;
+
+    return Dimensional3DCard(
+      onTap: () => _showServiceDetails(context, service),
+      elevation: 0.8,
+      hoverTranslateY: -3.0,
+      backgroundColor: Colors.white,
+      borderRadius: BorderRadius.circular(13),
+      border: Border.all(color: const Color(0xFFE2E8F0), width: 1.0),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // Left: Appliance/Service Visual Thumbnail
+          ServiceApplianceGraphic.forService(
+            service,
+            width: thumbSize,
+            height: thumbSize,
+            withBackground: true,
+            backgroundColor: const Color(0xFFF8FAFC),
+          ),
+          const SizedBox(width: 10),
+
+          // Right: Details (uses Expanded to fill remaining width)
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Top row: category badge + heart
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          _categoryName(service).toUpperCase(),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: FixKaroDesignSystem.brandNavy,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ),
+                    ),
+                    ValueListenableBuilder<Set<String>>(
+                      valueListenable: SavedServicesRepository.instance.savedServiceIdsNotifier,
+                      builder: (ctx, savedIds, _) {
+                        final isSaved = savedIds.contains(service.id);
+                        return GestureDetector(
+                          onTap: () => SavedServicesRepository.instance.toggleSave(service),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: Icon(
+                              isSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                              size: 15,
+                              color: isSaved ? FixKaroDesignSystem.errorRose : const Color(0xFF94A3B8),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+
+                // Service name
+                Text(
+                  service.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: FixKaroDesignSystem.brandNavy,
+                    letterSpacing: -0.2,
+                    height: 1.3,
+                  ),
+                ),
+
+                // Rating & duration
+                Row(
+                  children: [
+                    const Icon(Icons.schedule_rounded, color: Color(0xFF94A3B8), size: 10),
+                    const SizedBox(width: 2),
+                    Flexible(
+                      child: Text(
+                        service.duration,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFF64748B), fontSize: 10),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Price + Book button
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        service.price,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          color: FixKaroDesignSystem.brandNavy,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    ElevatedButton(
+                      onPressed: () => widget.onBookService?.call(service),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: FixKaroDesignSystem.brandNavy,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                        minimumSize: const Size(46, 24),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                        elevation: 0,
+                      ),
+                      child: Text(tr('web.catalog.book'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+    final isDesktop = CustomerWebResponsiveContainer.isDesktop(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+
+    final services = _getFilteredServices();
+    final columns = isMobile ? 1 : (isDesktop ? 3 : 2);
+
+    // Responsive aspect ratio for compact horizontal card layout
+    final double cardAspectRatio;
+    if (isMobile) {
+      cardAspectRatio = screenWidth < 350 ? 2.3 : 2.55;
+    } else if (isDesktop) {
+      cardAspectRatio = 2.65;
+    } else {
+      cardAspectRatio = 2.55;
+    }
+
+
+    return SingleChildScrollView(
+      child: CustomerWebResponsiveContainer(
+        padding: EdgeInsets.symmetric(
+          vertical: isMobile ? 18 : 26,
+          horizontal: isMobile ? 16 : 24,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── 1. Header + Sort ──────────────────────────────────────────────
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          tr('web.catalog.service_catalog'),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 23,
+                            fontWeight: FontWeight.w900,
+                            color: FixKaroDesignSystem.brandNavy,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.07),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          tr('web.catalog.available', {'servicesCount': services.length}),
+                          style: const TextStyle(
+                            color: FixKaroDesignSystem.brandNavy,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.04),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _selectedSort,
+                      dropdownColor: Colors.white,
+                      style: const TextStyle(
+                        color: FixKaroDesignSystem.brandNavy,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: FixKaroDesignSystem.brandNavy, size: 18),
+                      items: [
+                        DropdownMenuItem(value: 'popularity', child: Text(tr('web.catalog.most_popular'))),
+                        DropdownMenuItem(value: 'rating', child: Text(tr('web.catalog.highest_rated'))),
+                        DropdownMenuItem(value: 'price_asc', child: Text(tr('web.catalog.price_low_to_high'))),
+                        DropdownMenuItem(value: 'price_desc', child: Text(tr('web.catalog.price_high_to_low'))),
+                        DropdownMenuItem(value: 'fastest', child: Text(tr('web.catalog.fastest_service'))),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) setState(() => _selectedSort = val);
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // ── 2. Search Bar ─────────────────────────────────────────────────
+            TextField(
+              controller: _searchController,
+              style: const TextStyle(color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w500, fontSize: 14),
+              decoration: InputDecoration(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                hintText: tr('web.catalog.search_by_service_name_keywords'),
+                hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
+                prefixIcon: const Icon(Icons.search_rounded, color: FixKaroDesignSystem.brandNavy, size: 20),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, color: Color(0xFF64748B), size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: FixKaroDesignSystem.brandOrange, width: 1.8),
+                ),
+              ),
+              onChanged: (query) => setState(() => _searchQuery = query),
+            ),
+
+            // ── 3. Trending Suggestions ───────────────────────────────────────
+            if (_searchQuery.isEmpty) ...[
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    Text(
+                      tr('web.catalog.trending'),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                    ),
+                    const SizedBox(width: 8),
+                    ..._homeRepository.getCategories().take(6).map((c) => c.name).map((suggestion) {
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: InkWell(
+                          onTap: () {
+                            _searchController.text = suggestion;
+                            setState(() => _searchQuery = suggestion);
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.trending_up_rounded, size: 12, color: FixKaroDesignSystem.brandOrange),
+                                const SizedBox(width: 4),
+                                Text(
+                                  suggestion,
+                                  style: const TextStyle(fontSize: 11, color: FixKaroDesignSystem.brandNavy, fontWeight: FontWeight.w500),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 14),
+
+            // ── 4. Category Chips ─────────────────────────────────────────────
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _categories.map((cat) {
+                  final isSelected = _selectedCategory == cat;
+                  final icon = _getCategoryIcon(cat);
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      avatar: Icon(
+                        icon,
+                        size: 14,
+                        color: isSelected ? FixKaroDesignSystem.brandOrange : const Color(0xFF64748B),
+                      ),
+                      label: Text(_filterLabel(cat)),
+                      selected: isSelected,
+                      onSelected: (selected) {
+                        if (selected) setState(() => _selectedCategory = cat);
+                      },
+                      selectedColor: FixKaroDesignSystem.brandNavy,
+                      backgroundColor: Colors.white,
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : const Color(0xFF475569),
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        fontSize: 12,
+                      ),
+                      side: BorderSide(
+                        color: isSelected ? FixKaroDesignSystem.brandNavy : const Color(0xFFE2E8F0),
+                      ),
+                      elevation: isSelected ? 1.5 : 0,
+                      shadowColor: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.25),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            // ── 5. Filter Chips ───────────────────────────────────────────────
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Text(tr('web.catalog.filters'), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
+                  const SizedBox(width: 8),
+                  _filterChip(
+                    label: tr('web.catalog.under_500'),
+                    selected: _maxPrice == 500,
+                    onSelected: (val) => setState(() => _maxPrice = val ? 500 : null),
+                  ),
+                  const SizedBox(width: 6),
+                  _filterChip(
+                    label: tr('web.catalog.under_1000'),
+                    selected: _maxPrice == 1000,
+                    onSelected: (val) => setState(() => _maxPrice = val ? 1000 : null),
+                  ),
+                  const SizedBox(width: 6),
+                  _filterChip(
+                    label: tr('web.catalog.1_hour'),
+                    selected: _durationFilter == '< 60m',
+                    onSelected: (val) => setState(() => _durationFilter = val ? '< 60m' : null),
+                  ),
+                  if (_maxPrice != null || _durationFilter != null) ...[
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      onPressed: () => setState(() {
+                        _maxPrice = null;
+                        _durationFilter = null;
+                      }),
+                      icon: const Icon(Icons.clear_all_rounded, size: 13, color: FixKaroDesignSystem.errorRose),
+                      label: Text(tr('web.catalog.reset'), style: TextStyle(fontSize: 11, color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // ── 7. Section Sub-heading ────────────────────────────────────────
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  _selectedCategory == 'All Services'
+                      ? (_searchQuery.isNotEmpty ? tr('web.catalog.search_results') : tr('web.catalog.all_repair_services'))
+                      : _filterLabel(_selectedCategory),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: FixKaroDesignSystem.brandNavy,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                Text(
+                  tr(services.length == 1 ? 'web.catalog.service_count_one' : 'web.catalog.service_count_many', {'count': services.length}),
+                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 12, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // ── 8. Grid or Empty State ────────────────────────────────────────
+            if (services.isEmpty)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 48),
+                  child: Column(
+                    children: [
+                      Icon(Icons.search_off_rounded, size: 52, color: const Color(0xFF94A3B8).withValues(alpha: 0.6)),
+                      const SizedBox(height: 14),
+                      Text(
+                        tr('web.catalog.no_services_found_matching_your'),
+                        style: TextStyle(color: FixKaroDesignSystem.brandNavy, fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tr('web.catalog.try_resetting_filters_or_searching'),
+                        style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = '';
+                            _selectedCategory = 'All Services';
+                                _maxPrice = null;
+                            _durationFilter = null;
+                          });
+                        },
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: Text(tr('web.catalog.show_all_services')),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: FixKaroDesignSystem.brandNavy,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 14,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: cardAspectRatio,
+                ),
+                itemCount: services.length,
+                itemBuilder: (context, index) {
+                  return _buildCompactServiceCard(context, services[index]);
+                },
+              ),
+
+            const SizedBox(height: 32),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _filterChip({
+    required String label,
+    required bool selected,
+    required ValueChanged<bool> onSelected,
+  }) {
+    return FilterChip(
+      label: Text(label, style: const TextStyle(fontSize: 11)),
+      selected: selected,
+      onSelected: onSelected,
+      selectedColor: FixKaroDesignSystem.brandOrange,
+      backgroundColor: Colors.white,
+      checkmarkColor: Colors.white,
+      labelStyle: TextStyle(
+        color: selected ? Colors.white : const Color(0xFF475569),
+        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+      ),
+      side: BorderSide(color: selected ? FixKaroDesignSystem.brandOrange : const Color(0xFFE2E8F0)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    );
+  }
+}

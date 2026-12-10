@@ -1,12 +1,15 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_validators.dart';
 import 'worker_otp_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerLoginScreen extends StatefulWidget {
   const WorkerLoginScreen({super.key});
@@ -50,14 +53,14 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
         );
       } else {
         setState(() {
-          _errorMessage = 'Could not send OTP. Check your mobile number.';
+          _errorMessage = tr('worker.login.could_not_send_otp');
           _isLoading = false;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Something went wrong. Please try again.';
+          _errorMessage = tr('worker.registration.something_went_wrong_please');
           _isLoading = false;
         });
       }
@@ -83,23 +86,12 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 24),
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.engineering_rounded,
-                          size: 48,
-                          color: FixKaroTheme.softFawn,
-                        ),
-                      ),
+                    const Center(
+                      child: FixKaroLogo.primary(height: 90),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
                     Text(
-                      'FixKaro Partner',
+                      tr('worker.login.partner_portal'),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                             fontWeight: FontWeight.bold,
@@ -107,7 +99,7 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Sign in with your mobile number to manage jobs and earnings.',
+                      tr('worker.login.sign_in_with_your'),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: FixKaroTheme.mutedText,
@@ -120,8 +112,8 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                     ],
                     FixKaroInputField(
                       controller: _phoneController,
-                      label: 'Mobile Number',
-                      hintText: '10-digit mobile number',
+                      label: tr('worker.common.mobile_number'),
+                      hintText: tr('worker.login.10_digit_mobile_number'),
                       prefixText: '+91 ',
                       keyboardType: TextInputType.phone,
                       maxLength: 10,
@@ -142,26 +134,28 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Text('Get OTP'),
+                            : Text(tr('worker.login.get_otp')),
                       ),
                     ),
                     const SizedBox(height: 20),
                     Text(
-                      'By continuing, you agree to FixKaro Partner Terms.',
+                      tr('worker.login.by_continuing_you_agree'),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: FixKaroTheme.mutedText,
                           ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Dev OTP: 123456',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: FixKaroTheme.mutedText,
-                            fontStyle: FontStyle.italic,
-                          ),
-                    ),
+                    if (kDebugMode) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        tr('worker.login.dev_otp_123456'),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: FixKaroTheme.mutedText,
+                              fontStyle: FontStyle.italic,
+                            ),
+                      ),
+                    ],
                   ],
                 ),
               ),

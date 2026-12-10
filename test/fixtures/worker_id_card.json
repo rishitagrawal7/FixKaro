@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/id-card",
+  "resolvedUrl": "/api/v1/worker/id-card",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "workerId": "FK-W-00753",
+      "systemUserId": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+      "workerName": "Ramesh Sharma",
+      "avatarUrl": "",
+      "isIdentityVerified": true,
+      "isFixKaroPartner": true,
+      "experienceYears": 6,
+      "primaryServices": [
+        "Plumbing",
+        "Pipe Repair"
+      ],
+      "rating": 4.8,
+      "jobsCompleted": 124,
+      "verificationUrl": "https://fixkaro.in/verify/worker/FK-W-00753",
+      "issuedAt": "2024-01-10T00:00:00.000Z"
+    }
+  }
+}

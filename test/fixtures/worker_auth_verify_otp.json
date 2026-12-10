@@ -1,0 +1,20 @@
+{
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "user": {
+        "id": "6755ac00-57f4-4e5e-9a56-1a5e0a0d7b53",
+        "phone": "+919999000002",
+        "role": "WORKER"
+      },
+      "tokens": {
+        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJmaXhrYXJvLWF1dGgiLCJhdWQiOiJmaXhrYXJvLWFwaSIsInVzZXJJZCI6IjY3NTVhYzAwLTU3ZjQtNGU1ZS05YTU2LTFhNWUwYTBkN2I1MyIsInJvbGUiOiJXT1JLRVIiLCJzdWIiOiI2NzU1YWMwMC01N2Y0LTRlNWUtOWE1Ni0xYTVlMGEwZDdiNTMiLCJpYXQiOjE3OTY1NzQ2OTUsImV4cCI6MTc5NjU3NTU5NX0.lGF2LkDDH_Nw7F4wz92NKvq79MPN1rlsy559tFSTrIY",
+        "refreshToken": "17b302c7feba1634ef7d40f8f373cb938c98e8309040ae6f64781a22008e2007",
+        "tokenType": "Bearer",
+        "expiresInSeconds": 900
+      },
+      "isRegistered": true
+    }
+  }
+}

@@ -7,6 +7,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../home/data/location_service.dart';
 import '../../home/data/location_state.dart';
+import '../../../core/services/localization_service.dart';
 
 class LocationPickResult {
   const LocationPickResult({
@@ -98,9 +99,9 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
     setState(() {
       _isDetecting = false;
       if (state.status == FixKaroLocationStatus.permissionDenied) {
-        _permissionError = 'Location permission was denied. You can position the pin manually or retry.';
+        _permissionError = tr('map_location_picker.permission_denied');
       } else if (state.status == FixKaroLocationStatus.unavailable || state.status == FixKaroLocationStatus.error) {
-        _permissionError = state.message ?? 'Location detection unavailable. Drag the map pin to select.';
+        _permissionError = state.message ?? tr('map_location_picker.detection_unavailable');
       } else if (state.latitude != null && state.longitude != null) {
         _latitude = state.latitude!;
         _longitude = state.longitude!;
@@ -152,7 +153,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
     if (mounted) {
       setState(() {
         _isGeocoding = false;
-        _geocodedAddress = 'Selected Coordinates: ${_latitude.toStringAsFixed(4)}, ${_longitude.toStringAsFixed(4)}';
+        _geocodedAddress = tr('map_location_picker.selected_coordinates', {'lat': _latitude.toStringAsFixed(4), 'lng': _longitude.toStringAsFixed(4)});
       });
     }
   }
@@ -183,12 +184,12 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Set Service Location'),
+        title: Text(tr('map_location_picker.set_service_location')),
         actions: [
           IconButton(
             onPressed: _isDetecting ? null : _detectCurrentLocation,
             icon: const Icon(Icons.my_location_rounded),
-            tooltip: 'My Current Location',
+            tooltip: tr('map_location_picker.my_current_location'),
           ),
         ],
       ),
@@ -234,8 +235,8 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                   ),
                   child: Text(
                     _isGeocoding
-                        ? 'Locating...'
-                        : (_detectedCity ?? 'Service Delivery Spot'),
+                        ? tr('map_location_picker.locating')
+                        : (_detectedCity ?? tr('map_location_picker.service_spot')),
                     style: const TextStyle(
                       color: FixKaroTheme.carbonBlack,
                       fontSize: 12,
@@ -280,14 +281,14 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                   color: Colors.black.withValues(alpha: 0.75),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.touch_app_outlined, color: Colors.white, size: 16),
                     SizedBox(width: 6),
                     Flexible(
                       child: Text(
-                        'Drag map to position pin on your doorstep',
+                        tr('map_location_picker.drag_map_to_position_pin'),
                         style: TextStyle(color: Colors.white, fontSize: 12),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -323,7 +324,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                 _MapControlButton(
                   icon: Icons.navigation_rounded,
                   onTap: () => _onCoordinatesNudge(0.0005, 0),
-                  tooltip: 'Nudge North',
+                  tooltip: tr('map_location_picker.nudge_north'),
                 ),
               ],
             ),
@@ -386,7 +387,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _detectedRoad ?? _detectedCity ?? 'Selected Location',
+                                _detectedRoad ?? _detectedCity ?? tr('map_location_picker.selected_location'),
                                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -395,7 +396,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _geocodedAddress ?? 'Lat: ${_latitude.toStringAsFixed(5)}, Lon: ${_longitude.toStringAsFixed(5)}',
+                                _geocodedAddress ?? tr('map_location_picker.lat_lon', {'_latitude': _latitude.toStringAsFixed(5), '_longitude': _longitude.toStringAsFixed(5)}),
                                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                       color: FixKaroTheme.mutedText,
                                     ),
@@ -404,7 +405,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Lat: ${_latitude.toStringAsFixed(5)}, Lon: ${_longitude.toStringAsFixed(5)}',
+                                tr('map_location_picker.lat_lon', {'_latitude': _latitude.toStringAsFixed(5), '_longitude': _longitude.toStringAsFixed(5)}),
                                 style: const TextStyle(fontSize: 11, color: Colors.grey),
                               ),
                             ],
@@ -420,7 +421,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                       child: ElevatedButton.icon(
                         onPressed: _confirmLocation,
                         icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                        label: const Text('Confirm Service Location'),
+                        label: Text(tr('map_location_picker.confirm_service_location')),
                       ),
                     ),
                   ],

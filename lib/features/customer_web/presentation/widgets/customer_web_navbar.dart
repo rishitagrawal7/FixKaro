@@ -1,0 +1,452 @@
+import 'package:flutter/material.dart';
+import '../../../../core/design_system/fixkaro_design_system.dart';
+import '../../../../core/network/auth_repository.dart';
+import '../../../../core/theme/fixkaro_theme.dart';
+import '../../../../core/widgets/fixkaro_logo.dart';
+import '../../../../features/profile/data/notification_repository.dart';
+import '../../../../features/profile/data/profile_repository.dart';
+import '../views/customer_web_notifications_modal.dart';
+import '../views/customer_web_support_modal.dart';
+import '../views/customer_web_saved_services_modal.dart';
+import '../views/customer_web_offers_modal.dart';
+import '../../../home/data/home_repository.dart';
+import '../../../home/data/location_state.dart';
+import '../views/customer_web_location_modal.dart';
+import 'customer_web_responsive_container.dart';
+import '../../../../core/services/localization_service.dart';
+
+class CustomerWebNavbar extends StatelessWidget {
+  final int selectedIndex;
+  final ValueChanged<int> onItemSelected;
+  final VoidCallback? onOpenDrawer;
+  final VoidCallback? onOpenCart;
+  final ValueChanged<String>? onOpenBooking;
+  final ValueChanged<PopularService>? onBookService;
+
+  const CustomerWebNavbar({
+    super.key,
+    required this.selectedIndex,
+    required this.onItemSelected,
+    this.onOpenDrawer,
+    this.onOpenCart,
+    this.onOpenBooking,
+    this.onBookService,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+    final isTablet = CustomerWebResponsiveContainer.isTablet(context);
+    final isDesktop = CustomerWebResponsiveContainer.isDesktop(context);
+
+    return Container(
+      margin: EdgeInsets.symmetric(
+        horizontal: isMobile ? 0 : (isTablet ? 12 : 24),
+        vertical: isMobile ? 0 : 12,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: isMobile ? 1.0 : 0.98),
+        borderRadius: BorderRadius.circular(isMobile ? 0 : 20),
+        border: isMobile
+            ? const Border(bottom: BorderSide(color: FixKaroDesignSystem.cardBorder))
+            : Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+        boxShadow: FixKaroDesignSystem.dimensionalShadow(depth: isMobile ? 0.5 : 1.2),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 4 : (isTablet ? 12 : 24),
+        vertical: 12,
+      ),
+      child: CustomerWebResponsiveContainer(
+        padding: EdgeInsets.zero,
+        child: Row(
+          children: [
+            if (isMobile) ...[
+              IconButton(
+                onPressed: onOpenDrawer,
+                icon: const Icon(Icons.menu_rounded, color: FixKaroTheme.carbonBlack),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                splashRadius: 20,
+              ),
+              const SizedBox(width: 2),
+            ],
+            // Brand Logo & Name
+            InkWell(
+              onTap: () => onItemSelected(0),
+              borderRadius: BorderRadius.circular(8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const FixKaroLogo.symbol(height: 26, width: 26),
+                  SizedBox(width: isMobile ? 6 : 8),
+                  Text(
+                    'FixKaro',
+                    style: TextStyle(
+                      fontSize: isMobile ? 18 : 20,
+                      fontWeight: FontWeight.w800,
+                      color: FixKaroTheme.carbonBlack,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  if (!isMobile) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: FixKaroDesignSystem.heroSurface,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                      ),
+                      child: const Text(
+                        'WEB',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: FixKaroTheme.carbonBlack,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (!isMobile) SizedBox(width: isTablet ? 12 : 24),
+
+            // Desktop Navigation Links
+            if (!isMobile)
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildNavLink(context, title: tr('home'), index: 0),
+                      _buildNavLink(context, title: tr('web.navbar.services'), index: 1),
+                      _buildNavLink(context, title: tr('web.navbar.my_bookings'), index: 2),
+                      _buildNavLink(context, title: tr('web.navbar.chat'), index: 4),
+                    ],
+                  ),
+                ),
+              )
+            else
+              const Spacer(),
+
+            // Actions (Location + Cart + Auth)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isDesktop) ...[
+                  ValueListenableBuilder<FixKaroLocationState>(
+                    valueListenable: CustomerWebLocationNotifier.instance.locationNotifier,
+                    builder: (ctx, loc, _) {
+                      return Tooltip(
+                        message: loc.pincode == null ? tr('web.navbar.choose_your_location') : tr('web.navbar.service_location', {'displayName': loc.displayName, 'pincode': loc.pincode}),
+                        child: InkWell(
+                          onTap: () => CustomerWebLocationModal.show(context),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: FixKaroTheme.softFawn.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: FixKaroTheme.softFawn.withValues(alpha: 0.35)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.location_on_rounded, size: 14, color: FixKaroTheme.carbonBlack),
+                                const SizedBox(width: 4),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 120),
+                                  child: Text(
+                                    loc.cityName ?? tr('web.navbar.set_location'),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: FixKaroTheme.carbonBlack,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: FixKaroTheme.carbonBlack),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                ValueListenableBuilder<bool>(
+                  valueListenable: ProfileRepository.instance.isLoggedInNotifier,
+                  builder: (context, isLoggedIn, _) {
+                    if (!isLoggedIn) return const SizedBox.shrink();
+
+                    final profile = ProfileRepository.instance.currentProfile;
+                    final displayName = profile.name.isNotEmpty
+                        ? profile.name
+                        : (profile.phone.isNotEmpty ? profile.phone : tr('web.navbar.customer'));
+
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                    // Notification Bell Button with Unread Badge (desktop, tablet, and mobile >= 375)
+                    if (!isMobile || MediaQuery.sizeOf(context).width >= 375) ...[
+                      ValueListenableBuilder<List<FixKaroNotification>>(
+                        valueListenable: NotificationRepository.instance.notificationsNotifier,
+                        builder: (ctx, notifications, _) {
+                          final unreadCount = notifications.where((n) => !n.isRead).length;
+
+                          return Stack(
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.notifications_outlined, color: FixKaroTheme.carbonBlack, size: 22),
+                                tooltip: tr('notifications'),
+                                padding: isMobile ? EdgeInsets.zero : const EdgeInsets.all(8),
+                                constraints: isMobile
+                                    ? const BoxConstraints(minWidth: 36, minHeight: 36)
+                                    : const BoxConstraints(minWidth: 48, minHeight: 48),
+                                onPressed: () => CustomerWebNotificationsModal.show(context, onOpenBooking: onOpenBooking),
+                                splashRadius: 20,
+                              ),
+                              if (unreadCount > 0)
+                                Positioned(
+                                  right: 6,
+                                  top: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: const BoxDecoration(
+                                      color: FixKaroDesignSystem.errorRose,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                                    child: Text(
+                                      unreadCount > 9 ? '9+' : '$unreadCount',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+
+                    // User Profile Popup Menu
+                    PopupMenuButton<String>(
+                      color: FixKaroDesignSystem.cardSurface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusMd),
+                        side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
+                      ),
+                      onSelected: (value) {
+                        if (value == 'profile') {
+                          onItemSelected(5);
+                        } else if (value == 'saved') {
+                          CustomerWebSavedServicesModal.show(context, onBookService: onBookService);
+                        } else if (value == 'offers') {
+                          CustomerWebOffersModal.show(context);
+                        } else if (value == 'bookings') {
+                          onItemSelected(2);
+                        } else if (value == 'notifications') {
+                          CustomerWebNotificationsModal.show(context, onOpenBooking: onOpenBooking);
+                        } else if (value == 'support') {
+                          CustomerWebSupportModal.show(context);
+                        } else if (value == 'logout') {
+                          AuthRepository.instance.logout();
+                          ProfileRepository.instance.isLoggedInNotifier.value = false;
+                          onItemSelected(0);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(tr('web.navbar.logged_out_of_fixkaro_customer'))),
+                          );
+                        }
+                      },
+                      itemBuilder: (ctx) {
+                        return [
+                          PopupMenuItem(
+                            value: 'profile',
+                            child: Row(
+                              children: [
+                                const Icon(Icons.person_outline, color: FixKaroTheme.carbonBlack, size: 18),
+                                const SizedBox(width: 10),
+                                Text(displayName, style: const TextStyle(color: FixKaroTheme.carbonBlack, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'saved',
+                            child: Row(
+                              children: [
+                                Icon(Icons.favorite_outline_rounded, color: FixKaroTheme.carbonBlack, size: 18),
+                                SizedBox(width: 10),
+                                Text(tr('saved_services'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                              ],
+                            ),
+                          ),
+                          // Narrow phones have no room for the bell, so notifications live in the menu
+                          if (isMobile && MediaQuery.sizeOf(context).width < 375)
+                            PopupMenuItem(
+                              value: 'notifications',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.notifications_outlined, color: FixKaroTheme.carbonBlack, size: 18),
+                                  SizedBox(width: 10),
+                                  Text(tr('notifications'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                                ],
+                              ),
+                            ),
+                          PopupMenuItem(
+                            value: 'offers',
+                            child: Row(
+                              children: [
+                                Icon(Icons.local_offer_outlined, color: FixKaroTheme.carbonBlack, size: 18),
+                                SizedBox(width: 10),
+                                Text(tr('web.navbar.offers_deals'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'bookings',
+                            child: Row(
+                              children: [
+                                Icon(Icons.receipt_long_outlined, color: FixKaroTheme.carbonBlack, size: 18),
+                                SizedBox(width: 10),
+                                Text(tr('web.navbar.my_bookings'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'support',
+                            child: Row(
+                              children: [
+                                Icon(Icons.headset_mic_outlined, color: FixKaroTheme.carbonBlack, size: 18),
+                                SizedBox(width: 10),
+                                Text(tr('help_support'), style: TextStyle(color: FixKaroTheme.carbonBlack)),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuDivider(),
+                          PopupMenuItem(
+                            value: 'logout',
+                            child: Row(
+                              children: [
+                                Icon(Icons.logout_rounded, color: FixKaroDesignSystem.errorRose, size: 18),
+                                SizedBox(width: 10),
+                                Text(tr('web.navbar.log_out'), style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+                              ],
+                            ),
+                          ),
+                        ];
+                      },
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: FixKaroDesignSystem.heroSurface.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusSm),
+                          border: Border.all(color: FixKaroDesignSystem.cardBorder),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              radius: 13,
+                              backgroundColor: FixKaroTheme.softFawn,
+                              child: Text(
+                                displayName.isNotEmpty ? displayName[0].toUpperCase() : 'C',
+                                style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            if (!isMobile) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                displayName,
+                                style: const TextStyle(color: FixKaroTheme.carbonBlack, fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.keyboard_arrow_down, color: FixKaroTheme.mutedText, size: 18),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ],
+    ),
+  ),
+);
+}
+
+
+  Widget _buildNavLink(
+    BuildContext context, {
+    required String title,
+    required int index,
+  }) {
+    final isSelected = selectedIndex == index;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: InkWell(
+        onTap: () => onItemSelected(index),
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected ? FixKaroDesignSystem.brandNavy : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.25),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isSelected) ...[
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: const BoxDecoration(
+                    color: FixKaroDesignSystem.brandOrange,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? Colors.white : const Color(0xFF4A5568),
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

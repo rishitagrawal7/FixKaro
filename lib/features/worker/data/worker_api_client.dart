@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/network/upload_content_type.dart';
 import '../../../core/services/storage_service.dart';
 
 class WorkerAuthUser {
@@ -33,8 +34,11 @@ class WorkerApiClient {
   WorkerApiClient({
     http.Client? httpClient,
     FixKaroStorageService? storage,
+    this.onSessionExpired,
   })  : _httpClient = httpClient ?? http.Client(),
         _storage = storage ?? FixKaroStorageService.instance;
+
+  final VoidCallback? onSessionExpired;
 
   static const String keyAccessToken = 'worker_access_token';
   static const String keyRefreshToken = 'worker_refresh_token';
@@ -92,9 +96,20 @@ class WorkerApiClient {
     return WorkerAuthUser.fromJson(json);
   }
 
+  Map<String, dynamic> _unwrapData(dynamic response) {
+    if (response is Map<String, dynamic>) {
+      final nested = response['data'];
+      if (nested is Map<String, dynamic>) {
+        return nested;
+      }
+      return response;
+    }
+    return <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> requestOtp(String phone) async {
     final response = await _post(ApiConfig.workerRequestOtp, body: {'phone': phone});
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> verifyOtp({
@@ -105,7 +120,7 @@ class WorkerApiClient {
       ApiConfig.workerVerifyOtp,
       body: {'phone': phone, 'otp': otp},
     );
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<void> logout() async {
@@ -145,7 +160,7 @@ class WorkerApiClient {
     };
 
     final response = await _post(ApiConfig.workerOnboarding, body: body);
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> updateProfile({
@@ -172,12 +187,12 @@ class WorkerApiClient {
     };
 
     final response = await _patch(ApiConfig.workerProfile, body: body);
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> fetchProfile() async {
     final response = await _get(ApiConfig.workerProfile);
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> updateAvailability(bool isOnline) async {
@@ -185,7 +200,7 @@ class WorkerApiClient {
       ApiConfig.workerAvailability,
       body: {'isOnline': isOnline},
     );
-    return response as Map<String, dynamic>;
+    return _unwrapData(response);
   }
 
   Future<Map<String, dynamic>> fetchNotifications() async {
@@ -200,6 +215,78 @@ class WorkerApiClient {
 
   Future<Map<String, dynamic>> markAllNotificationsRead() async {
     final response = await _patch(ApiConfig.workerNotificationsReadAll);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> registerFcmToken(String token) async {
+    final response = await _post(
+      ApiConfig.workerFcmToken,
+      body: {'token': token},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateLocation({
+    required double latitude,
+    required double longitude,
+    double? accuracy,
+    double? heading,
+    double? speed,
+    DateTime? timestamp,
+    String? bookingId,
+  }) async {
+    final Map<String, dynamic> body = {
+      'latitude': latitude,
+      'longitude': longitude,
+    };
+    if (accuracy != null) body['accuracy'] = accuracy;
+    if (heading != null) body['heading'] = heading;
+    if (speed != null) body['speed'] = speed;
+    if (timestamp != null) body['timestamp'] = timestamp.toIso8601String();
+    if (bookingId != null) body['bookingId'] = bookingId;
+
+    final url = bookingId != null
+        ? ApiConfig.workerJobLocation(bookingId)
+        : ApiConfig.workerLocation;
+
+    final response = await _post(url, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> arriveAtJob(
+    String jobId, {
+    double? latitude,
+    double? longitude,
+    bool? manualOverride,
+    bool? isMockLocation,
+    double? accuracyMeters,
+  }) async {
+    final body = <String, dynamic>{};
+    if (latitude != null) body['latitude'] = latitude;
+    if (longitude != null) body['longitude'] = longitude;
+    if (manualOverride != null) body['manualOverride'] = manualOverride;
+    if (isMockLocation != null) body['isMockLocation'] = isMockLocation;
+    if (accuracyMeters != null) body['accuracyMeters'] = accuracyMeters;
+    final response = await _post(
+      ApiConfig.workerJobArrive(jobId),
+      body: body.isNotEmpty ? body : null,
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> confirmCashCollection(String jobId, int amountPaise) async {
+    final response = await _post(
+      '${ApiConfig.baseUrl}/api/v1/worker/jobs/$jobId/collect-cash',
+      body: {'amountPaise': amountPaise},
+    );
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createDevTestBooking({String? workerUserId}) async {
+    final response = await _post(
+      ApiConfig.devTestBooking,
+      body: workerUserId != null ? {'workerUserId': workerUserId} : {},
+    );
     return response as Map<String, dynamic>;
   }
 
@@ -255,10 +342,20 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> requestPayout({required int amountPaise}) async {
+  Future<Map<String, dynamic>> requestPayout({
+    required int amountPaise,
+    String? idempotencyKey,
+  }) async {
+    final body = <String, dynamic>{'amountPaise': amountPaise};
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+      body['idempotencyKey'] = idempotencyKey;
+    }
     final response = await _post(
       ApiConfig.workerPayoutRequest,
-      body: {'amountPaise': amountPaise},
+      body: body,
+      extraHeaders: idempotencyKey != null && idempotencyKey.isNotEmpty
+          ? {'Idempotency-Key': idempotencyKey}
+          : null,
     );
     return response as Map<String, dynamic>;
   }
@@ -275,16 +372,24 @@ class WorkerApiClient {
 
   Future<Map<String, dynamic>> addPaymentMethod({
     required String type,
-    required String details,
+    String? details,
+    String? accountNumber,
+    String? ifsc,
+    String? accountHolderName,
     bool? isDefault,
   }) async {
+    final body = <String, dynamic>{
+      'type': type,
+      'isDefault': isDefault,
+    };
+    if (details != null && details.isNotEmpty) body['details'] = details;
+    if (accountNumber != null && accountNumber.isNotEmpty) body['accountNumber'] = accountNumber;
+    if (ifsc != null && ifsc.isNotEmpty) body['ifsc'] = ifsc;
+    if (accountHolderName != null && accountHolderName.isNotEmpty) body['accountHolderName'] = accountHolderName;
+
     final response = await _post(
       ApiConfig.workerPaymentMethods,
-      body: {
-        'type': type,
-        'details': details,
-        'isDefault': isDefault,
-      },
+      body: body,
     );
     return response as Map<String, dynamic>;
   }
@@ -393,6 +498,11 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> fetchAssignedJobs() async {
+    final response = await _get(ApiConfig.workerAssignedJobs);
+    return response as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> fetchEligibleJobs() async {
     final response = await _get(ApiConfig.workerEligibleJobs);
     return response as Map<String, dynamic>;
@@ -434,10 +544,22 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> updateJobStatus(String jobId, String status) async {
+  Future<Map<String, dynamic>> updateJobStatus(
+    String jobId,
+    String status, {
+    String? startJobOtp,
+    String? completionPin,
+  }) async {
+    final body = <String, dynamic>{'status': status};
+    if (startJobOtp != null && startJobOtp.isNotEmpty) {
+      body['startJobOtp'] = startJobOtp;
+    }
+    if (completionPin != null && completionPin.isNotEmpty) {
+      body['completionPin'] = completionPin;
+    }
     final response = await _patch(
       ApiConfig.workerUpdateJobStatus(jobId),
-      body: {'status': status},
+      body: body,
     );
     return response as Map<String, dynamic>;
   }
@@ -446,10 +568,10 @@ class WorkerApiClient {
         () => _httpClient.get(Uri.parse(url), headers: _buildHeaders()),
       );
 
-  Future<dynamic> _post(String url, {Object? body}) => _sendWithRetry(
+  Future<dynamic> _post(String url, {Object? body, Map<String, String>? extraHeaders}) => _sendWithRetry(
         () => _httpClient.post(
           Uri.parse(url),
-          headers: _buildHeaders(),
+          headers: {..._buildHeaders(), ...?extraHeaders},
           body: body != null ? jsonEncode(body) : null,
         ),
       );
@@ -477,13 +599,30 @@ class WorkerApiClient {
         ),
       );
 
-  Future<dynamic> _sendWithRetry(Future<http.Response> Function() requestFn) async {
+  /// Uploads a photo or document and returns its URL.
+  Future<String> uploadFile(String kind, Uint8List bytes, {String? bookingId}) async {
+    final contentType = uploadContentType(bytes);
+    final response = await _sendWithRetry(
+      () => _httpClient.post(
+        ApiConfig.upload(kind, bookingId: bookingId),
+        headers: _buildHeaders(customHeaders: {'Content-Type': contentType}),
+        body: bytes,
+      ),
+      timeout: ApiConfig.uploadTimeout,
+    );
+    return (response as Map<String, dynamic>)['data']['url'] as String;
+  }
+
+  Future<dynamic> _sendWithRetry(
+    Future<http.Response> Function() requestFn, {
+    Duration timeout = ApiConfig.requestTimeout,
+  }) async {
     try {
-      final response = await requestFn().timeout(ApiConfig.requestTimeout);
+      final response = await requestFn().timeout(timeout);
       if (response.statusCode == 401) {
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
-          final retryResponse = await requestFn().timeout(ApiConfig.requestTimeout);
+          final retryResponse = await requestFn().timeout(timeout);
           return _handleResponse(retryResponse);
         }
       }
@@ -522,10 +661,17 @@ class WorkerApiClient {
     }
   }
 
-  Future<bool> _attemptRefreshToken() async {
+  static Future<bool>? _refreshing;
+
+  /// Every request that finds the token expired shares one refresh: the server treats a second
+  /// use of the same refresh token as theft and ends the session everywhere.
+  Future<bool> _attemptRefreshToken() => _refreshing ??= _refreshToken().whenComplete(() => _refreshing = null);
+
+  Future<bool> _refreshToken() async {
     final token = refreshToken;
     if (token == null || token.isEmpty) {
       await clearAuthSession();
+      onSessionExpired?.call();
       return false;
     }
 
@@ -538,6 +684,10 @@ class WorkerApiClient {
           )
           .timeout(ApiConfig.requestTimeout);
 
+      // Only the server saying no ends the session; a server error or timeout keeps the worker signed in
+      if (response.statusCode != 200 && response.statusCode != 401 && response.statusCode != 403) {
+        return false;
+      }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body) as Map<String, dynamic>;
         if (decoded['success'] == true && decoded['data'] != null) {
@@ -552,10 +702,13 @@ class WorkerApiClient {
         }
       }
     } catch (e) {
+      // No connection: try again on the next request
       debugPrint('WorkerApiClient: refresh failed: $e');
+      return false;
     }
 
     await clearAuthSession();
+    onSessionExpired?.call();
     return false;
   }
 
@@ -581,10 +734,23 @@ class WorkerApiClient {
     }
 
     final errorObj = body['error'] as Map<String, dynamic>?;
+    final code = errorObj?['code'] as String? ?? 'HTTP_${response.statusCode}';
+    String message = errorObj?['message'] as String? ??
+        'Request failed with status code ${response.statusCode}';
+
+    if (response.statusCode >= 500) {
+      if (message.contains('PrismaClient') ||
+          message.contains('syntax error') ||
+          message.contains('ECONNREFUSED') ||
+          message.contains('Stack trace') ||
+          message.toLowerCase().contains('fatal error')) {
+        message = 'An unexpected server error occurred. Please try again shortly.';
+      }
+    }
+
     throw ApiException(
-      code: errorObj?['code'] as String? ?? 'HTTP_${response.statusCode}',
-      message: errorObj?['message'] as String? ??
-          'Request failed with status code ${response.statusCode}',
+      code: code,
+      message: message,
       statusCode: response.statusCode,
       requestId: errorObj?['requestId'] as String? ?? response.headers['x-request-id'],
     );
@@ -670,11 +836,36 @@ class WorkerApiClient {
   }
 
   // Performance Dashboard
-  Future<Map<String, dynamic>> fetchPerformanceDashboard({String? period}) async {
-    final url = period != null
-        ? '${ApiConfig.workerPerformanceDashboard}?period=$period'
-        : ApiConfig.workerPerformanceDashboard;
-    final response = await _get(url);
+  /// The worker's own ledger rows (earnings, payouts, rewards) for a period, newest first.
+  Future<Map<String, dynamic>> fetchEarningsTransactions({
+    String? period,
+    String? startDate,
+    String? endDate,
+    int? page,
+  }) async {
+    final queryParams = <String, String>{};
+    if (period != null) queryParams['period'] = period;
+    if (startDate != null) queryParams['startDate'] = startDate;
+    if (endDate != null) queryParams['endDate'] = endDate;
+    if (page != null) queryParams['page'] = '$page';
+    final uri = Uri.parse(ApiConfig.workerEarningsTransactions)
+        .replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
+    final response = await _get(uri.toString());
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPerformanceDashboard({
+    String? period,
+    String? startDate,
+    String? endDate,
+  }) async {
+    final queryParams = <String, String>{};
+    if (period != null) queryParams['period'] = period;
+    if (startDate != null) queryParams['startDate'] = startDate;
+    if (endDate != null) queryParams['endDate'] = endDate;
+    final uri = Uri.parse(ApiConfig.workerPerformanceDashboard)
+        .replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
+    final response = await _get(uri.toString());
     return response as Map<String, dynamic>;
   }
 
@@ -723,11 +914,6 @@ class WorkerApiClient {
 
   Future<Map<String, dynamic>> revokeOtherSessions() async {
     final response = await _post(ApiConfig.workerSessionRevokeOthers);
-    return response as Map<String, dynamic>;
-  }
-
-  Future<Map<String, dynamic>> deactivateAccount() async {
-    final response = await _post(ApiConfig.workerAccountDeactivate);
     return response as Map<String, dynamic>;
   }
 
@@ -837,4 +1023,161 @@ class WorkerApiClient {
     final response = await _patch(ApiConfig.workerJobMessagesRead(jobId));
     return response as Map<String, dynamic>;
   }
+
+  // Live Location Telemetry
+  Future<Map<String, dynamic>> updateWorkerLocation({
+    required double latitude,
+    required double longitude,
+    String? bookingId,
+  }) async {
+    final Map<String, dynamic> body = {
+      'latitude': latitude,
+      'longitude': longitude,
+    };
+    if (bookingId != null) body['bookingId'] = bookingId;
+    final response = await _post(ApiConfig.workerLocation, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  // Emergency SOS Safety
+  Future<Map<String, dynamic>> triggerSos({
+    double? latitude,
+    double? longitude,
+    double? accuracy,
+    String? bookingId,
+    String? reason,
+  }) async {
+    final Map<String, dynamic> body = {};
+    if (latitude != null) body['latitude'] = latitude;
+    if (longitude != null) body['longitude'] = longitude;
+    if (accuracy != null) body['accuracy'] = accuracy;
+    if (bookingId != null) body['bookingId'] = bookingId;
+    if (reason != null) body['reason'] = reason;
+
+    final response = await _post(ApiConfig.workerSos, body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> resolveSos(String incidentId, {String? resolutionNotes}) async {
+    final Map<String, dynamic> body = {};
+    if (resolutionNotes != null) body['resolutionNotes'] = resolutionNotes;
+
+    final response = await _post(ApiConfig.workerSosResolve(incidentId), body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  // =========================================================================
+  // 5 COMPLETELY NEW OPERATIONAL FEATURES
+  // =========================================================================
+
+  // 38. Worker Tax / GST Document Center
+  Future<Map<String, dynamic>> fetchTaxDocuments() async {
+    final response = await _get(ApiConfig.workerTaxDocuments);
+    return (response['data'] as Map<String, dynamic>?) ?? {};
+  }
+
+  Future<Map<String, dynamic>> fetchTaxDocumentByYear(String year) async {
+    final response = await _get(ApiConfig.workerTaxDocumentByYear(year));
+    return (response['data'] as Map<String, dynamic>?) ?? {};
+  }
+
+  // 39. Digital Job Receipt / Service Document
+  Future<Map<String, dynamic>> fetchJobReceipt(String jobId) async {
+    final response = await _get(ApiConfig.workerJobReceipt(jobId));
+    return (response['data'] as Map<String, dynamic>?) ?? {};
+  }
+
+  // 55. Job Chat + Safe Photos
+  Future<Map<String, dynamic>> sendJobChatPhoto(String jobId, String photoUrl, {String? caption}) async {
+    final response = await _post(ApiConfig.workerJobMessagePhoto(jobId), body: {
+      'photoUrl': photoUrl,
+      'caption': ?caption,
+    });
+    return response;
+  }
+
+  // 56. Extra Work Quotation
+  Future<Map<String, dynamic>> createExtraWorkQuote(String jobId, {
+    required String title,
+    required String description,
+    required int partsCostPaise,
+    required int laborCostPaise,
+  }) async {
+    final response = await _post(ApiConfig.workerExtraWorkQuotes(jobId), body: {
+      'title': title,
+      'description': description,
+      'partsCostPaise': partsCostPaise,
+      'laborCostPaise': laborCostPaise,
+    });
+    return response;
+  }
+
+  Future<Map<String, dynamic>> fetchExtraWorkQuotes(String jobId) async {
+    final response = await _get(ApiConfig.workerExtraWorkQuotes(jobId));
+    return response;
+  }
+
+  Future<Map<String, dynamic>> updateExtraWorkQuoteStatus(String jobId, String quoteId, String status) async {
+    final response = await _patch(ApiConfig.workerExtraWorkQuoteStatus(jobId, quoteId), body: {
+      'status': status,
+    });
+    return response;
+  }
+
+  // 57. Material Request
+  Future<Map<String, dynamic>> createMaterialRequest(String jobId, {
+    required String itemName,
+    required int quantity,
+    String? unit,
+    required int estimatedCostPaise,
+    String? justification,
+    String? catalogItemId,
+  }) async {
+    final response = await _post(ApiConfig.workerMaterialRequests(jobId), body: {
+      'itemName': itemName,
+      'quantity': quantity,
+      'unit': ?unit,
+      'estimatedCostPaise': estimatedCostPaise,
+      'justification': ?justification,
+      'catalogItemId': ?catalogItemId,
+    });
+    return response;
+  }
+
+  Future<Map<String, dynamic>> fetchMaterialRequests(String jobId) async {
+    final response = await _get(ApiConfig.workerMaterialRequests(jobId));
+    return response;
+  }
+
+  Future<Map<String, dynamic>> updateMaterialRequestStatus(String jobId, String requestId, String status, {
+    String? receiptUrl,
+    int? actualCostPaise,
+  }) async {
+    final response = await _patch(ApiConfig.workerMaterialRequestStatus(jobId, requestId), body: {
+      'status': status,
+      'receiptUrl': ?receiptUrl,
+      'actualCostPaise': ?actualCostPaise,
+    });
+    return response;
+  }
+
+  // 60. Customer No-Show
+  Future<Map<String, dynamic>> recordNoShowContactAttempt(String jobId, String channel, {String? note}) async {
+    final response = await _post(ApiConfig.workerNoShowAttempt(jobId), body: {
+      'channel': channel,
+      'note': ?note,
+    });
+    return response;
+  }
+
+  Future<Map<String, dynamic>> fetchNoShowStatus(String jobId) async {
+    final response = await _get(ApiConfig.workerNoShowStatus(jobId));
+    return response;
+  }
+
+  Future<Map<String, dynamic>> resolveCustomerNoShow(String jobId) async {
+    final response = await _post(ApiConfig.workerNoShowResolve(jobId));
+    return response;
+  }
+
 }

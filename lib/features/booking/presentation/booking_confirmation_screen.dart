@@ -4,7 +4,10 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../domain/booking_model.dart';
+import 'active_booking_tracking_screen.dart';
 import 'booking_receipt_dialog.dart';
+import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
 
 class BookingConfirmationScreen extends StatelessWidget {
   const BookingConfirmationScreen({
@@ -19,7 +22,7 @@ class BookingConfirmationScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Booking Confirmed'),
+        title: Text(tr('booking_confirmation.booking_confirmed')),
       ),
       body: SafeArea(
         child: Center(
@@ -48,13 +51,13 @@ class BookingConfirmationScreen extends StatelessWidget {
                   const SizedBox(height: FixKaroDesignSystem.spacingLg),
 
                   Text(
-                    'Booking Confirmed!',
+                    tr('booking_confirmation.booking_confirmed_2'),
                     style: Theme.of(context).textTheme.headlineMedium,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Your service partner will be assigned shortly.',
+                    tr('booking_confirmation.your_service_partner_will_be'),
                     style: Theme.of(context).textTheme.bodyMedium,
                     textAlign: TextAlign.center,
                   ),
@@ -69,12 +72,12 @@ class BookingConfirmationScreen extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                'Booking Reference',
+                                tr('booking_confirmation.booking_reference'),
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
                             ),
                             FixKaroStatusBadge(
-                              label: booking.id,
+                              label: booking.displayReference,
                               color: FixKaroTheme.softFawn,
                             ),
                           ],
@@ -84,7 +87,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                         // Service Name
                         _InfoItem(
                           icon: Icons.build_circle_rounded,
-                          title: 'Service',
+                          title: tr('booking_confirmation.service'),
                           subtitle: booking.service.name,
                         ),
                         const SizedBox(height: 12),
@@ -92,16 +95,16 @@ class BookingConfirmationScreen extends StatelessWidget {
                         // Schedule
                         _InfoItem(
                           icon: Icons.event_rounded,
-                          title: 'Date & Time',
+                          title: tr('booking_confirmation.date_time'),
                           subtitle:
-                              '${booking.formattedDate} • ${booking.timeSlot}',
+                              tr('booking_confirmation.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': timeSlotLabel(booking.timeSlot)}),
                         ),
                         const SizedBox(height: 12),
 
                         // Address
                         _InfoItem(
                           icon: Icons.location_on_rounded,
-                          title: 'Address (${booking.address.title})',
+                          title: tr('booking_confirmation.address', {'title': booking.address.title}),
                           subtitle: booking.address.fullAddress,
                         ),
                         const SizedBox(height: 12),
@@ -109,9 +112,9 @@ class BookingConfirmationScreen extends StatelessWidget {
                         // Amount Paid & Payment Method
                         _InfoItem(
                           icon: Icons.receipt_rounded,
-                          title: 'Total Amount',
+                          title: tr('booking_confirmation.total_amount'),
                           subtitle:
-                              '₹${booking.totalPrice.toStringAsFixed(0)} (${booking.paymentMethod})',
+                              tr('booking_confirmation.fmt_amount_totalprice_paymentmethod', {'totalPrice': booking.totalPrice.toStringAsFixed(2), 'paymentMethod': booking.paymentMethod}),
                         ),
                       ],
                     ),
@@ -129,7 +132,26 @@ class BookingConfirmationScreen extends StatelessWidget {
                         );
                       },
                       icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                      label: const Text('View Official Tax Receipt'),
+                      label: Text(tr('booking_confirmation.view_receipt')),
+                    ),
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
+
+                  // Track Booking
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ActiveBookingTrackingScreen(
+                              bookingId: booking.id,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.location_on_rounded, size: 20),
+                      label: Text(tr('booking_confirmation.track_booking')),
                     ),
                   ),
                   const SizedBox(height: FixKaroDesignSystem.spacingMd),
@@ -137,12 +159,12 @@ class BookingConfirmationScreen extends StatelessWidget {
                   // Home Action
                   SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton.icon(
+                    child: OutlinedButton.icon(
                       onPressed: () {
                         Navigator.of(context).popUntil((route) => route.isFirst);
                       },
                       icon: const Icon(Icons.home_rounded, size: 20),
-                      label: const Text('Back to Home'),
+                      label: Text(tr('booking_confirmation.back_to_home')),
                     ),
                   ),
                 ],

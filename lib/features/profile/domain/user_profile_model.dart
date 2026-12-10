@@ -8,7 +8,7 @@ class UserProfile {
     this.notificationsEnabled = true,
     this.emailUpdatesEnabled = true,
     this.preferredLanguage = 'English',
-    this.preferredLocation = 'Delhi',
+    this.preferredLocation = 'Gwalior',
     required this.memberSince,
   });
 
@@ -75,18 +75,18 @@ class UserProfile {
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
-      id: json['id'] as String? ?? 'usr-101',
-      name: json['name'] as String? ?? 'Rishi Kumar',
-      email: json['email'] as String? ?? 'rishi.kumar@fixkaro.com',
-      phone: json['phone'] as String? ?? '+91 98765 43210',
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      email: json['email'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
       avatarUrl: json['avatarUrl'] as String?,
       notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
       emailUpdatesEnabled: json['emailUpdatesEnabled'] as bool? ?? true,
       preferredLanguage: json['preferredLanguage'] as String? ?? 'English',
-      preferredLocation: json['preferredLocation'] as String? ?? 'Delhi',
+      preferredLocation: json['preferredLocation'] as String? ?? '',
       memberSince: json['memberSince'] != null
           ? DateTime.parse(json['memberSince'] as String)
-          : DateTime(2025, 1, 15),
+          : DateTime.now(),
     );
   }
 }

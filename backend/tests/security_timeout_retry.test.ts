@@ -1,0 +1,70 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { RazorpayPaymentGateway } from '../src/services/razorpay.service.js';
+
+describe('Item 8: Timeouts and Limited Retries for Razorpay External Calls', () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  describe('RazorpayPaymentGateway createOrder & createRefund timeouts & retries', () => {
+    const gateway = new RazorpayPaymentGateway();
+
+    it('createOrder retries on initial timeout and succeeds on retry', async () => {
+      let callCount = 0;
+      globalThis.fetch = vi.fn().mockImplementation(async (url: string, opts: any) => {
+        callCount++;
+        expect(opts.signal).toBeDefined(); // Verifies timeout signal is attached
+        if (callCount === 1) {
+          throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: 'order_retry_success_123' })
+        };
+      });
+
+      const result = await gateway.createOrder('bk-test-101', 50000n, 'INR', 2, 100);
+      expect(result.gatewayOrderId).toBe('order_retry_success_123');
+      expect(callCount).toBe(2);
+    });
+
+    it('createOrder throws after exhausting limited retries on continuous timeouts', async () => {
+      let callCount = 0;
+      globalThis.fetch = vi.fn().mockImplementation(async (_url: string, opts: any) => {
+        callCount++;
+        expect(opts.signal).toBeDefined();
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      });
+
+      await expect(gateway.createOrder('bk-test-102', 50000n, 'INR', 2, 50)).rejects.toThrow();
+      expect(callCount).toBe(2); // Exactly 2 attempts (maxRetries)
+    });
+
+    it('createRefund retries on initial timeout and succeeds on retry', async () => {
+      let callCount = 0;
+      globalThis.fetch = vi.fn().mockImplementation(async (_url: string, opts: any) => {
+        callCount++;
+        expect(opts.signal).toBeDefined();
+        if (callCount === 1) {
+          throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: 'rfnd_retry_success_456' })
+        };
+      });
+
+      const result = await gateway.createRefund('pay_123', 25000n, 'Customer cancellation', 'refund-row-1', 2, 100);
+      expect(result.gatewayRefundId).toBe('rfnd_retry_success_456');
+      expect(callCount).toBe(2);
+    });
+  });
+});

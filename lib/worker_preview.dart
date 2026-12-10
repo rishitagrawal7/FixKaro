@@ -1,10 +1,12 @@
 ﻿import 'package:flutter/material.dart';
 
+import 'core/l10n/strings_worker.dart';
 import 'core/services/localization_service.dart';
 import 'core/theme/fixkaro_theme.dart';
 import 'features/worker/presentation/worker_main_navigation.dart';
 
 void main() {
+  FixKaroLocalization.addStrings(workerStrings);
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const WorkerPreviewApp());
 }

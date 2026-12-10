@@ -1,15 +1,18 @@
 import 'dart:io';
 
+import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/auth_repository.dart';
+import '../../../core/services/analytics_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/booking_repository.dart';
 import '../data/review_photo_upload_service.dart';
 import '../domain/booking_model.dart';
+import '../../../core/services/localization_service.dart';
 
 class RatingReviewDialog extends StatefulWidget {
   const RatingReviewDialog({
@@ -46,6 +49,17 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
   String? _uploadError;
 
   static const int _maxPhotos = 3;
+  /// The tags are sent to the server in English; this is the name shown on the chip.
+  static String _tagLabel(String tag) => switch (tag) {
+        'Punctual & On Time' => tr('rating_review.tag_punctual'),
+        'Professional Behavior' => tr('rating_review.tag_behavior'),
+        'Clean & Neat Work' => tr('rating_review.tag_clean'),
+        'Expert Diagnosis' => tr('rating_review.tag_diagnosis'),
+        'Transparent Pricing' => tr('rating_review.tag_pricing'),
+        'Polite & Courteous' => tr('rating_review.tag_polite'),
+        _ => tag,
+      };
+
   static const List<String> _feedbackOptions = [
     'Punctual & On Time',
     'Professional Behavior',
@@ -76,7 +90,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text('Maximum $_maxPhotos photos allowed.'),
+            content: Text(tr('rating_review.maximum_photos_allowed', {'_maxPhotos': _maxPhotos})),
           ),
         );
       return;
@@ -96,7 +110,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            const SnackBar(content: Text('Could not pick photo. Please try again.')),
+            SnackBar(content: Text(tr('rating_review.could_not_pick_photo_please'))),
           );
       }
     }
@@ -114,7 +128,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from Gallery'),
+              title: Text(tr('rating_review.choose_from_gallery')),
               onTap: () {
                 Navigator.of(context).pop();
                 _pickPhoto(ImageSource.gallery);
@@ -124,7 +138,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
             if (!kIsWeb)
               ListTile(
                 leading: const Icon(Icons.camera_alt_outlined),
-                title: const Text('Take a Photo'),
+                title: Text(tr('rating_review.take_a_photo')),
                 onTap: () {
                   Navigator.of(context).pop();
                   _pickPhoto(ImageSource.camera);
@@ -141,7 +155,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('Please select a star rating before submitting.')),
+          SnackBar(content: Text(tr('rating_review.please_select_a_star_rating'))),
         );
       return;
     }
@@ -186,14 +200,13 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
         createdAt: DateTime.now(),
       );
 
-      final success = BookingRepository.instance.submitBookingReview(
+      final success = await BookingRepository.instance.submitBookingReview(
         widget.booking.id,
         review,
       );
 
-      if (!success) {
-        // Review failed — delete orphaned uploads to avoid dangling files
-        await ReviewPhotoUploadService.instance.deletePhotos(uploadedUrls);
+      if (success) {
+        AnalyticsService.instance.logReviewSubmitted(widget.booking.id);
       }
 
       if (!mounted) return;
@@ -206,17 +219,19 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _uploadError = e.message;
+        _uploadError = userMessage(e);
       });
     } catch (e) {
-      // Upload or submission error — clean up any partial uploads
-      if (uploadedUrls.isNotEmpty) {
-        await ReviewPhotoUploadService.instance.deletePhotos(uploadedUrls);
-      }
       if (!mounted) return;
+      final errStr = e.toString();
+      final errorMsg = (errStr.contains('DUPLICATE_REVIEW') || errStr.contains('already been submitted'))
+          ? tr('rating_review.already_reviewed')
+          : (errStr.contains('SocketException') || errStr.contains('Network') || errStr.contains('Connection refused') || errStr.contains('Failed to fetch'))
+              ? tr('rating_review.network_error')
+              : userMessage(e, fallbackKey: 'rating_review.unable_to_submit_review_right');
       setState(() {
         _isSubmitting = false;
-        _uploadError = 'Failed to submit review. Please try again.';
+        _uploadError = errorMsg;
       });
     }
   }
@@ -230,7 +245,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
 
     return AlertDialog(
       title: Text(
-        'Rate Service: ${widget.booking.service.name}',
+        tr('rating_review.rate_service', {'service': widget.booking.service.name}),
         style: Theme.of(context).textTheme.titleLarge,
       ),
       content: SizedBox(
@@ -272,7 +287,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
 
               // ── Feedback Tags ─────────────────────────────────────────
               Text(
-                'What went well?',
+                tr('rating_review.what_went_well'),
                 style: Theme.of(context).textTheme.labelLarge,
               ),
               const SizedBox(height: 8),
@@ -282,7 +297,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
                 children: _feedbackOptions.map((tag) {
                   final isSelected = _selectedTags.contains(tag);
                   return FilterChip(
-                    label: Text(tag),
+                    label: Text(_tagLabel(tag)),
                     selected: isSelected,
                     selectedColor: FixKaroTheme.softFawn,
                     onSelected: _isSubmitting
@@ -305,9 +320,9 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
                 maxLines: 3,
                 maxLength: 500,
                 enabled: !_isSubmitting,
-                decoration: const InputDecoration(
-                  labelText: 'Write a review (optional)',
-                  hintText: 'Tell us more about your experience...',
+                decoration: InputDecoration(
+                  labelText: tr('rating_review.write_a_review_optional'),
+                  hintText: tr('rating_review.tell_us_more_about_your'),
                   alignLabelWithHint: true,
                 ),
               ),
@@ -317,7 +332,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
               Row(
                 children: [
                   Text(
-                    'Add Photos (${_photos.length}/$_maxPhotos)',
+                    tr('rating_review.add_photos', {'_photos': _photos.length, '_maxPhotos': _maxPhotos}),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                   const Spacer(),
@@ -325,7 +340,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
                     TextButton.icon(
                       onPressed: _isSubmitting ? null : _showPhotoSourceSheet,
                       icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                      label: const Text('Add'),
+                      label: Text(tr('rating_review.add')),
                     ),
                 ],
               ),
@@ -419,7 +434,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Uploading photos…',
+                  tr('rating_review.uploading_photos'),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 4),
@@ -457,7 +472,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
           ),
         TextButton(
           onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+          child: Text(tr('rating_review.cancel')),
         ),
         ElevatedButton(
           onPressed: _isSubmitting ? null : _submitReview,
@@ -467,19 +482,19 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(_uploadError != null ? 'Retry' : 'Submit Review'),
+              : Text(_uploadError != null ? tr('rating_review.retry') : tr('rating_review.submit_review')),
         ),
       ],
     );
   }
 
   String _ratingLabel(double r) {
-    if (r == 0) return 'Tap a star to rate';
-    if (r <= 1) return 'Poor';
-    if (r <= 2) return 'Fair';
-    if (r <= 3) return 'Good';
-    if (r <= 4) return 'Very Good';
-    return 'Excellent!';
+    if (r == 0) return tr('rating_review.tap_star');
+    if (r <= 1) return tr('rating_review.poor');
+    if (r <= 2) return tr('rating_review.fair');
+    if (r <= 3) return tr('rating_review.good');
+    if (r <= 4) return tr('rating_review.very_good');
+    return tr('rating_review.excellent');
   }
 }
 
@@ -491,7 +506,7 @@ class _AlreadyReviewedDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Your Review'),
+      title: Text(tr('rating_review.your_review')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -523,7 +538,7 @@ class _AlreadyReviewedDialog extends StatelessWidget {
           if (review.photoUrls.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(
-              '${review.photoUrls.length} photo(s) attached.',
+              tr('rating_review.photo_s_attached', {'photoUrls': review.photoUrls.length}),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -532,7 +547,7 @@ class _AlreadyReviewedDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          child: Text(tr('rating_review.close')),
         ),
       ],
     );

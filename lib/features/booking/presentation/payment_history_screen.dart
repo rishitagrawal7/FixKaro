@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/booking_repository.dart';
 import 'payment_receipt_screen.dart';
+import '../../../core/services/localization_service.dart';
+import '../domain/payment_model.dart';
 
 class PaymentHistoryScreen extends StatefulWidget {
   const PaymentHistoryScreen({super.key});
@@ -30,50 +32,15 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
       final data = await BookingRepository.instance.fetchPaymentHistory();
       if (!mounted) return;
       setState(() {
-        _payments = data.expand<Map<String, dynamic>>((booking) {
-          final payments = (booking['payments'] as List<dynamic>?) ?? [];
-          return payments.map<Map<String, dynamic>>((p) => {
-                ...p as Map<String, dynamic>,
-                'bookingId': booking['id'],
-              });
-        }).toList();
+        _payments = data;
         _isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Failed to load payment history.';
+        _error = tr('payment_history.load_failed');
         _isLoading = false;
       });
-    }
-  }
-
-  Future<void> _retry(Map<String, dynamic> payment) async {
-    final bookingId = payment['bookingId'] as String? ?? '';
-    setState(() => payment['_retrying'] = true);
-    try {
-      final result = await BookingRepository.instance.retryPayment(bookingId);
-      if (!mounted) return;
-      if (result != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Payment retry initiated. Check status shortly.')),
-        );
-        await _loadHistory();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Retry failed. Please try again.'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Retry error: $e'), backgroundColor: Colors.red),
-      );
-    } finally {
-      if (mounted) setState(() => payment.remove('_retrying'));
     }
   }
 
@@ -113,36 +80,15 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     }
   }
 
-  String _statusLabel(String? status) {
-    switch (status?.toUpperCase()) {
-      case 'CAPTURED':
-        return 'Payment Captured';
-      case 'PENDING':
-      case 'CREATED':
-        return 'Payment Pending';
-      case 'FAILED':
-        return 'Payment Failed';
-      case 'REFUNDED':
-        return 'Refunded';
-      case 'PARTIALLY_REFUNDED':
-        return 'Partially Refunded';
-      default:
-        return status ?? 'Unknown';
-    }
-  }
-
-  bool _isRetryable(String? status) {
-    final s = status?.toUpperCase();
-    return s == 'FAILED' || s == 'PENDING' || s == 'CREATED';
-  }
+  String _statusLabel(String? status) => paymentRecordStatusLabel(status);
 
   String _formatAmount(dynamic amountPaise) {
     final paise = (amountPaise as num?)?.toInt() ?? 0;
-    return '?${(paise / 100).toStringAsFixed(2)}';
+    return 'â‚¹${(paise / 100).toStringAsFixed(2)}';
   }
 
   String _formatDate(String? dateStr) {
-    if (dateStr == null) return '—';
+    if (dateStr == null) return 'â€”';
     try {
       final d = DateTime.parse(dateStr).toLocal();
       return '${d.day}/${d.month}/${d.year}  ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -155,12 +101,12 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Payment History'),
+        title: Text(tr('payment_history.payment_history')),
         actions: [
           IconButton(
             onPressed: _loadHistory,
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
+            tooltip: tr('payment_history.refresh'),
           )
         ],
       ),
@@ -177,19 +123,19 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                         const SizedBox(height: 16),
                         Text(_error!, textAlign: TextAlign.center),
                         const SizedBox(height: 16),
-                        ElevatedButton(onPressed: _loadHistory, child: const Text('Retry')),
+                        ElevatedButton(onPressed: _loadHistory, child: Text(tr('payment_history.retry'))),
                       ],
                     ),
                   ),
                 )
               : _payments.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.receipt_long_outlined, size: 64, color: Colors.grey),
                           SizedBox(height: 16),
-                          Text('No payment history yet.', style: TextStyle(color: Colors.grey)),
+                          Text(tr('payment_history.no_payment_history_yet'), style: TextStyle(color: Colors.grey)),
                         ],
                       ),
                     )
@@ -198,16 +144,17 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                       child: ListView.separated(
                         padding: const EdgeInsets.all(16),
                         itemCount: _payments.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, index) {
                           final p = _payments[index];
                           final status = p['status'] as String?;
                           final statusColor = _statusColor(status);
-                          final refunds = (p['refunds'] as List<dynamic>?) ?? [];
+                          final refunds = ((p['refunds'] as List<dynamic>?) ?? [])
+                              .where((r) => (r as Map)['status'] != 'FAILED')
+                              .toList();
                           final totalRefundedPaise = refunds.fold<int>(0, (sum, r) {
                             return sum + ((r as Map)['amountPaise'] as num? ?? 0).toInt();
                           });
-                          final isRetrying = p['_retrying'] == true;
 
                           return Card(
                             elevation: 2,
@@ -260,23 +207,23 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                     const SizedBox(height: 8),
                                     if (p['gatewayOrderId'] != null)
                                       Text(
-                                        'Order: ${p['gatewayOrderId']}',
+                                        tr('payment_history.order', {'p': p['gatewayOrderId']}),
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall
                                             ?.copyWith(color: Colors.grey[600]),
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                    if (p['bookingId'] != null)
+                                    if (p['bookingReference'] != null)
                                       Text(
-                                        'Booking: ${(p['bookingId'] as String).substring(0, 8)}…',
+                                        tr('payment_history.booking', {'p': p['bookingReference']}),
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall
                                             ?.copyWith(color: Colors.grey[600]),
                                       ),
                                     Text(
-                                      _formatDate(p['updatedAt'] as String?),
+                                      _formatDate(p['createdAt'] as String?),
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall
@@ -292,27 +239,9 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                           borderRadius: BorderRadius.circular(6),
                                         ),
                                         child: Text(
-                                          'Refunded: ${_formatAmount(totalRefundedPaise)} '
-                                          '(${refunds.length} refund${refunds.length > 1 ? "s" : ""})',
+                                          tr(refunds.length > 1 ? 'payment_history.refunded_refunds' : 'payment_history.refunded_refund', {'totalRefundedPaise': _formatAmount(totalRefundedPaise), 'refunds': refunds.length}),
                                           style: const TextStyle(
                                               color: Colors.indigo, fontSize: 12),
-                                        ),
-                                      ),
-                                    ],
-                                    if (_isRetryable(status)) ...[
-                                      const SizedBox(height: 12),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: OutlinedButton.icon(
-                                          onPressed: isRetrying ? null : () => _retry(p),
-                                          icon: isRetrying
-                                              ? const SizedBox(
-                                                  width: 14,
-                                                  height: 14,
-                                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                                )
-                                              : const Icon(Icons.refresh_rounded, size: 16),
-                                          label: Text(isRetrying ? 'Retrying…' : 'Retry Payment'),
                                         ),
                                       ),
                                     ],
@@ -320,7 +249,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                                     Align(
                                       alignment: Alignment.centerRight,
                                       child: Text(
-                                        'Tap for details & receipt',
+                                        tr('payment_history.tap_for_details_receipt'),
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../data/booking_repository.dart';
+import '../../../core/services/localization_service.dart';
+import '../../../core/l10n/status_labels.dart';
+import '../domain/payment_model.dart';
 
 class PaymentReceiptScreen extends StatefulWidget {
   const PaymentReceiptScreen({
@@ -21,15 +24,15 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
   bool _isLoadingReceipt = false;
   String? _receiptError;
 
-  String get _paymentId => widget.payment['id'] as String? ?? '';
+  String get _paymentId => widget.payment['paymentId'] as String? ?? '';
 
   String _formatAmount(dynamic amountPaise) {
     final paise = (amountPaise as num?)?.toInt() ?? 0;
-    return '?${(paise / 100).toStringAsFixed(2)}';
+    return 'â‚¹${(paise / 100).toStringAsFixed(2)}';
   }
 
   String _formatDate(String? dateStr) {
-    if (dateStr == null) return '—';
+    if (dateStr == null) return 'â€”';
     try {
       final d = DateTime.parse(dateStr).toLocal();
       return '${d.day}/${d.month}/${d.year}  ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -73,13 +76,13 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
       setState(() {
         _receipt = result;
         _isLoadingReceipt = false;
-        if (result == null) _receiptError = 'Receipt not yet available.';
+        if (result == null) _receiptError = tr('payment_receipt.not_available');
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isLoadingReceipt = false;
-        _receiptError = 'Failed to fetch receipt.';
+        _receiptError = tr('payment_receipt.load_failed');
       });
     }
   }
@@ -100,7 +103,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
     });
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Payment Details')),
+      appBar: AppBar(title: Text(tr('payment_receipt.payment_details'))),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -123,7 +126,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        status?.replaceAll('_', ' ') ?? 'Unknown',
+                        paymentRecordStatusLabel(status),
                         style: TextStyle(
                           color: statusColor,
                           fontWeight: FontWeight.bold,
@@ -143,31 +146,31 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
             const SizedBox(height: 20),
 
             _DetailCard(
-              title: 'Payment Information',
+              title: tr('payment_receipt.payment_information'),
               rows: [
-                _DetailRow('Amount', _formatAmount(p['amountPaise'])),
-                _DetailRow('Currency', p['currency'] as String? ?? 'INR'),
-                _DetailRow('Status', status?.replaceAll('_', ' ') ?? '—'),
-                _DetailRow('Date', _formatDate(p['updatedAt'] as String?)),
+                _DetailRow(tr('payment_receipt.amount'), _formatAmount(p['amountPaise'])),
+                _DetailRow(tr('payment_receipt.currency'), p['currency'] as String? ?? 'INR'),
+                _DetailRow(tr('payment_receipt.status'), status == null ? 'â€”' : paymentRecordStatusLabel(status)),
+                _DetailRow(tr('payment_receipt.date'), _formatDate(p['createdAt'] as String?)),
                 if (p['gatewayOrderId'] != null)
-                  _DetailRow('Gateway Order ID', p['gatewayOrderId'] as String),
+                  _DetailRow(tr('payment_receipt.gateway_order_id'), p['gatewayOrderId'] as String),
                 if (p['gatewayPaymentId'] != null)
-                  _DetailRow('Payment ID', p['gatewayPaymentId'] as String),
-                if (p['bookingId'] != null)
-                  _DetailRow('Booking Ref', (p['bookingId'] as String).substring(0, 8)),
+                  _DetailRow(tr('payment_receipt.payment_id'), p['gatewayPaymentId'] as String),
+                if (p['bookingReference'] != null)
+                  _DetailRow(tr('payment_receipt.booking_ref'), '${p['bookingReference']}'),
               ],
             ),
 
             if (widget.refunds.isNotEmpty) ...[
               const SizedBox(height: 16),
               _DetailCard(
-                title: 'Refunds (${widget.refunds.length})',
+                title: tr('payment_receipt.refunds', {'refunds': widget.refunds.length}),
                 rows: [
                   ...widget.refunds.map((r) => _DetailRow(
                         _formatDate(r['createdAt'] as String?),
-                        '${_formatAmount(r['amountPaise'])} — ${r['status'] ?? ''}',
+                        '${_formatAmount(r['amountPaise'])} â€” ${refundStatusLabel(r['status'] as String?)}',
                       )),
-                  _DetailRow('Total Refunded', _formatAmount(totalRefundedPaise)),
+                  _DetailRow(tr('payment_receipt.total_refunded'), _formatAmount(totalRefundedPaise)),
                 ],
               ),
             ],
@@ -176,7 +179,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
 
             // Receipt section
             _DetailCard(
-              title: 'Receipt / Invoice',
+              title: tr('payment_receipt.receipt_invoice'),
               rows: _receiptRows(),
             ),
 
@@ -195,7 +198,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _fetchReceipt,
                   icon: const Icon(Icons.receipt_outlined, size: 16),
-                  label: const Text('Generate Receipt'),
+                  label: Text(tr('payment_receipt.generate_receipt')),
                 ),
               ),
           ],
@@ -206,21 +209,21 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
 
   List<_DetailRow> _receiptRows() {
     if (_isLoadingReceipt) {
-      return [const _DetailRow('Status', 'Loading receipt…')];
+      return [_DetailRow(tr('payment_receipt.status'), tr('payment_receipt.loading'))];
     }
     if (_receipt == null) {
       if (!_canViewReceipt) {
-        return [const _DetailRow('Status', 'Receipt unavailable for this payment status.')];
+        return [_DetailRow(tr('payment_receipt.status'), tr('payment_receipt.unavailable_for_status'))];
       }
-      return [const _DetailRow('Status', 'Not yet generated.')];
+      return [_DetailRow(tr('payment_receipt.status'), tr('payment_receipt.not_generated'))];
     }
     return [
-      _DetailRow('Receipt No.', _receipt!['receiptNumber'] as String? ?? '—'),
-      _DetailRow('Amount', _formatAmount(_receipt!['amountPaise'])),
-      _DetailRow('Currency', _receipt!['currency'] as String? ?? 'INR'),
-      _DetailRow('Payment Date', _formatDate(_receipt!['paymentDate'] as String?)),
+      _DetailRow(tr('payment_receipt.receipt_no'), _receipt!['receiptNumber'] as String? ?? 'â€”'),
+      _DetailRow(tr('payment_receipt.amount'), _formatAmount(_receipt!['amountPaise'])),
+      _DetailRow(tr('payment_receipt.currency'), _receipt!['currency'] as String? ?? 'INR'),
+      _DetailRow(tr('payment_receipt.payment_date'), _formatDate(_receipt!['paymentDate'] as String?)),
       if (_receipt!['refundSummary'] != null)
-        _DetailRow('Refund Summary', _receipt!['refundSummary'] as String),
+        _DetailRow(tr('payment_receipt.refund_summary'), _receipt!['refundSummary'] as String),
     ];
   }
 }

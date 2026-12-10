@@ -1,0 +1,66 @@
+{
+  "method": "GET",
+  "route": "/api/v1/worker/referrals/enhanced",
+  "resolvedUrl": "/api/v1/worker/referrals/enhanced",
+  "statusCode": 200,
+  "body": {
+    "success": true,
+    "code": "FKTECH99",
+    "referralLink": "https://fixkaro.in/join-partner?ref=FKTECH99",
+    "rewardPerQualifiedPartnerRupees": 500,
+    "rewardPerQualifiedPartnerPaise": 50000,
+    "requiredJobsToQualify": 5,
+    "totalInvited": 3,
+    "unclaimedRewardPaise": 0,
+    "unclaimedRewardRupees": 0,
+    "totalEarnedRupees": 500,
+    "invitedWorkers": [
+      {
+        "id": "REF-001",
+        "name": "Sunil Kumar (Electrician)",
+        "phoneMasked": "+91 98*** 12345",
+        "status": "QUALIFIED",
+        "jobsCompleted": 5,
+        "jobsRequired": 5,
+        "qualificationProgress": 1,
+        "joinedAt": "2026-11-22T16:31:36.719Z",
+        "rewardPaise": 50000,
+        "rewardClaimed": true
+      },
+      {
+        "id": "REF-002",
+        "name": "Mohd. Imran (AC Tech)",
+        "phoneMasked": "+91 97*** 88990",
+        "status": "QUALIFYING",
+        "jobsCompleted": 3,
+        "jobsRequired": 5,
+        "qualificationProgress": 0.6,
+        "joinedAt": "2026-12-01T16:31:36.719Z",
+        "rewardPaise": 50000,
+        "rewardClaimed": false
+      },
+      {
+        "id": "REF-003",
+        "name": "Pardeep Sharma (Plumber)",
+        "phoneMasked": "+91 91*** 44556",
+        "status": "KYC_VERIFIED",
+        "jobsCompleted": 0,
+        "jobsRequired": 5,
+        "qualificationProgress": 0,
+        "joinedAt": "2026-12-04T16:31:36.719Z",
+        "rewardPaise": 50000,
+        "rewardClaimed": false
+      }
+    ],
+    "rewardHistory": [
+      {
+        "id": "REW-HIST-1",
+        "date": "2026-11-29T16:31:36.719Z",
+        "amountRupees": 500,
+        "amountPaise": 50000,
+        "referredPartner": "Sunil Kumar (Electrician)",
+        "status": "CREDITED_TO_WALLET"
+      }
+    ]
+  }
+}

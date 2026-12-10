@@ -42,7 +42,8 @@ class Step5MockPrismaClient {
   };
 
   customerProfile = {
-    findUnique: async ({ where }: any) => this.customerProfiles.find(c => c.id === where.id || c.userId === where.userId) || null
+    findUnique: async ({ where }: any) => this.customerProfiles.find(c => c.id === where.id || c.userId === where.userId) || null,
+    count: async () => this.customerProfiles.length
   };
 
   workerProfile = {
@@ -53,11 +54,19 @@ class Step5MockPrismaClient {
         return true;
       });
     },
+    count: async ({ where }: any = {}) => {
+      return this.workerProfiles.filter(w => {
+        if (where?.isOnline !== undefined && w.isOnline !== where.isOnline) return false;
+        if (where?.verificationStatus !== undefined && w.verificationStatus !== where.verificationStatus) return false;
+        return true;
+      }).length;
+    },
     update: async ({ where, data }: any) => {
       const w = this.workerProfiles.find(x => x.id === where.id);
       if (w) {
         if (data.isOnline !== undefined) w.isOnline = data.isOnline;
         if (data.verificationStatus) w.verificationStatus = data.verificationStatus;
+        if (data.totalJobs?.increment) w.totalJobs = (w.totalJobs || 0) + data.totalJobs.increment;
       }
       return w;
     }
@@ -171,6 +180,36 @@ class Step5MockPrismaClient {
         b.updatedAt = new Date();
       }
       return b;
+    },
+    groupBy: async ({ by, _count, where }: any = {}) => {
+      const map: Record<string, number> = {};
+      this.bookings.forEach(b => {
+        map[b.status] = (map[b.status] || 0) + 1;
+      });
+      return Object.entries(map).map(([status, count]) => ({ status, _count: { id: count } }));
+    }
+  };
+
+  payment = {
+    findFirst: async () => ({ status: 'CAPTURED' }),
+    aggregate: async ({ _sum, where }: any = {}) => {
+      const completedPaise = this.bookings
+        .filter(b => b.status === 'COMPLETED')
+        .reduce((sum, b) => sum + BigInt(b.totalPaise || 0), BigInt(0));
+      return { _sum: { amountPaise: completedPaise > BigInt(0) ? completedPaise : BigInt(35282) } };
+    }
+  };
+
+  financialLedger = {
+    findFirst: async ({ where }: any) => this.financialLedgers.find(entry =>
+      entry.bookingId === where.bookingId &&
+      entry.accountType === where.accountType &&
+      entry.entryType === where.entryType
+    ) || null,
+    create: async ({ data }: any) => {
+      const entry = { id: generateTestUuid('ledger'), ...data, createdAt: new Date() };
+      this.financialLedgers.push(entry);
+      return entry;
     }
   };
 
@@ -233,6 +272,7 @@ describe('FixKaro Worker & Admin Systems Integration Tests', () => {
       id: workerProfileId,
       userId: workerUserId,
       fullName: 'Master Electrician Kumar',
+      city: 'Delhi',
       verificationStatus: VerificationStatus.VERIFIED,
       isOnline: true,
       bio: 'Licensed electrician 10 yrs exp',
@@ -322,9 +362,23 @@ describe('FixKaro Worker & Admin Systems Integration Tests', () => {
     expect(toggleRes.statusCode).toBe(200);
     const tBody = JSON.parse(toggleRes.body);
     expect(tBody.data.isOnline).toBe(false);
+
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/worker/availability',
+      headers: { authorization: `Bearer ${workerToken}` },
+      payload: { isOnline: true }
+    });
   });
 
   it('3. Verified Worker can view eligible dispatch jobs', async () => {
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/worker/availability',
+      headers: { authorization: `Bearer ${workerToken}` },
+      payload: { isOnline: true }
+    });
+
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/worker/jobs/eligible',
@@ -350,6 +404,7 @@ describe('FixKaro Worker & Admin Systems Integration Tests', () => {
         id: wProfId,
         userId: wUid,
         fullName: `Specialist #${i}`,
+        city: 'Delhi',
         verificationStatus: VerificationStatus.VERIFIED,
         isOnline: true
       });
@@ -410,10 +465,13 @@ describe('FixKaro Worker & Admin Systems Integration Tests', () => {
       headers: { authorization: `Bearer ${activeToken}` },
       payload: { status: BookingStatus.COMPLETED }
     });
-    expect(r3.statusCode).toBe(200);
+    expect(r3.statusCode, JSON.stringify(r3.json())).toBe(200);
 
     const bDb = mockPrisma.bookings.find(b => b.id === testBookingId);
     expect(bDb.status).toBe('COMPLETED');
+    expect(mockPrisma.financialLedgers.some(entry =>
+      entry.bookingId === testBookingId && entry.accountType === 'WORKER_EARNING'
+    )).toBe(true);
   });
 
   it('6. Admin Dashboard fetches operational metrics', async () => {

@@ -1,3 +1,4 @@
+import '../../../core/services/localization_service.dart';
 import '../../cart/domain/cart_item.dart';
 import '../../home/data/home_repository.dart';
 
@@ -49,6 +50,9 @@ extension BookingStatusX on BookingStatus {
     }
   }
 
+  /// Translated name for showing on screen. `displayName` stays English: it is stored and compared.
+  String get label => tr('booking_status_$name');
+
   bool get isTerminal {
     return this == BookingStatus.serviceCompleted ||
         this == BookingStatus.cancelled ||
@@ -57,6 +61,10 @@ extension BookingStatusX on BookingStatus {
   }
 
   bool get canBeCancelled => canTransitionTo(BookingStatus.cancelled);
+
+  /// Matches the server: a visit can be moved only before the specialist sets off.
+  bool get canBeRescheduled =>
+      canBeCancelled && this != BookingStatus.onTheWay && this != BookingStatus.arrived;
 
   bool canTransitionTo(BookingStatus target) {
     if (isTerminal) return false;
@@ -117,8 +125,23 @@ extension BookingStatusX on BookingStatus {
     if (clean == 'confirmed') return BookingStatus.confirmed;
     if (clean == 'completed') return BookingStatus.serviceCompleted;
     if (clean == 'cancelled') return BookingStatus.cancelled;
-    if (clean == 'in-progress' || clean == 'in progress') {
+    if (clean == 'in-progress' || clean == 'in progress' || clean == 'work_in_progress' || clean == 'workinprogress') {
       return BookingStatus.serviceStarted;
+    }
+    if (clean == 'created' || clean == 'pending_payment' || clean == 'pending') {
+      return BookingStatus.pending;
+    }
+    if (clean == 'assigning_worker' || clean == 'searchingforprofessional') {
+      return BookingStatus.searchingForProfessional;
+    }
+    if (clean == 'assigned') {
+      return BookingStatus.professionalAssigned;
+    }
+    if (clean == 'worker_en_route' || clean == 'ontheway') {
+      return BookingStatus.onTheWay;
+    }
+    if (clean == 'payment_failed') {
+      return BookingStatus.failed;
     }
     return BookingStatus.confirmed;
   }
@@ -134,10 +157,10 @@ class UserAddress {
     required this.area,
     this.locality,
     required this.city,
-    this.state = 'Delhi',
+    this.state,
     required this.pincode,
     this.landmark,
-    this.contactNumber = '+91 98765 43210',
+    this.contactNumber,
     this.latitude,
     this.longitude,
     this.isDefault = false,
@@ -180,7 +203,7 @@ class UserAddress {
       if (houseFlatNumber != null && houseFlatNumber!.isNotEmpty) houseFlatNumber,
       if (buildingSociety != null && buildingSociety!.isNotEmpty) buildingSociety,
       street,
-      area,
+      if (area != street) area,
       if (locality != null && locality!.isNotEmpty && locality != area) locality,
       ?landmarkStr,
       if (state != null && state!.isNotEmpty) '$city, $state - $pincode' else '$city - $pincode',
@@ -228,7 +251,11 @@ class UserAddress {
     final hFlat = (houseFlatNumber != null && houseFlatNumber!.isNotEmpty)
         ? houseFlatNumber!
         : (buildingSociety != null && buildingSociety!.isNotEmpty ? buildingSociety! : street);
-    final sArea = (area.isNotEmpty) ? area : street;
+    // The server keeps everything between the house number and the city in one line
+    final sArea = {
+      for (final part in [if (hFlat != buildingSociety) buildingSociety, if (hFlat != street) street, area])
+        if (part != null && part.isNotEmpty) part,
+    }.join(', ');
 
     return {
       'id': id,
@@ -244,7 +271,7 @@ class UserAddress {
       'area': area,
       'locality': locality,
       'city': city,
-      'state': state ?? 'Delhi',
+      'state': state,
       'pincode': pincode,
       'landmark': landmark,
       'contactNumber': contactNumber,
@@ -270,10 +297,10 @@ class UserAddress {
       area: areaVal,
       locality: json['locality'] as String?,
       city: json['city'] as String? ?? '',
-      state: json['state'] as String? ?? 'Delhi',
+      state: json['state'] as String?,
       pincode: json['pincode'] as String? ?? '',
       landmark: json['landmark'] as String?,
-      contactNumber: json['contactNumber'] as String? ?? '+91 98765 43210',
+      contactNumber: json['contactNumber'] as String? ?? json['phone'] as String? ?? '',
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
       isDefault: json['isDefault'] as bool? ?? false,
@@ -351,6 +378,16 @@ class SpecialInstructions {
   }
 }
 
+/// What the professional should know, as one note.
+String bookingNotes(BookingRecipient recipient, SpecialInstructions instructions) => [
+      if (!recipient.isForSelf) // Never their phone number: the professional reaches people through in-app chat
+      'For: ${recipient.recipientName} [${recipient.relationship}]',
+      if (instructions.callBeforeArriving) 'Please message before arriving',
+      if (instructions.isFlexibleTiming) 'Timing is flexible',
+      if (instructions.gateInstructions?.isNotEmpty ?? false) 'Gate: ${instructions.gateInstructions}',
+      if (instructions.houseNotes?.isNotEmpty ?? false) instructions.houseNotes!,
+    ].join('\n');
+
 class AssignedProfessional {
   const AssignedProfessional({
     required this.id,
@@ -359,10 +396,10 @@ class AssignedProfessional {
     this.avatarUrl,
     required this.rating,
     required this.completedJobs,
-    this.isVerified = true,
-    this.vehicleNumber = 'DL 01 AB 1234',
+    this.isVerified = false,
+    this.vehicleNumber = '',
     this.category = 'Service Specialist',
-    this.etaMinutes = 20,
+    this.etaMinutes = 0,
   });
 
   final String id;
@@ -395,12 +432,12 @@ class AssignedProfessional {
       name: json['name'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
       avatarUrl: json['avatarUrl'] as String?,
-      rating: (json['rating'] as num?)?.toDouble() ?? 4.8,
-      completedJobs: (json['completedJobs'] as num?)?.toInt() ?? 120,
-      isVerified: json['isVerified'] as bool? ?? true,
-      vehicleNumber: json['vehicleNumber'] as String? ?? 'DL 01 AB 1234',
+      rating: (json['rating'] as num?)?.toDouble() ?? 0,
+      completedJobs: (json['completedJobs'] as num?)?.toInt() ?? 0,
+      isVerified: json['isVerified'] as bool? ?? false,
+      vehicleNumber: json['vehicleNumber'] as String? ?? '',
       category: json['category'] as String? ?? 'Service Specialist',
-      etaMinutes: (json['etaMinutes'] as num?)?.toInt() ?? 20,
+      etaMinutes: (json['etaMinutes'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -518,6 +555,16 @@ class BookingModel {
     this.assignedProfessional,
     this.review,
     this.cartItems = const [],
+    this.startJobOtp,
+    this.endJobOtp,
+    this.refundStatus,
+    this.refundAmountPaise,
+    this.bookingReference,
+    this.expressFee = 0,
+    this.amountDue,
+    this.cancellationFee = 0,
+    this.beforePhotos = const [],
+    this.afterPhotos = const [],
   });
 
   final String id;
@@ -542,6 +589,78 @@ class BookingModel {
   final SpecialInstructions instructions;
   final AssignedProfessional? assignedProfessional;
   final BookingReview? review;
+  final String? startJobOtp;
+  final String? endJobOtp;
+  final String? refundStatus;
+  final int? refundAmountPaise;
+  final String? bookingReference;
+  final double expressFee;
+
+  /// What is still to be paid, when the server has said.
+  final double? amountDue;
+
+  /// Charged for cancelling once the professional is on the way.
+  final double cancellationFee;
+
+  final List<String> beforePhotos;
+  final List<String> afterPhotos;
+
+  /// Approved after booking, so not part of the original price.
+  double get extraWork {
+    final extra = totalPrice - (basePrice + serviceFee + expressFee + tax - discountAmount);
+    return extra >= 0.5 ? double.parse(extra.toStringAsFixed(2)) : 0;
+  }
+
+  /// What cancelling now would cost, in words.
+  String get cancellationNotice {
+    final paid = switch (paymentStatus) {
+      'Paid Online' => totalPrice,
+      'Partially Paid' => totalPrice - (amountDue ?? 0),
+      _ => 0.0,
+    };
+    final isPaid = paid > 0;
+    if (statusEnum != BookingStatus.onTheWay || cancellationFee <= 0 || !isPaid) {
+      return isPaid
+          ? tr('cancel_notice_free_refund', {'amount': paid.toStringAsFixed(2)})
+          : tr('cancel_notice_free');
+    }
+    final fee = cancellationFee > paid ? paid : cancellationFee;
+    return tr('cancel_notice_fee', {'fee': fee.toStringAsFixed(2), 'refund': (paid - fee).toStringAsFixed(2)});
+  }
+
+  /// The payment status in the reader's language. [paymentStatus] stays the server's value for logic.
+  String get paymentStatusLabel => switch (paymentStatus) {
+        'Paid Online' => tr('payment_status_paid_online'),
+        'Paid in Cash' => tr('payment_status_paid_cash'),
+        'Partially Paid' => tr('payment_status_partially_paid'),
+        'Payment Failed' => tr('payment_status_failed'),
+        'Refunded' => tr('payment_status_refunded'),
+        'Refund Processing' => tr('payment_status_refund_processing'),
+        'Pending' => tr('payment_status_pending'),
+        _ => paymentStatus,
+      };
+
+  /// How the customer pays, in the reader's language.
+  String get paymentMethodLabel => paymentMethod.startsWith('Pay on Completion')
+      ? tr('payment_method_on_completion')
+      : paymentMethod == 'Online'
+          ? tr('payment_method_online')
+          : paymentMethod;
+
+  /// The booking number to show people.
+  String get displayReference => bookingReference ?? id;
+
+  /// Authoritative server-provided 4-digit start-service OTP.
+  /// Never computed deterministically from UUID or booking reference digits.
+  String get effectiveStartOtp {
+    return startJobOtp ?? '';
+  }
+
+  /// Authoritative server-provided 4-digit end-service OTP (completion PIN).
+  /// Never computed deterministically from UUID or booking reference digits.
+  String get effectiveEndOtp {
+    return endJobOtp ?? '';
+  }
 
   BookingStatus get statusEnum => BookingStatusX.fromString(status);
 
@@ -589,6 +708,14 @@ class BookingModel {
     AssignedProfessional? assignedProfessional,
     BookingReview? review,
     List<CartItem>? cartItems,
+    String? startJobOtp,
+    String? endJobOtp,
+    String? refundStatus,
+    int? refundAmountPaise,
+    String? bookingReference,
+    double? expressFee,
+    double? amountDue,
+    double? cancellationFee,
   }) {
     return BookingModel(
       id: id ?? this.id,
@@ -613,6 +740,16 @@ class BookingModel {
       instructions: instructions ?? this.instructions,
       assignedProfessional: assignedProfessional ?? this.assignedProfessional,
       review: review ?? this.review,
+      startJobOtp: startJobOtp ?? this.startJobOtp,
+      endJobOtp: endJobOtp ?? this.endJobOtp,
+      refundStatus: refundStatus ?? this.refundStatus,
+      refundAmountPaise: refundAmountPaise ?? this.refundAmountPaise,
+      bookingReference: bookingReference ?? this.bookingReference,
+      expressFee: expressFee ?? this.expressFee,
+      amountDue: amountDue ?? this.amountDue,
+      cancellationFee: cancellationFee ?? this.cancellationFee,
+      beforePhotos: beforePhotos,
+      afterPhotos: afterPhotos,
     );
   }
 
@@ -640,28 +777,93 @@ class BookingModel {
       'assignedProfessional': assignedProfessional?.toJson(),
       'review': review?.toJson(),
       'cartItems': cartItems.map((e) => e.toJson()).toList(),
+      'startJobOtp': startJobOtp,
+      'endJobOtp': endJobOtp,
+      'refundStatus': refundStatus,
+      'refundAmountPaise': refundAmountPaise,
+      'bookingReference': bookingReference,
+      'expressFee': expressFee,
+      'amountDue': amountDue,
+      'cancellationFee': cancellationFee,
     };
   }
 
+  static List<String> _urls(Object? photos, String key) =>
+      photos is Map && photos[key] is List ? [for (final url in photos[key] as List) url.toString()] : const [];
+
+  /// '10:00 AM - 12:00 PM', in the phone's own time zone.
+  static String formatTimeSlot(DateTime? start, DateTime? end) {
+    String clock(DateTime t) {
+      final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
+      return '${hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+    }
+
+    if (start == null) return '';
+    return end == null ? clock(start) : '${clock(start)} - ${clock(end)}';
+  }
+
   factory BookingModel.fromJson(Map<String, dynamic> json) {
+    double? rupees(String key) {
+      final paise = json[key] as num?;
+      return paise == null ? null : paise / 100;
+    }
+
+    final items = [
+      if (json['items'] is List)
+        for (final item in json['items'] as List)
+          if (item is Map) Map<String, dynamic>.from(item),
+    ];
+
+    final PopularService resolvedService;
+    if (json['service'] is Map<String, dynamic>) {
+      resolvedService = PopularService.fromJson(json['service'] as Map<String, dynamic>);
+    } else {
+      final first = items.isEmpty ? const <String, dynamic>{} : items.first;
+      final title = (first['title'] ?? first['serviceName'] ?? first['name'] ?? 'FixKaro Service').toString();
+      final unitPaise = first['unitPricePaise'] ?? first['pricePaise'];
+      final minutes = first['durationMinutes'];
+      resolvedService = PopularService(
+        id: first['serviceId'] as String? ?? '',
+        name: items.length > 1 ? '$title + ${items.length - 1} more' : title,
+        description: '',
+        price: unitPaise is num ? '₹${(unitPaise / 100).toStringAsFixed(0)}' : '',
+        rating: 0,
+        duration: minutes == null ? '' : '$minutes min',
+        categoryId: first['categoryId'] as String? ?? '',
+      );
+    }
+
+    DateTime? parseDate(Object? raw) => raw is String ? DateTime.tryParse(raw)?.toLocal() : null;
+    final start = parseDate(json['scheduledStartTime']);
+    final end = parseDate(json['scheduledEndTime']);
+    final resolvedDate = parseDate(json['date']) ?? start ?? DateTime.now();
+
+    final resolvedTotal = rupees('totalPaise') ?? rupees('totalAmountPaise') ?? (json['totalPrice'] as num?)?.toDouble() ?? 0.0;
+    final resolvedBase = rupees('subtotalPaise') ?? rupees('baseAmountPaise') ?? (json['basePrice'] as num?)?.toDouble() ?? resolvedTotal;
+    final resolvedTax = rupees('taxPaise') ?? (json['tax'] as num?)?.toDouble() ?? 0.0;
+    final resolvedDiscount = rupees('discountPaise') ?? (json['discountAmount'] as num?)?.toDouble() ?? 0.0;
+    final resolvedServiceFee = (json['serviceFee'] as num?)?.toDouble() ?? 0.0;
+
     return BookingModel(
       id: json['id'] as String? ?? '',
-      service: PopularService.fromJson(json['service'] as Map<String, dynamic>? ?? {}),
-      address: UserAddress.fromJson(json['address'] as Map<String, dynamic>? ?? {}),
-      date: json['date'] != null ? DateTime.parse(json['date'] as String) : DateTime.now(),
-      timeSlot: json['timeSlot'] as String? ?? '',
-      basePrice: (json['basePrice'] as num?)?.toDouble() ?? 0.0,
-      serviceFee: (json['serviceFee'] as num?)?.toDouble() ?? 0.0,
-      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0.0,
-      tax: (json['tax'] as num?)?.toDouble() ?? 0.0,
-      totalPrice: (json['totalPrice'] as num?)?.toDouble() ?? 0.0,
+      service: resolvedService,
+      address: UserAddress.fromJson(
+        json['address'] is Map ? Map<String, dynamic>.from(json['address'] as Map) : const {},
+      ),
+      date: resolvedDate,
+      timeSlot: json['timeSlot'] as String? ?? formatTimeSlot(start, end),
+      basePrice: resolvedBase,
+      serviceFee: resolvedServiceFee,
+      discountAmount: resolvedDiscount,
+      tax: resolvedTax,
+      totalPrice: resolvedTotal,
       status: json['status'] as String? ?? 'Confirmed',
-      createdAt: json['createdAt'] != null ? DateTime.parse(json['createdAt'] as String) : DateTime.now(),
+      createdAt: json['createdAt'] != null ? (DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()) : DateTime.now(),
       paymentMethod: json['paymentMethod'] as String? ?? 'Pay on Completion',
       paymentStatus: json['paymentStatus'] as String? ?? 'Pending',
       couponCode: json['couponCode'] as String?,
       cancellationReason: json['cancellationReason'] as String?,
-      cancelledAt: json['cancelledAt'] != null ? DateTime.parse(json['cancelledAt'] as String) : null,
+      cancelledAt: json['cancelledAt'] != null ? DateTime.tryParse(json['cancelledAt'] as String) : null,
       recipient: json['recipient'] != null
           ? BookingRecipient.fromJson(json['recipient'] as Map<String, dynamic>)
           : const BookingRecipient(),
@@ -671,6 +873,12 @@ class BookingModel {
       assignedProfessional: json['assignedProfessional'] != null
           ? AssignedProfessional.fromJson(json['assignedProfessional'] as Map<String, dynamic>)
           : null,
+      bookingReference: json['bookingReference'] as String?,
+      expressFee: rupees('expressFeePaise') ?? (json['expressFee'] as num?)?.toDouble() ?? 0,
+      amountDue: rupees('amountDuePaise') ?? (json['amountDue'] as num?)?.toDouble(),
+      beforePhotos: _urls(json['photos'], 'before'),
+      afterPhotos: _urls(json['photos'], 'after'),
+      cancellationFee: rupees('cancellationFeePaise') ?? (json['cancellationFee'] as num?)?.toDouble() ?? 0,
       review: json['review'] != null
           ? BookingReview.fromJson(json['review'] as Map<String, dynamic>)
           : null,
@@ -678,6 +886,10 @@ class BookingModel {
               ?.map((e) => CartItem.fromJson(e as Map<String, dynamic>))
               .toList() ??
           const [],
+      startJobOtp: json['startJobOtp'] as String? ?? json['startOtp'] as String?,
+      endJobOtp: json['completionPin'] as String? ?? json['endJobOtp'] as String? ?? json['endOtp'] as String?,
+      refundStatus: json['refundStatus'] as String? ?? (json['refund'] is Map ? (json['refund']['status'] as String?) : null),
+      refundAmountPaise: (json['refundAmountPaise'] as num?)?.toInt() ?? (json['refund'] is Map ? ((json['refund']['amountPaise'] ?? json['refund']['amount']) as num?)?.toInt() : null),
     );
   }
 }

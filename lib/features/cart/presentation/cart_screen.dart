@@ -6,6 +6,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/cart_repository.dart';
 import '../domain/cart_item.dart';
 import 'checkout_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
@@ -28,15 +29,8 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   void _showEditItemSheet(CartItem item) {
-    String selectedOption = item.selectedOption;
     int quantity = item.quantity;
     final noteController = TextEditingController(text: item.customNote ?? '');
-
-    final availableOptions = [
-      'Standard Service',
-      'Express Service (+₹100)',
-      'Inspection & Consultation',
-    ];
 
     showModalBottomSheet(
       context: context,
@@ -59,7 +53,7 @@ class _CartScreenState extends State<CartScreen> {
                   Row(
                     children: [
                       Text(
-                        'Edit Cart Item',
+                        tr('cart.edit_cart_item'),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const Spacer(),
@@ -79,38 +73,7 @@ class _CartScreenState extends State<CartScreen> {
                   const SizedBox(height: FixKaroDesignSystem.spacingMd),
 
                   Text(
-                    'Select Customization / Option',
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: availableOptions.map((opt) {
-                      final isSelected = opt == selectedOption;
-                      return ChoiceChip(
-                        label: Text(opt),
-                        selected: isSelected,
-                        selectedColor: FixKaroTheme.softFawn,
-                        labelStyle: TextStyle(
-                          color: isSelected
-                              ? FixKaroDesignSystem.cardSurface
-                              : FixKaroTheme.carbonBlack,
-                        ),
-                        onSelected: (selected) {
-                          if (selected) {
-                            setModalState(() {
-                              selectedOption = opt;
-                            });
-                          }
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
-
-                  Text(
-                    'Quantity',
+                    tr('cart.quantity'),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                   const SizedBox(height: 8),
@@ -129,7 +92,7 @@ class _CartScreenState extends State<CartScreen> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: Text(
-                          '$quantity',
+                          tr('cart.fmt_quantity', {'quantity': quantity}),
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -137,7 +100,7 @@ class _CartScreenState extends State<CartScreen> {
                       ),
                       IconButton.outlined(
                         icon: const Icon(Icons.add_rounded),
-                        onPressed: quantity < 99
+                        onPressed: quantity < CartRepository.maxQuantity
                             ? () {
                                 setModalState(() {
                                   quantity++;
@@ -150,14 +113,14 @@ class _CartScreenState extends State<CartScreen> {
                   const SizedBox(height: FixKaroDesignSystem.spacingMd),
 
                   Text(
-                    'Special Notes / Instructions',
+                    tr('cart.special_notes_instructions'),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: noteController,
-                    decoration: const InputDecoration(
-                      hintText: 'e.g. Bring extra ladder, check master bath tap',
+                    decoration: InputDecoration(
+                      hintText: tr('cart.e_g_bring_extra_ladder'),
                     ),
                   ),
                   const SizedBox(height: FixKaroDesignSystem.spacingLg),
@@ -168,7 +131,6 @@ class _CartScreenState extends State<CartScreen> {
                       onPressed: () {
                         _cartRepository.updateCartItem(
                           item.id,
-                          selectedOption: selectedOption,
                           quantity: quantity,
                           customNote: noteController.text.trim().isEmpty
                               ? null
@@ -176,13 +138,13 @@ class _CartScreenState extends State<CartScreen> {
                         );
                         Navigator.of(context).pop();
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Cart item updated'),
+                          SnackBar(
+                            content: Text(tr('cart.cart_item_updated')),
                             duration: Duration(seconds: 2),
                           ),
                         );
                       },
-                      child: const Text('Save Changes'),
+                      child: Text(tr('cart.save_changes')),
                     ),
                   ),
                 ],
@@ -198,27 +160,27 @@ class _CartScreenState extends State<CartScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Your Cart'),
+        title: Text(tr('cart.your_cart')),
         actions: [
           ValueListenableBuilder<List<CartItem>>(
             valueListenable: _cartRepository.itemsNotifier,
             builder: (context, items, _) {
               if (items.isEmpty) return const SizedBox.shrink();
               return IconButton(
-                tooltip: 'Clear Cart',
+                tooltip: tr('cart.clear_cart'),
                 icon: const Icon(Icons.delete_outline_rounded),
                 onPressed: () {
                   showDialog(
                     context: context,
                     builder: (ctx) => AlertDialog(
-                      title: const Text('Clear Cart?'),
-                      content: const Text(
-                        'Are you sure you want to remove all items from your cart?',
+                      title: Text(tr('cart.clear_cart_2')),
+                      content: Text(
+                        tr('cart.are_you_sure_you_want'),
                       ),
                       actions: [
                         TextButton(
                           onPressed: () => Navigator.of(ctx).pop(),
-                          child: const Text('Cancel'),
+                          child: Text(tr('cart.cancel')),
                         ),
                         ElevatedButton(
                           onPressed: () {
@@ -226,7 +188,7 @@ class _CartScreenState extends State<CartScreen> {
                             ScaffoldMessenger.of(context).clearSnackBars();
                             Navigator.of(ctx).pop();
                           },
-                          child: const Text('Clear All'),
+                          child: Text(tr('cart.clear_all')),
                         ),
                       ],
                     ),
@@ -248,10 +210,9 @@ class _CartScreenState extends State<CartScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const FixKaroEmptyState(
-                        title: 'Your Cart is Empty',
-                        description:
-                            'Browse our home services and add items to your cart.',
+                      FixKaroEmptyState(
+                        title: tr('cart.your_cart_is_empty'),
+                        description: tr('cart.browse_services'),
                       ),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
                       ElevatedButton.icon(
@@ -259,7 +220,7 @@ class _CartScreenState extends State<CartScreen> {
                           Navigator.of(context).popUntil((route) => route.isFirst);
                         },
                         icon: const Icon(Icons.search_rounded),
-                        label: const Text('Explore Services'),
+                        label: Text(tr('cart.explore_services')),
                       ),
                     ],
                   ),
@@ -293,7 +254,7 @@ class _CartScreenState extends State<CartScreen> {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
-                                      'Multi-service Cart: Services may be scheduled and fulfilled by certified specialists independently.',
+                                      tr('cart.multi_service_cart_services_may'),
                                       style: Theme.of(context).textTheme.bodyMedium,
                                     ),
                                   ),
@@ -306,12 +267,12 @@ class _CartScreenState extends State<CartScreen> {
                             Row(
                               children: [
                                 Text(
-                                  'Cart Items (${_cartRepository.totalItemCount})',
+                                  tr('cart.cart_items', {'totalItemCount': _cartRepository.totalItemCount}),
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
                                 const Spacer(),
                                 Text(
-                                  '${items.length} unique ${items.length == 1 ? 'service' : 'services'}',
+                                  tr(items.length == 1 ? 'cart.unique_service' : 'cart.unique_services', {'items': items.length}),
                                   style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                               ],
@@ -343,7 +304,7 @@ class _CartScreenState extends State<CartScreen> {
                                       ..showSnackBar(
                                         SnackBar(
                                           content: Text(
-                                            '${item.service.name} removed from cart',
+                                            tr('cart.removed_from_cart', {'service': item.service.name}),
                                           ),
                                           duration: const Duration(seconds: 2),
                                         ),
@@ -362,19 +323,19 @@ class _CartScreenState extends State<CartScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Bill Details',
+                                    tr('cart.bill_details'),
                                     style: Theme.of(context).textTheme.titleMedium,
                                   ),
                                   const SizedBox(height: 12),
                                   Row(
                                     children: [
                                       Text(
-                                        'Item Subtotal (${_cartRepository.totalItemCount} items)',
+                                        tr('cart.item_subtotal_items', {'totalItemCount': _cartRepository.totalItemCount}),
                                         style: Theme.of(context).textTheme.bodyMedium,
                                       ),
                                       const Spacer(),
                                       Text(
-                                        '₹${pricing.basePrice.toStringAsFixed(2)}',
+                                        tr('cart.fmt_amount_baseprice', {'basePrice': pricing.basePrice.toStringAsFixed(2)}),
                                         style: Theme.of(context).textTheme.bodyMedium,
                                       ),
                                     ],
@@ -384,27 +345,12 @@ class _CartScreenState extends State<CartScreen> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          'Estimated Service Fee',
+                                          tr('cart.taxes_gst_18'),
                                           style: Theme.of(context).textTheme.bodyMedium,
                                         ),
                                       ),
                                       Text(
-                                        '₹${pricing.serviceFee.toStringAsFixed(2)}',
-                                        style: Theme.of(context).textTheme.bodyMedium,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Taxes & Regulatory Fees (5% GST)',
-                                          style: Theme.of(context).textTheme.bodyMedium,
-                                        ),
-                                      ),
-                                      Text(
-                                        '₹${pricing.tax.toStringAsFixed(2)}',
+                                        tr('cart.fmt_amount_tax', {'tax': pricing.tax.toStringAsFixed(2)}),
                                         style: Theme.of(context).textTheme.bodyMedium,
                                       ),
                                     ],
@@ -413,7 +359,7 @@ class _CartScreenState extends State<CartScreen> {
                                   Row(
                                     children: [
                                       Text(
-                                        'To Pay',
+                                        tr('cart.to_pay'),
                                         style: Theme.of(context)
                                             .textTheme
                                             .titleMedium
@@ -423,7 +369,7 @@ class _CartScreenState extends State<CartScreen> {
                                       ),
                                       const Spacer(),
                                       Text(
-                                        '₹${pricing.totalAmount.toStringAsFixed(2)}',
+                                        tr('cart.fmt_amount_totalamount', {'totalAmount': pricing.totalAmount.toStringAsFixed(2)}),
                                         style: Theme.of(context)
                                             .textTheme
                                             .titleLarge
@@ -463,7 +409,7 @@ class _CartScreenState extends State<CartScreen> {
                               onPressed: () {
                                 Navigator.of(context).pop();
                               },
-                              child: const Text('Continue Shopping'),
+                              child: Text(tr('cart.continue_shopping')),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -477,7 +423,7 @@ class _CartScreenState extends State<CartScreen> {
                                 );
                               },
                               icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                              label: const Text('Proceed to Checkout'),
+                              label: Text(tr('cart.proceed_to_checkout')),
                             ),
                           ),
                         ],
@@ -561,7 +507,7 @@ class _CartItemCard extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: 'Remove item',
+                tooltip: tr('cart.remove_item'),
                 icon: const Icon(Icons.delete_outline_rounded, size: 20),
                 onPressed: onRemove,
               ),
@@ -585,7 +531,7 @@ class _CartItemCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Note: ${item.customNote}',
+                      tr('cart.note', {'customNote': item.customNote}),
                       style: Theme.of(context).textTheme.bodySmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -601,7 +547,7 @@ class _CartItemCard extends StatelessWidget {
               TextButton.icon(
                 onPressed: onEdit,
                 icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Edit'),
+                label: Text(tr('cart.edit')),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   minimumSize: Size.zero,
@@ -649,14 +595,14 @@ class _CartItemCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '₹${item.itemTotal.toStringAsFixed(2)}',
+                    tr('cart.fmt_amount_itemtotal', {'itemTotal': item.itemTotal.toStringAsFixed(2)}),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                   ),
                   if (item.quantity > 1)
                     Text(
-                      '₹${item.unitPrice.toStringAsFixed(2)} ea',
+                      tr('cart.ea', {'unitPrice': item.unitPrice.toStringAsFixed(2)}),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                 ],

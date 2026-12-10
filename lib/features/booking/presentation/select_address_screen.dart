@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -6,16 +7,20 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../home/data/home_repository.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
+import '../../profile/presentation/customer_auth_gate.dart';
 import 'address_form_sheet.dart';
 import 'select_schedule_screen.dart';
+import '../../../core/services/localization_service.dart';
 
 class SelectAddressScreen extends StatefulWidget {
   const SelectAddressScreen({
     super.key,
     required this.service,
+    this.quantity = 1,
   });
 
   final PopularService service;
+  final int quantity;
 
   @override
   State<SelectAddressScreen> createState() => _SelectAddressScreenState();
@@ -27,9 +32,12 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
   UserAddress? _selectedAddress;
 
   bool _isForSelf = true;
+  bool _isNavigating = false;
   final TextEditingController _recipientNameController = TextEditingController();
   final TextEditingController _recipientPhoneController = TextEditingController();
+  final TextEditingController _customRelationshipController = TextEditingController();
   String _relationship = 'Parent';
+  String? _customRelationshipError;
 
   static const List<String> _relationshipOptions = [
     'Parent',
@@ -44,6 +52,12 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final authed = await ensureCustomerAuthenticated(context);
+      if (!authed && mounted) {
+        Navigator.of(context).pop();
+      }
+    });
     _loadAddresses();
   }
 
@@ -51,7 +65,60 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
   void dispose() {
     _recipientNameController.dispose();
     _recipientPhoneController.dispose();
+    _customRelationshipController.dispose();
     super.dispose();
+  }
+
+  bool? _isServiceable;
+  bool _isCheckingServiceability = false;
+  String? _serviceabilityMessage;
+
+  Future<void> _checkServiceability(UserAddress address) async {
+    if (!mounted) return;
+    setState(() {
+      _isCheckingServiceability = true;
+      _isServiceable = null;
+      _serviceabilityMessage = null;
+    });
+    try {
+      final result = await _repository.checkServiceEligibility(
+        serviceId: widget.service.id,
+        categorySlug: widget.service.categoryId,
+        pincode: address.pincode,
+        city: address.city,
+        latitude: address.latitude,
+        longitude: address.longitude,
+      );
+      if (!mounted) return;
+      if (result != null) {
+        final serviceable = result['serviceAvailable'] as bool? ??
+            result['isEligible'] as bool? ??
+            result['eligible'] as bool? ??
+            result['serviceable'] as bool? ??
+            result['isServed'] as bool? ??
+            false;
+        setState(() {
+          _isServiceable = serviceable;
+          _serviceabilityMessage = serviceable
+              ? tr('select_address.serviceable')
+              : tr('select_address.not_serviceable_msg');
+          _isCheckingServiceability = false;
+        });
+      } else {
+        setState(() {
+          _isServiceable = null;
+          _serviceabilityMessage = tr('select_address.verify_failed');
+          _isCheckingServiceability = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isServiceable = null;
+        _serviceabilityMessage = tr('select_address.verify_failed');
+        _isCheckingServiceability = false;
+      });
+    }
   }
 
   void _loadAddresses() {
@@ -66,6 +133,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
           _addresses = list;
           if (_selectedAddress == null || !_addresses.any((a) => a.id == _selectedAddress!.id)) {
             _selectedAddress = _addresses.firstWhere((a) => a.isDefault, orElse: () => _addresses.first);
+            _checkServiceability(_selectedAddress!);
           }
         });
       }
@@ -89,11 +157,14 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
     if (_isForSelf) {
       return const BookingRecipient(isForSelf: true, relationship: 'Myself');
     }
+    final effectiveRelationship = (_relationship == 'Other')
+        ? _customRelationshipController.text.trim()
+        : _relationship;
     return BookingRecipient(
       isForSelf: false,
       recipientName: _recipientNameController.text.trim(),
       recipientPhone: _recipientPhoneController.text.trim(),
-      relationship: _relationship,
+      relationship: effectiveRelationship,
     );
   }
 
@@ -101,7 +172,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select Service Address'),
+        title: Text(tr('select_address.select_service_address')),
       ),
       body: SafeArea(
         child: Column(
@@ -121,19 +192,19 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Who is this booking for?',
+                                tr('select_address.who_is_this_booking_for'),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Specify whether you are booking for yourself or family/friends.',
+                                tr('select_address.specify_whether_you_are_booking'),
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
                               const SizedBox(height: 12),
                               Row(
                                 children: [
                                   ChoiceChip(
-                                    label: const Text('Myself'),
+                                    label: Text(tr('select_address.myself')),
                                     selected: _isForSelf,
                                     selectedColor: FixKaroDesignSystem.heroSurface,
                                     onSelected: (val) {
@@ -142,7 +213,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   ),
                                   const SizedBox(width: 10),
                                   ChoiceChip(
-                                    label: const Text('Someone Else'),
+                                    label: Text(tr('select_address.someone_else')),
                                     selected: !_isForSelf,
                                     selectedColor: FixKaroDesignSystem.heroSurface,
                                     onSelected: (val) {
@@ -155,9 +226,9 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 const SizedBox(height: 14),
                                 TextField(
                                   controller: _recipientNameController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Recipient Full Name *',
-                                    hintText: 'e.g. Kamala Devi',
+                                  decoration: InputDecoration(
+                                    labelText: tr('select_address.recipient_full_name'),
+                                    hintText: tr('select_address.e_g_kamala_devi'),
                                     prefixIcon: Icon(
                                       Icons.person_outline,
                                       color: FixKaroTheme.softFawn,
@@ -168,9 +239,16 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 TextField(
                                   controller: _recipientPhoneController,
                                   keyboardType: TextInputType.phone,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Recipient Mobile Number *',
-                                    hintText: '+91 98765 00000',
+                                  maxLength: 10,
+                                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(10),
+                                  ],
+                                  decoration: InputDecoration(
+                                    labelText: tr('select_address.recipient_mobile_number'),
+                                    hintText: '98765 00000',
+                                    prefixText: '+91 ',
                                     prefixIcon: Icon(
                                       Icons.phone_outlined,
                                       color: FixKaroTheme.softFawn,
@@ -179,7 +257,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
-                                  'Relationship',
+                                  tr('select_address.relationship'),
                                   style: Theme.of(context).textTheme.labelLarge,
                                 ),
                                 const SizedBox(height: 6),
@@ -199,10 +277,35 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                   }).toList(),
                                   onChanged: (val) {
                                     if (val != null) {
-                                      setState(() => _relationship = val);
+                                      setState(() {
+                                        _relationship = val;
+                                        if (val != 'Other') {
+                                          _customRelationshipController.clear();
+                                          _customRelationshipError = null;
+                                        }
+                                      });
                                     }
                                   },
                                 ),
+                                if (_relationship == 'Other') ...[
+                                  const SizedBox(height: 10),
+                                  TextField(
+                                    controller: _customRelationshipController,
+                                    decoration: InputDecoration(
+                                      labelText: tr('select_address.specify_relationship'),
+                                      hintText: tr('select_address.e_g_brother_sister_colleague'),
+                                      prefixIcon:
+                                          const Icon(Icons.edit_outlined),
+                                      errorText: _customRelationshipError,
+                                    ),
+                                    onChanged: (_) {
+                                      if (_customRelationshipError != null) {
+                                        setState(
+                                            () => _customRelationshipError = null);
+                                      }
+                                    },
+                                  ),
+                                ],
                               ],
                             ],
                           ),
@@ -214,26 +317,25 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                'Your Saved Addresses',
+                                tr('select_address.your_saved_addresses'),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                             ),
                             TextButton.icon(
                               onPressed: _showAddAddressModal,
                               icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('Add New'),
+                              label: Text(tr('select_address.add_new')),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
                         if (_addresses.isEmpty)
                           FixKaroEmptyState(
-                            title: 'No addresses saved',
-                            description:
-                                'Please add an address where the service needs to be delivered.',
+                            title: tr('select_address.no_addresses_saved'),
+                            description: tr('select_address.add_address_desc'),
                             action: ElevatedButton(
                               onPressed: _showAddAddressModal,
-                              child: const Text('Add Address'),
+                              child: Text(tr('select_address.add_address')),
                             ),
                           )
                         else
@@ -304,8 +406,8 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                                   ),
                                                   if (address.isDefault) ...[
                                                     const SizedBox(width: 8),
-                                                    const FixKaroStatusBadge(
-                                                      label: 'Default',
+                                                    FixKaroStatusBadge(
+                                                      label: tr('select_address.default'),
                                                       color:
                                                           FixKaroTheme.softFawn,
                                                     ),
@@ -335,34 +437,34 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                                       }
                                                     },
                                                     itemBuilder: (context) => [
-                                                      const PopupMenuItem(
+                                                      PopupMenuItem(
                                                         value: 'edit',
                                                         child: Row(
                                                           children: [
                                                             Icon(Icons.edit_outlined, size: 18),
                                                             SizedBox(width: 8),
-                                                            Text('Edit'),
+                                                            Text(tr('select_address.edit')),
                                                           ],
                                                         ),
                                                       ),
                                                       if (!address.isDefault)
-                                                        const PopupMenuItem(
+                                                        PopupMenuItem(
                                                           value: 'default',
                                                           child: Row(
                                                             children: [
                                                               Icon(Icons.star_outline_rounded, size: 18),
                                                               SizedBox(width: 8),
-                                                              Text('Set as Default'),
+                                                              Text(tr('select_address.set_as_default')),
                                                             ],
                                                           ),
                                                         ),
-                                                      const PopupMenuItem(
+                                                      PopupMenuItem(
                                                         value: 'delete',
                                                         child: Row(
                                                           children: [
                                                             Icon(Icons.delete_outline, size: 18, color: FixKaroDesignSystem.errorRose),
                                                             SizedBox(width: 8),
-                                                            Text('Delete', style: TextStyle(color: FixKaroDesignSystem.errorRose)),
+                                                            Text(tr('select_address.delete'), style: TextStyle(color: FixKaroDesignSystem.errorRose)),
                                                           ],
                                                         ),
                                                       ),
@@ -406,52 +508,173 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 960),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _selectedAddress == null
-                          ? null
-                          : () {
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_isServiceable == false)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.3)),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.location_off_outlined,
+                                      size: 16,
+                                      color: FixKaroDesignSystem.errorRose),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _serviceabilityMessage ??
+                                          tr('select_address.outside_area'),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                              color: FixKaroDesignSystem.errorRose,
+                                              fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: () => _showAddAddressModal(),
+                                  icon: const Icon(Icons.add_location_alt_outlined, size: 14),
+                                  label: Text(tr('select_address.add_serviceable_address'),
+                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: FixKaroTheme.carbonBlack,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (_serviceabilityMessage != null && _isServiceable == true)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.check_circle_outline,
+                                  size: 14,
+                                  color: FixKaroDesignSystem.successGreen),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _serviceabilityMessage!,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                          color: FixKaroDesignSystem.successGreen),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: (_selectedAddress == null ||
+                                  _isCheckingServiceability ||
+                                  _isServiceable == false ||
+                                  _isNavigating)
+                              ? null
+                              : () async {
                               if (!_isForSelf) {
                                 final name = _recipientNameController.text.trim();
-                                final rawPhone = _recipientPhoneController.text.trim();
-                                final digitsOnly = rawPhone.replaceAll(RegExp(r'\D'), '');
+                                // Phone field only admits digits via formatters
+                                final phone = _recipientPhoneController.text.trim();
 
                                 if (name.isEmpty) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Please enter recipient full name.'),
+                                    SnackBar(
+                                      content: Text(tr('select_address.please_enter_recipient_full_name')),
                                     ),
                                   );
                                   return;
                                 }
 
-                                if (digitsOnly.length < 10) {
+                                if (phone.length != 10) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
+                                    SnackBar(
                                       content: Text(
-                                        'Please enter a valid 10-digit mobile number for recipient.',
+                                        tr('select_address.please_enter_a_valid_10'),
                                       ),
                                     ),
                                   );
                                   return;
                                 }
+
+                                if (_relationship == 'Other' &&
+                                    _customRelationshipController.text
+                                        .trim()
+                                        .isEmpty) {
+                                  setState(() {
+                                    _customRelationshipError = tr('select_address.relationship_required');
+                                  });
+                                  return;
+                                }
                               }
 
-                              final recipient = _buildRecipient();
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => SelectScheduleScreen(
-                                    service: widget.service,
-                                    address: _selectedAddress!,
-                                    recipient: recipient,
+                              if (_selectedAddress!.id.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      tr('select_address.selected_address_has_not_been'),
+                                    ),
+                                    backgroundColor: Colors.orange,
                                   ),
-                                ),
-                              );
+                                );
+                                return;
+                              }
+
+                              setState(() => _isNavigating = true);
+                              try {
+                                final recipient = _buildRecipient();
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => SelectScheduleScreen(
+                                      service: widget.service,
+                                      quantity: widget.quantity,
+                                      address: _selectedAddress!,
+                                      recipient: recipient,
+                                    ),
+                                  ),
+                                );
+                              } finally {
+                                if (mounted) {
+                                  setState(() => _isNavigating = false);
+                                }
+                              }
                             },
-                      icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                      label: const Text('Continue to Schedule'),
-                    ),
+                          icon: _isCheckingServiceability
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Icon(Icons.arrow_forward_rounded, size: 18),
+                          label: Text(_isCheckingServiceability
+                              ? tr('select_address.checking_area')
+                              : _isServiceable == false
+                                  ? tr('select_address.area_not_serviceable')
+                                  : tr('select_address.continue_schedule')),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

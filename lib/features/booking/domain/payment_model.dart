@@ -1,3 +1,5 @@
+import '../../../core/services/localization_service.dart';
+
 enum PaymentMethodType {
   payOnCompletion,
   upi,
@@ -19,6 +21,9 @@ extension PaymentMethodTypeExtension on PaymentMethodType {
     }
   }
 
+  /// Translated name for showing on screen (`displayName` stays English: it is stored).
+  String get label => tr('payment_method_$name');
+
   String get shortName {
     switch (this) {
       case PaymentMethodType.payOnCompletion:
@@ -30,6 +35,25 @@ extension PaymentMethodTypeExtension on PaymentMethodType {
       case PaymentMethodType.netBanking:
         return 'NetBanking';
     }
+  }
+}
+
+/// Translated name of a payment status sent by the server (CAPTURED, PENDING, ...).
+String paymentRecordStatusLabel(String? status) {
+  switch (status?.toUpperCase()) {
+    case 'CAPTURED':
+      return tr('payment_status_captured');
+    case 'PENDING':
+    case 'CREATED':
+      return tr('payment_status_pending');
+    case 'FAILED':
+      return tr('payment_status_failed');
+    case 'REFUNDED':
+      return tr('payment_status_refunded');
+    case 'PARTIALLY_REFUNDED':
+      return tr('payment_status_partially_refunded');
+    default:
+      return status ?? tr('payment_status_unknown');
   }
 }
 
@@ -73,6 +97,7 @@ class PaymentTransaction {
     required this.status,
     required this.createdAt,
     this.gatewayOrderId,
+    this.gatewayPaymentId,
     this.failureReason,
   });
 
@@ -83,5 +108,6 @@ class PaymentTransaction {
   final PaymentStatus status;
   final DateTime createdAt;
   final String? gatewayOrderId;
+  final String? gatewayPaymentId;
   final String? failureReason;
 }
