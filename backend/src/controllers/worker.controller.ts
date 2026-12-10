@@ -6799,66 +6799,86 @@ export async function getWorkerEarningsTransactionsHandler(request: FastifyReque
   if (request.user?.role !== 'WORKER') {
     return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied. Worker role required.', requestId: request.id } });
   }
-
-  const { filter, startDate, endDate, page, limit, type } = request.query as {
-    filter?: string; startDate?: string; endDate?: string; page?: string; limit?: string; type?: string;
+  const { filter, period, startDate, endDate, page, limit, type } = request.query as {
+    filter?: string; period?: string; startDate?: string; endDate?: string; page?: string; limit?: string; type?: string;
   };
   const workerUserId = request.user.userId;
-  const prisma = (request as any).server?.prisma || getPrisma();
+  const prisma: PrismaClient = (request as any).server?.prisma || getPrisma();
 
-  let startD: Date | null = null;
-  let endD: Date | null = null;
+  // Period: this month, last month, or an explicit range
   const now = new Date();
-
-  if (filter === 'CURRENT_MONTH') {
-    startD = new Date(now.getFullYear(), now.getMonth(), 1);
-    endD = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  let from: Date | undefined;
+  let to: Date | undefined;
+  if (filter === 'CURRENT_MONTH' || period === 'month') {
+    from = new Date(now.getFullYear(), now.getMonth(), 1);
+    to = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
   } else if (filter === 'PREVIOUS_MONTH') {
-    startD = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    endD = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-  } else if (startD && endD && startDate && endDate) {
-    startD = new Date(startDate);
-    endD = new Date(endDate);
+    from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    to = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+  } else if (startDate && endDate) {
+    from = new Date(startDate);
+    to = new Date(endDate);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+      return reply.status(400).send({ success: false, error: { code: 'INVALID_INPUT', message: 'startDate and endDate must be dates.', requestId: request.id } });
+    }
   }
-
   const pageNum = Math.max(1, parseInt(page || '1', 10) || 1);
   const limitNum = Math.min(50, Math.max(1, parseInt(limit || '20', 10) || 20));
 
-  let ledgerEntries: any[] = [];
-  if ((prisma as any).financialLedger) {
-    const whereClause: any = { actorId: workerUserId };
-    if (startD && endD) whereClause.createdAt = { gte: startD, lte: endD };
-    if (type === 'CASH') whereClause.accountType = 'CUSTOMER_PAYMENT';
-    else if (type === 'UPI') whereClause.accountType = { in: ['WORKER_EARNING', 'PLATFORM_COMMISSION'] };
+  // The worker's own money: ledger rows on bookings assigned to them (same rule as earnings history)
+  const where: Prisma.FinancialLedgerWhereInput = {
+    booking: { assignedWorker: { userId: workerUserId } },
+    accountType: { in: ['WORKER_EARNING', 'PAYOUT', 'REFERRAL_REWARD'] },
+    ...(from && to ? { createdAt: { gte: from, lte: to } } : {})
+  };
+  // How the customer paid the job: online (UPI/card) or cash
+  const paidOnline: Prisma.BookingWhereInput = { payments: { some: { status: { in: ['CAPTURED', 'REFUNDED'] } } } };
+  if (type === 'CASH') where.booking = { assignedWorker: { userId: workerUserId }, NOT: paidOnline };
+  else if (type === 'UPI') where.booking = { assignedWorker: { userId: workerUserId }, ...paidOnline };
 
-    ledgerEntries = await prisma.financialLedger.findMany({
-      where: whereClause,
-      include: { booking: true },
-      orderBy: { createdAt: 'desc' }
-    }).catch(() => []);
-  }
+  const [totalRecords, rows] = await Promise.all([
+    prisma.financialLedger.count({ where }),
+    prisma.financialLedger.findMany({
+      where,
+      include: {
+        booking: {
+          select: {
+            id: true, bookingReference: true, status: true,
+            payments: { where: { status: { in: ['CAPTURED', 'REFUNDED'] } }, select: { id: true } },
+            bookingItems: { select: { service: { select: { title: true } } }, take: 1 }
+          }
+        }
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: (pageNum - 1) * limitNum,
+      take: limitNum
+    })
+  ]);
 
-  const transactions = ledgerEntries.map(entry => ({
-    id: entry.id,
-    type: entry.entryType,
-    accountType: entry.accountType,
-    amountPaise: Number(entry.amountPaise || 0),
-    description: entry.description,
-    method: entry.accountType === 'CUSTOMER_PAYMENT' ? 'CASH' : (entry.accountType === 'PLATFORM_COMMISSION' ? 'PLATFORM' : 'ONLINE'),
-    bookingReference: entry.booking?.bookingReference || null,
-    createdAt: entry.createdAt.toISOString()
-  }));
-
-  const totalRecords = transactions.length;
-  const totalPages = Math.ceil(totalRecords / limitNum) || 1;
-  const startIndex = (pageNum - 1) * limitNum;
-  const paginated = transactions.slice(startIndex, startIndex + limitNum);
-
+  const transactions = rows.map((entry) => {
+    const amountPaise = Number(entry.amountPaise);
+    const createdAt = entry.createdAt.toISOString();
+    return {
+      id: entry.id,
+      type: entry.entryType,
+      accountType: entry.accountType,
+      amountPaise,
+      workerEarningPaise: entry.entryType === 'CREDIT' ? amountPaise : -amountPaise,
+      description: entry.description,
+      paymentMethod: entry.booking?.payments.length ? 'DIGITAL_UPI' : 'CASH',
+      bookingId: entry.bookingId,
+      bookingReference: entry.booking?.bookingReference ?? null,
+      service: entry.booking?.bookingItems[0]?.service.title ?? null,
+      status: entry.booking?.status ?? null,
+      createdAt,
+      date: createdAt
+    };
+  });
   return reply.status(200).send({
     success: true,
     data: {
-      transactions: paginated,
-      pagination: { page: pageNum, limit: limitNum, totalRecords, totalPages }
+      transactions,
+      pagination: { page: pageNum, limit: limitNum, totalRecords, totalPages: Math.ceil(totalRecords / limitNum) || 1 }
     }
   });
 }

@@ -1548,18 +1548,16 @@ class WorkerRepository {
     int? page,
   }) async {
     if (!isLoggedInNotifier.value) return [];
-    try {
-      final res = await _api.fetchPerformanceDashboard(
-        period: period,
-        startDate: startDate?.toIso8601String(),
-        endDate: endDate?.toIso8601String(),
-      ); // reuse endpoint proxy; backend serves /earnings/transactions
-      final list = (res['transactions'] ?? res['data']) as List<dynamic>? ?? [];
-      return list.map((e) => e as Map<String, dynamic>).toList();
-    } catch (e) {
-      debugPrint('WorkerRepository: fetchEarningsTransactions failed: $e');
-      return [];
-    }
+    // Errors reach the screen, which shows them with a retry, rather than an empty list
+    final res = await _api.fetchEarningsTransactions(
+      period: period,
+      startDate: startDate?.toIso8601String(),
+      endDate: endDate?.toIso8601String(),
+      page: page,
+    );
+    final data = res['data'] as Map<String, dynamic>? ?? const {};
+    final list = data['transactions'] as List<dynamic>? ?? const [];
+    return list.map((e) => e as Map<String, dynamic>).toList();
   }
 
   // Performance Dashboard

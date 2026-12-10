@@ -836,6 +836,24 @@ class WorkerApiClient {
   }
 
   // Performance Dashboard
+  /// The worker's own ledger rows (earnings, payouts, rewards) for a period, newest first.
+  Future<Map<String, dynamic>> fetchEarningsTransactions({
+    String? period,
+    String? startDate,
+    String? endDate,
+    int? page,
+  }) async {
+    final queryParams = <String, String>{};
+    if (period != null) queryParams['period'] = period;
+    if (startDate != null) queryParams['startDate'] = startDate;
+    if (endDate != null) queryParams['endDate'] = endDate;
+    if (page != null) queryParams['page'] = '$page';
+    final uri = Uri.parse(ApiConfig.workerEarningsTransactions)
+        .replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
+    final response = await _get(uri.toString());
+    return response as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> fetchPerformanceDashboard({
     String? period,
     String? startDate,
