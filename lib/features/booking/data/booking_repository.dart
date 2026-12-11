@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/services/localization_service.dart';
 import '../../../core/network/api_config.dart';
 
 import '../../cart/domain/cart_item.dart';
