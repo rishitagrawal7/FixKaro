@@ -17,6 +17,7 @@ import { consumeDbRateLimit } from '../services/rate-limit.service.js';
 import { NON_CRITICAL_ADMIN_MODULE_FLAGS } from '../config/admin-module-flags.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 import { reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
+import { isInPayoutBatch } from '../services/worker-balance.service.js';
 import { reverseCouponForBooking } from './coupon.controller.js';
 
 export const SYSTEM_PERMISSIONS = [
@@ -2562,6 +2563,13 @@ export async function adminUpdatePayoutStatusHandler(request: FastifyRequest, re
       });
     }
 
+    if (isWorkerPayoutModel && isInPayoutBatch(payoutRecord)) {
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'IN_PAYOUT_BATCH', message: `This payout is in batch ${payoutRecord.providerReference}. Mark that batch paid, or reject it first.`, requestId: request.id }
+      });
+    }
+
     if (isWorkerPayoutModel) {
       const updated = await prisma.workerPayout.update({
         where: { id: payoutId },
@@ -4312,7 +4320,8 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
         address: true,
         bookingItems: { include: { service: true } }
       },
-      orderBy: { scheduledStartTime: 'desc' },
+      // Oldest first: the late jobs are the ones that must not be cut off
+      orderBy: { scheduledStartTime: 'asc' },
       take: DISPATCH_BOARD_LIMIT
     })
   ]);

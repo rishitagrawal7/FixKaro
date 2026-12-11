@@ -382,6 +382,8 @@ export async function reassignBookingToNextCandidate(
 
   // Find all previously attempted/declined workers for this booking
   const attemptedWorkerUserIds = new Set<string>();
+  // By profile: admin assignments and released offers name the worker that way
+  const attemptedProfileIds = new Set<string>(booking.workerId ? [booking.workerId] : []);
   if ((prisma as any).auditLog) {
     const logs = await prisma.auditLog.findMany({
       where: {
@@ -391,7 +393,11 @@ export async function reassignBookingToNextCandidate(
             'WORKER_DECLINED_JOB',
             'WORKER_DISPATCH_ASSIGNED',
             'WORKER_REASSIGNED',
-            'WORKER_ACCEPTED_JOB'
+            'WORKER_ACCEPTED_JOB',
+            'ADMIN_WORKER_ASSIGNED',
+            'ADMIN_WORKER_REASSIGNED',
+            'BOOKING_WORKER_REASSIGNED',
+            'DISPATCH_OFFER_RELEASED'
           ]
         }
       }
@@ -401,6 +407,9 @@ export async function reassignBookingToNextCandidate(
       if (log.actorId) attemptedWorkerUserIds.add(log.actorId);
       const newState = log.newState as any;
       if (newState?.workerUserId) attemptedWorkerUserIds.add(newState.workerUserId);
+      for (const id of [newState?.workerProfileId, newState?.workerId, newState?.previousWorkerProfileId]) {
+        if (id) attemptedProfileIds.add(id);
+      }
     }
   }
 
@@ -408,7 +417,7 @@ export async function reassignBookingToNextCandidate(
   const eligibleWorkers = await findEligibleWorkersForBooking(prisma, bookingId);
 
   // Exclude previously attempted workers
-  const nextCandidates = eligibleWorkers.filter(w => !attemptedWorkerUserIds.has(w.userId));
+  const nextCandidates = eligibleWorkers.filter(w => !attemptedWorkerUserIds.has(w.userId) && !attemptedProfileIds.has(w.id));
 
   const runInTx = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
     '$transaction' in prisma ? prisma.$transaction(fn) : fn(prisma as Prisma.TransactionClient);

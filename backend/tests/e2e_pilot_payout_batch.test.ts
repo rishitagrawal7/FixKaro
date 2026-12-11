@@ -134,4 +134,31 @@ describe('Pilot e2e: worker payout request to bank file to PAID', () => {
     await post(`/${batch.id}/approve`, checker, { reason: 'Checked the list' });
     expect((await csv(batch.id)).body).toContain(`"'=HYPERLINK(""http://x"")"`);
   });
+
+  it('a batched payout cannot also be settled by hand, and rejecting the batch frees it', async () => {
+    const p = await worker(7, '123456789015');
+    const batch = (await create()).json().data;
+    const settle = (status: string) => app.inject({
+      method: 'PATCH', url: `/api/v1/admin/payouts/${p.id}/status`, headers: { authorization: `Bearer ${checker}` }, payload: { status, reason: 'By hand' }
+    });
+    for (const status of ['PAID', 'FAILED']) {
+      expect((await settle(status)).json().error.code).toBe('IN_PAYOUT_BATCH');
+    }
+    expect((await payout(p.id)).status).toBe('PROCESSING');
+    expect((await post(`/${batch.id}/reject`, checker, { reason: 'Wrong week' })).statusCode).toBe(200);
+    expect(await payout(p.id)).toMatchObject({ status: 'REQUESTED', providerReference: null });
+    expect((await post(`/${batch.id}/approve`, checker, { reason: 'Too late now' })).statusCode).toBe(409);
+    expect((await settle('CANCELLED')).statusCode).toBe(200);
+  });
+
+  it('will not approve a batch that pays a worker put on hold since, or batch a bank payout with no IFSC', async () => {
+    const p = await worker(8, '123456789016');
+    const noIfsc = await worker(9, '123456789017');
+    await prisma.workerPaymentMethod.updateMany({ where: { workerId: noIfsc.workerId }, data: { ifsc: null } });
+    const batch = (await create()).json().data;
+    expect(batch.skipped).toContainEqual({ payoutId: noIfsc.id, reason: 'NO_BANK_DETAILS' });
+    await prisma.workerProfile.update({ where: { userId: p.workerId }, data: { isPayoutHold: true } });
+    expect((await post(`/${batch.id}/approve`, checker, { reason: 'Checked the list' })).statusCode).toBe(409);
+    expect((await prisma.payoutBatch.findUniqueOrThrow({ where: { id: batch.id } })).status).toBe('PENDING_APPROVAL');
+  });
 });

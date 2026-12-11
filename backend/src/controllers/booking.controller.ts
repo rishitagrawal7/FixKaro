@@ -19,7 +19,7 @@ import { calculateAuthoritativeQuote } from '../services/pricing.service.js';
 import { getBookingWorkerLocationAndEta } from '../services/location-distance.service.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { notifyEligibleWorkers, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
-import { reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
+import { findArrival, reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
 import { evaluateCoupon, redeemCoupon, reverseCouponForBooking } from './coupon.controller.js';
 import { completeReferralOnFirstBooking } from './referral.controller.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
@@ -1700,6 +1700,21 @@ export async function customerReportWorkerNoShowHandler(request: FastifyRequest,
     return reply.status(400).send({
       success: false,
       error: { code: 'INVALID_STATUS_FOR_NO_SHOW', message: `Cannot report worker no-show for booking in ${booking.status} status.`, requestId: request.id }
+    });
+  }
+
+  // A worker is not late before the slot begins, nor absent once they have checked in at the door
+  if (request.user!.role !== 'ADMIN' && booking.scheduledStartTime && new Date(booking.scheduledStartTime).getTime() > Date.now()) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'TOO_EARLY_FOR_NO_SHOW', message: 'You can report this once your booking time has started.', requestId: request.id }
+    });
+  }
+  const assigned = booking.workerId && await prisma.workerProfile?.findUnique?.({ where: { id: booking.workerId }, select: { userId: true } });
+  if (assigned && await findArrival(prisma, booking.id, assigned.userId)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'WORKER_HAS_ARRIVED', message: 'Your professional has already checked in at your address. Please contact FixKaro Support.', requestId: request.id }
     });
   }
 

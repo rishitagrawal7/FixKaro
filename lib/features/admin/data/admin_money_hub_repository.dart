@@ -62,16 +62,11 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     }
   }
 
-  /// Retry a FAILED refund by calling the existing manual refund API.
-  /// [paymentId] is the payment to refund; [amountPaise] is the amount.
-  Future<Map<String, dynamic>> retryRefund(
-      String paymentId, {required int amountPaise, String reason = 'Admin retry of failed refund'}) async {
+  /// Sends a FAILED refund again, as the same refund so it cannot be paid twice.
+  Future<Map<String, dynamic>> retryRefund(String refundId) async {
     try {
-      final url = '${ApiConfig.baseUrl}/api/v1/admin/payments/$paymentId/refund';
-      final res = await apiClient.post(url, body: {
-        'amountPaise': amountPaise,
-        'reason': reason,
-      });
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds/$refundId/retry';
+      final res = await apiClient.post(url);
       return unwrapItem(res);
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: retryRefund failed: $e');
@@ -110,6 +105,10 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
       debugPrint('AdminMoneyHubRepository: createPayoutBatch failed: $e');
       rethrow;
     }
+  }
+
+  Future<void> rejectPayoutBatch(String id, String reason) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$id/reject', body: {'reason': reason});
   }
 
   /// The bank transfer file for an approved batch.

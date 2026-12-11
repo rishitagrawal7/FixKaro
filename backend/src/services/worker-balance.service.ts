@@ -98,6 +98,13 @@ export async function recordCashDueOnCompletion(
   return true;
 }
 
+/** A payout's `providerReference` starts with this while it sits in an admin payout batch. */
+export const PAYOUT_BATCH_PREFIX = 'PAY-BATCH-';
+
+/** Whether a batch is about to pay this payout, so settling it by hand as well would pay or free it twice. */
+export const isInPayoutBatch = (payout: { status: string; providerReference?: string | null }) =>
+  payout.status === 'PROCESSING' && Boolean(payout.providerReference?.startsWith(PAYOUT_BATCH_PREFIX));
+
 export interface WorkerBalance {
   totalEarnedPaise: number;
   totalWithdrawnPaise: number;

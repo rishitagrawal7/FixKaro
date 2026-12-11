@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
-import { checkWorkerFitsBooking } from '../src/services/worker-dispatch.service.js';
+import { checkWorkerFitsBooking, findEligibleWorkersForBooking, reassignBookingToNextCandidate } from '../src/services/worker-dispatch.service.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 
 /** Defects the pilot end-to-end run found, on the real database. */
@@ -202,5 +202,41 @@ describe('Pilot e2e: refunds, admin assignment and worker no-show', () => {
     }
     expect(await prisma.workerSupportTicket.count({ where: { workerId: workers[0].userId } })).toBe(4);
     await prisma.workerSupportTicket.deleteMany({ where: { workerId: { in: workers.map((w) => w.userId) } } });
+  });
+
+  it('a failed refund is retried as the same refund, so it is paid once however often Retry is pressed', async () => {
+    const b = await makeBooking();
+    const p = await pay(b.id);
+    const failed = await prisma.paymentRefund.create({ data: { paymentId: p.id, bookingId: b.id, customerId, amountPaise: 20000n, status: 'FAILED', reason: 'Gateway was down' } });
+    const retry = () => post(`/admin/money-hub/refunds/${failed.id}/retry`, checker);
+    const results = await Promise.all([retry(), retry()]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect((await retry()).statusCode).toBe(409);
+    const rows = await prisma.paymentRefund.findMany({ where: { paymentId: p.id } });
+    expect(rows.map((r) => r.status)).toEqual(['PROCESSED']);
+    expect(await prisma.financialLedger.count({ where: { bookingId: b.id } })).toBe(1);
+  });
+
+  it('a no-show cannot be reported before the slot, or once the worker has checked in', async () => {
+    const early = await makeBooking({ status: 'WORKER_EN_ROUTE', workerId: workers[0].id, scheduledStartTime: new Date(Date.now() + 3600000) });
+    expect((await post(`/bookings/${early.id}/worker-no-show`, customer)).json().error.code).toBe('TOO_EARLY_FOR_NO_SHOW');
+    const arrived = await makeBooking({ status: 'WORKER_EN_ROUTE', workerId: workers[0].id });
+    await prisma.auditLog.create({ data: { actorId: workers[0].userId, action: 'WORKER_ARRIVED', entityType: 'Booking', entityId: arrived.id, newState: {} } });
+    expect((await post(`/bookings/${arrived.id}/worker-no-show`, customer)).json().error.code).toBe('WORKER_HAS_ARRIVED');
+    for (const id of [early.id, arrived.id]) {
+      expect(await prisma.booking.findUnique({ where: { id } })).toMatchObject({ status: 'WORKER_EN_ROUTE', workerId: workers[0].id });
+    }
+  });
+
+  it('a worker the admin assigned who does not turn up is not given the job back', async () => {
+    const b = await makeBooking();
+    await post(`/admin/bookings-center/${b.id}/reassign`, maker, { workerId: workers[0].id, reason: 'Pilot assign' });
+    // Taken back and free again, as after a first no-show with nobody else available
+    await prisma.booking.update({ where: { id: b.id }, data: { status: 'ASSIGNING_WORKER', workerId: null } });
+    await prisma.booking.updateMany({ where: { workerId: workers[0].id, status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] } }, data: { status: 'CANCELLED' } });
+    await prisma.workerProfile.update({ where: { id: workers[0].id }, data: { isOnline: true, city: 'Gwalior' } });
+    expect((await findEligibleWorkersForBooking(prisma, b.id)).map((w) => w.id)).toContain(workers[0].id);
+    await reassignBookingToNextCandidate(prisma, b.id, 'ASSIGNMENT_TIMEOUT');
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: b.id } })).workerId).not.toBe(workers[0].id);
   });
 });

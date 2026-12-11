@@ -307,6 +307,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       findMany: async () => [],
     },
     workerProfile: {
+      findMany: async () => [],
       aggregate: async () => ({ _sum: { cashInHandPaise: 0n } }),
       count: async () => 0,
     },

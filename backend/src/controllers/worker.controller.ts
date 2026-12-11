@@ -15,7 +15,7 @@ import { getBusinessConfig } from '../config/businessRules.config.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { estimateWorkerEarningPaise, recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
-import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
+import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, isInPayoutBatch, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { confirmCashCollection } from './cash-collection.controller.js';
 import { CLEARED_JOB_CODES, verifyWorkerStartJobOtp, verifyWorkerCompletionPin } from '../services/service-otp.service.js';
@@ -3281,6 +3281,13 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Payout request not found.', requestId: request.id }
+    });
+  }
+
+  if (isInPayoutBatch(targetPayout)) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'IN_PAYOUT_BATCH', message: `This payout is in batch ${targetPayout.providerReference}. Mark that batch paid, or reject it first.`, requestId: request.id }
     });
   }
 

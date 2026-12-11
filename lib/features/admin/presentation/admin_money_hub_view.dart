@@ -671,18 +671,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   }
 
   Future<void> _retryRefund(Map<String, dynamic> refund) async {
-    final paymentId = refund['paymentId'] as String?;
-    if (paymentId == null || paymentId.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cannot retry: paymentId missing'), backgroundColor: Colors.red),
-        );
-      }
-      return;
-    }
-    final amountPaise = (refund['amountPaise'] as num?)?.toInt() ?? 0;
     try {
-      await _hubRepo.retryRefund(paymentId, amountPaise: amountPaise);
+      await _hubRepo.retryRefund(refund['id'] as String);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Refund retry initiated'), backgroundColor: Colors.green),
@@ -930,6 +920,12 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                                 icon: const Icon(Icons.check_circle_outline, color: Colors.green),
                                 tooltip: 'Approve Batch',
                                 onPressed: () => _approveBatch(b['id'] as String),
+                              ),
+                            if (status == 'PENDING_APPROVAL' || status == 'APPROVED')
+                              IconButton(
+                                icon: const Icon(Icons.cancel_outlined, color: Colors.red),
+                                tooltip: 'Reject Batch',
+                                onPressed: () => _rejectBatch(b['id'] as String),
                               ),
                             if (status == 'APPROVED') ...[
                               IconButton(
@@ -1741,6 +1737,27 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
       } catch (e) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
+    }
+  }
+
+  Future<void> _rejectBatch(String id) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reject this batch?'),
+        content: const Text('The workers\' requests go back to waiting. Do not reject a batch whose bank file has already been sent to the bank.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Reject')),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await _hubRepo.rejectPayoutBatch(id, 'Rejected from Money Hub');
+      _loadAll();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
