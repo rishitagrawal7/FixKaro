@@ -1,3 +1,4 @@
+import { isBookingHeldBy } from './worker.controller.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 
@@ -226,21 +227,11 @@ export async function recordJobMaterialUsageHandler(request: FastifyRequest, rep
     });
   }
 
-  if (request.user!.role === 'WORKER' && (prisma as any).auditLog) {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
+  if (request.user!.role === 'WORKER' && !(await isBookingHeldBy(prisma, booking, workerUserId))) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
     });
-    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-    if (!assignedWorkerId || assignedWorkerId !== workerUserId) {
-      return reply.status(403).send({
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
-      });
-    }
   }
 
   const qty = Number(quantity);

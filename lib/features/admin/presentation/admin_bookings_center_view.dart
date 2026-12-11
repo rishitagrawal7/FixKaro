@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/save_text_file.dart';
 import '../data/admin_bookings_center_repository.dart';
 
 class AdminBookingsCenterView extends StatefulWidget {
@@ -957,7 +958,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                 OutlinedButton.icon(
                   onPressed: () async {
                     try {
-                      await _repository.exportCsv();
+                      await saveTextFile('bookings.csv', await _repository.exportCsv());
                       _toast('CSV exported');
                     } catch (e) {
                       _toast('Export failed: $e', isError: true);

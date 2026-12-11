@@ -1,5 +1,6 @@
 import 'admin_cash_collection_view.dart';
 import 'package:flutter/material.dart';
+import '../../../core/utils/save_text_file.dart';
 import '../data/admin_money_hub_repository.dart';
 import '../data/admin_repository.dart';
 
@@ -870,11 +871,13 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
       children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runSpacing: 8,
             children: [
               const Text('Weekly Partner Payout Cycles & Batches', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              Row(
+              Wrap(
+                runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
                     icon: const Icon(Icons.print_outlined, size: 16),
@@ -910,9 +913,15 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                           child: Icon(Icons.account_balance, color: Colors.white, size: 18),
                         ),
                         title: Text('${b['batchNumber'] ?? 'Batch'} — $amt'),
-                        subtitle: Text('Workers: ${b['workerCount'] ?? 0} · UTR: ${b['utrNumber'] ?? 'Pending'}'),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
+                        // Who is paid what, for the second admin to check; actions below so it fits a phone
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Workers: ${b['workerCount'] ?? 0} · UTR: ${b['utrNumber'] ?? 'Pending'}'),
+                            for (final item in (b['items'] as List? ?? []).whereType<Map>())
+                              Text('${item['workerName']}: ${_formatPaise(item['amountPaise'])}', style: const TextStyle(fontSize: 12)),
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             _statusBadge(status),
                             const SizedBox(width: 8),
@@ -926,9 +935,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                               IconButton(
                                 icon: const Icon(Icons.download, color: Colors.blue),
                                 tooltip: 'Export Bank CSV',
-                                onPressed: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bank transfer CSV downloaded for CMS gateway')));
-                                },
+                                onPressed: () => _exportBankCsv(b),
                               ),
                               IconButton(
                                 icon: const Icon(Icons.payment, color: Colors.teal),
@@ -936,6 +943,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                                 onPressed: () => _showMarkPaidDialog(b['id'] as String),
                               ),
                             ],
+                          ],
+                        ),
                           ],
                         ),
                       ),
@@ -1705,7 +1714,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Generate automated payout cycle for all verified partners with pending balances.'),
+            const Text('Puts every payout workers have asked for into one batch. A second admin must approve it.'),
             const SizedBox(height: 12),
             TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason'), maxLines: 2),
           ],
@@ -1719,20 +1728,29 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
 
     if (ok == true && mounted) {
       try {
-        await _hubRepo.createPayoutBatch({
-          'items': [
-            {
-              'workerId': '00000000-0000-4000-a000-000000000001',
-              'workerName': 'Vikram Singh',
-              'amountPaise': 500000,
-            }
-          ],
-          'reason': reasonCtrl.text.trim(),
-        });
+        // The workers and amounts come from their own requests, on the server
+        final batch = await _hubRepo.createPayoutBatch({'reason': reasonCtrl.text.trim()});
+        final skipped = (batch['skipped'] as List?)?.length ?? 0;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Batch of ${_formatPaise(batch['totalAmountPaise'])} created'
+                '${skipped == 0 ? '' : '; $skipped left out (on hold or no bank details)'}'),
+          ));
+        }
         _loadAll();
       } catch (e) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
+    }
+  }
+
+  Future<void> _exportBankCsv(Map<String, dynamic> batch) async {
+    try {
+      final csv = await _hubRepo.fetchPayoutBankCsv(batch['id'] as String);
+      await saveTextFile('bank-transfer-${batch['batchNumber']}.csv', csv);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bank file downloaded')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not download the bank file: $e')));
     }
   }
 

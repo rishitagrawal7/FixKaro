@@ -112,6 +112,13 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     }
   }
 
+  /// The bank transfer file for an approved batch.
+  Future<String> fetchPayoutBankCsv(String id) async {
+    final res = await apiClient.get('${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$id/bank-csv');
+    if (res is! String) throw Exception('The server did not send a bank file');
+    return res;
+  }
+
   Future<Map<String, dynamic>> approvePayoutBatch(String id, String reason) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$id/approve';

@@ -217,6 +217,7 @@ class AdminBookingsCenterRepository extends AdminBaseRepository {
   Future<String> exportCsv() async {
     final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/export';
     final res = await apiClient.get(url);
-    return res.toString();
+    if (res is! String) throw Exception('The server did not send a file');
+    return res;
   }
 }

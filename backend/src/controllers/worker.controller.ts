@@ -4402,18 +4402,7 @@ export async function createWorkerSupportTicketHandler(request: FastifyRequest, 
       });
     }
 
-    let isAssignedWorker = booking.assignedWorkerId === workerUserId;
-    if (!isAssignedWorker && (prisma as any).auditLog) {
-      const assignmentLog = await prisma.auditLog.findFirst({
-        where: {
-          entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
-      });
-      const assignedId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-      isAssignedWorker = assignedId === workerUserId;
-    }
+    const isAssignedWorker = await isBookingHeldBy(prisma, booking, workerUserId);
 
     if (!isAssignedWorker) {
       return reply.status(403).send({
@@ -6188,23 +6177,11 @@ export async function updateWorkerLocationHandler(request: FastifyRequest, reply
       });
     }
 
-    // Verify worker assignment
-    if ((prisma as any).auditLog) {
-      const assignmentLog = await prisma.auditLog.findFirst({
-        where: {
-          entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
+    if (!(await isBookingHeldBy(prisma, booking, request.user.userId))) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
       });
-
-      const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-      if (assignedWorkerId && assignedWorkerId !== request.user.userId) {
-        return reply.status(403).send({
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
-        });
-      }
     }
   }
 
@@ -6473,21 +6450,11 @@ export async function triggerWorkerSosHandler(request: FastifyRequest, reply: Fa
       });
     }
 
-    if ((prisma as any).auditLog) {
-      const assignmentLog = await prisma.auditLog.findFirst({
-        where: {
-          entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
+    if (!(await isBookingHeldBy(prisma, booking, workerUserId))) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'You are not assigned to this booking.', requestId: request.id }
       });
-      const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-      if (assignedWorkerId && assignedWorkerId !== workerUserId) {
-        return reply.status(403).send({
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You are not assigned to this booking.', requestId: request.id }
-        });
-      }
     }
   }
 
@@ -7719,6 +7686,12 @@ export const workerPrivacySettingsStore = new Map<string, WorkerPrivacySettings>
 
 
 
+
+/** [isBookingAssignedTo] for a worker's user id. Not read from the audit log's actor: that is the admin when an admin assigned the job. */
+export async function isBookingHeldBy(prisma: any, booking: any, workerUserId: string): Promise<boolean> {
+  const profile = await prisma.workerProfile?.findUnique?.({ where: { userId: workerUserId } });
+  return isBookingAssignedTo(prisma, booking, profile);
+}
 
 const ASSIGN_ACTIONS = ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED', 'ADMIN_WORKER_REASSIGNED', 'BOOKING_WORKER_REASSIGNED'];
 const RELEASE_ACTIONS = ['WORKER_DECLINED_JOB', 'ADMIN_WORKER_UNASSIGNED', 'DISPATCH_OFFER_RELEASED'];

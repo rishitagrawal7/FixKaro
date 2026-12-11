@@ -20,6 +20,64 @@ class MoneyHubOperationError extends Error {
 // ---------------------------------------------------------------------------
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** One CSV field: quoted, and never starting with something a spreadsheet would run as a formula. */
+function csvCell(value: string) {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/**
+ * Puts every waiting worker payout request into one batch and marks each PROCESSING, so it cannot
+ * be batched twice. The batch number in `providerReference` ties a request to its batch until the
+ * bank's UTR replaces it.
+ */
+async function batchWaitingPayouts(tx: Prisma.TransactionClient, req: FastifyRequest, batchNumber: string, reason: string) {
+  const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM worker_payouts WHERE status = 'REQUESTED' ORDER BY created_at FOR UPDATE`;
+  const requests = await tx.workerPayout.findMany({ where: { id: { in: locked.map((r) => r.id) } }, orderBy: { createdAt: 'asc' } });
+  const userIds = [...new Set(requests.map((r) => r.workerId))];
+  const [profiles, methods] = await Promise.all([
+    tx.workerProfile.findMany({ where: { userId: { in: userIds.filter((id) => UUID_RE.test(id)) } } }),
+    tx.workerPaymentMethod.findMany({ where: { workerId: { in: userIds } } }),
+  ]);
+
+  const skipped: { payoutId: string; reason: string }[] = [];
+  const items: { payoutId: string; workerId: string; workerName: string; amountPaise: bigint; bankAccount: string; ifscCode: string | null; status: string }[] = [];
+  for (const request of requests) {
+    const profile = profiles.find((p) => p.userId === request.workerId);
+    const method = methods.find((m) => m.id === request.payoutMethodId && m.workerId === request.workerId);
+    const problem = !profile ? 'WORKER_NOT_FOUND'
+      : profile.verificationStatus !== 'VERIFIED' || profile.accountStatus !== 'ACTIVE' ? 'WORKER_NOT_ACTIVE'
+      : profile.isPayoutHold ? 'PAYOUT_ON_HOLD'
+      : !method || method.details.length > 50 ? 'NO_BANK_DETAILS'
+      : null;
+    if (problem) skipped.push({ payoutId: request.id, reason: problem });
+    else items.push({
+      payoutId: request.id, workerId: profile!.id, workerName: method!.accountHolderName || profile!.fullName,
+      amountPaise: request.amountPaise, bankAccount: method!.details, ifscCode: method!.ifsc?.slice(0, 20) ?? null, status: 'PENDING',
+    });
+  }
+  if (items.length === 0) {
+    throw new MoneyHubOperationError(400, 'NO_PENDING_PAYOUTS', skipped.length
+      ? `No payout can be sent: ${skipped.length} request(s) are on hold or have no bank details`
+      : 'No worker has asked for a payout');
+  }
+
+  const totalAmountPaise = items.reduce((sum, i) => sum + i.amountPaise, 0n);
+  const batch = await tx.payoutBatch.create({
+    data: {
+      batchNumber, totalAmountPaise, workerCount: new Set(items.map((i) => i.workerId)).size, status: 'PENDING_APPROVAL',
+      requesterId: getActorId(req), requesterName: getActorName(req),
+      items: { create: items.map(({ payoutId: _payoutId, ...item }) => item) },
+    },
+    include: { items: true },
+  });
+  await tx.workerPayout.updateMany({ where: { id: { in: items.map((i) => i.payoutId) } }, data: { status: 'PROCESSING', providerReference: batchNumber } });
+  await writeAuditLog(tx, req, 'PAYOUT_BATCH_CREATED', 'PayoutBatch', batch.id, {
+    batchNumber, totalAmountPaise: Number(totalAmountPaise), workerPayoutIds: items.map((i) => i.payoutId), skipped, reason,
+  });
+  return { batch, skipped };
+}
+
 /** Serialises refund decisions on one payment, so two cannot both pass the balance check. */
 async function lockPayment(tx: Prisma.TransactionClient, paymentId: string) {
   await tx.$executeRaw`SELECT id FROM payments WHERE id = ${paymentId}::uuid FOR UPDATE`;
@@ -439,13 +497,14 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
   fastify.post('/api/v1/admin/money-hub/payout-batches/create', async (req: FastifyRequest, reply: FastifyReply) => {
     const prisma = getPrisma(req);
     const schema = z.object({
+      // Left out, the batch is every worker payout request still waiting
       items: z.array(z.object({
-        workerId: z.string().min(1),
+        workerId: z.string().uuid('A real worker is required'),
         workerName: z.string().min(1),
         amountPaise: z.number().int(),
         bankAccount: z.string().optional(),
         ifscCode: z.string().optional(),
-      })).min(1, 'At least one worker payout item required'),
+      })).min(1, 'At least one worker payout item required').optional(),
       reason: z.string().min(5, 'Mandatory reason required'),
     });
     const parsed = schema.safeParse(req.body);
@@ -453,13 +512,29 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message } });
     }
     const { items, reason } = parsed.data;
+    const batchNumber = `PAY-BATCH-${Date.now()}`;
+
+    if (!items) {
+      try {
+        const { batch, skipped } = await prisma.$transaction((tx) => batchWaitingPayouts(tx, req, batchNumber, reason));
+        return reply.status(201).send({
+          success: true,
+          data: { ...batch, totalAmountPaise: Number(batch.totalAmountPaise), items: batch.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise) })), skipped },
+          message: 'Payout batch created and submitted for approval',
+        });
+      } catch (err: any) {
+        if (err instanceof MoneyHubOperationError) {
+          return reply.status(err.statusCode).send({ success: false, error: { code: err.code, message: err.message } });
+        }
+        return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+      }
+    }
 
     // Payout never negative
     if (items.some(i => i.amountPaise <= 0)) {
       return reply.status(400).send({ success: false, error: { code: 'NEGATIVE_PAYOUT', message: 'Payout amount cannot be zero or negative' } });
     }
 
-    const batchNumber = `PAY-BATCH-${Date.now()}`;
     const totalAmountPaise = items.reduce((acc, it) => acc + it.amountPaise, 0);
 
     try {
@@ -474,7 +549,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
             requesterName: getActorName(req),
             items: {
               create: items.map(it => ({
-                workerId: it.workerId.length === 36 ? it.workerId : '00000000-0000-4000-a000-000000000001',
+                workerId: it.workerId,
                 workerName: it.workerName,
                 amountPaise: BigInt(it.amountPaise),
                 bankAccount: it.bankAccount || null,
@@ -557,10 +632,15 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     try {
       const batch = await prisma.payoutBatch.findUnique({ where: { id }, include: { items: true } });
       if (!batch) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payout batch not found' } });
+      // This file moves money: only what a second admin approved may leave
+      if (!['APPROVED', 'DISBURSED'].includes(batch.status)) {
+        return reply.status(409).send({ success: false, error: { code: 'NOT_APPROVED', message: 'The batch must be approved before its bank file is exported' } });
+      }
       let csv = 'WorkerID,WorkerName,AccountNumber,IFSC,AmountRs,PaymentMode\n';
       for (const it of batch.items) {
         const rs = (Number(it.amountPaise) / 100).toFixed(2);
-        csv += `${it.workerId},${(it.workerName || '').replace(/,/g, ' ')},${it.bankAccount || 'N/A'},${it.ifscCode || 'N/A'},${rs},NEFT\n`;
+        const account = it.bankAccount || 'N/A';
+        csv += [it.workerId, it.workerName || '', account, it.ifscCode || 'N/A', rs, account.includes('@') ? 'UPI' : 'NEFT'].map(csvCell).join(',') + '\n';
       }
       await writeAuditLog(prisma, req, 'PAYOUT_BANK_CSV_EXPORTED', 'PayoutBatch', id, { batchNumber: batch.batchNumber, itemCount: batch.items.length });
       reply.header('Content-Type', 'text/csv');
@@ -588,12 +668,20 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     try {
       const disbursedAt = new Date();
       const updated = await prisma.$transaction(async (tx) => {
-        const b = await tx.payoutBatch.update({
-          where: { id },
-          data: { status: 'DISBURSED', utrNumber, disbursedAt },
-          include: { items: true },
-        });
+        // Claims the batch: only an approved one, and only once
+        const claimed = await tx.payoutBatch.updateMany({ where: { id, status: 'APPROVED' }, data: { status: 'DISBURSED', utrNumber, disbursedAt } });
+        const b = await tx.payoutBatch.findUnique({ where: { id }, include: { items: true } });
+        if (!b) throw new MoneyHubOperationError(404, 'NOT_FOUND', 'Payout batch not found');
+        if (claimed.count === 0) throw new MoneyHubOperationError(409, 'NOT_APPROVED', `Only an approved batch can be marked paid; this one is ${b.status}`);
+        if (await tx.payoutBatch.count({ where: { utrNumber, id: { not: id } } })) {
+          throw new MoneyHubOperationError(409, 'UTR_DUPLICATE', 'UTR number already used for another payout');
+        }
         await tx.payoutBatchItem.updateMany({ where: { batchId: id }, data: { status: 'PAID' } });
+        // The worker's own requests that went into this batch (see batchWaitingPayouts)
+        await tx.workerPayout.updateMany({
+          where: { providerReference: b.batchNumber, status: 'PROCESSING' },
+          data: { status: 'PAID', providerReference: utrNumber },
+        });
         await writeAuditLog(tx, req, 'PAYOUT_BATCH_DISBURSED', 'PayoutBatch', id, { utrNumber, reason });
         return b;
       });
@@ -603,6 +691,9 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         message: 'Payout marked paid with UTR reference',
       });
     } catch (err: any) {
+      if (err instanceof MoneyHubOperationError) {
+        return reply.status(err.statusCode).send({ success: false, error: { code: err.code, message: err.message } });
+      }
       if (err?.code === 'P2002') return reply.status(409).send({ success: false, error: { code: 'UTR_DUPLICATE', message: 'UTR number already used for another payout' } });
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payout batch not found' } });
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });

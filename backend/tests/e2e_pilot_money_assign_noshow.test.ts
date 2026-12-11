@@ -179,4 +179,28 @@ describe('Pilot e2e: refunds, admin assignment and worker no-show', () => {
     expect(await fits('Washing Machine', 'ac')).toBe(false);
     expect(await fits('72ac5e11-0000-4000-8000-00000000acac', 'ac')).toBe(false);
   });
+
+  it('a worker an admin assigned can report an issue, send SOS and share location; another worker cannot', async () => {
+    await prisma.workerProfile.updateMany({ where: { id: { in: workers.map((w) => w.id) } }, data: { verificationStatus: 'VERIFIED' } });
+    const tokens = workers.map((w) => signJwt({ userId: w.userId, role: 'WORKER' }, getEnv().JWT_SECRET, 3600));
+    const b = await makeBooking();
+    expect((await post(`/admin/bookings-center/${b.id}/reassign`, maker, { workerId: workers[0].id, reason: 'Pilot assign' })).statusCode).toBe(200);
+    // The same, as the dispatch board assigns: its audit record names the admin as the actor
+    const c = await makeBooking();
+    expect((await post('/admin/dispatch/assign', maker, { bookingId: c.id, workerId: workers[0].id, reason: 'Pilot dispatch' })).statusCode).toBe(200);
+
+    for (const id of [b.id, c.id]) {
+      const tries = (token: string) => Promise.all([
+        post('/worker/support/tickets', token, { category: 'JOB_ISSUE', subject: 'Field issue', description: 'Gate is locked', bookingId: id }),
+        post('/worker/sos', token, { bookingId: id, latitude: 26.2, longitude: 78.1, reason: 'Test' })
+      ]);
+      expect((await tries(tokens[0])).map((r) => r.statusCode < 300)).toEqual([true, true]);
+      expect((await tries(tokens[1])).map((r) => r.statusCode)).toEqual([403, 403]);
+      const location = { latitude: 26.2124, longitude: 78.1772, accuracy: 10, bookingId: id };
+      expect((await post('/worker/location', tokens[0], location)).statusCode).toBeLessThan(300);
+      expect((await post('/worker/location', tokens[1], location)).statusCode).toBe(403);
+    }
+    expect(await prisma.workerSupportTicket.count({ where: { workerId: workers[0].userId } })).toBe(4);
+    await prisma.workerSupportTicket.deleteMany({ where: { workerId: { in: workers.map((w) => w.userId) } } });
+  });
 });

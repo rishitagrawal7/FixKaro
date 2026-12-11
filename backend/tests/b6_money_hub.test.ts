@@ -226,7 +226,14 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       count: async ({ where }: any) => {
         let list = Array.from(mockBatches.values());
         if (where?.status?.in) list = list.filter(b => where.status.in.includes(b.status));
+        if (where?.utrNumber) list = list.filter(b => b.utrNumber === where.utrNumber && b.id !== where.id?.not);
         return list.length;
+      },
+      updateMany: async ({ where, data }: any) => {
+        const existing = mockBatches.get(where.id);
+        if (!existing || existing.status !== where.status) return { count: 0 };
+        mockBatches.set(where.id, { ...existing, ...data });
+        return { count: 1 };
       },
     },
     payoutBatchItem: {
@@ -288,6 +295,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       findMany: async () => [],
     },
     workerPayout: {
+      updateMany: async () => ({ count: 0 }),
       aggregate: async ({ where }: any) => {
         let list = Array.from(mockPayments.values());
         if (where?.status === 'CAPTURED') list = list.filter(p => p.status === 'CAPTURED' || p.status === 'PAID');
