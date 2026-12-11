@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_cash_collection_view.dart';
 import 'package:fixkaro_app/core/design_system/admin_editorial_theme.dart';
 import 'package:fixkaro_app/features/admin/data/admin_money_hub_repository.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
@@ -350,7 +351,7 @@ void main() {
     expect(find.text('View Payslip Sample'), findsOneWidget);
   });
 
-  testWidgets('AdminMoneyHubView initialTab switches to Cash Collection with aging buckets', (tester) async {
+  testWidgets('AdminMoneyHubView initialTab switches to the live Cash Collection view', (tester) async {
     tester.view.physicalSize = const Size(2200, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -360,10 +361,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Cash Collection Aging Buckets'), findsOneWidget);
-    expect(find.text('0–1 Day'), findsOneWidget);
-    expect(find.text('7+ Days (Overdue)'), findsOneWidget);
-    expect(find.text('Bulk Settle Overdue'), findsOneWidget);
+    // The tab used to show hardcoded aging buckets and toast-only buttons
+    expect(find.byType(AdminCashCollectionView), findsOneWidget);
+    expect(find.text('Cash Collection Aging Buckets'), findsNothing);
+    expect(find.text('Bulk Settle Overdue'), findsNothing);
   });
 
   testWidgets('AdminMoneyHubView initialTab switches to Penalties & Bonuses', (tester) async {

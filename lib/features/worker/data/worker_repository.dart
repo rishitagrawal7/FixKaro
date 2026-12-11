@@ -1969,6 +1969,9 @@ class WorkerRepository {
             accuracyMeters: accuracyMeters,
           );
         } catch (e) {
+          // The server refused the arrival (too far, no GPS fix): the worker must see why.
+          // Queueing it as "offline" hid the refusal and the app went on as if arrived.
+          if (e is ApiException && e.statusCode >= 400 && e.statusCode < 500 && e.statusCode != 408) rethrow;
           debugPrint('WorkerRepository: arriveAtLocation API failed: $e');
           WorkerOfflineSyncService.instance.enqueueAction(
             actionType: 'WORKER_ARRIVED',

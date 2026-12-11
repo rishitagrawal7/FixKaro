@@ -95,6 +95,38 @@ describe('Admin eligible workers at scale', () => {
     expect(list.some((w) => /^Painter /.test(w.fullName))).toBe(false);
   });
 
+  it('search reaches a capable worker ranked below the top 50, and never widens who is eligible', async () => {
+    const phones = Array.from({ length: 61 }, (_, i) => `+9163${tag}${String(i).padStart(3, '0')}`);
+    await prisma.user.createMany({ data: phones.map((phone) => ({ phone, role: 'WORKER' as const })) });
+    const users = await prisma.user.findMany({ where: { phone: { in: phones } }, select: { id: true, phone: true }, orderBy: { phone: 'asc' } });
+    ids.users.push(...users.map((u) => u.id));
+    // 60 online plumbers in the same area outrank one offline, unrated plumber
+    await prisma.workerProfile.createMany({
+      data: users.slice(0, 60).map((u, i) => ({
+        userId: u.id, fullName: `Busy Plumber ${i}`, verificationStatus: 'VERIFIED' as const, accountStatus: 'ACTIVE',
+        isOnline: true, ratingAvg: 5, pincode, selectedServices: [ids.category]
+      }))
+    });
+    const rekha = await prisma.workerProfile.create({
+      data: { userId: users[60].id, fullName: 'Rekha Rare', verificationStatus: 'VERIFIED', accountStatus: 'ACTIVE', isOnline: false, selectedServices: [ids.category] }
+    });
+    const get = async (q = '') => {
+      const res = await app.inject({
+        method: 'GET', url: `/api/v1/admin/bookings-center/eligible-workers/${ids.booking}${q}`, headers: { authorization: `Bearer ${adminToken}` }
+      });
+      expect(res.statusCode).toBe(200);
+      return res.json().data as any[];
+    };
+
+    expect((await get()).some((w) => w.id === rekha.id)).toBe(false);
+    const byName = await get('?search=rekha');
+    expect(byName.map((w) => w.id)).toEqual([rekha.id]);
+    const byPhone = await get(`?search=${encodeURIComponent(users[60].phone.slice(-7))}`);
+    expect(byPhone.map((w) => w.id)).toEqual([rekha.id]);
+    // A worker without the skill stays out even when searched for by name
+    expect(await get('?search=Painter')).toEqual([]);
+  }, 60000);
+
   it('answers 404 for an unknown booking instead of listing everyone', async () => {
     const res = await app.inject({
       method: 'GET', url: '/api/v1/admin/bookings-center/eligible-workers/00000000-0000-0000-0000-000000000000', headers: { authorization: `Bearer ${adminToken}` }

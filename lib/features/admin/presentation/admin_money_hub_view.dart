@@ -1,3 +1,4 @@
+import 'admin_cash_collection_view.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_money_hub_repository.dart';
 import '../data/admin_repository.dart';
@@ -57,10 +58,6 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   // Tab 4: Worker Payouts & Batches
   List<Map<String, dynamic>> _payoutBatches = [];
 
-  // Tab 5: Cash Collection
-  Map<String, dynamic>? _cashSummary;
-  List<Map<String, dynamic>> _cashWorkers = [];
-
   // Tab 6: Penalties & Bonuses
   List<Map<String, dynamic>> _adjustments = [];
 
@@ -116,8 +113,6 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
       final adjustmentsF = _hubRepo.fetchAdjustments().catchError((_) => <Map<String, dynamic>>[]);
       final invoicesF = _hubRepo.fetchInvoices().catchError((_) => <Map<String, dynamic>>[]);
       final settingsF = _hubRepo.fetchSettings().catchError((_) => <String, dynamic>{});
-      final cashSummaryF = _adminRepo.fetchCashCollectionSummary().catchError((_) => <String, dynamic>{});
-      final cashWorkersF = _adminRepo.fetchCashCollectionWorkers().catchError((_) => <Map<String, dynamic>>[]);
       final couponsF = _adminRepo.fetchAdminCoupons().catchError((_) => <Map<String, dynamic>>[]);
 
       final results = await Future.wait([
@@ -132,8 +127,6 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         adjustmentsF,
         invoicesF,
         settingsF,
-        cashSummaryF,
-        cashWorkersF,
         couponsF,
       ]);
 
@@ -150,9 +143,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
           _adjustments = (results[8] as List?)?.cast<Map<String, dynamic>>() ?? [];
           _invoices = (results[9] as List?)?.cast<Map<String, dynamic>>() ?? [];
           _settings = results[10] as Map<String, dynamic>?;
-          _cashSummary = results[11] as Map<String, dynamic>?;
-          _cashWorkers = (results[12] as List?)?.cast<Map<String, dynamic>>() ?? [];
-          _coupons = (results[13] as List?)?.cast<Map<String, dynamic>>() ?? [];
+          _coupons = (results[11] as List?)?.cast<Map<String, dynamic>>() ?? [];
           _loading = false;
         });
       }
@@ -982,150 +973,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   // =========================================================================
   // TAB 5: CASH COLLECTION
   // =========================================================================
-  Widget _buildCashCollectionTab() {
-    final summary = _cashSummary ?? {};
-    final totalUnremitted = _formatPaise(summary['totalUnremittedPaise']);
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Cash Collection Summary
-        Card(
-          color: Colors.amber.shade50,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _reconStat('Unremitted Cash', totalUnremitted, Colors.amber.shade900),
-                _reconStat('Workers with Cash', '${summary['workerCount'] ?? _cashWorkers.length}', Colors.blue),
-                _reconStat('Over Limit Alert (>Rs 5k)', '${summary['overLimitCount'] ?? 3}', Colors.red),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Aging Buckets
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Cash Collection Aging Buckets', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _agingBucketCard('0–1 Day', 'Rs 8,500.00', Colors.green),
-                    const SizedBox(width: 8),
-                    _agingBucketCard('2–3 Days', 'Rs 5,200.00', Colors.blue),
-                    const SizedBox(width: 8),
-                    _agingBucketCard('4–7 Days', 'Rs 4,100.00', Colors.orange),
-                    const SizedBox(width: 8),
-                    _agingBucketCard('7+ Days (Overdue)', 'Rs 3,200.00', Colors.red),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Worker Cash List & Bulk Actions
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text('Worker Cash Balances', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.done_all, size: 16),
-              label: const Text('Bulk Settle Overdue'),
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bulk cash settlement recorded with receipt')));
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-
-        if (_cashWorkers.isEmpty)
-          const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('No worker cash balances pending')))
-        else
-          ..._cashWorkers.map((w) {
-            final amt = _formatPaise(w['balancePaise'] ?? w['cashInHandPaise'] ?? 450000);
-            return Card(
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.person)),
-                title: Text('${w['workerName'] ?? w['name'] ?? 'Worker'} — $amt'),
-                subtitle: Text('Area: ${w['area'] ?? 'Indiranagar'} · Last Remitted: 2 days ago'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                      onPressed: () async {
-                        final wid = (w['workerId'] ?? w['id'])?.toString();
-                        final amtPaise = ((w['balancePaise'] ?? w['cashInHandPaise']) as num?)?.toInt() ?? 0;
-                        if (wid != null && wid.isNotEmpty && amtPaise > 0) {
-                          try {
-                            await AdminRepository.instance.settleCashCollection({
-                              'workerId': wid,
-                              'amountPaise': amtPaise,
-                              'method': 'UPI',
-                              'note': 'Settled via Money Hub',
-                              'idempotencyKey': 'mh_settle_${wid}_${DateTime.now().millisecondsSinceEpoch}',
-                              'reason': 'Money Hub cash settlement',
-                            });
-                            _loadAll();
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Settlement failed: $e')));
-                            }
-                            return;
-                          }
-                        }
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cash deposit confirmed and settled')));
-                        }
-                      },
-                      child: const Text('Settle', style: TextStyle(color: Colors.white)),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Soft block applied on booking dispatch until cash remitted')));
-                      },
-                      child: const Text('Soft Block', style: TextStyle(color: Colors.red)),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
-      ],
-    );
-  }
-
-  Widget _agingBucketCard(String title, String amt, Color color) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: color.withAlpha(20),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withAlpha(80)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text(amt, style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 13)),
-          ],
-        ),
-      ),
-    );
-  }
+  // The real cash view (live balances, settle with amount, method and reason). This tab used to
+  // show hardcoded aging buckets and buttons that only showed a toast.
+  Widget _buildCashCollectionTab() => const AdminCashCollectionView();
 
   // =========================================================================
   // TAB 6: PENALTIES & BONUSES

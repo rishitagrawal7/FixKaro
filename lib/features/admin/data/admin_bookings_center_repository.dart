@@ -165,9 +165,13 @@ class AdminBookingsCenterRepository extends AdminBaseRepository {
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchEligibleWorkers(String bookingId) async {
+  /// Top 50 capable workers; [search] (name or phone) is matched by the server so a
+  /// worker ranked below them can still be found.
+  Future<List<Map<String, dynamic>>> fetchEligibleWorkers(String bookingId, {String? search}) async {
     try {
-      final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/eligible-workers/$bookingId';
+      final q = search?.trim() ?? '';
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/eligible-workers/$bookingId'
+          '${q.isEmpty ? '' : '?search=${Uri.encodeQueryComponent(q)}'}';
       final res = await apiClient.get(url);
       return unwrapList(res);
     } catch (e) {

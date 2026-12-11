@@ -6262,7 +6262,25 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
   const jobLng = booking.address?.longitude !== null && booking.address?.longitude !== undefined ? Number(booking.address.longitude) : null;
 
   let distanceMeters: number | null = null;
-  if (jobLat !== null && jobLng !== null && latitude !== undefined && longitude !== undefined) {
+  const hasWorkerFix =
+    latitude !== undefined && latitude !== null && longitude !== undefined && longitude !== null &&
+    Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude));
+  // A job with a known location needs the worker's GPS fix to prove arrival. Without one the
+  // radius check used to be skipped silently; now the worker must move/retry or override,
+  // and an override is flagged for review.
+  if (jobLat !== null && jobLng !== null && !hasWorkerFix && manualOverride !== true) {
+    return reply.status(422).send({
+      success: false,
+      error: {
+        code: 'LOCATION_REQUIRED',
+        message: 'Your location could not be read. Turn on GPS and try again, or use manual override.',
+        radiusMeters: ARRIVAL_RADIUS_METERS,
+        manualOverrideAvailable: true,
+        requestId: request.id
+      }
+    });
+  }
+  if (jobLat !== null && jobLng !== null && hasWorkerFix) {
     const toRad = (d: number) => (d * Math.PI) / 180;
     const R = 6371000;
     const dLat = toRad(Number(latitude) - jobLat);
@@ -6287,6 +6305,7 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
 
   const flagReasons: string[] = [];
   if (manualOverride === true) flagReasons.push('MANUAL_OVERRIDE');
+  if (jobLat !== null && jobLng !== null && !hasWorkerFix) flagReasons.push('NO_LOCATION');
   if (isMockLocation === true) flagReasons.push('MOCK_LOCATION');
   if (accuracyMeters !== undefined && accuracyMeters !== null && Number(accuracyMeters) > POOR_ACCURACY_METERS) {
     flagReasons.push('POOR_GPS_ACCURACY');

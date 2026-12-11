@@ -22,6 +22,7 @@ import '../services/worker_location_service.dart';
 import '../services/worker_language_voice_service.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/network/api_client.dart';
 
 
 class WorkerTaskDetailsScreen extends StatefulWidget {
@@ -84,6 +85,35 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     } else {
       WorkerLocationService.instance.stopTracking();
     }
+  }
+
+  /// Explains a refused arrival. True when the worker chooses the reviewed override.
+  Future<bool> _confirmArrivalOverride(BuildContext context, ApiException e) async {
+    final v = WorkerLanguageVoiceService.instance;
+    final overridable = e.code == 'NOT_AT_LOCATION' || e.code == 'LOCATION_REQUIRED';
+    final metres = RegExp(r'(\d+)\s?m\b').firstMatch(e.message)?.group(1);
+    final message = e.code == 'NOT_AT_LOCATION' && metres != null
+        ? v.t('arrival_too_far').replaceAll('{m}', metres)
+        : e.code == 'LOCATION_REQUIRED'
+            ? v.t('arrival_no_gps')
+            : e.message;
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(v.t('arrival_refused_title')),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(v.t('try_again'))),
+          if (overridable)
+            TextButton(
+              key: const Key('arrival_override'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(v.t('arrival_override')),
+            ),
+        ],
+      ),
+    );
+    return choice == true;
   }
 
   @override
@@ -1402,14 +1432,31 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                             timeLimit: Duration(seconds: 4),
                           ),
                         ).timeout(const Duration(seconds: 4));
-                      } catch (_) {}
-                      await _repository.arriveAtLocation(
-                        task.id,
-                        latitude: pos?.latitude,
-                        longitude: pos?.longitude,
-                        isMockLocation: pos?.isMocked,
-                        accuracyMeters: pos?.accuracy,
-                      );
+                      } catch (e) {
+                        debugPrint('Arrival: could not read GPS: $e');
+                      }
+                      pos ??= WorkerLocationService.instance.recentFix();
+                      try {
+                        await _repository.arriveAtLocation(
+                          task.id,
+                          latitude: pos?.latitude,
+                          longitude: pos?.longitude,
+                          isMockLocation: pos?.isMocked,
+                          accuracyMeters: pos?.accuracy,
+                        );
+                      } on ApiException catch (e) {
+                        if (!context.mounted) return;
+                        // Too far or no GPS: say why; an override is recorded and flagged for admin review
+                        if (!await _confirmArrivalOverride(context, e)) return;
+                        await _repository.arriveAtLocation(
+                          task.id,
+                          latitude: pos?.latitude,
+                          longitude: pos?.longitude,
+                          manualOverride: true,
+                          isMockLocation: pos?.isMocked,
+                          accuracyMeters: pos?.accuracy,
+                        );
+                      }
                       if (!context.mounted) return;
                       NotificationRepository.instance.emitEvent(
                         WorkerArrivedEvent(task.id, task.title),

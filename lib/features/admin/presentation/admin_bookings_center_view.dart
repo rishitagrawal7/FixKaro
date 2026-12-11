@@ -262,7 +262,18 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       controller: searchCtrl,
                       style: const TextStyle(color: Colors.white),
                       onChanged: (_) => setD(() {}),
+                      // Enter asks the server, which searches every capable worker, not just the 50 shown
+                      onSubmitted: (q) async {
+                        final found = await _repository.fetchEligibleWorkers(booking['id']?.toString() ?? '', search: q);
+                        setD(() {
+                          workers = found;
+                          if (selectedWorkerId != null && !found.any((w) => w['id']?.toString() == selectedWorkerId)) {
+                            selectedWorkerId = null;
+                          }
+                        });
+                      },
                       decoration: const InputDecoration(
+                        hintText: 'Name or phone, then Enter',
                         labelText: 'Search eligible KYC-approved workers',
                         labelStyle: TextStyle(color: Colors.white70),
                         prefixIcon: Icon(Icons.search, color: Colors.white54),
@@ -885,15 +896,22 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                     onSubmitted: (_) => _loadBookings(),
                   ),
                 ),
-                DropdownButton<String>(
-                  value: _selectedStatus,
-                  dropdownColor: const Color(0xFF0F172A),
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                  items: _statuses.map((s) => DropdownMenuItem(value: s, child: Text('Status: $s'))).toList(),
-                  onChanged: (v) {
-                    setState(() => _selectedStatus = v ?? 'ALL');
-                    _loadBookings();
-                  },
+                // Capped so the longest status name cannot push it past a phone's width
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 240),
+                  child: DropdownButton<String>(
+                    value: _selectedStatus,
+                    isExpanded: true,
+                    dropdownColor: const Color(0xFF0F172A),
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    items: _statuses
+                        .map((s) => DropdownMenuItem(value: s, child: Text('Status: $s', overflow: TextOverflow.ellipsis)))
+                        .toList(),
+                    onChanged: (v) {
+                      setState(() => _selectedStatus = v ?? 'ALL');
+                      _loadBookings();
+                    },
+                  ),
                 ),
                 DropdownButton<String>(
                   value: _selectedSlaState,
@@ -1026,47 +1044,82 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                               return Card(
                                 color: const Color(0xFF1E293B),
                                 margin: const EdgeInsets.only(bottom: 10),
-                                child: ListTile(
-                                  leading: Checkbox(
-                                    value: _selectedIds.contains(id),
-                                    onChanged: (v) => setState(() {
-                                      if (v == true) {
-                                        _selectedIds.add(id);
-                                      } else {
-                                        _selectedIds.remove(id);
-                                      }
-                                    }),
-                                  ),
-                                  title: Wrap(
-                                    spacing: 8,
-                                    children: [
-                                      Text(
-                                        b['bookingReference']?.toString() ?? id,
-                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                                      ),
-                                      Chip(
-                                        label: Text(b['status']?.toString() ?? 'CREATED', style: const TextStyle(fontSize: 11)),
-                                        visualDensity: VisualDensity.compact,
-                                      ),
-                                      Chip(
-                                        backgroundColor: isBreached ? Colors.red.withAlpha(60) : Colors.green.withAlpha(60),
-                                        label: Text('SLA: $sla', style: TextStyle(fontSize: 11, color: isBreached ? Colors.redAccent : Colors.greenAccent)),
-                                        visualDensity: VisualDensity.compact,
-                                      ),
-                                    ],
-                                  ),
-                                  subtitle: Text(
-                                    'Customer: ${(b['customer'] as Map?)?['fullName'] ?? 'Customer'} • Total: Rs ${b['totalRupees'] ?? 0}',
-                                    style: const TextStyle(color: Colors.white70),
-                                  ),
-                                  trailing: Wrap(
-                                    spacing: 6,
-                                    children: [
-                                      TextButton(onPressed: () => _showReassignDialog(b), child: const Text('Reassign')),
-                                      TextButton(onPressed: () => _showDetailDrawer(b), child: const Text('Details')),
-                                    ],
-                                  ),
+                                // Stacked rather than a ListTile: on a phone the action buttons took
+                                // the row's width and squeezed the reference into one letter per line
+                                child: InkWell(
                                   onTap: () => _showDetailDrawer(b),
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Checkbox(
+                                              value: _selectedIds.contains(id),
+                                              onChanged: (v) => setState(() {
+                                                if (v == true) {
+                                                  _selectedIds.add(id);
+                                                } else {
+                                                  _selectedIds.remove(id);
+                                                }
+                                              }),
+                                            ),
+                                            Expanded(
+                                              child: Padding(
+                                                padding: const EdgeInsets.only(top: 6),
+                                                child: Wrap(
+                                                  spacing: 8,
+                                                  runSpacing: 4,
+                                                  children: [
+                                                    Text(
+                                                      b['bookingReference']?.toString() ?? id,
+                                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                                    ),
+                                                    Chip(
+                                                      label: Text(b['status']?.toString() ?? 'CREATED', style: const TextStyle(fontSize: 11)),
+                                                      visualDensity: VisualDensity.compact,
+                                                    ),
+                                                    Chip(
+                                                      backgroundColor: isBreached ? Colors.red.withAlpha(60) : Colors.green.withAlpha(60),
+                                                      label: Text('SLA: $sla', style: TextStyle(fontSize: 11, color: isBreached ? Colors.redAccent : Colors.greenAccent)),
+                                                      visualDensity: VisualDensity.compact,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.only(left: 12),
+                                          child: Text(
+                                            'Customer: ${(b['customer'] as Map?)?['fullName'] ?? 'Customer'} • Total: Rs ${b['totalRupees'] ?? 0}',
+                                            style: const TextStyle(color: Colors.white70),
+                                          ),
+                                        ),
+                                        Align(
+                                          alignment: Alignment.centerRight,
+                                          child: Wrap(
+                                            spacing: 6,
+                                            children: [
+                                              TextButton(
+                                                key: Key('reassign_$id'),
+                                                onPressed: () => _showReassignDialog(b),
+                                                child: const Text('Reassign'),
+                                              ),
+                                              TextButton(
+                                                key: Key('details_$id'),
+                                                onPressed: () => _showDetailDrawer(b),
+                                                child: const Text('Details'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               );
                             },
@@ -1078,7 +1131,9 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Total: ${_bookings.length} • Page $_page', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                Flexible(
+                  child: Text('Total: ${_bookings.length} • Page $_page', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                ),
                 Row(
                   children: [
                     TextButton(

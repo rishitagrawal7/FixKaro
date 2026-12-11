@@ -1234,9 +1234,24 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       }
       const includeTestWorkers =
         process.env.NODE_ENV !== 'production' || Boolean((booking as any).isTestBooking);
+      // Only the top 50 are returned, so the admin's search (name or phone) is applied here,
+      // in the database, to reach a capable worker ranked below them
+      const rawSearch = String((req.query as { search?: unknown })?.search ?? '').trim().slice(0, 60);
+      const phoneDigits = rawSearch.replace(/\D/g, '');
+      const searchWhere = rawSearch
+        ? {
+            AND: [{
+              OR: [
+                { fullName: { contains: rawSearch, mode: 'insensitive' as const } },
+                ...(phoneDigits.length >= 4 ? [{ user: { phone: { contains: phoneDigits } } }] : []),
+              ],
+            }],
+          }
+        : {};
       // Every capable worker, filtered in the database (not the first N, then filtered)
       const eligible = await prisma.workerProfile.findMany({
         where: {
+          ...searchWhere,
           verificationStatus: 'VERIFIED',
           accountStatus: 'ACTIVE',
           ...(includeTestWorkers ? {} : { isTestAccount: false }),
