@@ -145,7 +145,11 @@ describe('Pilot open items', () => {
     const fail = (id: string, reason = 'Account closed') => req('POST', `/admin/money-hub/payout-batches/${batch.id}/items/${id}/fail`, checker, { reason });
 
     expect((await fail(item(a))).json().error.code).toBe('NOT_APPROVED'); // nothing has been sent yet
-    await req('POST', `/admin/money-hub/payout-batches/${batch.id}/approve`, checker, { reason: 'Checked the list' });
+    expect((await req('POST', `/admin/money-hub/payout-batches/${batch.id}/approve`, checker, { reason: 'Checked the list' })).statusCode).toBe(200);
+    const bankFile = await req('GET', `/admin/money-hub/payout-batches/${batch.id}/bank-csv`, checker);
+    expect(bankFile.statusCode).toBe(200);
+    expect(bankFile.body).toContain('test30@upi');
+    expect(bankFile.body).toContain('test31@upi');
     await req('POST', `/admin/money-hub/payout-batches/${batch.id}/mark-paid`, checker, { utrNumber: `POIUTR${tag}`, reason: 'Bank confirmed' });
     expect(await balance(a.token)).toMatchObject({ totalWithdrawnPaise: 60000, availableBalancePaise: 140000 });
 
@@ -197,15 +201,26 @@ describe('Pilot open items', () => {
     const batch = await create();
     expect(batch.items.map((i: any) => i.workerId)).toEqual([b.profileId]);
     expect(batch.skipped).toEqual([expect.objectContaining({ reason: 'PAYOUT_ON_HOLD' })]);
+    expect(await prisma.workerPayout.findFirstOrThrow({ where: { workerId: a.userId } })).toMatchObject({ status: 'REQUESTED', providerReference: null });
+    expect(await prisma.payoutBatchItem.count({ where: { batchId: batch.id, workerId: a.profileId } })).toBe(0);
     const second = await ticket(b);
     expect((await approve(batch.id)).statusCode).toBe(409); // disputed after it was batched
     await prisma.workerSupportTicket.updateMany({ where: { id: { in: [first.id, second.id] } }, data: { status: 'RESOLVED' } });
     expect((await approve(batch.id)).statusCode).toBe(200);
 
     // Once the bank may have the file, rejecting could pay people twice
-    await req('GET', `/admin/money-hub/payout-batches/${batch.id}/bank-csv`, checker);
-    expect((await req('POST', `/admin/money-hub/payout-batches/${batch.id}/reject`, checker, { reason: 'Changed my mind' })).json().error.code).toBe('BANK_FILE_SENT');
+    const bankFile = await req('GET', `/admin/money-hub/payout-batches/${batch.id}/bank-csv`, checker);
+    expect(bankFile.statusCode).toBe(200);
+    expect(bankFile.body).toContain(`test51@upi`);
+    expect(bankFile.body).not.toContain(`test50@upi`);
+    const rejected = await req('POST', `/admin/money-hub/payout-batches/${batch.id}/reject`, checker, { reason: 'Changed my mind' });
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json().error.code).toBe('BANK_FILE_SENT');
+    expect(await prisma.payoutBatch.findUniqueOrThrow({ where: { id: batch.id } })).toMatchObject({ status: 'APPROVED' });
     expect((await prisma.workerPayout.findFirstOrThrow({ where: { workerId: b.userId } })).status).toBe('PROCESSING');
+    expect((await prisma.workerPayout.findFirstOrThrow({ where: { workerId: a.userId } })).status).toBe('REQUESTED');
+    expect(await prisma.auditLog.count({ where: { entityId: batch.id, action: 'PAYOUT_BANK_CSV_EXPORTED' } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { entityId: batch.id, action: 'PAYOUT_BATCH_REJECTED' } })).toBe(0);
     await prisma.workerPayout.updateMany({ where: { workerId: { in: [a.userId, b.userId] } }, data: { status: 'CANCELLED' } });
   });
 
@@ -223,6 +238,10 @@ describe('Pilot open items', () => {
     const customer = sign(users[2], 'CUSTOMER');
     const res = await req('POST', `/bookings/${b.id}/dispute`, customer, { category: 'DAMAGE', subject: 'Broken tile', description: 'A tile was broken during the visit' });
     expect(res.statusCode).toBeLessThan(300);
+    expect(await prisma.workerSupportTicket.findFirstOrThrow({
+      where: { bookingId: b.id },
+      select: { workerId: true, bookingId: true, status: true, priority: true }
+    })).toMatchObject({ workerId: now.userId, bookingId: b.id, status: 'OPEN', priority: 'HIGH' });
     const eligible = async (w: { userId: string }) => (await prisma.workerSupportTicket.count({ where: { workerId: w.userId, bookingId: b.id } })) === 0;
     expect(await eligible(now)).toBe(false);
     expect(await eligible(before)).toBe(true);
@@ -240,6 +259,7 @@ describe('Pilot open items', () => {
     await req('POST', '/admin/app-control/conduct/strike', maker, { workerId: w.profileId, violationCode: 'RUDE', reason: 'Test', strikePoints: 3 });
     expect(await prisma.workerProfile.findUnique({ where: { id: w.profileId } })).toMatchObject({ accountStatus: 'SUSPENDED', isOnline: false });
     await prisma.workerProfile.update({ where: { id: w.profileId }, data: { isOnline: true } });
+    expect(await prisma.workerProfile.findUnique({ where: { id: w.profileId } })).toMatchObject({ accountStatus: 'SUSPENDED', isOnline: true });
     expect(await offered()).toBe(false);
     await prisma.workerConductStrike.deleteMany({ where: { workerId: w.profileId } });
   });

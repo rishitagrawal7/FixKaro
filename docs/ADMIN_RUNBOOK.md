@@ -34,8 +34,9 @@ Use the admin panel on the `admin-polish` branch and verify each high-impact cha
 1. Review captured online payments, refunds, payout statuses and workers' cash-in-hand balances.
 2. Match cash deposits/settlements to the amount due. Enter the settlement method, amount and reason; confirm the settlement and ledger entry persisted. Investigate any variance before settling the remainder.
 3. A payout marked `PAID` records an administrative status; it does not itself prove a bank transfer. Confirm payment through the configured payout provider before representing funds as delivered.
-4. Review the audit log for assignment, KYC, refund, payout, cash and pricing actions. Export only the needed dataset and verify the downloaded file.
-5. Escalate unresolved late jobs, failed refunds, cash mismatches, open disputes and unhandled SOS incidents to the next on-call owner.
+4. After downloading a payout batch bank file, do not reject the whole batch: the bank may already be processing its rows. If the bank refuses a transfer, use that specific worker's **Bank refused** action and record the bank's reason. Verify that only that worker's payout is marked failed and their balance is restored; leave the other batch payouts unchanged.
+5. Review the audit log for assignment, KYC, refund, payout, cash and pricing actions. Export only the needed dataset and verify the downloaded file.
+6. Escalate unresolved late jobs, failed refunds, cash mismatches, open disputes and unhandled SOS incidents to the next on-call owner.
 
 ## 6. Change catalog pricing
 
