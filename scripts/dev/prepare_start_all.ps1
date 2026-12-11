@@ -143,7 +143,7 @@ foreach ($app in $apps) {
   }
 
   Write-Host ("Building {0}..." -f $app.key)
-  Invoke-CheckedCommand -Directory $RepoRoot -Command ("flutter build web -t {0} -o `"{1}`" --dart-define=API_BASE_URL=http://127.0.0.1:3000" -f $app.target, (Join-Path $RepoRoot $app.out))
+  Invoke-CheckedCommand -Directory $RepoRoot -Command ("flutter build web -t {0} -o `"{1}`" --dart-define=API_BASE_URL=http://127.0.0.1:3000 --no-web-resources-cdn" -f $app.target, (Join-Path $RepoRoot $app.out))
   $buildHashes[$app.key] = $appHash
   Set-Content -Path $stampFile -Value (Get-Date).ToString('o')
 }
