@@ -4,6 +4,7 @@ import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
+import { findEligibleWorkersForBooking } from '../src/services/worker-dispatch.service.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 
 /** The three items the pilot end-to-end run left open, on the real database. */
@@ -177,5 +178,69 @@ describe('Pilot open items', () => {
     const statuses = await Promise.all([a, b].map(async (w) => (await prisma.workerPayout.findFirstOrThrow({ where: { workerId: w.userId } })).status));
     expect(statuses).toEqual(['FAILED', 'PAID']);
     expect((await prisma.payoutBatchItem.findUniqueOrThrow({ where: { id: item } })).status).toBe('FAILED');
+  });
+
+  it('a dispute opened after the request keeps that payout out of a batch, and out of the bank', async () => {
+    const [a, b] = [await earner(50), await earner(51)];
+    const ticket = (w: { userId: string }) => prisma.workerSupportTicket.create({
+      data: { workerId: w.userId, category: 'OTHER', subject: 'Customer dispute', description: 'Damage', priority: 'HIGH' }
+    });
+    for (const w of [a, b]) await ask(w.token, 60000);
+    const first = await ticket(a);
+    const create = async () => {
+      const data = (await req('POST', '/admin/money-hub/payout-batches/create', maker, { reason: 'Weekly payout cycle' })).json().data;
+      batches.push(data.id);
+      return data;
+    };
+    const approve = (id: string) => req('POST', `/admin/money-hub/payout-batches/${id}/approve`, checker, { reason: 'Checked the list' });
+
+    const batch = await create();
+    expect(batch.items.map((i: any) => i.workerId)).toEqual([b.profileId]);
+    expect(batch.skipped).toEqual([expect.objectContaining({ reason: 'PAYOUT_ON_HOLD' })]);
+    const second = await ticket(b);
+    expect((await approve(batch.id)).statusCode).toBe(409); // disputed after it was batched
+    await prisma.workerSupportTicket.updateMany({ where: { id: { in: [first.id, second.id] } }, data: { status: 'RESOLVED' } });
+    expect((await approve(batch.id)).statusCode).toBe(200);
+
+    // Once the bank may have the file, rejecting could pay people twice
+    await req('GET', `/admin/money-hub/payout-batches/${batch.id}/bank-csv`, checker);
+    expect((await req('POST', `/admin/money-hub/payout-batches/${batch.id}/reject`, checker, { reason: 'Changed my mind' })).json().error.code).toBe('BANK_FILE_SENT');
+    expect((await prisma.workerPayout.findFirstOrThrow({ where: { workerId: b.userId } })).status).toBe('PROCESSING');
+    await prisma.workerPayout.updateMany({ where: { workerId: { in: [a.userId, b.userId] } }, data: { status: 'CANCELLED' } });
+  });
+
+  it('a customer dispute pauses the worker on the job, not the admin who assigned them or the one before', async () => {
+    const [before, now] = [await worker(60), await worker(61)];
+    const at = new Date(Date.now() - 3600000);
+    const b = await prisma.booking.create({
+      data: { bookingReference: `POI-${tag}-60`, customerId, addressId, scheduledStartTime: at, scheduledEndTime: at, subtotalPaise: 50000n, totalPaise: 50000n, status: 'CONFIRMED' }
+    });
+    bookings.push(b.id);
+    for (const w of [before, now]) {
+      expect((await req('POST', `/admin/bookings-center/${b.id}/reassign`, maker, { workerId: w.profileId, reason: 'Pilot assign' })).statusCode).toBe(200);
+    }
+    await prisma.booking.update({ where: { id: b.id }, data: { status: 'COMPLETED' } });
+    const customer = sign(users[2], 'CUSTOMER');
+    const res = await req('POST', `/bookings/${b.id}/dispute`, customer, { category: 'DAMAGE', subject: 'Broken tile', description: 'A tile was broken during the visit' });
+    expect(res.statusCode).toBeLessThan(300);
+    const eligible = async (w: { userId: string }) => (await prisma.workerSupportTicket.count({ where: { workerId: w.userId, bookingId: b.id } })) === 0;
+    expect(await eligible(now)).toBe(false);
+    expect(await eligible(before)).toBe(true);
+  });
+
+  it('a suspended worker is taken offline and offered nothing', async () => {
+    const w = await worker(70, { isOnline: true, city: 'Gwalior' });
+    const at = new Date(Date.now() + 86400000);
+    const b = await prisma.booking.create({
+      data: { bookingReference: `POI-${tag}-70`, customerId, addressId, scheduledStartTime: at, scheduledEndTime: at, subtotalPaise: 50000n, totalPaise: 50000n, status: 'CONFIRMED' }
+    });
+    bookings.push(b.id);
+    const offered = async () => (await findEligibleWorkersForBooking(prisma, b.id)).some((c) => c.id === w.profileId);
+    expect(await offered()).toBe(true);
+    await req('POST', '/admin/app-control/conduct/strike', maker, { workerId: w.profileId, violationCode: 'RUDE', reason: 'Test', strikePoints: 3 });
+    expect(await prisma.workerProfile.findUnique({ where: { id: w.profileId } })).toMatchObject({ accountStatus: 'SUSPENDED', isOnline: false });
+    await prisma.workerProfile.update({ where: { id: w.profileId }, data: { isOnline: true } });
+    expect(await offered()).toBe(false);
+    await prisma.workerConductStrike.deleteMany({ where: { workerId: w.profileId } });
   });
 });

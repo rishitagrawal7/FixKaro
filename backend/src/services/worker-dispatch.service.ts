@@ -125,7 +125,8 @@ export async function findEligibleWorkersForBooking(
   const onlineVerifiedWorkers = await prisma.workerProfile.findMany({
     where: {
       isOnline: true,
-      verificationStatus: VerificationStatus.VERIFIED
+      verificationStatus: VerificationStatus.VERIFIED,
+      accountStatus: 'ACTIVE'
     }
   });
 

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 import { isYoupiPayment } from '../services/youpi.service.js';
 import { sendRefunds } from '../services/booking-cancellation.service.js';
-import { PAYOUT_BATCH_PREFIX } from '../services/worker-balance.service.js';
+import { PAYOUT_BATCH_PREFIX, PAYOUT_HOLD_TICKET } from '../services/worker-balance.service.js';
 
 class MoneyHubOperationError extends Error {
   constructor(
@@ -50,9 +50,10 @@ async function batchWaitingPayouts(tx: Prisma.TransactionClient, req: FastifyReq
   const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM worker_payouts WHERE status = 'REQUESTED' ORDER BY created_at FOR UPDATE`;
   const requests = await tx.workerPayout.findMany({ where: { id: { in: locked.map((r) => r.id) } }, orderBy: { createdAt: 'asc' } });
   const userIds = [...new Set(requests.map((r) => r.workerId))];
-  const [profiles, methods] = await Promise.all([
+  const [profiles, methods, paused] = await Promise.all([
     tx.workerProfile.findMany({ where: { userId: { in: userIds.filter((id) => UUID_RE.test(id)) } } }),
     tx.workerPaymentMethod.findMany({ where: { workerId: { in: userIds } } }),
+    tx.workerSupportTicket.findMany({ where: { workerId: { in: userIds.filter((id) => UUID_RE.test(id)) }, ...PAYOUT_HOLD_TICKET }, select: { workerId: true } }),
   ]);
 
   const skipped: { payoutId: string; reason: string }[] = [];
@@ -62,7 +63,7 @@ async function batchWaitingPayouts(tx: Prisma.TransactionClient, req: FastifyReq
     const method = methods.find((m) => m.id === request.payoutMethodId && m.workerId === request.workerId);
     const problem = !profile ? 'WORKER_NOT_FOUND'
       : profile.verificationStatus !== 'VERIFIED' || profile.accountStatus !== 'ACTIVE' ? 'WORKER_NOT_ACTIVE'
-      : profile.isPayoutHold ? 'PAYOUT_ON_HOLD'
+      : profile.isPayoutHold || paused.some((t) => t.workerId === request.workerId) ? 'PAYOUT_ON_HOLD'
       : !method || method.details.length > 50 || (!method.details.includes('@') && !method.ifsc) ? 'NO_BANK_DETAILS'
       : null;
     if (problem) skipped.push({ payoutId: request.id, reason: problem });
@@ -648,7 +649,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         const blocked = await tx.workerProfile.findMany({
           where: {
             id: { in: items.map((i: any) => i.workerId) },
-            OR: [{ isPayoutHold: true }, { accountStatus: { not: 'ACTIVE' } }, { verificationStatus: { not: 'VERIFIED' } }],
+            OR: [{ isPayoutHold: true }, { user: { workerSupportTickets: { some: PAYOUT_HOLD_TICKET } } }, { accountStatus: { not: 'ACTIVE' } }, { verificationStatus: { not: 'VERIFIED' } }],
           },
           select: { fullName: true },
         });
@@ -684,6 +685,13 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     }
     try {
       const batch = await prisma.$transaction(async (tx) => {
+        // Once its file may be with the bank, some of it may be paid: freeing the requests could pay them
+        // again. The way out then is to mark each refused transfer failed.
+        const isSent = await tx.auditLog.count({ where: { entityId: id, action: 'PAYOUT_BANK_CSV_EXPORTED' } })
+          || await tx.payoutBatchItem.count({ where: { batchId: id, status: 'FAILED' } });
+        if (isSent) {
+          throw new MoneyHubOperationError(409, 'BANK_FILE_SENT', 'The bank file for this batch has been downloaded, so it cannot be rejected. Mark it paid, and use "Bank refused" on any transfer the bank returned.');
+        }
         const claimed = await tx.payoutBatch.updateMany({ where: { id, status: { in: ['PENDING_APPROVAL', 'APPROVED'] } }, data: { status: 'REJECTED' } });
         const found = await tx.payoutBatch.findUnique({ where: { id } });
         if (!found) throw new MoneyHubOperationError(404, 'NOT_FOUND', 'Payout batch not found');
@@ -762,6 +770,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       if (!['APPROVED', 'DISBURSED'].includes(batch.status)) {
         return reply.status(409).send({ success: false, error: { code: 'NOT_APPROVED', message: 'The batch must be approved before its bank file is exported' } });
       }
+      // Recorded before the file leaves: from here the batch can no longer be rejected
+      await writeAuditLog(prisma, req, 'PAYOUT_BANK_CSV_EXPORTED', 'PayoutBatch', id, { batchNumber: batch.batchNumber, itemCount: batch.items.length });
       let csv = 'WorkerID,WorkerName,AccountNumber,IFSC,AmountRs,PaymentMode\n';
       for (const it of batch.items) {
         if (it.status === 'FAILED') continue; // the bank refused it: its money is back with the worker
@@ -769,7 +779,6 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         const account = it.bankAccount || 'N/A';
         csv += [it.workerId, it.workerName || '', account, it.ifscCode || 'N/A', rs, account.includes('@') ? 'UPI' : 'NEFT'].map(csvCell).join(',') + '\n';
       }
-      await writeAuditLog(prisma, req, 'PAYOUT_BANK_CSV_EXPORTED', 'PayoutBatch', id, { batchNumber: batch.batchNumber, itemCount: batch.items.length });
       reply.header('Content-Type', 'text/csv');
       reply.header('Content-Disposition', `attachment; filename="bank-transfer-${batch.batchNumber}.csv"`);
       return reply.send(csv);

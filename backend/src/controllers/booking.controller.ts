@@ -2369,7 +2369,10 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
   }
 
   // Look up assigned worker for context
-  let assignedWorkerId = (booking as any).assignedWorkerId;
+  // The worker on the job. An assignment's audit record names the admin who made it as the actor.
+  let assignedWorkerId = booking.workerId
+    ? (await prisma.workerProfile?.findUnique?.({ where: { id: booking.workerId }, select: { userId: true } }))?.userId
+    : null;
   if (!assignedWorkerId && (prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
@@ -2378,7 +2381,7 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
       },
       orderBy: { createdAt: 'desc' }
     });
-    assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId || null;
+    assignedWorkerId = (assignmentLog?.newState as any)?.workerUserId || assignmentLog?.actorId || null;
   }
 
   const ticketId = `disp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
