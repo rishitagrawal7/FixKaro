@@ -1,0 +1,162 @@
+# FixKaro staging runbook
+
+One small server in Mumbai runs everything: backend, Postgres, Redis, the customer and admin web apps
+(HTTPS by Caddy) and a stand-in SMS gateway. You do the account steps; nothing here creates accounts.
+Files: `deploy/staging/`. Secrets live only on the server, in `deploy/staging/staging.env` and `backup.env`.
+
+## Why this stack (20-worker pilot)
+
+| | **AWS Lightsail, Mumbai (recommended)** | DigitalOcean, Bangalore |
+|---|---|---|
+| Server | 2 GB RAM, **2 vCPU**, 60 GB SSD: **$12/mo** | 2 GB RAM, 1 vCPU, 50 GB SSD: $12/mo |
+| Backups | Bucket 5 GB: $1/mo (daily `pg_dump`) + automatic daily snapshots (~$0.05/GB-month, est. ≤ $3) | Daily Droplet backups +30% = $3.60/mo; Spaces bucket for dumps ~$5/mo |
+| Total | **~$13–16/mo (~₹1,100–1,350)** | ~$20.60/mo (~₹1,750) |
+| Region | ap-south-1 (Mumbai) | blr1 (Bangalore) |
+
+Lightsail gives twice the CPU for the same money and a $1 bucket for off-server backups. Prices are AWS's and
+DigitalOcean's published list prices (Dec 2026); Mumbai includes a smaller free data-transfer allowance than
+other regions, far beyond what a pilot uses. Photo uploads and push stay on Firebase (free tier) when you set
+the Firebase variables; until then they stay off.
+
+## Steps
+
+**1. Lightsail instance.** [lightsail.aws.amazon.com](https://lightsail.aws.amazon.com) → *Create instance* →
+Region **Mumbai (ap-south-1)** → *Linux/Unix* → *OS Only* → **Ubuntu 24.04 LTS** → plan **$12 (2 GB, 2 vCPU)** →
+name `fixkaro-staging` → *Create*.
+
+**2. Static IP and firewall.** Instance → *Networking* → *Attach static IP* (free while attached).
+IPv4 firewall: keep **SSH 22**, add **HTTP 80** and **HTTPS 443**. Nothing else. Restrict SSH to your own IP
+if you have a fixed one.
+
+**3. Automatic snapshots.** Instance → *Snapshots* → turn on **Automatic snapshots** (daily).
+
+**4. DNS.** At your domain registrar add three **A** records, all pointing to the static IP:
+`staging`, `staging-admin`, `staging-api`. Wait until `nslookup staging-api.<your-domain>` shows the IP.
+
+**5. Backup bucket.** Lightsail → *Storage* → *Create bucket* → Mumbai → **$1 plan** → name it, for example
+`<yourname>-fixkaro-staging-backups`. Bucket → *Permissions* → *Access keys* → *Create access key*.
+Copy the key ID and secret straight into `backup.env` in step 7 (the secret is shown once).
+
+**6. Server software.** Instance → *Connect using SSH* (browser terminal), then paste:
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl git
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker ubuntu && newgrp docker
+git clone https://github.com/rishitagrawal7/FixKaro.git ~/fixkaro
+cd ~/fixkaro && git checkout staging-setup   # after it is merged into main, use a release tag instead
+cd deploy/staging                         # every server command below runs here
+```
+
+**7. Settings.** Still on the server:
+```bash
+cp staging.env.example staging.env && cp backup.env.example backup.env
+echo "POSTGRES_PASSWORD: $(openssl rand -hex 24)"; echo "JWT_SECRET: $(openssl rand -hex 32)"; echo "SMS_API_KEY: $(openssl rand -hex 16)"
+nano staging.env    # replace every CHANGE_ME; paste the three values printed above
+nano backup.env     # bucket name and the access key from step 5
+chmod 600 staging.env backup.env
+```
+In `staging.env`: `STAGING_DOMAIN` is your domain without `staging.`. Razorpay keys come from the Razorpay
+dashboard in **Test mode** → *API Keys* (must start with `rzp_test_`). Leave the Firebase lines empty unless
+you want photo uploads and push on staging. **Never add `YOUPI_*` lines**: the backend refuses to start with them.
+
+**8. Web apps (on your PC).** From the repo root in PowerShell:
+```powershell
+.\deploy\staging\build-web.ps1 -Domain <your-domain> -RazorpayKeyId rzp_test_xxxxxxxx
+scp -r deploy\staging\web ubuntu@<static-ip>:~/fixkaro/deploy/staging/
+```
+(For `scp`, download the instance's SSH key from Lightsail → *Account* → *SSH keys*, and add `-i <key.pem>`.)
+
+**9. Start everything (server).**
+```bash
+docker compose --env-file staging.env up -d --build
+docker compose --env-file staging.env ps          # all "healthy" / "running" within ~3 minutes
+curl -fsS https://staging-api.<your-domain>/ready  # {"status":"ready",...}
+```
+The backend applies database migrations on every start (`prisma migrate deploy`). Caddy fetches HTTPS
+certificates on the first request; if that fails, DNS from step 4 is not ready yet.
+
+**10. Your admin account.**
+1. Open `https://staging.<your-domain>`, sign in with your phone. Read the code on the server:
+   `curl -s "http://127.0.0.1:8025/last?to=%2B91XXXXXXXXXX"`
+2. Make that user the super admin, then set a password:
+```bash
+docker compose --env-file staging.env exec backend npx tsx scripts/assign-super-admin.ts +91XXXXXXXXXX
+docker compose --env-file staging.env exec -it backend npm run admin:set-password
+```
+3. Sign in at `https://staging-admin.<your-domain>`.
+
+**11. Service area.** Admin → *Zones / Pincodes* → add the Gwalior pincodes you will serve (for example `474001`).
+
+**12. Razorpay webhook.** Razorpay dashboard (Test mode) → *Webhooks* → *Add* → URL
+`https://staging-api.<your-domain>/api/v1/payments/razorpay/webhook` → secret = `RAZORPAY_WEBHOOK_SECRET`
+from `staging.env` → events `payment.captured`, `payment.failed`, `refund.processed`.
+
+**13. Smoke test (server).** Use a phone number reserved for testing:
+```bash
+docker run --rm --network host -v "$PWD:/w" node:22-alpine node /w/smoke.mjs \
+  --api https://staging-api.<your-domain> --phone +919000000001 --pincode 474001
+```
+It must end with `SMOKE TEST PASSED` (login by OTP, booking, cancel).
+
+**14. Daily backup and a restore test.**
+```bash
+chmod +x backup.sh restore-test.sh && mkdir -p backups
+./backup.sh            # first backup now
+./restore-test.sh      # must end with RESTORE TEST PASSED
+crontab -e             # add the line below (02:30 IST daily)
+30 21 * * * cd /home/ubuntu/fixkaro/deploy/staging && ./backup.sh >> backups/backup.log 2>&1
+```
+Run `./restore-test.sh` again once a week.
+
+**15. Android test builds (on your PC).** One time, create the upload keystore and keep it safe (losing it
+means you can't update the app):
+```powershell
+keytool -genkey -v -keystore android\upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+copy android\key.properties.example android\key.properties   # then fill storePassword, keyPassword, keyAlias=upload, storeFile=../upload-keystore.jks
+cd android; .\gradlew signingReport; cd ..                    # add the release SHA-1 to docs/KEY_RESTRICTION_CHECKLIST.md restrictions
+$env:GOOGLE_MAPS_API_KEY = '<your restricted Maps key>'
+.\deploy\staging\build-android.ps1 -Domain <your-domain> -RazorpayKeyId rzp_test_xxxxxxxx
+```
+Install `build\app\outputs\flutter-apk\app-customer-release.apk` and `app-worker-release.apk` on the test phones.
+
+## Updating staging
+
+```bash
+cd ~/fixkaro/deploy/staging
+./backup.sh                                   # always back up before an update
+git fetch --tags && git checkout <new-tag>
+docker compose --env-file staging.env up -d --build
+```
+Then rebuild and upload the web apps (step 8) and run the smoke test (step 13).
+
+## Rollback
+
+**Code only** (no new migrations in the bad release):
+```bash
+git checkout <previous-tag>
+docker compose --env-file staging.env up -d --build
+```
+**Code and database** (the bad release ran migrations): migrations only go forward, so restore the backup
+taken before the update.
+```bash
+docker compose --env-file staging.env stop backend caddy
+ls backups/                                   # pick the dump taken just before the update
+docker compose --env-file staging.env exec -T postgres psql -U fixkaro -d postgres -c "DROP DATABASE fixkaro WITH (FORCE)"
+docker compose --env-file staging.env exec -T postgres psql -U fixkaro -d postgres -c "CREATE DATABASE fixkaro"
+docker compose --env-file staging.env exec -T postgres pg_restore -U fixkaro -d fixkaro --no-owner --no-privileges /backups/<dump-file>
+git checkout <previous-tag>
+docker compose --env-file staging.env up -d --build
+```
+If the whole server is lost: create a new instance from the latest automatic snapshot (Lightsail →
+*Snapshots* → *Create new instance*), attach the static IP, `docker compose ... up -d`.
+
+## Safety built in
+
+- `NODE_ENV=production` is forced in `docker-compose.yml`: the backend refuses to start with
+  `DEV_SKIP_OTP=true`, dev SMS, the dev payment gateway, default secrets, a wildcard CORS origin,
+  a database URL without TLS, or any `YOUPI_*` setting.
+- Admin feature flags keep their defaults (YouPI sandbox off; advanced modules off).
+- Postgres, Redis and the SMS stand-in are never published to the internet; the SMS stand-in's port is
+  bound to `127.0.0.1` on the server.
+- Web apps are served with a strict Content-Security-Policy; the Flutter renderer is self-hosted
+  (`--no-web-resources-cdn`), so scripts load only from the site itself.

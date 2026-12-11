@@ -2,9 +2,13 @@ name: FixKaro CI
 
 on:
   push:
-    branches: [main, security-hardening, worker-polish, worker-finish, customer-complete, admin-complete, customer-final, pilot-rc, e2e-pilot]
+    branches: [main, security-hardening, worker-polish, worker-finish, customer-complete, admin-complete, customer-final, pilot-rc, ci-permissions, staging-setup, e2e-pilot]
   pull_request:
     branches: [main, security-hardening, admin-complete]
+
+# Least privilege: every job only reads the repository (checkout, git history for gitleaks)
+permissions:
+  contents: read
 
 jobs:
   flutter-checks:

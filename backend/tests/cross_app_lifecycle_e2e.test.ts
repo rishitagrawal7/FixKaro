@@ -15,6 +15,7 @@ const customerPhone = `+919876${uniqueSuffix}`;
 const workerPhone = `+919875${uniqueSuffix}`;
 const testPincode = '110001';
 const testKeySecret = 'test_razorpay_secret_key_1234567890';
+const testCouponCode = `CROSSAPP${Date.now()}`;
 
 let customerToken = '';
 let customerUserId = '';
@@ -27,6 +28,7 @@ let testCategoryId = '';
 let testServiceId = '';
 let testAddressId = '';
 let testBookingId = '';
+let testCouponId = '';
 let startJobOtp = '';
 let completionPin = '';
 let payoutId = '';
@@ -51,6 +53,19 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
       create: { pincode: testPincode, cityName: 'New Delhi', isServiceable: true, isExpressSupported: true },
       update: { isServiceable: true, isExpressSupported: true },
     });
+
+    const coupon = await prisma.coupon.create({
+      data: {
+        code: testCouponCode,
+        title: 'Cross-app E2E discount',
+        description: 'Coupon fixture for the cross-app lifecycle test',
+        type: 'FLAT',
+        valuePaise: 5000,
+        minOrderPaise: 29900,
+        perUserLimit: 5,
+      },
+    });
+    testCouponId = coupon.id;
 
     const cat = await prisma.serviceCategory.create({
       data: { name: `CrossApp Cat ${uniqueSuffix}`, slug: `cross-app-cat-${uniqueSuffix}`, isActive: true },
@@ -110,6 +125,10 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
       if (testServiceId) await prisma.service.deleteMany({ where: { id: testServiceId } });
       if (testCategoryId) await prisma.serviceCategory.deleteMany({ where: { id: testCategoryId } });
     } catch (_) {}
+    if (testCouponId) {
+      await prisma.couponRedemption.deleteMany({ where: { couponId: testCouponId } });
+      await prisma.coupon.deleteMany({ where: { id: testCouponId } });
+    }
     await prisma.$disconnect();
     await app.close();
   });
@@ -142,9 +161,9 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
       method: 'POST',
       url: '/api/v1/bookings/quote',
       headers: { authorization: `Bearer ${customerToken}` },
-      payload: { items: [{ serviceId: testServiceId, quantity: 1 }], addressId: testAddressId, couponCode: 'FIXKARO50' },
+      payload: { items: [{ serviceId: testServiceId, quantity: 1 }], addressId: testAddressId, couponCode: testCouponCode },
     });
-    expect(quoteRes.statusCode).toBe(200);
+    expect(quoteRes.statusCode, `quote response: ${quoteRes.body}`).toBe(200);
     const quoteBody = JSON.parse(quoteRes.body);
     expect(quoteBody.data.discountRupees).toBe(50);
     finalTotalPaise = Number(quoteBody.data.totalPaise);
@@ -158,7 +177,7 @@ describe('Cross-App Full Lifecycle E2E Test (Customer -> Worker -> Admin)', () =
         items: [{ serviceId: testServiceId, quantity: 1 }],
         addressId: testAddressId,
         scheduledStartTime: new Date(Date.now() + 86400000).toISOString(),
-        couponCode: 'FIXKARO50',
+        couponCode: testCouponCode,
       },
     });
     expect(bookRes.statusCode).toBe(201);

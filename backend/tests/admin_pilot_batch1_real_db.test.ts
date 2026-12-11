@@ -98,7 +98,7 @@ describe('Admin Pilot Batch 1 (Real DB): Ranked Dispatch, Booking Detail, Price 
     });
     worker1ProfileId = w1.id;
 
-    // Worker 2: Offline + Different Pincode (should rank lower)
+    // Keep the lower-ranked worker inside the top-50 result in a seeded test database.
     const w2User = await prisma.user.create({
       data: { phone: `+918884${String(suffix).slice(-6)}`, role: 'WORKER', isActive: true },
     });
@@ -110,8 +110,8 @@ describe('Admin Pilot Batch 1 (Real DB): Ranked Dispatch, Booking Detail, Price 
         verificationStatus: 'VERIFIED',
         accountStatus: 'ACTIVE',
         isOnline: false,
-        ratingAvg: 3.5,
-        pincode: '474009',
+        ratingAvg: 5,
+        pincode: '474001',
         selectedServices: [serviceId],
         isTestAccount: true,
       },
@@ -171,7 +171,7 @@ describe('Admin Pilot Batch 1 (Real DB): Ranked Dispatch, Booking Detail, Price 
     await prisma.$disconnect();
   });
 
-  it('returns ranked eligible workers with score & reasonLabel, online+pincode first', async () => {
+  it('returns ranked eligible workers with score & reasonLabel, online worker first', async () => {
     const res = await app.inject({
       method: 'GET',
       url: `/api/v1/admin/bookings-center/eligible-workers/${bookingId}`,

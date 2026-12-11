@@ -120,3 +120,9 @@ local.properties
 .env.*
 !.env.example
 !**/.env.example
+
+# Staging server-only files
+deploy/staging/backups/
+deploy/staging/web/
+deploy/staging/staging.env
+deploy/staging/backup.env
