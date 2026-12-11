@@ -70,7 +70,7 @@ Local test database, 360px, customer and worker apps in Hindi (the admin console
 |---|---|---|---|
 | worker signs up by phone OTP | OTP verified | {"role":"WORKER","profile":false} | yes |
 | worker fills the sign-up form | रजिस्ट्रेशन पूरा करें | {"id":"d2c4b941-8eee-4a93-b1b0-44599cd88377","fullName":"आशा टेस्ट","city":"Gwalior","pincode":"474001","gende | yes |
-| no jobs before approval | still offline, KYC prompt shown | worker PENDING; by code review the server would accept the online switch but offers no jobs until VERIFIED | yes |
+| cannot go online before approval | KYC की जाँच बाकी है… | worker PENDING, stays offline; the server refuses (KYC_PENDING) | yes |
 | KYC document uploaded | जाँच के लिए भेजें | [["VOTER_ID","PENDING",true]] {"verificationStatus":"PENDING","isOnline":false} | yes |
 | admin rejects KYC | Reject | document REJECTED "Photo is blurred", worker PENDING | yes |
 | worker sees the rejection reason | अस्वीकार का कारण: Photo is blurred | {"verificationStatus":"PENDING","isOnline":false} | yes |
@@ -97,3 +97,23 @@ Local test database, 360px, customer and worker apps in Hindi (the admin console
 | worker sends SOS | इमरजेंसी SOS भेजें | [["EMERGENCY SOS: Worker Alert [Emergency trigger from Worker App]","OPEN","URGENT"]] | yes |
 | field issue reaches admin | Issues & Escalations lists FXK-2026-991018 | Field issue: Customer Unavailable at Address (FXK-2026-991018) | yes |
 | SOS reaches admin | Dashboard alert: EMERGENCY SOS: Worker Alert [Emergency trigger from Worker App] EMERGENCY SOS TR | OPEN | yes |
+
+## F. After the QA review
+
+| Step | UI result | DB result | Pass |
+|---|---|---|---|
+| worker sees payouts paused | भुगतान रुका है: "Field issue: Customer Unavailable at Address (FXK-2026-991018)" की जाँच चल रही है। हल होते ही | 1 open field issue(s) | yes |
+| paused payout is refused | PAYOUT_ON_HOLD | payouts 1->1 | yes |
+| refund retry | Money Hub > Refunds > Retry | refunds [["PROCESSED",20000]], ledger debits 1 | yes |
+| refund cannot be retried twice | Retry button gone | direct retry -> 409 NOT_FAILED; refunds 1 | yes |
+| admin sees the pause, resolves | PAYOUTS PAUSED badge (screenshot), Resolve | open HIGH tickets 1->0 | yes |
+| payouts resume by themselves | banner gone | {"eligible":true} | yes |
+| payout batch reject | Reject Batch > Reject | batch REJECTED, payout PROCESSING->REQUESTED, reference null | yes |
+| worker sees request waiting again | ₹550 स्थिति: मांग भेजी गई 2026-12-11 | REQUESTED | yes |
+| bank-refused payout fails alone | Bank refused > Return money | batch DISBURSED, payout PAID->FAILED "Account closed", balance 63426->118426 | yes |
+| worker sees it failed and returned | ₹550 स्थिति: विफल, रकम आपके बैलेंस में वापस: Account closed 2026-12-11 | FAILED | yes |
+| unverified worker cannot go online | KYC की जाँच बाकी है। दस्तावेज़ मंज़ूर होते ही आप ऑनलाइन हो सकेंगे। | {"isOnline":false,"verificationStatus":"PENDING"} | yes |
+| approved worker goes online | switch | {"isOnline":true,"verificationStatus":"VERIFIED"} | yes |
+| no-show before the slot | button not offered | direct call -> 400 TOO_EARLY_FOR_NO_SHOW; ASSIGNED, worker kept | yes |
+| no-show after the worker checked in | button not offered (checked in) | arrive 200; direct call -> WORKER_HAS_ARRIVED; WORKER_EN_ROUTE, worker kept, reports 0 | yes |
+| real no-show still works | प्रोफेशनल के न आने की शिकायत करें | WORKER_EN_ROUTE->ASSIGNED, worker replaced | yes |

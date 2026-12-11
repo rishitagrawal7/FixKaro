@@ -278,9 +278,22 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
       return matchesQuery && matchesStatus;
     }).toList();
 
+    final isPhone = MediaQuery.sizeOf(context).width < 600;
+
     return Column(
       children: [
-        // Editorial Page Header
+        // Editorial Page Header. Not on a phone: it took the whole screen and left no room for the
+        // disputes themselves, so there it is just the button
+        if (isPhone)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              icon: const Icon(Icons.add_alert_rounded, size: 16, color: AdminEditorialTheme.errorRose),
+              label: const Text('Log Incident', style: TextStyle(color: AdminEditorialTheme.errorRose)),
+              onPressed: _handleCreateIncident,
+            ),
+          )
+        else
         Padding(
           padding: const EdgeInsets.fromLTRB(32, 28, 32, 12),
           child: AdminEditorialHeader(
