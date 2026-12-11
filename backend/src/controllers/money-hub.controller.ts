@@ -2,6 +2,8 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
+import { isYoupiPayment } from '../services/youpi.service.js';
+import { sendRefunds } from '../services/booking-cancellation.service.js';
 
 class MoneyHubOperationError extends Error {
   constructor(
@@ -16,6 +18,22 @@ class MoneyHubOperationError extends Error {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Serialises refund decisions on one payment, so two cannot both pass the balance check. */
+async function lockPayment(tx: Prisma.TransactionClient, paymentId: string) {
+  await tx.$executeRaw`SELECT id FROM payments WHERE id = ${paymentId}::uuid FOR UPDATE`;
+}
+
+/** Paise of a payment already refunded, or reserved by a refund still in progress. */
+async function reservedRefundPaise(tx: Prisma.TransactionClient, paymentId: string, exceptRefundId?: string) {
+  const agg = await tx.paymentRefund.aggregate({
+    where: { paymentId, status: { notIn: ['REJECTED', 'FAILED'] }, ...(exceptRefundId ? { id: { not: exceptRefundId } } : {}) },
+    _sum: { amountPaise: true },
+  });
+  return agg._sum.amountPaise ?? 0n;
+}
+
 function getPrisma(req: FastifyRequest): PrismaClient {
   return (req as any).server?.prisma || (req as any).prisma || new PrismaClient();
 }
@@ -248,11 +266,27 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     if (!parsed.success) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message } });
     }
-    const { bookingId, paymentId, customerId, amountPaise, reason, refundMethod, idempotencyKey } = parsed.data;
+    const { bookingId: bookingRef, paymentId, amountPaise, reason, refundMethod, idempotencyKey } = parsed.data;
+    if (refundMethod === 'WALLET') {
+      return reply.status(400).send({ success: false, error: { code: 'REFUND_METHOD_UNSUPPORTED', message: 'Refunds go back to the original payment method.' } });
+    }
 
     try {
-      const fallbackPaymentId = paymentId || '00000000-0000-4000-a000-000000000001';
-      const fallbackCustomerId = customerId || '00000000-0000-4000-b000-000000000001';
+      // The admin types a booking reference (or id); the payment and customer come from the booking
+      const booking = await prisma.booking.findFirst({
+        where: UUID_RE.test(bookingRef) ? { id: bookingRef } : { bookingReference: bookingRef },
+        select: { id: true, customerId: true },
+      });
+      if (!booking) throw new MoneyHubOperationError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+      const bookingId = booking.id;
+      const payment = await prisma.payment.findFirst({
+        where: { bookingId, status: 'CAPTURED', ...(paymentId ? { id: paymentId } : {}) },
+        orderBy: { amountPaise: 'desc' },
+      });
+      if (!payment) throw new MoneyHubOperationError(400, 'NO_CAPTURED_PAYMENT', 'This booking has no online payment to refund');
+      if (isYoupiPayment(payment)) {
+        throw new MoneyHubOperationError(400, 'MANUAL_REFUND_REQUIRED', 'This UPI payment came straight to the bank account; refund it by bank transfer.');
+      }
 
       const result = await prisma.$transaction(async (tx) => {
         const replay = await checkIdempotency(tx, idempotencyKey, 'REFUND_REQUEST');
@@ -267,33 +301,20 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
           return { refund: existing, replay: true as const };
         }
 
-        if (paymentId) {
-          const agg = await tx.paymentRefund.aggregate({
-            where: { paymentId: fallbackPaymentId, status: { not: 'REJECTED' } },
-            _sum: { amountPaise: true },
-          });
-          const payment = await tx.payment.findUnique({
-            where: { id: fallbackPaymentId },
-            select: { amountPaise: true },
-          });
-          if (!payment) {
-            throw new MoneyHubOperationError(404, 'PAYMENT_NOT_FOUND', 'Payment not found for refund request');
-          }
-          const alreadyRefunded = Number(agg._sum.amountPaise ?? 0);
-          if (alreadyRefunded + amountPaise > Number(payment.amountPaise)) {
-            throw new MoneyHubOperationError(
-              400,
-              'OVER_REFUND',
-              `Over-refund rejected: total refunds would exceed payment amount of ${Number(payment.amountPaise)} paise`
-            );
-          }
+        await lockPayment(tx, payment.id);
+        if ((await reservedRefundPaise(tx, payment.id)) + BigInt(amountPaise) > payment.amountPaise) {
+          throw new MoneyHubOperationError(
+            400,
+            'OVER_REFUND',
+            `Over-refund rejected: total refunds would exceed payment amount of ${Number(payment.amountPaise)} paise`
+          );
         }
 
         const created = await tx.paymentRefund.create({
           data: {
             bookingId,
-            paymentId: fallbackPaymentId,
-            customerId: fallbackCustomerId,
+            paymentId: payment.id,
+            customerId: booking.customerId,
             amountPaise: BigInt(amountPaise),
             reason,
             status: 'PENDING_APPROVAL',
@@ -338,7 +359,6 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     const { decision, reason } = parsed.data;
     const actorId = getActorId(req);
     const actorName = getActorName(req);
-    const newStatus = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
 
     try {
       const rec = await prisma.paymentRefund.findUnique({ where: { id } });
@@ -349,16 +369,51 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         return reply.status(403).send({ success: false, error: { code: 'MAKER_CHECKER_VIOLATION', message: 'Approver cannot be the same as requester (maker-checker rule)' } });
       }
 
-      const updated = await prisma.$transaction(async (tx) => {
-        const result = await tx.paymentRefund.update({
-          where: { id },
-          data: { status: newStatus, approvedBy: actorId, approvedByName: actorName },
+      // Claims the request, so it is decided once: a second click or a paid refund gets a 409
+      const payment = await prisma.$transaction(async (tx) => {
+        await lockPayment(tx, rec.paymentId);
+        const claimed = await tx.paymentRefund.updateMany({
+          where: { id, status: 'PENDING_APPROVAL' },
+          data: { status: decision === 'APPROVE' ? 'PENDING' : 'REJECTED', approvedBy: actorId, approvedByName: actorName },
         });
-        await writeAuditLog(tx, req, `REFUND_${newStatus}`, 'PaymentRefund', id, { decision, reason, approvedByName: actorName });
-        return result;
+        if (claimed.count === 0) throw new MoneyHubOperationError(409, 'ALREADY_DECIDED', 'This refund has already been decided');
+        await writeAuditLog(tx, req, decision === 'APPROVE' ? 'REFUND_APPROVED' : 'REFUND_REJECTED', 'PaymentRefund', id, { decision, reason, approvedByName: actorName });
+        if (decision === 'REJECT') return null;
+
+        const found = await tx.payment.findUnique({ where: { id: rec.paymentId } });
+        if (!found || found.status !== 'CAPTURED' || !found.gatewayPaymentId || isYoupiPayment(found)) {
+          throw new MoneyHubOperationError(400, 'PAYMENT_NOT_REFUNDABLE', 'This payment can no longer be refunded through the gateway');
+        }
+        const others = await reservedRefundPaise(tx, rec.paymentId, id);
+        if (others + rec.amountPaise > found.amountPaise) {
+          throw new MoneyHubOperationError(400, 'OVER_REFUND', 'Over-refund rejected: other refunds on this payment leave too little');
+        }
+        // The last of the payment only once every other refund has actually gone through
+        const processed = await tx.paymentRefund.aggregate({ where: { paymentId: rec.paymentId, status: 'PROCESSED' }, _sum: { amountPaise: true } });
+        return { gatewayPaymentId: found.gatewayPaymentId, isFull: (processed._sum.amountPaise ?? 0n) + rec.amountPaise >= found.amountPaise };
       });
-      return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) }, message: `Refund ${newStatus.toLowerCase()} successfully` });
+
+      // Approval is what sends the money; it used to change the status and stop there
+      if (payment) {
+        await sendRefunds(
+          prisma,
+          {
+            bookingId: rec.bookingId, actorUserId: actorId!, reason: rec.reason ?? reason,
+            auditPrefix: 'REFUND', ledgerLabel: 'Approved Refund',
+          },
+          [{ id, amountPaise: rec.amountPaise, paymentId: rec.paymentId, ...payment }]
+        );
+      }
+      const final = await prisma.paymentRefund.findUnique({ where: { id } });
+      const data = { ...final!, amountPaise: Number(final!.amountPaise) };
+      if (final!.status === 'FAILED') {
+        return reply.status(502).send({ success: false, error: { code: 'GATEWAY_ERROR', message: 'Refund approved, but the payment gateway refused it. Use Retry.' }, data });
+      }
+      return reply.send({ success: true, data, message: `Refund ${final!.status.toLowerCase()} successfully` });
     } catch (err: any) {
+      if (err instanceof MoneyHubOperationError) {
+        return reply.status(err.statusCode).send({ success: false, error: { code: err.code, message: err.message } });
+      }
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });

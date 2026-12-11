@@ -1369,7 +1369,10 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         );
 
       case WorkerTaskStatus.accepted:
-        return SizedBox(
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
@@ -1402,6 +1405,15 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     }
                   },
           ),
+        ),
+            // The server takes a job back only before the worker sets off
+            TextButton(
+              key: const Key('decline_assigned_job'),
+              style: TextButton.styleFrom(foregroundColor: FixKaroDesignSystem.errorRose, minimumSize: const Size.fromHeight(44)),
+              onPressed: _isActionInProgress ? null : () => _showRejectSheet(context, task),
+              child: Text(WorkerLanguageVoiceService.instance.t('decline_job')),
+            ),
+          ],
         );
 
 

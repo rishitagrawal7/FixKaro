@@ -1,0 +1,161 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PrismaClient } from '@prisma/client';
+import { FastifyInstance } from 'fastify';
+import { buildApp } from '../src/app.js';
+import { getEnv } from '../src/config/env.js';
+import { signJwt } from '../src/utils/crypto.js';
+import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
+
+/** Defects the pilot end-to-end run found, on the real database. */
+describe('Pilot e2e: refunds, admin assignment and worker no-show', () => {
+  assertAllowedTestDatabase(process.env.DATABASE_URL ?? 'postgresql://localhost/fixkaro_test_b');
+  const prisma = new PrismaClient();
+  const tag = String(Date.now()).slice(-7);
+  let app: FastifyInstance;
+  let maker = ''; let checker = ''; let customer = '';
+  const users: string[] = []; const bookings: string[] = [];
+  let customerId = ''; let addressId = ''; let categoryId = ''; let otherCategoryId = ''; let serviceId = '';
+  let workers: { id: string; userId: string }[] = [];
+
+  const makeBooking = async (data: Record<string, unknown> = {}) => {
+    const at = new Date(Date.now() - 3600000);
+    const b = await prisma.booking.create({
+      data: {
+        bookingReference: `E2P-${tag}-${bookings.length}`, customerId, addressId, scheduledStartTime: at, scheduledEndTime: at,
+        subtotalPaise: 50000n, totalPaise: 50000n, status: 'CONFIRMED',
+        bookingItems: { create: { serviceId, quantity: 1, unitPricePaise: 50000n } }, ...data
+      } as any
+    });
+    bookings.push(b.id);
+    return b;
+  };
+  const pay = (bookingId: string) => prisma.payment.create({
+    data: { bookingId, amountPaise: 50000n, status: 'CAPTURED', gateway: 'RAZORPAY', gatewayOrderId: `order_${bookingId}`, gatewayPaymentId: `pay_${bookingId}` }
+  });
+  const post = (url: string, token: string, payload: object = {}) =>
+    app.inject({ method: 'POST', url: `/api/v1${url}`, headers: { authorization: `Bearer ${token}` }, payload });
+  const request = (bookingId: string, amountPaise: number, token = maker) =>
+    post('/admin/money-hub/refunds/request', token, { bookingId, amountPaise, reason: 'Service not delivered' });
+  const decide = (id: string, token = checker, decision = 'APPROVE') =>
+    post(`/admin/money-hub/refunds/${id}/approve`, token, { decision, reason: 'Checked with the customer' });
+
+  beforeAll(async () => {
+    app = buildApp(prisma);
+    await app.ready();
+    const user = async (n: number, role: 'ADMIN' | 'CUSTOMER' | 'WORKER') => {
+      const u = await prisma.user.create({ data: { phone: `+9164${tag}${String(n).padStart(2, '0')}`, role } });
+      users.push(u.id);
+      return u.id;
+    };
+    const sign = (userId: string, role: string, extra = {}) => signJwt({ userId, role, ...extra }, getEnv().JWT_SECRET, 3600);
+    maker = sign(await user(1, 'ADMIN'), 'SUPER_ADMIN', { isSuperAdmin: true });
+    checker = sign(await user(2, 'ADMIN'), 'SUPER_ADMIN', { isSuperAdmin: true });
+    const cu = await user(3, 'CUSTOMER');
+    customer = sign(cu, 'CUSTOMER');
+    customerId = (await prisma.customerProfile.create({ data: { userId: cu, fullName: 'E2E Customer', referralCode: `E2P${tag}` } })).id;
+    const pincode = `8${tag.slice(-5)}`;
+    addressId = (await prisma.address.create({ data: { customerId, label: 'HOME', houseFlat: '1', streetArea: 'Lashkar', city: 'Gwalior', state: 'MP', pincode } })).id;
+    const category = (name: string) => prisma.serviceCategory.create({ data: { name: `${name} ${tag}`, slug: `${name}-${tag}`.toLowerCase() } });
+    categoryId = (await category('E2pAc')).id;
+    otherCategoryId = (await category('E2pPaint')).id;
+    serviceId = (await prisma.service.create({ data: { categoryId, title: `E2P Fix ${tag}`, basePricePaise: 50000n, taxRateBasisPoints: 0 } })).id;
+    workers = await Promise.all([categoryId, otherCategoryId].map(async (skill, i) => prisma.workerProfile.create({
+      data: {
+        userId: await user(10 + i, 'WORKER'), fullName: `E2P Worker ${i}`, verificationStatus: 'VERIFIED', accountStatus: 'ACTIVE',
+        isOnline: false, selectedServices: [skill]
+      }
+    })));
+  }, 60000);
+
+  afterAll(async () => {
+    const where = { bookingId: { in: bookings } };
+    await prisma.paymentRefund.deleteMany({ where });
+    await prisma.financialLedger.deleteMany({ where });
+    await prisma.payment.deleteMany({ where });
+    await prisma.bookingItem.deleteMany({ where });
+    await prisma.booking.deleteMany({ where: { id: { in: bookings } } });
+    await prisma.address.deleteMany({ where: { customerId } });
+    await prisma.workerProfile.deleteMany({ where: { userId: { in: users } } });
+    await prisma.customerProfile.deleteMany({ where: { id: customerId } });
+    await prisma.auditLog.deleteMany({ where: { OR: [{ actorId: { in: users } }, { entityId: { in: bookings } }] } });
+    await prisma.user.deleteMany({ where: { id: { in: users } } });
+    await prisma.service.deleteMany({ where: { id: serviceId } });
+    await prisma.serviceCategory.deleteMany({ where: { id: { in: [categoryId, otherCategoryId] } } });
+    await app.close();
+    await prisma.$disconnect();
+  }, 60000);
+
+  it('a refund requested by booking reference is paid out on approval, once', async () => {
+    const b = await makeBooking();
+    const p = await pay(b.id);
+    const req = await request(b.bookingReference, 20000);
+    expect(req.statusCode).toBe(201);
+    const refundId = req.json().data.id;
+    expect(await prisma.paymentRefund.findUnique({ where: { id: refundId } })).toMatchObject({ paymentId: p.id, customerId, bookingId: b.id });
+
+    expect((await decide(refundId, maker)).statusCode).toBe(403); // the maker cannot approve
+    const [first, second] = await Promise.all([decide(refundId), decide(refundId)]);
+    expect([first.statusCode, second.statusCode].sort()).toEqual([200, 409]);
+    expect((await decide(refundId, checker, 'REJECT')).statusCode).toBe(409); // already paid
+
+    const row = await prisma.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
+    expect(row).toMatchObject({ status: 'PROCESSED', amountPaise: 20000n });
+    expect(row.gatewayRefundId).toBeTruthy();
+    const ledger = await prisma.financialLedger.findMany({ where: { bookingId: b.id, entryType: 'DEBIT' } });
+    expect(ledger.map((l) => l.amountPaise)).toEqual([20000n]);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('CAPTURED');
+
+    // The rest closes the payment; nothing more can be asked for
+    const rest = await request(b.id, 30000);
+    expect((await decide(rest.json().data.id)).statusCode).toBe(200);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('REFUNDED');
+    expect((await request(b.id, 1)).statusCode).toBe(400);
+  });
+
+  it('refuses a refund that is more than was paid, or on a booking with no online payment', async () => {
+    const b = await makeBooking();
+    expect((await request(b.id, 100)).json().error.code).toBe('NO_CAPTURED_PAYMENT');
+    await pay(b.id);
+    expect((await request(b.id, 50001)).json().error.code).toBe('OVER_REFUND');
+    const results = await Promise.all([request(b.id, 30000), request(b.id, 30000)]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 400]);
+    const id = results.find((r) => r.statusCode === 201)!.json().data.id;
+    expect((await decide(id, checker, 'REJECT')).statusCode).toBe(200);
+    expect(await prisma.financialLedger.count({ where: { bookingId: b.id } })).toBe(0);
+    expect((await request(b.id, 50000)).statusCode).toBe(201); // a rejected request frees the amount
+    expect((await request('NO-SUCH-REF', 100)).json().error.code).toBe('BOOKING_NOT_FOUND');
+  });
+
+  it('assigns a worker whose skill is a category, and refuses one with another skill', async () => {
+    const b = await makeBooking();
+    const assign = (workerId: string) => post(`/admin/bookings-center/${b.id}/reassign`, maker, { workerId, reason: 'Pilot assign' });
+    expect((await assign(workers[1].id)).json().error.code).toBe('WORKER_SERVICE_MISMATCH');
+    expect((await assign(workers[0].id)).statusCode).toBe(200);
+    expect(await prisma.booking.findUnique({ where: { id: b.id } })).toMatchObject({ status: 'ASSIGNED', workerId: workers[0].id });
+  });
+
+  it('a no-show by a worker already on the way frees the booking for another', async () => {
+    const b = await makeBooking({ status: 'WORKER_EN_ROUTE', workerId: workers[0].id });
+    const res = await post(`/bookings/${b.id}/worker-no-show`, customer);
+    expect(res.statusCode).toBe(200);
+    const after = await prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
+    expect(after.workerId).not.toBe(workers[0].id);
+    expect(after.status).toBe(after.workerId ? 'ASSIGNED' : 'ASSIGNING_WORKER');
+  });
+
+  it('the dispatch board lists jobs at every stage, with a short list of workers for each', async () => {
+    const past = new Date(Date.now() - 86400000);
+    const waiting = await makeBooking();
+    const made = [waiting];
+    for (const status of ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS', 'COMPLETED']) {
+      made.push(await makeBooking({ status, workerId: workers[0].id, scheduledStartTime: status === 'ASSIGNED' ? past : new Date() }));
+    }
+    const res = await app.inject({ method: 'GET', url: '/api/v1/admin/dispatch/board', headers: { authorization: `Bearer ${maker}` } });
+    expect(res.statusCode).toBe(200);
+    const board = res.json().data;
+    const queues = ['unassignedQueue', 'assignedQueue', 'enRouteQueue', 'inProgressQueue', 'completedTodayQueue'];
+    queues.forEach((q, i) => expect(board[q].map((b: any) => b.id), q).toContain(made[i].id));
+    expect(board.issuesQueue.map((b: any) => b.id)).toEqual(expect.arrayContaining([made[0].id, made[1].id]));
+    for (const b of board.unassignedQueue) expect(b.suggestedWorkers.length).toBeLessThanOrEqual(20);
+  });
+});

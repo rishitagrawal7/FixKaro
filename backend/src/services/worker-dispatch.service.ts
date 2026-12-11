@@ -406,7 +406,8 @@ export async function reassignBookingToNextCandidate(
     // If no more candidates, release the booking back to the queue
     try {
       const released = await runInTx(async (tx) => {
-        if (booking.status !== BookingStatus.ASSIGNED || !(await lockAndCheckUnchanged(tx))) return null;
+        const releasable: BookingStatus[] = [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE];
+        if (!releasable.includes(booking.status) || !(await lockAndCheckUnchanged(tx))) return null;
         const updated = await applyBookingTransition(
           tx,
           bookingId,
@@ -445,6 +446,10 @@ export async function reassignBookingToNextCandidate(
   const assignedBooking = await runInTx(async (tx) => {
     if (!(await lockAndCheckUnchanged(tx))) return null;
 
+    // A worker already en route who did not turn up: release first, then assign the next
+    if (booking.status === BookingStatus.WORKER_EN_ROUTE) {
+      await applyBookingTransition(tx, bookingId, BookingStatus.ASSIGNING_WORKER, undefined, `RELEASED_${reassignmentReason}`);
+    }
     const updated = await applyBookingTransition(
       tx,
       bookingId,

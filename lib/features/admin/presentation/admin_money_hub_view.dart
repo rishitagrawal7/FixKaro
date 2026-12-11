@@ -789,7 +789,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                     final r = filtered[i];
                     final status = r['status'] ?? 'PENDING';
                     final amt = _formatPaise(r['amountPaise']);
-                    final isPending = status == 'PENDING_APPROVAL' || status == 'PENDING';
+                    // PENDING is already with the gateway: only a request still awaiting approval can be decided
+                    final isPending = status == 'PENDING_APPROVAL';
                     final isFailed = status == 'FAILED';
 
                     return Card(
@@ -807,9 +808,14 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                           ),
                         ),
                         title: Text('$amt — Booking: ${r['bookingId'] ?? ''}'),
-                        subtitle: Text('Reason: ${r['reason'] ?? 'Customer refund'} · Status: $status'),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
+                        // Actions sit under the text: beside it they squeezed it to nothing on a phone
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Reason: ${r['reason'] ?? 'Customer refund'} · Status: $status'),
+                            const SizedBox(height: 4),
+                            Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             _statusBadge(status),
                             if (isPending) ...[
@@ -843,6 +849,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                                 ),
                               ),
                             ],
+                          ],
+                        ),
                           ],
                         ),
                       ),

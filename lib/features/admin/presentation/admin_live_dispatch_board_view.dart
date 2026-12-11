@@ -36,6 +36,8 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
       setState(() {
         _isLoading = false;
         _boardData = res;
+        // A failed load must not look like a quiet day with no jobs
+        if (res == null) _errorMessage = 'Could not load the dispatch board.';
       });
     } catch (e) {
       if (mounted) {
