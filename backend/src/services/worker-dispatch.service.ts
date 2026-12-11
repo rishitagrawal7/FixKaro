@@ -32,6 +32,27 @@ type MatchableBooking = {
 };
 
 /**
+ * What the worker app's sign-up form calls each trade, by category slug. Its "Plumber" is our
+ * "plumbing", so without this a plumber was never offered a plumbing job.
+ */
+export const TRADE_NAMES: Record<string, string[]> = {
+  electrical: ['Electrician', 'electrician'],
+  plumbing: ['Plumber', 'plumber'],
+  ac: ['AC Repair', 'ac_repair'],
+  appliance: ['Appliance Repair', 'appliance_repair'],
+  carpentry: ['Carpenter', 'carpenter'],
+  painting: ['Painter', 'painter'],
+  cleaning: ['Cleaning', 'cleaning'],
+  pest: ['Pest Control', 'pest_control'],
+  tutor: ['Home Tutor', 'home_tutor']
+};
+
+const asWords = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+
+/** Whole words only: as plain text "ac" is inside "washing machine" and inside many ids. */
+const sharesWords = (a: string, b: string) => a !== '' && b !== '' && (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `));
+
+/**
  * Whether a worker may do this job: one of their skills matches a booked service (when they list any),
  * and the address is in one of their service areas or close enough. Used for dispatch, the job list and accepting.
  */
@@ -45,9 +66,12 @@ export async function checkWorkerFitsBooking(
   const requiredServiceIds: string[] = [];
   for (const item of booking.bookingItems ?? []) {
     if (item.serviceId) requiredServiceIds.push(item.serviceId.toLowerCase());
-    if (item.service?.title) requiredTitles.push(item.service.title.toLowerCase());
-    if (item.service?.category?.name) requiredCategories.push(item.service.category.name.toLowerCase());
-    if (item.service?.category?.slug) requiredCategories.push(item.service.category.slug.toLowerCase());
+    if (item.service?.title) requiredTitles.push(asWords(item.service.title));
+    if (item.service?.category?.name) requiredCategories.push(asWords(item.service.category.name));
+    if (item.service?.category?.slug) {
+      requiredCategories.push(asWords(item.service.category.slug));
+      requiredCategories.push(...(TRADE_NAMES[item.service.category.slug.toLowerCase()] ?? []).map(asWords));
+    }
     // Skills are stored as category ids by the worker app
     const categoryId = item.service?.categoryId ?? item.service?.category?.id;
     if (categoryId) requiredServiceIds.push(categoryId.toLowerCase());
@@ -56,9 +80,9 @@ export async function checkWorkerFitsBooking(
   const skills = (worker.selectedServices ?? []).map((s) => s.toLowerCase());
   if (skills.length > 0 && (requiredCategories.length > 0 || requiredTitles.length > 0)) {
     const hasMatchingSkill = skills.some((skill) =>
-      requiredCategories.some((cat) => cat.includes(skill) || skill.includes(cat)) ||
-      requiredTitles.some((title) => title.includes(skill) || skill.includes(title)) ||
-      requiredServiceIds.some((sid) => sid === skill)
+      requiredServiceIds.includes(skill) ||
+      requiredCategories.some((cat) => sharesWords(cat, asWords(skill))) ||
+      requiredTitles.includes(asWords(skill))
     );
     if (!hasMatchingSkill) return { fits: false, distanceKm: null, reason: 'SKILL_MISMATCH' };
   }

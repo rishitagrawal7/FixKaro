@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -7,6 +8,24 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
+
+/// The server sends an overall status and every document; this screen shows the newest one.
+/// It used to look for fields the server never sends, so a rejected worker saw "not submitted"
+/// and never the reason.
+@visibleForTesting
+Map<String, dynamic>? kycScreenStatus(Map<String, dynamic>? data) {
+  if (data == null || !data.containsKey('overallStatus')) return data;
+  final overall = data['overallStatus']?.toString();
+  final documents = (data['documents'] as List? ?? []).whereType<Map>();
+  final newest = documents.isEmpty ? null : documents.first;
+  final number = newest?['documentNumber']?.toString() ?? '';
+  return {
+    'verificationStatus': overall == 'APPROVED' ? 'VERIFIED' : overall,
+    if (overall == 'REJECTED') 'rejectionReason': newest?['rejectionReason'],
+    if (number.isNotEmpty) 'documentNumber': number.length <= 4 ? number : '••••${number.substring(number.length - 4)}',
+    'expiresAt': newest?['expiresAt'],
+  };
+}
 
 class WorkerKycScreen extends StatefulWidget {
   const WorkerKycScreen({super.key, this.initialKycStatus});
@@ -51,7 +70,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
   Future<void> _loadKycStatus() async {
     setState(() => _isLoading = true);
     try {
-      _kycStatusData = await _repository.fetchKycStatus();
+      _kycStatusData = kycScreenStatus(await _repository.fetchKycStatus());
     } catch (_) {}
     if (mounted) setState(() => _isLoading = false);
   }
@@ -253,7 +272,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                     style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
                                   ),
                                   Text(
-                                    status,
+                                    tr('worker.kyc.status_${const {'VERIFIED', 'PENDING', 'REJECTED'}.contains(status) ? status.toString().toLowerCase() : 'not_submitted'}'),
                                     style: TextStyle(
                                       fontSize: 18,
                                       fontWeight: FontWeight.bold,
@@ -413,8 +432,9 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                 children: [
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(10),
-                                    child: Image.file(
-                                      File(_docImageFile!.path),
+                                    child: Image(
+                                      // In a browser the picked file is a blob address, not a path
+                                      image: kIsWeb ? NetworkImage(_docImageFile!.path) : FileImage(File(_docImageFile!.path)) as ImageProvider,
                                       height: 140,
                                       width: double.infinity,
                                       fit: BoxFit.cover,
@@ -470,7 +490,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                               ),
                               label: Text(
                                 _isUploading
-                                    ? 'Uploading...'
+                                    ? tr('worker.common.uploading')
                                     : _uploadedDocUrl != null
                                         ? tr('worker.kyc.change_document_photo')
                                         : tr('worker.kyc.add_document_photo'),
@@ -483,7 +503,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                               onPressed: (_isSubmitting || _isUploading) ? null : _handleSubmit,
                               child: _isSubmitting
                                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                                  : Text(isRejected ? tr('worker.kyc.resubmit_document') : 'Submit for Verification'),
+                                  : Text(isRejected ? tr('worker.kyc.resubmit_document') : tr('worker.kyc.submit_for_verification')),
                             ),
                           ],
                         ),

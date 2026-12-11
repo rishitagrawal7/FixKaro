@@ -278,6 +278,7 @@ class WorkerRepository {
     required String pincode,
     required List<String> selectedServices,
   }) async {
+    lastActionError = null;
     final workerId = _api.getStoredUser()?.id ??
         _storage.getString(WorkerApiClient.keyUserId) ??
         'wrk-${DateTime.now().millisecondsSinceEpoch}';
@@ -304,15 +305,13 @@ class WorkerRepository {
       weekEarnings: 0,
     );
 
-    await _persistProfile(profile);
-    await _storage.setString(_keyRegistered, 'true');
-
     if (isLoggedInNotifier.value) {
       try {
         final data = await _api.completeOnboarding(
           fullName: name.trim(),
           email: email.trim(),
-          avatarUrl: avatarUrl,
+          // A photo still on this phone is no use to anyone else
+          avatarUrl: avatarUrl.startsWith('http') ? avatarUrl : null,
           dateOfBirth: dateOfBirth,
           gender: gender,
           address: address.trim(),
@@ -321,11 +320,18 @@ class WorkerRepository {
           selectedServices: selectedServices,
         );
         final merged = _mergeBackendProfile(data, phone: WorkerValidators.formatMobile(phone));
+        await _persistProfile(profile);
         await _persistProfile(merged);
       } catch (e) {
+        // Not registered on the server, so not registered: it used to carry on as if it were
         debugPrint('WorkerRepository: completeRegistration API call failed: $e');
+        lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
+        return false;
       }
+    } else {
+      await _persistProfile(profile);
     }
+    await _storage.setString(_keyRegistered, 'true');
 
     notificationsNotifier.value = [];
     await refreshProfileFromBackend();

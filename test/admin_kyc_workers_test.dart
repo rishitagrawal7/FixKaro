@@ -81,4 +81,21 @@ void main() {
     expect(find.text('Suspend'), findsOneWidget);
     expect(find.text('Reactivate'), findsOneWidget);
   });
+
+  // At 360px the buttons left the text one letter wide, with Approve off the screen
+  testWidgets('KYC card is readable on a phone', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(288, 900)); // 360px minus the admin rail
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: AdminKycReviewView(initialDocs: [
+          {'id': 'd1', 'workerId': '01e868ca-a40c-428c-9a19-2b0e92e56005', 'documentType': 'VOTER_ID', 'documentNumber': '6135', 'verificationStatus': 'PENDING'},
+        ]),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.text('Document: 6135')).height, lessThan(60));
+    final approve = find.widgetWithText(ElevatedButton, 'Approve');
+    expect(tester.getRect(approve).right, lessThanOrEqualTo(288));
+  });
 }

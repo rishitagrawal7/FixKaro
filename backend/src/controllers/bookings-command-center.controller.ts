@@ -1,6 +1,7 @@
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { cancelBookingWithRefund } from '../services/booking-cancellation.service.js';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
+import { TRADE_NAMES } from '../services/worker-dispatch.service.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -16,6 +17,7 @@ function skillKeysOf(items: any[]): Set<string> {
     for (const v of [serviceId, service?.categoryId, service?.category?.slug, service?.category?.name, service?.title]) {
       if (v) { keys.add(String(v)); keys.add(String(v).toLowerCase()); }
     }
+    for (const name of TRADE_NAMES[String(service?.category?.slug ?? '').toLowerCase()] ?? []) keys.add(name);
   }
   return keys;
 }

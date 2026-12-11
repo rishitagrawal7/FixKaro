@@ -4,6 +4,7 @@ import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
+import { checkWorkerFitsBooking } from '../src/services/worker-dispatch.service.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 
 /** Defects the pilot end-to-end run found, on the real database. */
@@ -157,5 +158,25 @@ describe('Pilot e2e: refunds, admin assignment and worker no-show', () => {
     queues.forEach((q, i) => expect(board[q].map((b: any) => b.id), q).toContain(made[i].id));
     expect(board.issuesQueue.map((b: any) => b.id)).toEqual(expect.arrayContaining([made[0].id, made[1].id]));
     for (const b of board.unassignedQueue) expect(b.suggestedWorkers.length).toBeLessThanOrEqual(20);
+  });
+
+  it('a worker who signed up with the app trade names is offered that trade, and no other', async () => {
+    // What the sign-up form sends, against the category slugs jobs are booked under
+    const trades: [string, string][] = [
+      ['Electrician', 'electrical'], ['Plumber', 'plumbing'], ['AC Repair', 'ac'], ['Appliance Repair', 'appliance'],
+      ['Carpenter', 'carpentry'], ['Painter', 'painting'], ['Cleaning', 'cleaning'], ['Pest Control', 'pest'], ['Home Tutor', 'tutor']
+    ];
+    const fits = async (skill: string, slug: string) => (await checkWorkerFitsBooking(prisma, { userId: '', selectedServices: [skill] }, {
+      bookingItems: [{ service: { title: 'Some visit', category: { id: 'c', name: `${slug} jobs`, slug } } }]
+    })).fits;
+    for (const [skill] of trades) {
+      for (const [, slug] of trades) {
+        const own = trades.find((t) => t[0] === skill)![1] === slug;
+        expect(await fits(skill, slug), `${skill} for ${slug}`).toBe(own);
+      }
+    }
+    // "ac" is only letters inside these
+    expect(await fits('Washing Machine', 'ac')).toBe(false);
+    expect(await fits('72ac5e11-0000-4000-8000-00000000acac', 'ac')).toBe(false);
   });
 });
