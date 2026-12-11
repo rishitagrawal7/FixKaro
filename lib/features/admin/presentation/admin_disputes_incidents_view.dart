@@ -57,8 +57,7 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
     });
 
     try {
-      final queue = await _repository.fetchDisputesQueue();
-      final disputes = queue.isNotEmpty ? queue : await _repository.fetchDisputes();
+      final disputes = await _repository.fetchDisputes();
       final incidents = await _repository.fetchIncidents();
       if (!mounted) return;
       setState(() {
@@ -120,12 +119,11 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
     if (confirmed != true || !mounted) return;
 
     final note = notesController.text.trim();
-    final success = await _repository.disputeAction(
-      disputeId: disputeId,
-      action: newStatus == 'RESOLVED' ? 'RESOLVE' : 'UPDATE_STATUS',
-      status: newStatus,
-      resolution: newStatus == 'RESOLVED' ? note : null,
-      internalNote: note.isNotEmpty ? note : null,
+    // The real tickets; the old "dispute action" call only knew two built-in samples
+    final success = await _repository.updateDisputeStatus(
+      disputeId,
+      status: newStatus == 'ACTION_REQUIRED' ? 'IN_PROGRESS' : newStatus,
+      resolutionNotes: note,
     );
 
     if (!mounted) return;
@@ -139,8 +137,9 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
       );
       _loadData();
     } else {
-      // Fallback to updateDisputeStatus
-      await _repository.updateDisputeStatus(disputeId, status: newStatus, resolutionNotes: note);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update the dispute. Please try again.'), backgroundColor: FixKaroDesignSystem.errorRose),
+      );
       _loadData();
     }
   }
@@ -417,8 +416,8 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                   final subject = d['subject']?.toString() ?? d['category']?.toString() ?? 'Support Dispute';
                                   final status = d['status']?.toString() ?? 'OPEN';
                                   final reporterMap = d['reporter'] as Map?;
-                                  final reporterName = reporterMap?['name']?.toString() ?? 'Reporter';
-                                  final reporterRole = reporterMap?['role']?.toString() ?? 'CUSTOMER';
+                                  final reporterName = reporterMap?['name']?.toString() ?? d['workerName']?.toString() ?? 'Reporter';
+                                  final reporterRole = reporterMap?['role']?.toString() ?? (d['workerName'] != null ? 'WORKER' : 'CUSTOMER');
                                   final category = d['category']?.toString() ?? 'General';
                                   final evidence = d['evidenceReference']?.toString();
                                   final assignedStaff = d['assignedAdmin']?.toString() ?? 'Unassigned';
@@ -436,7 +435,11 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
 
                                   return FixKaroSectionCard(
                                     padding: const EdgeInsets.all(16),
-                                    child: Row(
+                                    // Buttons below the text, which they squeezed out on a phone
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                      Row(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Icon(Icons.support_agent_rounded, color: statusColor, size: 28),
@@ -468,6 +471,13 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                                 'Booking: #${bookingId ?? id} • Assigned: $assignedStaff • Timeline: ${timeline.length} events',
                                                 style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
                                               ),
+                                              if (d['payoutHold'] == true) ...[
+                                                const SizedBox(height: 4),
+                                                const Text(
+                                                  'PAYOUTS PAUSED for this worker until this is resolved',
+                                                  style: TextStyle(color: Color(0xFFFBBF24), fontSize: 12, fontWeight: FontWeight.bold),
+                                                ),
+                                              ],
                                               if (warrantyClaimId != null && warrantyClaimId.isNotEmpty) ...[
                                                 const SizedBox(height: 2),
                                                 Text('Warranty Claim: #$warrantyClaimId', style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.w600)),
@@ -491,9 +501,10 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                             ],
                                           ),
                                         ),
-                                        const SizedBox(width: 16),
-                                        Flexible(
-                                          child: Column(
+                                      ],
+                                      ),
+                                        const SizedBox(height: 12),
+                                        Column(
                                             crossAxisAlignment: CrossAxisAlignment.end,
                                             children: [
                                               Wrap(
@@ -539,7 +550,6 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                               ],
                                             ),
                                           ],
-                                        ),
                                         ),
                                       ],
                                     ),

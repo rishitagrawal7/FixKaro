@@ -66,6 +66,7 @@ class _WorkerEarningsPayoutScreenState
         _totalEarnedRupees = profile.todayEarnings + profile.weekEarnings;
         _availableBalanceRupees = _totalEarnedRupees;
       }
+      _payoutPause = await _repository.fetchPayoutPauseReason();
       _payoutHistory = await _repository.fetchPayouts();
       _paymentMethods = await _repository.fetchPaymentMethods();
     } catch (_) {
@@ -75,6 +76,17 @@ class _WorkerEarningsPayoutScreenState
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  /// Why payouts are paused (an open report's subject), or null.
+  String? _payoutPause;
+
+  String _payoutStatus(Map p) {
+    const known = {'REQUESTED', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED'};
+    final status = p['status']?.toString() ?? 'PROCESSING';
+    final text = known.contains(status) ? tr('worker.earnings_payout.status_${status.toLowerCase()}') : status;
+    final reason = p['failureReason']?.toString() ?? '';
+    return status == 'FAILED' && reason.isNotEmpty ? '$text: $reason' : text;
   }
 
   Future<void> _handlePayoutRequest() async {
@@ -361,6 +373,21 @@ class _WorkerEarningsPayoutScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_payoutPause != null)
+            Container(
+              key: const Key('payouts_paused'),
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: FixKaroDesignSystem.warningAmber),
+              ),
+              child: Text(
+                tr('worker.earnings_payout.payouts_paused', {'subject': _payoutPause!}),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
           FixKaroSectionCard(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -518,9 +545,9 @@ class _WorkerEarningsPayoutScreenState
               (p) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  leading: const Icon(Icons.payments_rounded, color: FixKaroDesignSystem.successGreen),
+                  leading: Icon(Icons.payments_rounded, color: p['status'] == 'FAILED' ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.successGreen),
                   title: Text(tr('worker.common.rupees_amount', {'amount': ((p['amountPaise'] ?? 0) / 100).toStringAsFixed(0)})),
-                  subtitle: Text(tr('worker.common.status_status', {'status': p['status'] ?? 'PROCESSING'})),
+                  subtitle: Text(tr('worker.common.status_status', {'status': _payoutStatus(p)})),
                   trailing: Text(p['createdAt'] != null ? p['createdAt'].toString().split('T')[0] : ''),
                 ),
               ),

@@ -704,6 +704,54 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     }
   });
 
+  // The bank refused one transfer: that payout fails on its own, which puts its money back in the
+  // worker's balance (a FAILED payout counts as neither paid nor pending). The rest of the batch stands.
+  fastify.post('/api/v1/admin/money-hub/payout-batches/:id/items/:itemId/fail', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    const { id, itemId } = req.params as { id: string; itemId: string };
+    const parsed = z.object({ reason: z.string().trim().min(5, 'The bank\'s reason is required').max(300) }).safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message } });
+    }
+    const { reason } = parsed.data;
+    try {
+      const payoutId = await prisma.$transaction(async (tx) => {
+        if (!UUID_RE.test(id) || !UUID_RE.test(itemId)) throw new MoneyHubOperationError(404, 'NOT_FOUND', 'Payout not found');
+        await tx.$queryRaw`SELECT id FROM payout_batches WHERE id = ${id}::uuid FOR UPDATE`;
+        const item = await tx.payoutBatchItem.findFirst({ where: { id: itemId, batchId: id }, include: { batch: true } });
+        if (!item) throw new MoneyHubOperationError(404, 'NOT_FOUND', 'Payout not found in this batch');
+        if (!['APPROVED', 'DISBURSED'].includes(item.batch.status)) {
+          throw new MoneyHubOperationError(409, 'NOT_APPROVED', `This batch is ${item.batch.status}; nothing has been sent to the bank`);
+        }
+        if (item.status === 'FAILED') throw new MoneyHubOperationError(409, 'ALREADY_FAILED', 'This payout is already marked failed');
+
+        // The worker's own request behind this line: still under the batch number, or the UTR once paid
+        const profile = await tx.workerProfile.findUnique({ where: { id: item.workerId }, select: { userId: true } });
+        const payout = profile && await tx.workerPayout.findFirst({
+          where: {
+            workerId: profile.userId, amountPaise: item.amountPaise, status: { in: ['PROCESSING', 'PAID'] },
+            providerReference: { in: [item.batch.batchNumber, item.batch.utrNumber].filter((r): r is string => Boolean(r)) },
+          },
+          orderBy: { createdAt: 'asc' },
+        });
+        if (!payout) throw new MoneyHubOperationError(409, 'NO_LINKED_PAYOUT', 'No worker payout request is behind this line, so there is nothing to return');
+        await tx.payoutBatchItem.update({ where: { id: itemId }, data: { status: 'FAILED' } });
+        const failed = await tx.workerPayout.updateMany({ where: { id: payout.id, status: payout.status }, data: { status: 'FAILED', failureReason: reason } });
+        if (failed.count === 0) throw new MoneyHubOperationError(409, 'PAYOUT_CHANGED', 'This payout has just changed. Refresh and try again.');
+        await writeAuditLog(tx, req, 'PAYOUT_ITEM_FAILED', 'PayoutBatchItem', itemId, {
+          batchId: id, workerPayoutId: payout.id, amountPaise: Number(item.amountPaise), previousStatus: payout.status, reason,
+        });
+        return payout.id;
+      });
+      return reply.send({ success: true, data: { itemId, payoutId, status: 'FAILED' } });
+    } catch (err: any) {
+      if (err instanceof MoneyHubOperationError) {
+        return reply.status(err.statusCode).send({ success: false, error: { code: err.code, message: err.message } });
+      }
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
+    }
+  });
+
   fastify.get('/api/v1/admin/money-hub/payout-batches/:id/bank-csv', async (req: FastifyRequest, reply: FastifyReply) => {
     const prisma = getPrisma(req);
     const { id } = req.params as { id: string };
@@ -716,6 +764,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       }
       let csv = 'WorkerID,WorkerName,AccountNumber,IFSC,AmountRs,PaymentMode\n';
       for (const it of batch.items) {
+        if (it.status === 'FAILED') continue; // the bank refused it: its money is back with the worker
         const rs = (Number(it.amountPaise) / 100).toFixed(2);
         const account = it.bankAccount || 'N/A';
         csv += [it.workerId, it.workerName || '', account, it.ifscCode || 'N/A', rs, account.includes('@') ? 'UPI' : 'NEFT'].map(csvCell).join(',') + '\n';
@@ -754,7 +803,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         if (await tx.payoutBatch.count({ where: { utrNumber, id: { not: id } } })) {
           throw new MoneyHubOperationError(409, 'UTR_DUPLICATE', 'UTR number already used for another payout');
         }
-        await tx.payoutBatchItem.updateMany({ where: { batchId: id }, data: { status: 'PAID' } });
+        await tx.payoutBatchItem.updateMany({ where: { batchId: id, status: 'PENDING' }, data: { status: 'PAID' } });
         // The worker's own requests that went into this batch (see batchWaitingPayouts)
         await tx.workerPayout.updateMany({
           where: { providerReference: b.batchNumber, status: 'PROCESSING' },
@@ -765,7 +814,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       });
       return reply.send({
         success: true,
-        data: { ...updated, totalAmountPaise: Number(updated.totalAmountPaise), items: updated.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise), status: 'PAID' })) },
+        data: { ...updated, totalAmountPaise: Number(updated.totalAmountPaise), items: updated.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise), status: i.status === 'FAILED' ? 'FAILED' : 'PAID' })) },
         message: 'Payout marked paid with UTR reference',
       });
     } catch (err: any) {

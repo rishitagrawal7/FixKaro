@@ -1012,12 +1012,21 @@ class BookingRepository {
     }
   }
 
+  /// Why the last no-show report was refused, for the customer; null when it went through.
+  String? lastNoShowError;
+
   Future<Map<String, dynamic>?> reportWorkerNoShowOnBackend(String bookingId) async {
+    lastNoShowError = null;
     try {
       final res = await ApiClient().post(ApiConfig.customerWorkerNoShow(bookingId));
       if (res is Map<String, dynamic>) return res;
     } catch (e) {
       debugPrint('BookingRepository: reportWorkerNoShowOnBackend failed: $e');
+      lastNoShowError = tr(switch (e is ApiException ? e.code : '') {
+        'TOO_EARLY_FOR_NO_SHOW' => 'booking_tracking.no_show_too_early',
+        'WORKER_HAS_ARRIVED' => 'booking_tracking.no_show_worker_arrived',
+        _ => 'booking_tracking.no_show_failed',
+      });
     }
     return null;
   }

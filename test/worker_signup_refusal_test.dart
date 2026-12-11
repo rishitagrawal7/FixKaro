@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:fixkaro_app/core/services/storage_service.dart';
 import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
 import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_kyc_screen.dart';
+import 'package:fixkaro_app/features/worker/services/worker_offline_sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -56,5 +58,19 @@ void main() {
     expect(shown['rejectionReason'], 'Photo is blurred');
     expect(shown['documentNumber'], '••••2345');
     expect(kycScreenStatus({'overallStatus': 'APPROVED', 'documents': []})!['verificationStatus'], 'VERIFIED');
+  });
+
+  test('going online while KYC is pending is refused with the reason, and the switch goes back', () async {
+    SharedPreferences.setMockInitialValues({});
+    await FixKaroStorageService.instance.init();
+    final client = MockClient((req) async => req.url.path.endsWith('/worker/availability')
+        ? http.Response('{"success":false,"error":{"code":"KYC_PENDING","message":"KYC pending"}}', 403)
+        : http.Response('{"success":true,"data":{}}', 200));
+    final r = WorkerRepository.forTesting(WorkerApiClient(httpClient: client))..isLoggedInNotifier.value = true;
+    final queued = WorkerOfflineSyncService.instance.pendingCount;
+    expect(await r.toggleAvailability(true), isFalse);
+    expect(r.profileNotifier.value.isOnline, isFalse);
+    expect(r.lastActionError, tr('worker.dashboard.kyc_pending_cannot_go_online'));
+    expect(WorkerOfflineSyncService.instance.pendingCount, queued);
   });
 }

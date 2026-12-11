@@ -15,7 +15,7 @@ import { getBusinessConfig } from '../config/businessRules.config.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { estimateWorkerEarningPaise, recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
-import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, isInPayoutBatch, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
+import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, isInPayoutBatch, auditPayoutHold, PAYOUT_HOLD_TICKET, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { confirmCashCollection } from './cash-collection.controller.js';
 import { CLEARED_JOB_CODES, verifyWorkerStartJobOtp, verifyWorkerCompletionPin } from '../services/service-otp.service.js';
@@ -886,6 +886,23 @@ export async function toggleWorkerAvailabilityHandler(request: FastifyRequest, r
         requestId: request.id
       }
     });
+  }
+
+  // Going online promises jobs, and only a verified, active worker is ever offered one
+  if (parseResult.data.isOnline) {
+    const isSuspended = ['SUSPENDED', 'BANNED'].includes((workerProfile as any).accountStatus) || workerProfile.verificationStatus === VerificationStatus.SUSPENDED;
+    if (isSuspended || workerProfile.verificationStatus !== VerificationStatus.VERIFIED) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: isSuspended ? 'ACCOUNT_SUSPENDED' : 'KYC_PENDING',
+          message: isSuspended
+            ? 'Your account is suspended. Please contact FixKaro support.'
+            : 'KYC pending: you can go online once FixKaro approves your documents.',
+          requestId: request.id
+        }
+      });
+    }
   }
 
   const updated = await prisma.workerProfile.update({
@@ -3133,7 +3150,7 @@ export async function getWorkerPayoutByIdHandler(request: FastifyRequest, reply:
 // CENTRALIZED WORKER PAYOUT ELIGIBILITY & SAFETY
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: string): Promise<{ eligible: boolean; code?: string; message?: string }> {
+export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: string): Promise<{ eligible: boolean; code?: string; message?: string; holdTicket?: { id: string; subject: string } }> {
   // 1. Worker profile & KYC verification check
   if (prisma && prisma.workerProfile && typeof prisma.workerProfile.findUnique === 'function') {
     const workerProfile = await prisma.workerProfile.findUnique({ where: { userId: workerUserId } }).catch(() => null);
@@ -3175,15 +3192,16 @@ export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: st
       const activeDispute = await prisma.workerSupportTicket.findFirst({
         where: {
           workerId: workerUserId,
-          status: { in: ['OPEN', 'IN_PROGRESS'] },
-          priority: 'HIGH'
-        }
+          ...PAYOUT_HOLD_TICKET
+        },
+        orderBy: { createdAt: 'asc' }
       });
       if (activeDispute) {
         return {
           eligible: false,
           code: 'PAYOUT_ON_HOLD',
-          message: 'Withdrawals are temporarily on hold while an open high-priority dispute is under review.'
+          message: `Withdrawals are paused while "${activeDispute.subject}" is under review. They resume by themselves once FixKaro support resolves it.`,
+          holdTicket: { id: activeDispute.id, subject: activeDispute.subject }
         };
       }
     } catch {}
@@ -4446,6 +4464,7 @@ export async function createWorkerSupportTicketHandler(request: FastifyRequest, 
     },
     include: { messages: true }
   });
+  await auditPayoutHold(prisma, ticket, null, workerUserId);
 
   return reply.status(201).send({
     success: true,
@@ -4564,6 +4583,7 @@ export async function createWorkerSupportMessageHandler(request: FastifyRequest,
       where: { id: ticketId },
       data: { status: 'OPEN', closedAt: null }
     });
+    await auditPayoutHold(prisma, { ...ticket, status: 'OPEN' }, ticket, workerUserId);
   }
 
   return reply.status(201).send({

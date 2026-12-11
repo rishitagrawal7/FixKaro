@@ -370,24 +370,40 @@ class WorkerRepository {
     }
   }
 
-  void toggleAvailability(bool isOnline) {
-    final updated = profileNotifier.value.copyWith(isOnline: isOnline);
-    profileNotifier.value = updated;
-    _storage.setJson(_keyProfile, updated.toJson());
+  /// False when the server refused, with the reason in [lastActionError].
+  Future<bool> toggleAvailability(bool isOnline) async {
+    lastActionError = null;
+    void show(bool value) {
+      final updated = profileNotifier.value.copyWith(isOnline: value);
+      profileNotifier.value = updated;
+      _storage.setJson(_keyProfile, updated.toJson());
+    }
 
-    if (!isLoggedInNotifier.value) return;
+    show(isOnline);
+    if (!isLoggedInNotifier.value) return true;
 
-    _api.updateAvailability(isOnline).then(
-      (_) {},
-      onError: (Object e) {
-        debugPrint('WorkerRepository: toggleAvailability sync failed: $e');
-        WorkerOfflineSyncService.instance.enqueueAction(
-          actionType: 'UPDATE_AVAILABILITY',
-          targetId: 'availability',
-          payload: {'isOnline': isOnline},
-        );
-      },
-    );
+    try {
+      await _api.updateAvailability(isOnline);
+      return true;
+    } catch (e) {
+      debugPrint('WorkerRepository: toggleAvailability failed: $e');
+      if (e is ApiException && e.statusCode == 403) {
+        // Not a network problem, so not for later: show them as they are, and say why
+        show(!isOnline);
+        lastActionError = switch (e.code) {
+          'KYC_PENDING' => tr('worker.dashboard.kyc_pending_cannot_go_online'),
+          'ACCOUNT_SUSPENDED' => tr('worker.dashboard.account_suspended'),
+          _ => e.message,
+        };
+        return false;
+      }
+      WorkerOfflineSyncService.instance.enqueueAction(
+        actionType: 'UPDATE_AVAILABILITY',
+        targetId: 'availability',
+        payload: {'isOnline': isOnline},
+      );
+      return true;
+    }
   }
 
   Future<void> updateProfile({
@@ -1186,6 +1202,20 @@ class WorkerRepository {
       _lastPayoutError = e is ApiException ? e.message : 'Payout request failed.';
       debugPrint('WorkerRepository: requestPayout failed: $e');
       return false;
+    }
+  }
+
+  /// The open report pausing this worker's payouts, or null when they are not paused.
+  Future<String?> fetchPayoutPauseReason() async {
+    if (!isLoggedInNotifier.value) return null;
+    try {
+      final res = await _api.fetchPayoutEligibility();
+      final data = res['data'] as Map<String, dynamic>? ?? const {};
+      if (data['code'] != 'PAYOUT_ON_HOLD') return null;
+      return (data['holdTicket'] as Map?)?['subject']?.toString() ?? '';
+    } catch (e) {
+      debugPrint('WorkerRepository: fetchPayoutPauseReason failed: $e');
+      return null;
     }
   }
 

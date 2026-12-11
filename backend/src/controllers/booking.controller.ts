@@ -27,7 +27,7 @@ import { getPlatformControls } from '../services/platform-control.service.js';
 import { getBusinessConfig } from '../config/businessRules.config.js';
 import { recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { customerBookingInclude, loadBookingExtras, toCustomerBooking } from '../services/customer-booking-view.service.js';
-import { isCashConfirmed, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
+import { auditPayoutHold, isCashConfirmed, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { validateMagicBytes } from '../utils/file-upload.js';
@@ -2425,6 +2425,7 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
       },
       include: { messages: true }
     });
+    await auditPayoutHold(prisma, ticketRecord, null, request.user!.userId);
   }
 
   if ((prisma as any).auditLog) {
@@ -2676,6 +2677,7 @@ export async function resolveCustomerDisputeHandler(request: FastifyRequest, rep
         updatedAt: new Date()
       }
     });
+    await auditPayoutHold(prisma, updatedTicket, ticket, request.user!.userId);
   }
 
   if ((prisma as any).auditLog) {

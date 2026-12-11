@@ -105,6 +105,36 @@ export const PAYOUT_BATCH_PREFIX = 'PAY-BATCH-';
 export const isInPayoutBatch = (payout: { status: string; providerReference?: string | null }) =>
   payout.status === 'PROCESSING' && Boolean(payout.providerReference?.startsWith(PAYOUT_BATCH_PREFIX));
 
+/** An open HIGH-priority ticket about a worker pauses their withdrawals; resolving or closing it resumes them. */
+export const PAYOUT_HOLD_TICKET: Prisma.WorkerSupportTicketWhereInput = { status: { in: ['OPEN', 'IN_PROGRESS'] }, priority: 'HIGH' };
+
+export const isPayoutHoldTicket = (ticket: { status: string; priority: string }) =>
+  ticket.priority === 'HIGH' && ['OPEN', 'IN_PROGRESS'].includes(ticket.status);
+
+/**
+ * Puts a ticket's pause, or the end of one, in the audit log so it is never silent. `before` is the
+ * ticket as it was (absent when new). Another open ticket keeps the pause going, so nothing is lifted.
+ */
+export async function auditPayoutHold(
+  db: any,
+  ticket: { id: string; workerId: string; subject: string; status: string; priority: string },
+  before: { status: string; priority: string } | null,
+  actorId: string
+) {
+  const was = Boolean(before && isPayoutHoldTicket(before));
+  const is = isPayoutHoldTicket(ticket);
+  if (was === is || typeof db?.auditLog?.create !== 'function') return;
+  const stillHeld = !is && typeof db.workerSupportTicket?.count === 'function'
+    && await db.workerSupportTicket.count({ where: { workerId: ticket.workerId, id: { not: ticket.id }, ...PAYOUT_HOLD_TICKET } }) > 0;
+  if (stillHeld) return;
+  await db.auditLog.create({
+    data: {
+      actorId, action: is ? 'WORKER_PAYOUT_PAUSED_BY_TICKET' : 'WORKER_PAYOUT_RESUMED', entityType: 'WorkerSupportTicket', entityId: ticket.id,
+      newState: { workerUserId: ticket.workerId, subject: ticket.subject, status: ticket.status }
+    }
+  });
+}
+
 export interface WorkerBalance {
   totalEarnedPaise: number;
   totalWithdrawnPaise: number;

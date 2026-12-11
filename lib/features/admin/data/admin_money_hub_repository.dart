@@ -111,6 +111,11 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$id/reject', body: {'reason': reason});
   }
 
+  /// The bank refused this one transfer: its money goes back to the worker's balance.
+  Future<void> failPayoutItem(String batchId, String itemId, String reason) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$batchId/items/$itemId/fail', body: {'reason': reason});
+  }
+
   /// The bank transfer file for an approved batch.
   Future<String> fetchPayoutBankCsv(String id) async {
     final res = await apiClient.get('${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$id/bank-csv');

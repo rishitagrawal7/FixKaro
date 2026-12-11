@@ -806,6 +806,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                 tr('worker.task_details.report_an_obstacle_for', {'taskNumber': task.taskNumber}),
                 style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
               ),
+              const SizedBox(height: 6),
+              Text(
+                tr('worker.task_details.report_pauses_payouts'),
+                style: const TextStyle(color: FixKaroDesignSystem.warningAmber, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 initialValue: selectedIssue,

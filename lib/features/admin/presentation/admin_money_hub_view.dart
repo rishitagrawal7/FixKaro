@@ -909,7 +909,19 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                           children: [
                             Text('Workers: ${b['workerCount'] ?? 0} · UTR: ${b['utrNumber'] ?? 'Pending'}'),
                             for (final item in (b['items'] as List? ?? []).whereType<Map>())
-                              Text('${item['workerName']}: ${_formatPaise(item['amountPaise'])}', style: const TextStyle(fontSize: 12)),
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                children: [
+                                  Text('${item['workerName']}: ${_formatPaise(item['amountPaise'])}${item['status'] == 'FAILED' ? ' (bank refused)' : ''}', style: const TextStyle(fontSize: 12)),
+                                  if ((status == 'APPROVED' || status == 'DISBURSED') && item['status'] != 'FAILED')
+                                    TextButton(
+                                      key: Key('fail_payout_${item['id']}'),
+                                      onPressed: () => _failPayoutItem(b['id'] as String, item),
+                                      child: const Text('Bank refused', style: TextStyle(fontSize: 11, color: Colors.red)),
+                                    ),
+                                ],
+                              ),
                             Wrap(
                               crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
@@ -1737,6 +1749,34 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
       } catch (e) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
+    }
+  }
+
+  Future<void> _failPayoutItem(String batchId, Map item) async {
+    final reason = TextEditingController();
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bank refused this payout?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${_formatPaise(item['amountPaise'])} goes back to ${item['workerName']}, who can ask for it again. Do this only if the bank did not pay it.'),
+            TextField(key: const Key('fail_payout_reason'), controller: reason, decoration: const InputDecoration(labelText: 'Bank\'s reason (required)')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Return money')),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await _hubRepo.failPayoutItem(batchId, item['id'] as String, reason.text.trim());
+      _loadAll();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
