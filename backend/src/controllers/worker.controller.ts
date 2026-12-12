@@ -15,7 +15,7 @@ import { getBusinessConfig } from '../config/businessRules.config.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { estimateWorkerEarningPaise, recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
-import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
+import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, isInPayoutBatch, auditPayoutHold, PAYOUT_HOLD_TICKET, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { confirmCashCollection } from './cash-collection.controller.js';
 import { CLEARED_JOB_CODES, verifyWorkerStartJobOtp, verifyWorkerCompletionPin } from '../services/service-otp.service.js';
@@ -886,6 +886,23 @@ export async function toggleWorkerAvailabilityHandler(request: FastifyRequest, r
         requestId: request.id
       }
     });
+  }
+
+  // Going online promises jobs, and only a verified, active worker is ever offered one
+  if (parseResult.data.isOnline) {
+    const isSuspended = ['SUSPENDED', 'BANNED'].includes((workerProfile as any).accountStatus) || workerProfile.verificationStatus === VerificationStatus.SUSPENDED;
+    if (isSuspended || workerProfile.verificationStatus !== VerificationStatus.VERIFIED) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: isSuspended ? 'ACCOUNT_SUSPENDED' : 'KYC_PENDING',
+          message: isSuspended
+            ? 'Your account is suspended. Please contact FixKaro support.'
+            : 'KYC pending: you can go online once FixKaro approves your documents.',
+          requestId: request.id
+        }
+      });
+    }
   }
 
   const updated = await prisma.workerProfile.update({
@@ -3133,7 +3150,7 @@ export async function getWorkerPayoutByIdHandler(request: FastifyRequest, reply:
 // CENTRALIZED WORKER PAYOUT ELIGIBILITY & SAFETY
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: string): Promise<{ eligible: boolean; code?: string; message?: string }> {
+export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: string): Promise<{ eligible: boolean; code?: string; message?: string; holdTicket?: { id: string; subject: string } }> {
   // 1. Worker profile & KYC verification check
   if (prisma && prisma.workerProfile && typeof prisma.workerProfile.findUnique === 'function') {
     const workerProfile = await prisma.workerProfile.findUnique({ where: { userId: workerUserId } }).catch(() => null);
@@ -3175,15 +3192,16 @@ export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: st
       const activeDispute = await prisma.workerSupportTicket.findFirst({
         where: {
           workerId: workerUserId,
-          status: { in: ['OPEN', 'IN_PROGRESS'] },
-          priority: 'HIGH'
-        }
+          ...PAYOUT_HOLD_TICKET
+        },
+        orderBy: { createdAt: 'asc' }
       });
       if (activeDispute) {
         return {
           eligible: false,
           code: 'PAYOUT_ON_HOLD',
-          message: 'Withdrawals are temporarily on hold while an open high-priority dispute is under review.'
+          message: `Withdrawals are paused while "${activeDispute.subject}" is under review. They resume by themselves once FixKaro support resolves it.`,
+          holdTicket: { id: activeDispute.id, subject: activeDispute.subject }
         };
       }
     } catch {}
@@ -3281,6 +3299,13 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Payout request not found.', requestId: request.id }
+    });
+  }
+
+  if (isInPayoutBatch(targetPayout)) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'IN_PAYOUT_BATCH', message: `This payout is in batch ${targetPayout.providerReference}. Mark that batch paid, or reject it first.`, requestId: request.id }
     });
   }
 
@@ -4402,18 +4427,7 @@ export async function createWorkerSupportTicketHandler(request: FastifyRequest, 
       });
     }
 
-    let isAssignedWorker = booking.assignedWorkerId === workerUserId;
-    if (!isAssignedWorker && (prisma as any).auditLog) {
-      const assignmentLog = await prisma.auditLog.findFirst({
-        where: {
-          entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
-      });
-      const assignedId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-      isAssignedWorker = assignedId === workerUserId;
-    }
+    const isAssignedWorker = await isBookingHeldBy(prisma, booking, workerUserId);
 
     if (!isAssignedWorker) {
       return reply.status(403).send({
@@ -4450,6 +4464,7 @@ export async function createWorkerSupportTicketHandler(request: FastifyRequest, 
     },
     include: { messages: true }
   });
+  await auditPayoutHold(prisma, ticket, null, workerUserId);
 
   return reply.status(201).send({
     success: true,
@@ -4568,6 +4583,7 @@ export async function createWorkerSupportMessageHandler(request: FastifyRequest,
       where: { id: ticketId },
       data: { status: 'OPEN', closedAt: null }
     });
+    await auditPayoutHold(prisma, { ...ticket, status: 'OPEN' }, ticket, workerUserId);
   }
 
   return reply.status(201).send({
@@ -6188,23 +6204,11 @@ export async function updateWorkerLocationHandler(request: FastifyRequest, reply
       });
     }
 
-    // Verify worker assignment
-    if ((prisma as any).auditLog) {
-      const assignmentLog = await prisma.auditLog.findFirst({
-        where: {
-          entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
+    if (!(await isBookingHeldBy(prisma, booking, request.user.userId))) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
       });
-
-      const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-      if (assignedWorkerId && assignedWorkerId !== request.user.userId) {
-        return reply.status(403).send({
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You are not the assigned worker for this booking.', requestId: request.id }
-        });
-      }
     }
   }
 
@@ -6262,7 +6266,25 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
   const jobLng = booking.address?.longitude !== null && booking.address?.longitude !== undefined ? Number(booking.address.longitude) : null;
 
   let distanceMeters: number | null = null;
-  if (jobLat !== null && jobLng !== null && latitude !== undefined && longitude !== undefined) {
+  const hasWorkerFix =
+    latitude !== undefined && latitude !== null && longitude !== undefined && longitude !== null &&
+    Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude));
+  // A job with a known location needs the worker's GPS fix to prove arrival. Without one the
+  // radius check used to be skipped silently; now the worker must move/retry or override,
+  // and an override is flagged for review.
+  if (jobLat !== null && jobLng !== null && !hasWorkerFix && manualOverride !== true) {
+    return reply.status(422).send({
+      success: false,
+      error: {
+        code: 'LOCATION_REQUIRED',
+        message: 'Your location could not be read. Turn on GPS and try again, or use manual override.',
+        radiusMeters: ARRIVAL_RADIUS_METERS,
+        manualOverrideAvailable: true,
+        requestId: request.id
+      }
+    });
+  }
+  if (jobLat !== null && jobLng !== null && hasWorkerFix) {
     const toRad = (d: number) => (d * Math.PI) / 180;
     const R = 6371000;
     const dLat = toRad(Number(latitude) - jobLat);
@@ -6287,6 +6309,7 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
 
   const flagReasons: string[] = [];
   if (manualOverride === true) flagReasons.push('MANUAL_OVERRIDE');
+  if (jobLat !== null && jobLng !== null && !hasWorkerFix) flagReasons.push('NO_LOCATION');
   if (isMockLocation === true) flagReasons.push('MOCK_LOCATION');
   if (accuracyMeters !== undefined && accuracyMeters !== null && Number(accuracyMeters) > POOR_ACCURACY_METERS) {
     flagReasons.push('POOR_GPS_ACCURACY');
@@ -6454,21 +6477,11 @@ export async function triggerWorkerSosHandler(request: FastifyRequest, reply: Fa
       });
     }
 
-    if ((prisma as any).auditLog) {
-      const assignmentLog = await prisma.auditLog.findFirst({
-        where: {
-          entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-        },
-        orderBy: { createdAt: 'desc' }
+    if (!(await isBookingHeldBy(prisma, booking, workerUserId))) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'You are not assigned to this booking.', requestId: request.id }
       });
-      const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-      if (assignedWorkerId && assignedWorkerId !== workerUserId) {
-        return reply.status(403).send({
-          success: false,
-          error: { code: 'FORBIDDEN', message: 'You are not assigned to this booking.', requestId: request.id }
-        });
-      }
     }
   }
 
@@ -7700,6 +7713,12 @@ export const workerPrivacySettingsStore = new Map<string, WorkerPrivacySettings>
 
 
 
+
+/** [isBookingAssignedTo] for a worker's user id. Not read from the audit log's actor: that is the admin when an admin assigned the job. */
+export async function isBookingHeldBy(prisma: any, booking: any, workerUserId: string): Promise<boolean> {
+  const profile = await prisma.workerProfile?.findUnique?.({ where: { userId: workerUserId } });
+  return isBookingAssignedTo(prisma, booking, profile);
+}
 
 const ASSIGN_ACTIONS = ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED', 'ADMIN_WORKER_REASSIGNED', 'BOOKING_WORKER_REASSIGNED'];
 const RELEASE_ACTIONS = ['WORKER_DECLINED_JOB', 'ADMIN_WORKER_UNASSIGNED', 'DISPATCH_OFFER_RELEASED'];

@@ -216,6 +216,10 @@ class ApiClient {
   }
 
   dynamic _handleResponse(http.Response response) {
+    // A file (a bank CSV, say), not JSON: it used to come back as an empty map
+    if (response.statusCode == 200 && (response.headers['content-type'] ?? '').startsWith('text/csv')) {
+      return utf8.decode(response.bodyBytes);
+    }
     Map<String, dynamic> body = {};
     if (response.bodyBytes.isNotEmpty) {
       try {

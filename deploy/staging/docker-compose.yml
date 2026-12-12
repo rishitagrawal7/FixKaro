@@ -1,0 +1,149 @@
+# FixKaro staging: one Lightsail instance (Mumbai) running everything.
+# Values come from deploy/staging/staging.env on the server (copied from staging.env.example; never committed).
+#   docker compose --env-file staging.env up -d --build
+name: fixkaro-staging
+
+services:
+  # Self-signed TLS certificate for Postgres, made once: the backend refuses a database URL without TLS.
+  pg-certs:
+    image: alpine:3.20
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        apk add --no-cache openssl >/dev/null
+        if [ ! -f /certs/server.key ]; then
+          openssl req -new -x509 -days 3650 -nodes -subj "/CN=postgres" \
+            -keyout /certs/server.key -out /certs/server.crt
+        fi
+        chown 70:70 /certs/server.key /certs/server.crt
+        chmod 600 /certs/server.key
+    volumes:
+      - pg_certs:/certs
+    restart: "no"
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      pg-certs:
+        condition: service_completed_successfully
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/certs/server.crt
+      - -c
+      - ssl_key_file=/certs/server.key
+    environment:
+      POSTGRES_USER: fixkaro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in staging.env}
+      POSTGRES_DB: fixkaro
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - pg_certs:/certs:ro
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fixkaro -d fixkaro"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Never published to the internet
+    networks: [internal]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [internal]
+
+  # Stand-in SMS gateway: the backend's real production SMS code posts here, so OTP login works
+  # without sending real SMS. The latest code per phone is readable only from the server itself.
+  sms-stub:
+    image: node:22-alpine
+    restart: unless-stopped
+    command: ["node", "/app/sms-stub.mjs"]
+    environment:
+      SMS_STUB_API_KEY: ${SMS_API_KEY:?set SMS_API_KEY in staging.env}
+    volumes:
+      - ./sms-stub.mjs:/app/sms-stub.mjs:ro
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks: [internal]
+
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    image: fixkaro-backend:staging
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      sms-stub:
+        condition: service_started
+    env_file: staging.env
+    environment:
+      # Forced here so a mistake in staging.env cannot loosen them
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATABASE_URL: postgresql://fixkaro:${POSTGRES_PASSWORD}@postgres:5432/fixkaro?sslmode=require&schema=public
+      REDIS_URL: redis://redis:6379
+      TRUST_PROXY: "1"
+      DEV_SKIP_OTP: "false"
+      ADVANCED_MODULES: "false"
+      SMS_PROVIDER: production
+      SMS_GATEWAY_URL: http://sms-stub:8025/send
+      PAYMENT_GATEWAY_PROVIDER: razorpay
+      # YouPI sandbox stays off: production refuses to start if YOUPI_BASE_URL or YOUPI_MERCHANT_KEY
+      # is set, so never add YOUPI_* to staging.env
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:3000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks: [internal]
+
+  # HTTPS (Let's Encrypt, automatic), static customer and admin web, API reverse proxy
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      STAGING_DOMAIN: ${STAGING_DOMAIN:?set STAGING_DOMAIN in staging.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in staging.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./web/customer:/srv/customer:ro
+      - ./web/admin:/srv/admin:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [internal]
+
+volumes:
+  postgres_data:
+  pg_certs:
+  redis_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:

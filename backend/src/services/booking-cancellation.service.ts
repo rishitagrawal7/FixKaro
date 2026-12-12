@@ -5,13 +5,16 @@ import { transitionBookingStatus } from './booking-state.service.js';
 import { getPaymentGateway } from './razorpay.service.js';
 import { deterministicUuid } from '../utils/crypto.js';
 
-interface RefundContext {
+export interface RefundContext {
   bookingId: string;
   actorUserId: string;
   reason: string;
+  /** Audit prefix and ledger wording; a cancellation's unless given. */
+  auditPrefix?: string;
+  ledgerLabel?: string;
 }
 
-interface PendingRefund {
+export interface PendingRefund {
   id: string;
   amountPaise: bigint;
   paymentId: string;
@@ -84,7 +87,7 @@ export async function sendRefunds(prisma: PrismaClient, ctx: RefundContext, pend
         data: { status: 'FAILED', failureReason }
       });
       if (failed.count === 0) continue; // The gateway's webhook has since confirmed it
-      await auditRefund(prisma, ctx, 'BOOKING_CANCELLATION_REFUND_FAILED', refund.id, { reason: failureReason });
+      await auditRefund(prisma, ctx, `${ctx.auditPrefix ?? 'BOOKING_CANCELLATION_REFUND'}_FAILED`, refund.id, { reason: failureReason });
       continue;
     }
     await prisma.$transaction(async (tx) => {
@@ -93,10 +96,10 @@ export async function sendRefunds(prisma: PrismaClient, ctx: RefundContext, pend
       await tx.financialLedger.create({
         data: {
           bookingId: ctx.bookingId, accountType: 'CUSTOMER_PAYMENT', entryType: 'DEBIT', amountPaise: refund.amountPaise,
-          description: `Automated Refund on Cancellation (Refund ID: ${gatewayRefundId}): ${ctx.reason}`
+          description: `${ctx.ledgerLabel ?? 'Automated Refund on Cancellation'} (Refund ID: ${gatewayRefundId}): ${ctx.reason}`
         }
       });
-      await auditRefund(tx, ctx, 'BOOKING_CANCELLATION_REFUND_PROCESSED', refund.id, { gatewayRefundId });
+      await auditRefund(tx, ctx, `${ctx.auditPrefix ?? 'BOOKING_CANCELLATION_REFUND'}_PROCESSED`, refund.id, { gatewayRefundId });
     });
     refundedPaise += refund.amountPaise;
   }

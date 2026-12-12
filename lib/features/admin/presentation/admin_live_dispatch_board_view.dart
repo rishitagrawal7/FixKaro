@@ -36,6 +36,8 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
       setState(() {
         _isLoading = false;
         _boardData = res;
+        // A failed load must not look like a quiet day with no jobs
+        if (res == null) _errorMessage = 'Could not load the dispatch board.';
       });
     } catch (e) {
       if (mounted) {
@@ -48,7 +50,12 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
   }
 
   Future<void> _handleManualAssign(String bookingId, String bookingRef, [List? suggestions]) async {
-    final workers = suggestions ?? (_boardData?['workerWorkload'] as List? ?? []);
+    // The best few for this job first, then everyone else
+    final suggestedIds = {for (final w in suggestions ?? const []) w['workerId']};
+    final workers = [
+      ...?suggestions,
+      ...(_boardData?['workerWorkload'] as List? ?? []).where((w) => !suggestedIds.contains(w['workerId'])),
+    ];
     String? selectedWorkerId;
     final reasonCtrl = TextEditingController();
     String? err;

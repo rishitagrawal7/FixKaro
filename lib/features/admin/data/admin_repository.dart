@@ -5,6 +5,16 @@ import '../../../core/services/storage_service.dart';
 
 enum AdminRole { admin, staff, superAdmin }
 
+/// What the server sent under `data`. [ApiClient] already takes a reply out of its envelope, so
+/// looking for `res['data']` found nothing and left whole admin screens silently empty.
+@visibleForTesting
+dynamic apiData(dynamic res) => res is Map && res.containsKey('data') ? res['data'] : res;
+
+/// Whether a call worked. [ApiClient] throws when one fails, so anything it returned is a success
+/// (looking for `success: true` in the opened reply called saved changes failures).
+@visibleForTesting
+bool apiOk(dynamic res) => !(res is Map && res['success'] == false);
+
 @visibleForTesting
 Map<String, dynamic>? decodeAdminTodaySummary(dynamic response) {
   if (response is! Map<String, dynamic>) return null;
@@ -374,8 +384,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/me',
       );
       if (res is Map<String, dynamic>) {
-        final data = res['data'] is Map
-            ? Map<String, dynamic>.from(res['data'] as Map)
+        final data = apiData(res) is Map
+            ? Map<String, dynamic>.from(apiData(res) as Map)
             : res;
         final context = AdminContext.fromJson(data);
         adminContextNotifier.value = context;
@@ -406,8 +416,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/dashboard$queryParam',
       );
       if (res is Map<String, dynamic>) {
-        if (res.containsKey('data') && res['data'] is Map) {
-          return Map<String, dynamic>.from(res['data'] as Map);
+        if (res.containsKey('data') && apiData(res) is Map) {
+          return Map<String, dynamic>.from(apiData(res) as Map);
         }
         return res;
       }
@@ -468,8 +478,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/diagnostics',
       );
-      if (res != null && res['data'] is Map) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDiagnostics failed: $e');
@@ -495,8 +505,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -518,7 +528,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/kyc/$docId',
         body: body,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: verifyKycDocument failed: $e');
       return false;
@@ -533,8 +543,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -549,8 +559,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/workers/$workerId',
       );
-      if (res != null && res['data'] is Map) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchWorkerDetail failed: $e');
@@ -567,7 +577,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/workers/$workerId/verification',
         body: {'verificationStatus': verificationStatus},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateWorkerVerification failed: $e');
       return false;
@@ -586,7 +596,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/workers/$workerId/account-status',
         body: body,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateWorkerAccountStatus failed: $e');
       return false;
@@ -609,8 +619,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -625,8 +635,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId',
       );
-      if (res != null && res['data'] is Map) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchBookingDetail failed: $e');
@@ -646,7 +656,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId/assign',
         body: body,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: assignWorkerToBooking failed: $e');
       return false;
@@ -664,7 +674,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId/unassign',
         body: body,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: unassignWorkerFromBooking failed: $e');
       return false;
@@ -681,7 +691,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId/cancel',
         body: {'reason': reason, 'refund': refund},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: cancelBookingAsAdmin failed: $e');
       return false;
@@ -696,8 +706,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -717,7 +727,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/payments/$paymentId/refund',
         body: {'amountPaise': amountPaise, 'reason': reason},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: initiateRefund failed: $e');
       return false;
@@ -731,8 +741,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -754,7 +764,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/payouts/$payoutId/status',
         body: body,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updatePayoutStatus failed: $e');
       return false;
@@ -767,8 +777,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/reconciliation/daily$query',
       );
-      if (res != null && res['data'] is Map) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDailyReconciliation failed: $e');
@@ -784,8 +794,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -800,8 +810,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/disputes/$disputeId',
       );
-      if (res != null && res['data'] is Map) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDisputeDetail failed: $e');
@@ -823,7 +833,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/disputes/$disputeId/status',
         body: body,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateDisputeStatus failed: $e');
       return false;
@@ -844,8 +854,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -873,7 +883,7 @@ class AdminRepository {
           'description': description,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createIncident failed: $e');
       return false;
@@ -892,7 +902,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/incidents/$incidentId',
         body: body,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateIncidentStatus failed: $e');
       return false;
@@ -933,7 +943,7 @@ class AdminRepository {
       );
       if (res != null) {
         if (res is Map<String, dynamic>) {
-          if (res.containsKey('data') && res['data'] is List) {
+          if (res.containsKey('data') && apiData(res) is List) {
             return res;
           }
           return res;
@@ -951,8 +961,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/customers/$customerId',
       );
       if (res != null && res is Map<String, dynamic>) {
-        if (res.containsKey('data') && res['data'] is Map<String, dynamic>) {
-          return res['data'] as Map<String, dynamic>;
+        if (res.containsKey('data') && apiData(res) is Map<String, dynamic>) {
+          return apiData(res) as Map<String, dynamic>;
         }
         return res;
       }
@@ -976,7 +986,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/customers/$customerId/status',
         body: payload,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateCustomerStatus failed: $e');
       return false;
@@ -1007,7 +1017,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/staff?$queryStr',
       );
       if (res != null) {
-        final list = res is List ? res : (res['data'] as List?);
+        final list = res is List ? res : (apiData(res) as List?);
         if (list != null) {
           return list.map((e) => e as Map<String, dynamic>).toList();
         }
@@ -1028,8 +1038,8 @@ class AdminRepository {
         if (res['success'] == false) {
           throw Exception(res['error']?['message'] ?? 'Failed to load staff detail');
         }
-        return res.containsKey('data') && res['data'] is Map<String, dynamic>
-            ? res['data'] as Map<String, dynamic>
+        return res.containsKey('data') && apiData(res) is Map<String, dynamic>
+            ? apiData(res) as Map<String, dynamic>
             : res;
       }
     } catch (e) {
@@ -1045,8 +1055,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/permissions',
       );
       if (res != null && res is Map<String, dynamic>) {
-        return res.containsKey('data') && res['data'] is Map<String, dynamic>
-            ? res['data'] as Map<String, dynamic>
+        return res.containsKey('data') && apiData(res) is Map<String, dynamic>
+            ? apiData(res) as Map<String, dynamic>
             : res;
       }
     } catch (e) {
@@ -1140,8 +1150,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/staff/$staffId/login-history',
       );
-      if (res != null && res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (res != null && res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (_) {}
     return [];
@@ -1152,8 +1162,8 @@ class AdminRepository {
       '${ApiConfig.baseUrl}/api/v1/admin/staff/bulk-disable-tests',
       body: {},
     );
-    if (res is Map<String, dynamic> && res['success'] == true) {
-      return (res['data']?['disabledCount'] as int?) ?? 0;
+    if (apiOk(res)) {
+      return (apiData(res)?['disabledCount'] as int?) ?? 0;
     }
     return 0;
   }
@@ -1162,8 +1172,8 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchAdminRoles() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/governance/roles');
-      if (res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminRoles failed: $e');
@@ -1217,8 +1227,8 @@ class AdminRepository {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/services');
       if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List)
+      if (apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -1227,8 +1237,8 @@ class AdminRepository {
       try {
         final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/services');
         if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        if (res != null && res['data'] is List) {
-          return (res['data'] as List)
+        if (apiData(res) is List) {
+          return (apiData(res) as List)
               .map((e) => Map<String, dynamic>.from(e as Map))
               .toList();
         }
@@ -1247,8 +1257,8 @@ class AdminRepository {
       if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -1258,8 +1268,8 @@ class AdminRepository {
           '${ApiConfig.baseUrl}/api/v1/categories',
         );
         if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        if (res != null && res['data'] is List) {
-          return (res['data'] as List)
+        if (apiData(res) is List) {
+          return (apiData(res) as List)
               .map((e) => e as Map<String, dynamic>)
               .toList();
         }
@@ -1427,8 +1437,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/services/$serviceId/price-history',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchServicePriceHistory failed: $e');
@@ -1450,8 +1460,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/services/$serviceId/future-bookings',
       );
-      if (res != null && res['data'] is Map) {
-        return Map<String, dynamic>.from(res['data'] as Map);
+      if (apiData(res) is Map) {
+        return Map<String, dynamic>.from(apiData(res) as Map);
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchServiceFutureBookings failed: $e');
@@ -1473,7 +1483,7 @@ class AdminRepository {
           'reason': ?reason,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: bulkUpdateServiceStatus failed: $e');
       rethrow;
@@ -1511,8 +1521,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/services/$serviceId/activity',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchServiceActivity failed: $e');
@@ -1541,8 +1551,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/services/$serviceId/area-prices',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchServiceAreaPrices failed: $e');
@@ -1559,7 +1569,7 @@ class AdminRepository {
           'isAvailable': isAvailable,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: upsertServiceAreaPrice failed: $e');
       return false;
@@ -1574,8 +1584,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -1591,8 +1601,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/inventory/dashboard',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchInventoryDashboard failed: $e');
@@ -1607,8 +1617,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -1680,8 +1690,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -1698,8 +1708,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -1717,8 +1727,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -1758,8 +1768,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -1774,8 +1784,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/service-areas',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).map((e) {
+      if (apiData(res) is List) {
+        return (apiData(res) as List).map((e) {
           final map = Map<String, dynamic>.from(e as Map);
           if (map['isActive'] == null && map['isEnabled'] != null) {
             map['isActive'] = map['isEnabled'];
@@ -1798,7 +1808,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/service-cities',
         body: {'name': name, 'state': state},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createServiceCity failed: $e');
       return false;
@@ -1815,7 +1825,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/attendance/shifts',
         body: {'name': name, 'startTime': startTime, 'endTime': endTime},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createShift failed: $e');
       return false;
@@ -1839,7 +1849,7 @@ class AdminRepository {
           'isEnabled': isActive,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createServiceArea failed: $e');
       return false;
@@ -1863,7 +1873,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/service-areas/$areaId',
         body: body,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateServiceArea failed: $e');
       return false;
@@ -1884,7 +1894,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/service-cities/$cityId',
         body: body,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateServiceCity failed: $e');
       return false;
@@ -1911,8 +1921,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -1944,7 +1954,7 @@ class AdminRepository {
           'status': status,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createAnnouncement failed: $e');
       return false;
@@ -1970,8 +1980,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/settings',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchPlatformSettings failed: $e');
@@ -1987,7 +1997,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/settings',
         body: settingsPayload,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updatePlatformSettings failed: $e');
       return false;
@@ -2002,8 +2012,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2025,8 +2035,8 @@ class AdminRepository {
           'format': format,
         },
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: triggerReportExport failed: $e');
@@ -2040,8 +2050,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/health-metrics',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchSystemHealthMetrics failed: $e');
@@ -2069,8 +2079,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2090,7 +2100,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/support/tickets/$id/assign',
         body: {'staffId': staffId, 'staffName': staffName},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: assignSupportTicket failed: $e');
       return false;
@@ -2102,7 +2112,7 @@ class AdminRepository {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/support/tickets/$id/escalate',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: escalateSupportTicket failed: $e');
       return false;
@@ -2118,7 +2128,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/support/tickets/$id/resolve',
         body: {'resolutionReason': resolutionReason, 'status': 'RESOLVED'},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: resolveSupportTicket failed: $e');
       return false;
@@ -2134,7 +2144,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/support/tickets/$id/notes',
         body: {'content': content},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: addSupportTicketNote failed: $e');
       return false;
@@ -2147,8 +2157,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/dispatch/board',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchLiveDispatchBoard failed: $e');
@@ -2165,8 +2175,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/loyalty/overview',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchLoyaltyOverview failed: $e');
@@ -2181,8 +2191,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2206,7 +2216,7 @@ class AdminRepository {
           'reason': reason,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: adjustLoyaltyPoints failed: $e');
       return false;
@@ -2221,8 +2231,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2239,8 +2249,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2258,8 +2268,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2289,7 +2299,7 @@ class AdminRepository {
           'cooldownMinutes': cooldownMinutes,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createAutomationRule failed: $e');
       return false;
@@ -2302,7 +2312,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/automation/rules/$id',
         body: {'isEnabled': isEnabled},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: toggleAutomationRule failed: $e');
       return false;
@@ -2316,8 +2326,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2332,7 +2342,7 @@ class AdminRepository {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/automation/rules/$id/test',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: testAutomationRule failed: $e');
       return false;
@@ -2345,8 +2355,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/crm/overview',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchCustomerCrmOverview failed: $e');
@@ -2370,7 +2380,7 @@ class AdminRepository {
           'followUpOutcome': followUpOutcome,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: addCustomerCrmNote failed: $e');
       return false;
@@ -2385,8 +2395,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2414,7 +2424,7 @@ class AdminRepository {
           'categoriesSupplied': categoriesSupplied,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createSupplier failed: $e');
       return false;
@@ -2428,8 +2438,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2448,7 +2458,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/suppliers/purchase-orders',
         body: {'supplierId': supplierId, 'items': items},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createPurchaseOrder failed: $e');
       return false;
@@ -2460,7 +2470,7 @@ class AdminRepository {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/suppliers/purchase-orders/$id/receive',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: receivePurchaseOrder failed: $e');
       return false;
@@ -2473,8 +2483,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/quality/overview',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchQualityOverview failed: $e');
@@ -2500,7 +2510,7 @@ class AdminRepository {
           'workerId': workerId,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createQualityIncident failed: $e');
       return false;
@@ -2517,7 +2527,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/quality/incidents/$id',
         body: {'status': status, 'rootCause': rootCause},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateQualityIncident failed: $e');
       return false;
@@ -2532,8 +2542,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2559,7 +2569,7 @@ class AdminRepository {
           'amountRupees': amountRupees,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createApprovalRequest failed: $e');
       return false;
@@ -2576,7 +2586,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/approvals/requests/$id/process',
         body: {'decision': decision, 'rejectionReason': rejectionReason},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: processApprovalRequest failed: $e');
       return false;
@@ -2589,8 +2599,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/bi/overview',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint(
@@ -2606,8 +2616,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/capacity/overview',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchWorkforceCapacityOverview failed: $e');
@@ -2625,8 +2635,8 @@ class AdminRepository {
         if (res.containsKey('unitEconomics')) {
           return res;
         }
-        if (res['data'] is Map<String, dynamic>) {
-          return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) {
+          return apiData(res) as Map<String, dynamic>;
         }
         return res;
       }
@@ -2651,8 +2661,8 @@ class AdminRepository {
           'workerPayoutPercent': workerPayoutPercent,
         },
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: simulatePricingScenario failed: $e');
@@ -2666,8 +2676,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/governance/overview',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDataGovernanceOverview failed: $e');
@@ -2683,8 +2693,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2710,7 +2720,7 @@ class AdminRepository {
           'environment': environment ?? 'PRODUCTION',
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createFeatureFlag failed: $e');
       return false;
@@ -2723,7 +2733,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/feature-flags/$id/toggle',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: toggleFeatureFlag failed: $e');
       return false;
@@ -2735,7 +2745,7 @@ class AdminRepository {
       final res = await ApiClient().delete(
         '${ApiConfig.baseUrl}/api/v1/admin/feature-flags/$id',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: deleteFeatureFlag failed: $e');
       return false;
@@ -2749,8 +2759,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2776,7 +2786,7 @@ class AdminRepository {
           'endDate': endDate,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createExperiment failed: $e');
       return false;
@@ -2789,7 +2799,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/experiments/$id/status',
         body: {'status': status},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateExperimentStatus failed: $e');
       return false;
@@ -2802,8 +2812,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/sla/dashboard',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchSlaDashboard failed: $e');
@@ -2818,8 +2828,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -2835,7 +2845,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/sla/policies/$id',
         body: updates,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateSlaPolicy failed: $e');
       return false;
@@ -2860,7 +2870,7 @@ class AdminRepository {
           'escalationReason': escalationReason,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createEscalation failed: $e');
       return false;
@@ -2873,7 +2883,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/sla/escalations/$id/resolve',
         body: {'resolutionNote': resolutionNote},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: resolveEscalation failed: $e');
       return false;
@@ -2886,8 +2896,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/revenue-leakage/exceptions',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchFinancialExceptions failed: $e');
@@ -2910,7 +2920,7 @@ class AdminRepository {
           'note': note,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateFinancialExceptionStatus failed: $e');
       return false;
@@ -2923,7 +2933,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/revenue-leakage/exceptions/$id/assign',
         body: {'assignTo': assignTo},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: assignFinancialException failed: $e');
       return false;
@@ -2950,8 +2960,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/tasks$qStr',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminTasks failed: $e');
@@ -2981,7 +2991,7 @@ class AdminRepository {
           'sourceEntityId': sourceEntityId,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createAdminTask failed: $e');
       return false;
@@ -3005,7 +3015,7 @@ class AdminRepository {
           'note': note,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateAdminTask failed: $e');
       return false;
@@ -3018,7 +3028,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/tasks/$id/assign',
         body: {'assignTo': assignTo},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: assignAdminTask failed: $e');
       return false;
@@ -3033,8 +3043,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3050,7 +3060,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/integrations/$id/toggle',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: toggleIntegration failed: $e');
       return false;
@@ -3063,8 +3073,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/integrations/$id/test',
         body: {},
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: testIntegrationConnection failed: $e');
@@ -3079,8 +3089,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3096,7 +3106,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/integrations/failures/$failureId/retry',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: retryIntegrationOperation failed: $e');
       return false;
@@ -3110,8 +3120,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3129,8 +3139,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3147,8 +3157,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3168,7 +3178,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/webhooks',
         body: {'name': name, 'endpoint': endpoint, 'eventTypes': eventTypes},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createWebhook failed: $e');
       return false;
@@ -3181,7 +3191,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/webhooks/$id/toggle',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: toggleWebhook failed: $e');
       return false;
@@ -3195,8 +3205,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3212,7 +3222,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/webhooks/deliveries/$deliveryId/retry',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: retryWebhookDelivery failed: $e');
       return false;
@@ -3227,8 +3237,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3260,7 +3270,7 @@ class AdminRepository {
           'endDate': endDate,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createCampaign failed: $e');
       return false;
@@ -3275,8 +3285,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/campaigns/preview-audience',
         body: {'audience': audience},
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: previewCampaignAudience failed: $e');
@@ -3290,7 +3300,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/campaigns/$id/approve',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: approveCampaign failed: $e');
       return false;
@@ -3303,7 +3313,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/campaigns/$id/launch',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: launchCampaign failed: $e');
       return false;
@@ -3318,8 +3328,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3351,7 +3361,7 @@ class AdminRepository {
           'requiresApproval': requiresApproval,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createCompensationPolicy failed: $e');
       return false;
@@ -3372,8 +3382,8 @@ class AdminRepository {
           'bookingTotalRupees': bookingTotalRupees,
         },
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: evaluateCompensationPolicy failed: $e');
@@ -3399,7 +3409,7 @@ class AdminRepository {
           'reason': reason,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: executeCompensation failed: $e');
       return false;
@@ -3426,8 +3436,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3442,8 +3452,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/documents/$id',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminDocumentDetail failed: $e');
@@ -3457,7 +3467,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/documents/$id/version',
         body: {'filename': filename},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: uploadDocumentVersion failed: $e');
       return false;
@@ -3480,7 +3490,7 @@ class AdminRepository {
           'filename': filename,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: attachEvidence failed: $e');
       return false;
@@ -3494,8 +3504,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3511,8 +3521,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/ops-command/feed',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchOpsCommandFeed failed: $e');
@@ -3527,8 +3537,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3544,7 +3554,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/ops-command/alerts/$id/acknowledge',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: acknowledgeOpsAlert failed: $e');
       return false;
@@ -3557,7 +3567,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/ops-command/alerts/$id/assign',
         body: {'assignTo': assignTo},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: assignOpsAlert failed: $e');
       return false;
@@ -3570,7 +3580,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/ops-command/alerts/$id/resolve',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: resolveOpsAlert failed: $e');
       return false;
@@ -3583,8 +3593,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/forecasting/overview',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchForecastingOverview failed: $e');
@@ -3604,8 +3614,8 @@ class AdminRepository {
           'demandGrowthPercent': demandGrowthPercent,
         },
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: simulateForecastingScenario failed: $e');
@@ -3621,8 +3631,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3637,8 +3647,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/b2b/accounts/$id',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchB2bAccountDetail failed: $e');
@@ -3668,7 +3678,7 @@ class AdminRepository {
           'billingAddress': billingAddress,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createB2bAccount failed: $e');
       return false;
@@ -3681,7 +3691,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/b2b/accounts/$id/status',
         body: {'accountStatus': accountStatus},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateB2bAccountStatus failed: $e');
       return false;
@@ -3694,7 +3704,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/b2b/accounts/$id/assign-manager',
         body: {'accountManagerId': accountManagerId},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: assignB2bManager failed: $e');
       return false;
@@ -3707,7 +3717,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/b2b/accounts/$id/notes',
         body: {'note': note},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: addB2bNote failed: $e');
       return false;
@@ -3720,8 +3730,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/dr/dashboard',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDrDashboard failed: $e');
@@ -3736,8 +3746,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3753,7 +3763,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/dr/verify/$backupId',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: verifyDrBackup failed: $e');
       return false;
@@ -3768,8 +3778,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3797,7 +3807,7 @@ class AdminRepository {
           'benefits': benefits,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createMembershipPlan failed: $e');
       return false;
@@ -3813,7 +3823,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/memberships/plans/$id',
         body: updates,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateMembershipPlan failed: $e');
       return false;
@@ -3827,8 +3837,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3847,7 +3857,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/memberships/subscribers/grant',
         body: {'customerId': customerId, 'planId': planId},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: grantMembership failed: $e');
       return false;
@@ -3860,7 +3870,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/memberships/subscribers/$id/revoke',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: revokeMembership failed: $e');
       return false;
@@ -3875,8 +3885,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3904,7 +3914,7 @@ class AdminRepository {
           'experienceYears': experienceYears,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createRecruitmentCandidate failed: $e');
       return false;
@@ -3921,7 +3931,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/recruitment/candidates/$id/stage',
         body: {'stage': stage, 'note': note},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateCandidateStage failed: $e');
       return false;
@@ -3934,7 +3944,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/recruitment/candidates/$id/convert-to-worker',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: convertCandidateToWorker failed: $e');
       return false;
@@ -3949,8 +3959,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -3978,7 +3988,7 @@ class AdminRepository {
           'durationHours': durationHours,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createTrainingCourse failed: $e');
       return false;
@@ -3992,8 +4002,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4012,7 +4022,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/training/enroll',
         body: {'workerId': workerId, 'courseId': courseId},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: enrollWorkerInTraining failed: $e');
       return false;
@@ -4026,8 +4036,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4046,7 +4056,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/training/certifications/issue',
         body: {'workerId': workerId, 'certificationType': certificationType},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: issueWorkerCertification failed: $e');
       return false;
@@ -4061,8 +4071,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4090,7 +4100,7 @@ class AdminRepository {
           'priority': priority,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createProcurementRequest failed: $e');
       return false;
@@ -4103,7 +4113,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/procurement/requests/$id/status',
         body: {'status': status},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateProcurementStatus failed: $e');
       return false;
@@ -4115,8 +4125,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/procurement/analytics',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchProcurementAnalytics failed: $e');
@@ -4143,7 +4153,7 @@ class AdminRepository {
           'creditRupees': creditRupees,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: executeRecoveryAction failed: $e');
       return false;
@@ -4155,8 +4165,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/recovery/analytics',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchRecoveryAnalytics failed: $e');
@@ -4174,8 +4184,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4205,7 +4215,7 @@ class AdminRepository {
           'city': city,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createIncentiveProgram failed: $e');
       return false;
@@ -4222,8 +4232,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4239,7 +4249,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/incentives/approve-reward',
         body: {'progressId': progressId},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: approveWorkerIncentiveReward failed: $e');
       return false;
@@ -4262,8 +4272,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4297,7 +4307,7 @@ class AdminRepository {
           'commissionPct': commissionPct,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createExternalPartner failed: $e');
       return false;
@@ -4313,7 +4323,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/partners/$id/stage',
         body: {'onboardingStage': onboardingStage},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateExternalPartnerStage failed: $e');
       return false;
@@ -4330,8 +4340,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4350,8 +4360,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/import/preview',
         body: {'datasetType': datasetType, 'payloadRows': payloadRows},
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: previewDataImport failed: $e');
@@ -4368,7 +4378,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/import/execute',
         body: {'datasetType': datasetType, 'payloadRows': payloadRows},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: executeDataImport failed: $e');
       return false;
@@ -4391,8 +4401,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4422,7 +4432,7 @@ class AdminRepository {
           'rollbackPlan': rollbackPlan,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createChangeRequest failed: $e');
       return false;
@@ -4435,7 +4445,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/changes/$id/status',
         body: {'status': status},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateChangeRequestStatus failed: $e');
       return false;
@@ -4450,8 +4460,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/cost-planning/dashboard',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchCostDashboard failed: $e');
@@ -4475,8 +4485,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4504,7 +4514,7 @@ class AdminRepository {
           'mandatoryAckRequired': mandatoryAckRequired,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createKnowledgeArticle failed: $e');
       return false;
@@ -4525,8 +4535,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4541,8 +4551,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/branches/$id',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchBranchById failed: $e');
@@ -4578,8 +4588,8 @@ class AdminRepository {
           'launchDate': ?launchDate,
         },
       );
-      if (res != null && res['success'] == true) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiOk(res)) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: createBranchOperatingUnit failed: $e');
@@ -4593,7 +4603,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/branches/$id',
         body: updates,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateBranch failed: $e');
       return false;
@@ -4606,7 +4616,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/branches/$id/status',
         body: {'status': status},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateBranchStatus failed: $e');
       return false;
@@ -4626,7 +4636,7 @@ class AdminRepository {
           'operatingManagerName': ?operatingManagerName,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: assignBranchManager failed: $e');
       return false;
@@ -4650,8 +4660,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/branches/$id/readiness',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchBranchReadiness failed: $e');
@@ -4672,7 +4682,7 @@ class AdminRepository {
           'overallStatus': ?overallStatus,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateBranchReadiness failed: $e');
       return false;
@@ -4684,8 +4694,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/branches/$id/kpi',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchBranchKpiDashboard failed: $e');
@@ -4698,8 +4708,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/branches/$id/capacity-gaps',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchBranchCapacityGaps failed: $e');
@@ -4719,8 +4729,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4743,8 +4753,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4760,7 +4770,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/knowledge/articles/$articleId/acknowledge',
         body: {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: acknowledgeSop failed: $e');
       return false;
@@ -4783,8 +4793,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4799,8 +4809,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/recovery/cases/$id',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchRecoveryCaseDetail failed: $e');
@@ -4830,8 +4840,8 @@ class AdminRepository {
           'serviceCategory': ?serviceCategory,
         },
       );
-      if (res != null && res['success'] == true) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiOk(res)) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: createRecoveryCase failed: $e');
@@ -4849,7 +4859,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/recovery/cases/$id/status',
         body: {'status': status, 'outcome': ?outcome},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateRecoveryCaseStatus failed: $e');
       return false;
@@ -4871,7 +4881,7 @@ class AdminRepository {
           'creditRupees': ?creditRupees,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: executeRecoveryAction failed: $e');
       return false;
@@ -4885,8 +4895,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4920,8 +4930,8 @@ class AdminRepository {
           'requiresApproval': ?requiresApproval,
         },
       );
-      if (res != null && res['success'] == true) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiOk(res)) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: createRecoveryPlaybook failed: $e');
@@ -4942,8 +4952,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -4967,7 +4977,7 @@ class AdminRepository {
           'validDays': validDays,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createGiftCard failed: $e');
       return false;
@@ -4995,8 +5005,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5019,7 +5029,7 @@ class AdminRepository {
           'adminNotes': ?adminNotes,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: moderateReview failed: $e');
       return false;
@@ -5049,8 +5059,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5080,7 +5090,7 @@ class AdminRepository {
           'priorityScore': priorityScore,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createWaitlistRecord failed: $e');
       return false;
@@ -5101,8 +5111,8 @@ class AdminRepository {
           'availableSlot': availableSlot,
         },
       );
-      if (res != null && res['success'] == true) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiOk(res)) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: triggerWaitlistMatching failed: $e');
@@ -5129,8 +5139,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5157,7 +5167,7 @@ class AdminRepository {
           'reason': ?reason,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: processDispatchRecommendation failed: $e');
       return false;
@@ -5183,8 +5193,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5214,7 +5224,7 @@ class AdminRepository {
           'details': ?details,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createSosIncident failed: $e');
       return false;
@@ -5236,7 +5246,7 @@ class AdminRepository {
           'assignedAgentId': ?assignedAgentId,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateSosIncidentStatus failed: $e');
       return false;
@@ -5262,8 +5272,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5291,7 +5301,7 @@ class AdminRepository {
           'metadata': ?metadata,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: sendOmnichannelMessage failed: $e');
       return false;
@@ -5305,8 +5315,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5337,8 +5347,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5366,8 +5376,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5383,7 +5393,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/financial/settlement-cycles/$cycleId/approve',
         body: {'notes': ?notes},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: approveSettlementCycle failed: $e');
       return false;
@@ -5405,8 +5415,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5434,7 +5444,7 @@ class AdminRepository {
           'creditLimitRupees': creditLimitRupees,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createEnterpriseOrganization failed: $e');
       return false;
@@ -5458,7 +5468,7 @@ class AdminRepository {
           'address': ?address,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createEnterpriseBranch failed: $e');
       return false;
@@ -5484,8 +5494,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5513,8 +5523,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5533,7 +5543,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/intelligence/recommendations/$recommendationId/execute',
         body: {'comments': ?comments},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: executeDecisionRecommendation failed: $e');
       return false;
@@ -5559,8 +5569,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5586,7 +5596,7 @@ class AdminRepository {
           'estimatedValueRupees': estimatedValueRupees,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createWorkerAsset failed: $e');
       return false;
@@ -5603,7 +5613,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/worker-assets/$assetId/assign',
         body: {'workerId': workerId, 'notes': ?notes},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: assignWorkerAsset failed: $e');
       return false;
@@ -5621,8 +5631,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5654,7 +5664,7 @@ class AdminRepository {
           'maxCapacity': ?maxCapacity,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createSlotCapacity failed: $e');
       return false;
@@ -5675,7 +5685,7 @@ class AdminRepository {
           'reason': ?reason,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createBlackoutDate failed: $e');
       return false;
@@ -5689,8 +5699,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5710,8 +5720,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5747,7 +5757,7 @@ class AdminRepository {
           'description': ?description,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createAmcPlan failed: $e');
       return false;
@@ -5763,7 +5773,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/amc/subscriptions/$subscriptionId/redeem-visit',
         body: {'bookingId': ?bookingId},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: redeemAmcVisit failed: $e');
       return false;
@@ -5775,8 +5785,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/tax/dashboard',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchTaxDashboard failed: $e');
@@ -5794,8 +5804,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5812,8 +5822,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5828,8 +5838,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/trust/dashboard',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchTrustDashboard failed: $e');
@@ -5849,8 +5859,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5873,7 +5883,7 @@ class AdminRepository {
           'notes': ?notes,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updatePlatformTrustProfile failed: $e');
       return false;
@@ -5885,8 +5895,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/search/analytics',
       );
-      if (res != null && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchSearchAnalytics failed: $e');
@@ -5901,8 +5911,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5926,7 +5936,7 @@ class AdminRepository {
           'isBidirectional': ?isBidirectional,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createSearchSynonym failed: $e');
       return false;
@@ -5943,8 +5953,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -5990,7 +6000,7 @@ class AdminRepository {
           'validityDays': ?validityDays,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createServiceBundle failed: $e');
       return false;
@@ -6007,8 +6017,8 @@ class AdminRepository {
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -6042,7 +6052,7 @@ class AdminRepository {
           'rolloutStrategy': ?rolloutStrategy,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createReleaseRecord failed: $e');
       return false;
@@ -6062,7 +6072,7 @@ class AdminRepository {
           'notes': ?notes,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: processReleaseApproval failed: $e');
       return false;
@@ -6084,7 +6094,7 @@ class AdminRepository {
           'rollbackReference': ?rollbackReference,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateReleaseStatus failed: $e');
       return false;
@@ -6096,8 +6106,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/referrals/config',
       );
-      if (res != null && res['success'] == true && res['data'] != null) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiOk(res) && apiData(res) != null) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchReferralConfig failed: $e');
@@ -6110,8 +6120,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/referrals/analytics',
       );
-      if (res != null && res['success'] == true && res['data'] != null) {
-        return res['data'] as Map<String, dynamic>;
+      if (apiOk(res) && apiData(res) != null) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchReferralAnalytics failed: $e');
@@ -6131,8 +6141,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/referrals',
       ).replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
       final res = await ApiClient().get(uri.toString());
-      if (res != null && res['success'] == true && res['data'] != null) {
-        return (res['data'] as List)
+      if (apiOk(res) && apiData(res) != null) {
+        return (apiData(res) as List)
             .map((e) => e as Map<String, dynamic>)
             .toList();
       }
@@ -6148,7 +6158,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/referrals/config',
         body: config,
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateReferralConfig failed: $e');
       return false;
@@ -6161,7 +6171,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/referrals/$referralId/flag-abuse',
         body: {'reason': reason},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: flagReferralAbuse failed: $e');
       return false;
@@ -6174,8 +6184,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/ai-copilot/history',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List)
+      if (apiData(res) is List) {
+        return (apiData(res) as List)
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
@@ -6199,8 +6209,8 @@ class AdminRepository {
           'contextData': ?contextData,
         },
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: queryAiCopilot failed: $e');
@@ -6220,7 +6230,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/ai-copilot/actions/${actionId ?? actionType}/execute',
         body: actionPayload ?? payload ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: executeAiCopilotAction failed: $e');
       return false;
@@ -6237,8 +6247,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/api-portal/applications',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchApiApplications failed: $e');
@@ -6267,8 +6277,8 @@ class AdminRepository {
           'webhookUrl': ?webhookUrl,
         },
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: createApiApplication failed: $e');
@@ -6281,7 +6291,7 @@ class AdminRepository {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/api-portal/applications/$appId/rotate-key',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: rotateApiKey failed: $e');
       return false;
@@ -6293,7 +6303,7 @@ class AdminRepository {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/api-portal/applications/$appId/revoke',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: revokeApiKey failed: $e');
       return false;
@@ -6309,8 +6319,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/api-portal/applications/$appId/verify-webhook',
         body: {'webhookUrl': webhookUrl},
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: verifyApiWebhook failed: $e');
@@ -6327,8 +6337,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/consent-preferences',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchConsentPreferences failed: $e');
@@ -6346,8 +6356,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/consent-preferences/check-interception',
         body: {'userId': userId, 'channel': channel},
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: checkCommunicationInterception failed: $e');
@@ -6374,7 +6384,7 @@ class AdminRepository {
           'marketingOptIn': ?marketingOptIn,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateConsentPreferences failed: $e');
       return false;
@@ -6391,8 +6401,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/contracts',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchContracts failed: $e');
@@ -6405,8 +6415,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/contracts/alerts',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchContractAlerts failed: $e');
@@ -6419,7 +6429,7 @@ class AdminRepository {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/contracts/$contractId/send-reminder',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: sendContractRenewalReminder failed: $e');
       return false;
@@ -6446,7 +6456,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/contracts',
         body: data ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createContract failed: $e');
       return false;
@@ -6465,7 +6475,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/contracts/$contractId/versions',
         body: versionData ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createContractVersion failed: $e');
       return false;
@@ -6477,8 +6487,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/contracts/$contractId',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchContractDetail failed: $e');
@@ -6500,7 +6510,7 @@ class AdminRepository {
           'notes': ?notes,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: processContractApproval failed: $e');
       return false;
@@ -6517,7 +6527,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/contracts/$contractId/status',
         body: {'status': status, 'reason': ?reason},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateContractStatus failed: $e');
       return false;
@@ -6533,8 +6543,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/operating-budgets',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchOperatingBudgets failed: $e');
@@ -6548,8 +6558,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/operating-budgets/variance',
       );
       if (res != null) {
-        if (res['data'] is Map) return (res['data'] as Map).cast<String, dynamic>();
-        if (res['data'] is List) return {'items': (res['data'] as List).cast<Map<String, dynamic>>()};
+        if (apiData(res) is Map) return (apiData(res) as Map).cast<String, dynamic>();
+        if (apiData(res) is List) return {'items': (apiData(res) as List).cast<Map<String, dynamic>>()};
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchCostVariance failed: $e');
@@ -6562,8 +6572,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/operating-budgets/alerts',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchCostAlerts failed: $e');
@@ -6583,8 +6593,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/operating-budgets/simulate',
         body: params ?? {},
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: simulateCostScenario failed: $e');
@@ -6613,7 +6623,7 @@ class AdminRepository {
               'notes': ?notes,
             },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createOperatingBudget failed: $e');
       return false;
@@ -6630,8 +6640,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/customer-feedback',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchFeedbackIntelligence failed: $e');
@@ -6648,7 +6658,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/customer-feedback/$feedbackId/status',
         body: {'status': status},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateFeedbackStatus failed: $e');
       return false;
@@ -6663,8 +6673,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/data-pipelines',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDataPipelines failed: $e');
@@ -6678,8 +6688,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/data-pipelines/reconciliation',
       );
       if (res != null) {
-        if (res['data'] is Map) return (res['data'] as Map).cast<String, dynamic>();
-        if (res['data'] is List) return {'entities': (res['data'] as List).cast<Map<String, dynamic>>()};
+        if (apiData(res) is Map) return (apiData(res) as Map).cast<String, dynamic>();
+        if (apiData(res) is List) return {'entities': (apiData(res) as List).cast<Map<String, dynamic>>()};
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDataPipelineReconciliation failed: $e');
@@ -6692,8 +6702,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/data-pipelines/alerts',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDataPipelineAlerts failed: $e');
@@ -6706,7 +6716,7 @@ class AdminRepository {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/data-pipelines/$pipelineId/trigger',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: triggerDataPipeline failed: $e');
       return false;
@@ -6722,7 +6732,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/data-pipelines/$pipelineId/toggle',
         body: {'isActive': isActiveOrStatus},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: toggleDataPipelineStatus failed: $e');
       return false;
@@ -6738,8 +6748,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/demand-supply/intelligence',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchMarketplaceIntelligence failed: $e');
@@ -6757,8 +6767,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/fraud-cases',
       );
-      if (res != null && res['data'] != null) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) != null) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchFraudCases failed: $e');
@@ -6781,7 +6791,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/fraud-cases',
         body: caseData ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createFraudCase failed: $e');
       return false;
@@ -6800,7 +6810,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/fraud-cases/$caseId',
         body: updates ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateFraudCase failed: $e');
       return false;
@@ -6816,8 +6826,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/incidents',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchIncidentsList failed: $e');
@@ -6837,7 +6847,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/incidents',
         body: incData ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createIncidentRecord failed: $e');
       return false;
@@ -6849,8 +6859,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/incidents/$incidentId',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchIncidentDetail failed: $e');
@@ -6867,7 +6877,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/incidents/$incidentId/notes',
         body: {'note': note},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: addIncidentTimelineNote failed: $e');
       return false;
@@ -6884,7 +6894,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/incidents/$incidentId/communications',
         body: commData ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: publishIncidentCommunication failed: $e');
       return false;
@@ -6902,7 +6912,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/incidents/$incidentId/postmortem',
         body: postmortemData ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: submitIncidentPostmortem failed: $e');
       return false;
@@ -6918,8 +6928,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/invoices',
       );
-      if (res != null && res['data'] != null) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) != null) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchInvoices failed: $e');
@@ -6945,7 +6955,7 @@ class AdminRepository {
               'adjustedTotalPaise': ?adjustedTotalPaise,
             },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createInvoiceCorrection failed: $e');
       return false;
@@ -6957,7 +6967,7 @@ class AdminRepository {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/invoices/$invoiceId/pdf',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: generateInvoicePdf failed: $e');
       return false;
@@ -6970,8 +6980,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/localization/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchLocalizationDashboard failed: $e');
@@ -6984,8 +6994,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/localization/locales',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchLocales failed: $e');
@@ -7002,8 +7012,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/localization/keys',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchTranslationKeys failed: $e');
@@ -7018,8 +7028,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/localization/missing',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchMissingTranslations failed: $e');
@@ -7032,8 +7042,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/localization/accessibility',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchAccessibilityConfig failed: $e');
@@ -7054,7 +7064,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/localization/locales',
         body: localeData ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: addOrUpdateLocale failed: $e');
       return false;
@@ -7074,7 +7084,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/localization/keys',
         body: keyData ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: addOrUpdateTranslationKey failed: $e');
       return false;
@@ -7093,7 +7103,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/localization/accessibility',
         body: config ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateAccessibilityConfig failed: $e');
       return false;
@@ -7106,8 +7116,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/notifications/reliability',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7122,7 +7132,7 @@ class AdminRepository {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/notifications/$notificationId/retry',
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: retryNotificationDelivery failed: $e');
       return false;
@@ -7137,8 +7147,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/platform-rules',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchPlatformRules failed: $e');
@@ -7159,7 +7169,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/platform-rules',
         body: ruleData ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createPlatformRule failed: $e');
       return false;
@@ -7175,8 +7185,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/platform-rules/test',
         body: sampleContext ?? {},
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: testPlatformRule failed: $e');
@@ -7194,7 +7204,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/platform-rules/$ruleId/approval',
         body: {'action': action ?? approvalStatus},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: processPlatformRuleApproval failed: $e');
       return false;
@@ -7210,8 +7220,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/platform-status',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchPlatformStatus failed: $e');
@@ -7234,7 +7244,7 @@ class AdminRepository {
           'reason': availabilityReason ?? reason,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: overridePlatformStatus failed: $e');
       return false;
@@ -7251,8 +7261,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/privacy-requests',
       );
-      if (res != null && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchPrivacyRequests failed: $e');
@@ -7271,7 +7281,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/privacy-requests',
         body: reqData ?? {},
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: createPrivacyRequest failed: $e');
       return false;
@@ -7291,7 +7301,7 @@ class AdminRepository {
           'adminNotes': ?adminNotes,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updatePrivacyRequestStatus failed: $e');
       return false;
@@ -7311,7 +7321,7 @@ class AdminRepository {
           'legalHoldReason': ?legalHoldReason,
         },
       );
-      return res != null && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: togglePrivacyLegalHold failed: $e');
       return false;
@@ -7326,8 +7336,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/customer-recovery/$customerId',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchCustomerRecoveryContext failed: $e');
@@ -7341,8 +7351,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/environment-secrets/health',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchEnvironmentSecretsHealth failed: $e');
@@ -7355,8 +7365,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/database-migration/health',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDatabaseMigrationHealth failed: $e');
@@ -7369,8 +7379,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/backup-restore/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchBackupRestoreDashboard failed: $e');
@@ -7398,8 +7408,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/load-testing/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchLoadTestingDashboard failed: $e');
@@ -7425,8 +7435,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/security-compliance/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7454,8 +7464,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/domain-ssl-gateway/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDomainSslGatewayDashboard failed: $e');
@@ -7468,8 +7478,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/release-validation/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchReleaseValidationDashboard failed: $e');
@@ -7482,8 +7492,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/incident-alert/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchIncidentAlertDashboard failed: $e');
@@ -7496,8 +7506,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/launch-control/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7513,8 +7523,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/legal-regulatory-launch/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7529,8 +7539,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/mobile-appstore-release/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7545,8 +7555,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/provider-activation/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7561,8 +7571,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/onboarding-optimization/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7577,8 +7587,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/unit-economics/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchUnitEconomicsDashboard failed: $e');
@@ -7591,8 +7601,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/launch-city-command/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchLaunchCityCommandDashboard failed: $e');
@@ -7606,8 +7616,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/customer-churn/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7623,8 +7633,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/worker-retention/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7639,8 +7649,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/self-service-automation/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7656,8 +7666,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/marketing-attribution/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7673,8 +7683,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/customer-acquisition/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7692,8 +7702,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/customer-acquisition/campaigns',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: createAcquisitionCampaign failed: $e');
@@ -7707,8 +7717,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/customer-lifecycle/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchCustomerLifecycleDashboard failed: $e');
@@ -7724,8 +7734,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/customer-lifecycle/actions',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: triggerLifecycleAction failed: $e');
@@ -7739,8 +7749,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/worker-supply-acquisition/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7758,8 +7768,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/worker-supply-acquisition/expansion-plans',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: createSupplyExpansionPlan failed: $e');
@@ -7774,8 +7784,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/pricing-promotion-optimization/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7793,8 +7803,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/pricing-promotion-optimization/experiments',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: createPriceExperiment failed: $e');
@@ -7808,8 +7818,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/customer-wallet/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7827,8 +7837,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/customer-wallet/transactions',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: recordWalletTransaction failed: $e');
@@ -7842,8 +7852,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/worker-earnings-incentive/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7861,8 +7871,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/worker-earnings-incentive/programs',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: upsertIncentiveProgram failed: $e');
@@ -7876,8 +7886,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/service-quality-assurance/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7895,8 +7905,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/service-quality-assurance/audits',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: createQualityAudit failed: $e');
@@ -7911,8 +7921,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/membership-benefits-optimization/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7930,8 +7940,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/membership-benefits-optimization/eligibility',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: updateBenefitEligibility failed: $e');
@@ -7946,8 +7956,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/marketplace-capacity-simulation/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint(
@@ -7965,8 +7975,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/marketplace-capacity-simulation/scenarios',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: runCapacitySimulation failed: $e');
@@ -7980,8 +7990,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/executive-kpis/dashboard',
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: getExecutiveKpiDashboard failed: $e');
@@ -7994,8 +8004,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/executive-kpis/targets',
       );
-      if (res != null && res['data'] is List) {
-        return res['data'] as List<dynamic>;
+      if (apiData(res) is List) {
+        return apiData(res) as List<dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: getKpiTargets failed: $e');
@@ -8028,8 +8038,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/executive-kpis/targets',
         body: payload,
       );
-      if (res != null && res['data'] is Map) {
-        return (res['data'] as Map).cast<String, dynamic>();
+      if (apiData(res) is Map) {
+        return (apiData(res) as Map).cast<String, dynamic>();
       }
     } catch (e) {
       debugPrint('AdminRepository: upsertKpiTarget failed: $e');
@@ -8585,8 +8595,8 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchAdminFeatureFlags() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/feature-flags');
-      if (res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminFeatureFlags failed: $e');
@@ -8611,7 +8621,7 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/feature-flags/$key',
         body: body,
       );
-      return res is Map<String, dynamic> && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateFeatureFlag failed: $e');
       return false;
@@ -8638,8 +8648,8 @@ class AdminRepository {
           'targetId': ?targetId,
         },
       );
-      if (res is Map<String, dynamic> && res['success'] == true && res['data'] is Map) {
-        final sessionData = Map<String, dynamic>.from(res['data'] as Map);
+      if (apiOk(res) && apiData(res) is Map) {
+        final sessionData = Map<String, dynamic>.from(apiData(res) as Map);
         viewAsNotifier.value = sessionData;
         return sessionData;
       }
@@ -8672,8 +8682,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/view-as/preview-data?targetRole=$targetRole',
       );
-      if (res is Map<String, dynamic> && res['success'] == true && res['data'] is Map) {
-        return Map<String, dynamic>.from(res['data'] as Map);
+      if (apiOk(res) && apiData(res) is Map) {
+        return Map<String, dynamic>.from(apiData(res) as Map);
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchViewAsPreviewData failed: $e');
@@ -8705,8 +8715,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.adminOperationsCommandCenter}$queryStr',
       );
-      if (res is Map<String, dynamic> && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (res is Map<String, dynamic> && apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchOperationsCommandCenter failed: $e');
@@ -8718,8 +8728,8 @@ class AdminRepository {
   Future<Map<String, dynamic>?> fetchDispatchBoard() async {
     try {
       final res = await ApiClient().get(ApiConfig.adminDispatchBoard);
-      if (res is Map<String, dynamic> && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (res is Map<String, dynamic> && apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDispatchBoard failed: $e');
@@ -8741,7 +8751,7 @@ class AdminRepository {
           'reason': ?reason,
         },
       );
-      return res is Map<String, dynamic> && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: dispatchAssignWorker failed: $e');
       return false;
@@ -8762,8 +8772,8 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.adminDisputesQueue}$queryStr',
       );
-      if (res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDisputesQueue failed: $e');
@@ -8790,7 +8800,7 @@ class AdminRepository {
           'assignedStaffId': ?assignedStaffId,
         },
       );
-      return res is Map<String, dynamic> && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: disputeAction failed: $e');
       return false;
@@ -8801,8 +8811,8 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchFinancialAdjustments() async {
     try {
       final res = await ApiClient().get(ApiConfig.adminFinancialAdjustments);
-      if (res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchFinancialAdjustments failed: $e');
@@ -8830,8 +8840,8 @@ class AdminRepository {
           'reason': reason,
         },
       );
-      if (res is Map<String, dynamic> && res['success'] == true && res['data'] is Map) {
-        return Map<String, dynamic>.from(res['data'] as Map);
+      if (apiOk(res) && apiData(res) is Map) {
+        return Map<String, dynamic>.from(apiData(res) as Map);
       }
     } catch (e) {
       debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
@@ -8843,8 +8853,8 @@ class AdminRepository {
   Future<Map<String, dynamic>?> fetchSystemHealthMonitor() async {
     try {
       final res = await ApiClient().get(ApiConfig.adminSystemHealthMonitor);
-      if (res is Map<String, dynamic> && res['data'] is Map<String, dynamic>) {
-        return res['data'] as Map<String, dynamic>;
+      if (res is Map<String, dynamic> && apiData(res) is Map<String, dynamic>) {
+        return apiData(res) as Map<String, dynamic>;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchSystemHealthMonitor failed: $e');
@@ -8858,8 +8868,8 @@ class AdminRepository {
       final res = await ApiClient().get(ApiConfig.adminCoupons);
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -8873,7 +8883,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(ApiConfig.adminCoupons, body: body);
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -8887,7 +8897,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().patch(ApiConfig.adminCouponById(id), body: body);
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -8902,8 +8912,8 @@ class AdminRepository {
       final res = await ApiClient().get(ApiConfig.adminCouponRedemptions(id));
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -8918,7 +8928,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().get(ApiConfig.adminCashCollectionSummary);
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -8936,8 +8946,8 @@ class AdminRepository {
       final res = await ApiClient().get(url);
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
+      } else if (res is Map && apiData(res) is List) {
+        return (apiData(res) as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
@@ -8951,7 +8961,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().get(ApiConfig.adminCashCollectionWorkerDetail(workerId));
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -8964,7 +8974,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(ApiConfig.adminCashCollectionSettle, body: body);
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -8981,7 +8991,7 @@ class AdminRepository {
         body: {'reason': reason},
       );
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -8996,7 +9006,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().get(ApiConfig.adminControls);
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -9009,7 +9019,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().patch(ApiConfig.adminControls, body: body);
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -9024,7 +9034,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().get(ApiConfig.adminAlerts);
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -9037,7 +9047,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().get(ApiConfig.adminBookingEconomics(bookingId));
       if (res is Map<String, dynamic>) {
-        if (res['data'] is Map<String, dynamic>) return res['data'] as Map<String, dynamic>;
+        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
         return res;
       }
     } catch (e) {
@@ -9049,7 +9059,7 @@ class AdminRepository {
   Future<bool> overrideBooking(String bookingId, Map<String, dynamic> body) async {
     try {
       final res = await ApiClient().post(ApiConfig.adminBookingOverride(bookingId), body: body);
-      return res is Map<String, dynamic> && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: overrideBooking failed: $e');
       return false;
@@ -9068,7 +9078,7 @@ class AdminRepository {
       if (type != null) url += '&type=$type';
       if (customerId != null) url += '&customerId=$customerId';
       final res = await ApiClient().get(url);
-      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+      return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
     } catch (e) {
       debugPrint('AdminRepository: fetchWalletLedger failed: $e');
       rethrow;
@@ -9090,7 +9100,7 @@ class AdminRepository {
         'reason': reason,
         if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
       });
-      if (res is Map<String, dynamic> && res['success'] == true) return res['data'] as Map<String, dynamic>?;
+      if (apiOk(res)) return apiData(res) as Map<String, dynamic>?;
       throw Exception(res is Map ? (res['error'] ?? 'Wallet adjust failed') : 'Wallet adjust failed');
     } catch (e) {
       debugPrint('AdminRepository: adminWalletAdjust failed: $e');
@@ -9102,8 +9112,8 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchDispatchAutoAssignRules() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/auto-assign-rules');
-      if (res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
     } catch (e) {
@@ -9126,7 +9136,7 @@ class AdminRepository {
         'maxConcurrentJobs': maxConcurrentJobs, 'skillMatchRequired': skillMatchRequired,
         'priorityCustomersFirst': priorityCustomersFirst,
       });
-      if (res is Map<String, dynamic> && res['success'] == true) return res['data'] as Map<String, dynamic>?;
+      if (apiOk(res)) return apiData(res) as Map<String, dynamic>?;
       throw Exception(res is Map ? (res['error'] ?? 'Create rule failed') : 'Create rule failed');
     } catch (e) {
       debugPrint('AdminRepository: createDispatchAutoAssignRule failed: $e');
@@ -9137,7 +9147,7 @@ class AdminRepository {
   Future<Map<String, dynamic>?> fetchDispatchManualOverrideLog({int page = 1, int limit = 20}) async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/manual-override-log?page=$page&limit=$limit');
-      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+      return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
     } catch (e) {
       debugPrint('AdminRepository: fetchDispatchManualOverrideLog failed: $e');
       rethrow;
@@ -9147,8 +9157,8 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchNoShowCandidates() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/no-show-candidates');
-      if (res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
     } catch (e) {
@@ -9160,7 +9170,7 @@ class AdminRepository {
   Future<Map<String, dynamic>?> fetchDemandHeatmap({int days = 7}) async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/demand-heatmap?days=$days');
-      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+      return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
     } catch (e) {
       debugPrint('AdminRepository: fetchDemandHeatmap failed: $e');
       rethrow;
@@ -9171,8 +9181,8 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchWorkerTierRules() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/worker-tier-rules');
-      if (res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
     } catch (e) {
@@ -9184,7 +9194,7 @@ class AdminRepository {
   Future<bool> updateWorkerTierRule(String id, Map<String, dynamic> data) async {
     try {
       final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/worker-tier-rules/$id', body: data);
-      return res is Map<String, dynamic> && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateWorkerTierRule failed: $e');
       rethrow;
@@ -9195,8 +9205,8 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchSlaPoliciesB14() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/sla-policies');
-      if (res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
     } catch (e) {
@@ -9209,8 +9219,8 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchChangelog() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/changelog');
-      if (res is Map<String, dynamic> && res['data'] is List) {
-        return (res['data'] as List).cast<Map<String, dynamic>>();
+      if (res is Map<String, dynamic> && apiData(res) is List) {
+        return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
     } catch (e) {
@@ -9223,7 +9233,7 @@ class AdminRepository {
   Future<Map<String, dynamic>?> fetchOnboardingChecklist() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/onboarding-checklist');
-      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+      return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
     } catch (e) {
       debugPrint('AdminRepository: fetchOnboardingChecklist failed: $e');
       rethrow;
@@ -9233,7 +9243,7 @@ class AdminRepository {
   Future<bool> completeOnboardingStep(String step) async {
     try {
       final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/onboarding-checklist/$step/complete', body: {});
-      return res is Map<String, dynamic> && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: completeOnboardingStep failed: $e');
       rethrow;
@@ -9244,7 +9254,7 @@ class AdminRepository {
   Future<Map<String, dynamic>?> fetchNotificationPreferences() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/notification-preferences');
-      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+      return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
     } catch (e) {
       debugPrint('AdminRepository: fetchNotificationPreferences failed: $e');
       rethrow;
@@ -9254,7 +9264,7 @@ class AdminRepository {
   Future<bool> updateNotificationPreferences(Map<String, dynamic> data) async {
     try {
       final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/notification-preferences', body: data);
-      return res is Map<String, dynamic> && res['success'] == true;
+      return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: updateNotificationPreferences failed: $e');
       rethrow;
@@ -9265,7 +9275,7 @@ class AdminRepository {
   Future<Map<String, dynamic>?> fetchNotificationBell() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/notifications/bell');
-      return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+      return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
     } catch (e) {
       debugPrint('AdminRepository: fetchNotificationBell failed: $e');
       rethrow;
@@ -9274,195 +9284,195 @@ class AdminRepository {
 
   Future<bool> markBellAlertRead(String alertId) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/notifications/bell/$alertId/read', body: {});
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<bool> markAllBellAlertsRead(List<String> alertIds) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/notifications/bell/read-all', body: {'alertIds': alertIds});
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   // ── B15: Service Quality Ops ────────────────────────────────────────────────
   Future<List<Map<String, dynamic>>> fetchQualityConfigs() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/quality-ops/configs');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> upsertQualityConfig(String serviceId, Map<String, dynamic> body) async {
     final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/quality-ops/configs/$serviceId', body: body);
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchProofReviewQueue({String? status}) async {
     var url = '${ApiConfig.baseUrl}/api/v1/admin/quality-ops/proof-queue';
     if (status != null) url += '?status=$status';
     final res = await ApiClient().get(url);
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> reviewProof(String bookingId, String decision, {String? reason}) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/quality-ops/proof-queue/$bookingId/review', body: {'decision': decision, if (reason != null) 'reason': reason});
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   // ── B15: Cancellation Policy Engine ─────────────────────────────────────────
   Future<List<Map<String, dynamic>>> fetchCancellationPolicies() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/cancellation-policies');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> createCancellationPolicy(Map<String, dynamic> body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/cancellation-policies', body: body);
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<Map<String, dynamic>?> simulateCancellationPolicy(Map<String, dynamic> body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/cancellation-policies/simulate', body: body);
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   // ── B15: Service Area Ops ───────────────────────────────────────────────────
   Future<List<Map<String, dynamic>>> fetchServiceAreaOps() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/service-areas-ops');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> updateServiceAreaOps(String id, Map<String, dynamic> body) async {
     final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/service-areas-ops/$id', body: body);
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   // ── B15: Pricing Tools ──────────────────────────────────────────────────────
   Future<Map<String, dynamic>?> bulkPricePreview(Map<String, dynamic> body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/pricing-tools/bulk-preview', body: body);
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<bool> bulkPriceExecute(String rollbackToken, String reason) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/pricing-tools/bulk-execute', body: {'rollbackToken': rollbackToken, 'reason': reason});
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   // ── B15: Inventory Ops, Vendors, Marketing, B2B, Live Ops Wall, Audit ──────
   Future<List<Map<String, dynamic>>> fetchInventoryOpsParts() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/inventory-ops/parts');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchWorkerKitIssues() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/inventory-ops/kit-issues');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> issueWorkerKit(Map<String, dynamic> body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/inventory-ops/kit-issue', body: body);
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchVendors() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/vendors');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> createVendor(Map<String, dynamic> body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/vendors', body: body);
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchVendorBills() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/vendors/bills');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> payVendorBill(String id, String reason) async {
     final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/vendors/bills/$id/pay', body: {'reason': reason});
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchMarketingExpenses() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/marketing-expenses');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> createMarketingExpense(Map<String, dynamic> body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/marketing-expenses', body: body);
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchB2bAccountsV2() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/b2b-accounts');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> createB2bAccountV2(Map<String, dynamic> body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/b2b-accounts', body: body);
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<Map<String, dynamic>?> fetchLiveOpsWall() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/live-ops-wall');
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> fetchAuditActionHeatmap() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/audit-safety/heatmap');
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<List<Map<String, dynamic>>> fetchSuspiciousAlerts() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/audit-safety/suspicious-alerts');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> scanSuspiciousAlerts() async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/audit-safety/suspicious-alerts/scan', body: {});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<bool> createSlaPolicyB14(Map<String, dynamic> body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/sla-policies', body: body);
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<Map<String, dynamic>?> fetchCsatList({int page = 1, int limit = 20}) async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/csat?page=$page&limit=$limit');
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> globalSearch(String query) async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/global-search?q=${Uri.encodeQueryComponent(query)}');
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   // ── B16: App Control Plane (Customer App, Customer Web, Worker App, Platform)
   Future<List<Map<String, dynamic>>> fetchAppControlSections(String appTarget, String sectionKey) async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$appTarget/$sectionKey');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> createAppControlDraft(String appTarget, String sectionKey, Map<String, dynamic> configJson, String reason) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$appTarget/$sectionKey/draft', body: {'configJson': configJson, 'reason': reason});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<bool> publishAppControlVersion(String id, String reason) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$id/publish', body: {'reason': reason});
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<bool> rollbackAppControlVersion(String id, String reason) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$id/rollback', body: {'reason': reason});
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchFeatureFlagRules() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/flags');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> upsertFeatureFlagRule(String flagKey, Map<String, dynamic> body) async {
     final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/flags/$flagKey', body: body);
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchLocalizationKeys({String? lang, String? search}) async {
@@ -9472,151 +9482,151 @@ class AdminRepository {
     if (search != null && search.isNotEmpty) qp.add('search=${Uri.encodeQueryComponent(search)}');
     if (qp.isNotEmpty) url += '?${qp.join('&')}';
     final res = await ApiClient().get(url);
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> upsertLocalizationKey(String key, String language, String value) async {
     final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/localization', body: {'key': key, 'language': language, 'value': value});
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchInAppMessages() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/messages');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchCmsPages() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/pages');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchDamageClaims() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/damage-claims');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchWorkerDevices() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/devices');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> fetchEventFunnel() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/events/funnel');
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<List<Map<String, dynamic>>> fetchLeakageFlags() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/leakage');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchCityLaunches() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/cities');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchIncidentBanners() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/incident-banners');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> viewAsAppUser(String targetType, String id) async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/view-as/$targetType/$id');
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   // B16 extra convenience wrappers -----------------------------------------
   Future<Map<String, dynamic>?> createAppControlDraftJson(String appTarget, String sectionKey, String configJsonStr, String reason) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$appTarget/$sectionKey/draft', body: {'configJson': configJsonStr, 'reason': reason});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> fetchAppControlMissingTranslations() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/localization/missing');
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> updateCmsTestimonial(String id, bool verified, bool isVisible) async {
     final res = await ApiClient().patch('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/testimonials/$id', body: {'verified': verified, 'isVisible': isVisible});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> forceLogoutWorkerDevice(String id, String reason) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/devices/$id/force-logout', body: {'reason': reason});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> resolveLeakageFlag(String id, String resolutionAction, String reason) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/leakage/$id/resolve', body: {'resolutionAction': resolutionAction, 'reason': reason});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<bool> upsertFeatureFlagRuleParams(String flagKey, String appTarget, bool isEnabled, int rolloutPct, String reason) async {
     final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/flags/$flagKey', body: {'appTarget': appTarget, 'isEnabled': isEnabled, 'rolloutPct': rolloutPct, 'reason': reason});
-    return res is Map<String, dynamic> && res['success'] == true;
+    return apiOk(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchCmsTestimonials() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/testimonials');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> createCmsTestimonial(String customerName, String bookingId, String quote) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/testimonials', body: {'customerName': customerName, 'bookingId': bookingId, 'quote': quote});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> upsertCmsPage(String slug, String title, String contentMarkdown) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/pages', body: {'slug': slug, 'title': title, 'contentMarkdown': contentMarkdown});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> approveDamageClaim(String id, int workerLiabilityPaise, String reason) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/damage-claims/$id/approve', body: {'workerLiabilityPaise': workerLiabilityPaise, 'reason': reason});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<List<Map<String, dynamic>>> fetchWorkerConductStrikes(String workerId) async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/conduct/$workerId');
-    return (res is Map<String, dynamic> && res['data'] is List) ? (res['data'] as List).cast<Map<String, dynamic>>() : [];
+    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> addWorkerConductStrike(String workerId, String violationCode, String reason) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/conduct/strike', body: {'workerId': workerId, 'violationCode': violationCode, 'reason': reason});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> createInAppMessage(String title, String body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/messages', body: {'title': title, 'body': body});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> scanLeakageText(String text, {String? bookingId}) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/leakage/scan', body: {'text': text, if (bookingId != null) 'bookingId': bookingId});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> updateCityLaunch(String cityName, bool isLive, String goLiveReason) async {
     final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/cities/$cityName', body: {'isLive': isLive, 'goLiveReason': goLiveReason});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   Future<Map<String, dynamic>?> createIncidentBanner(String title, String message, String severity) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/app-control/incident-banners', body: {'title': title, 'message': message, 'severity': severity});
-    return res is Map<String, dynamic> ? (res['data'] as Map<String, dynamic>?) : null;
+    return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
   // ── B17 EXTENDED APP CONTROL ──────────────────────────────────────────────
   List<Map<String, dynamic>> _unwrapList(dynamic res) {
-    if (res is Map && res['data'] is List) {
-      return (res['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    if (res is Map && apiData(res) is List) {
+      return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
     }
     return [];
   }
 
   Map<String, dynamic> _unwrapMap(dynamic res) {
-    if (res is Map && res['data'] is Map) {
-      return Map<String, dynamic>.from(res['data'] as Map);
+    if (res is Map && apiData(res) is Map) {
+      return Map<String, dynamic>.from(apiData(res) as Map);
     }
     return {};
   }

@@ -62,9 +62,7 @@ class _MockMoneyHubRepo extends AdminMoneyHubRepository {
       ];
 
   @override
-  Future<Map<String, dynamic>> retryRefund(String paymentId,
-      {required int amountPaise,
-      String reason = 'Admin retry of failed refund'}) async {
+  Future<Map<String, dynamic>> retryRefund(String refundId) async {
     retryCallCount++;
     return {'success': true, 'refundId': 'rfd-new-01'};
   }

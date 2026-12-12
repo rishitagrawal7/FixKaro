@@ -378,14 +378,18 @@ class WorkerDashboardView extends StatelessWidget {
                 child: Switch(
                   value: profile.isOnline,
                   activeThumbColor: FixKaroDesignSystem.successGreen,
-                  onChanged: (val) {
-                    repository.toggleAvailability(val);
-                    ScaffoldMessenger.of(context).showSnackBar(
+                  onChanged: (val) async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    final changed = await repository.toggleAvailability(val);
+                    messenger.showSnackBar(
                       SnackBar(
-                        content: Text(val
-                            ? tr('worker.dashboard.you_are_now_online')
-                            : tr('worker.dashboard.you_are_now_offline')),
-                        duration: const Duration(seconds: 2),
+                        content: Text(!changed
+                            ? repository.lastActionError ?? tr('worker.dashboard.kyc_pending_cannot_go_online')
+                            : val
+                                ? tr('worker.dashboard.you_are_now_online')
+                                : tr('worker.dashboard.you_are_now_offline')),
+                        backgroundColor: changed ? null : FixKaroDesignSystem.errorRose,
+                        duration: Duration(seconds: changed ? 2 : 5),
                       ),
                     );
                   },

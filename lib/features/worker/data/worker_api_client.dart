@@ -360,6 +360,11 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> fetchPayoutEligibility() async {
+    final response = await _get(ApiConfig.workerPayoutEligibility);
+    return response as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> fetchPaymentAccount() async {
     final response = await _get(ApiConfig.workerPaymentAccount);
     return response as Map<String, dynamic>;

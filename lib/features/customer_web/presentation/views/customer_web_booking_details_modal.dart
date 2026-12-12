@@ -68,6 +68,7 @@ class CustomerWebBookingDetailsModal extends StatefulWidget {
 class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetailsModal> {
   late BookingModel _booking;
   bool _isCancelling = false;
+  bool _isReportingNoShow = false;
   Timer? _countdownTimer;
   Duration? _timeUntilVisit;
 
@@ -86,6 +87,36 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
         .where((b) => b.id == widget.booking.id)
         .firstOrNull;
     if (mounted && fresh != null) setState(() => _booking = fresh);
+  }
+
+  Future<void> _reportWorkerNoShow() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('booking_tracking.report_professional_no_show')),
+        content: Text(tr('booking_tracking.report_that_the_assigned_professional')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('booking_tracking.cancel'))),
+          FilledButton(
+            key: const Key('confirm_worker_no_show'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('booking_tracking.report')),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() => _isReportingNoShow = true);
+    final res = await BookingRepository.instance.reportWorkerNoShowOnBackend(_booking.id);
+    messenger.showSnackBar(SnackBar(
+      content: Text(res != null
+          ? tr('booking_tracking.no_show_recorded')
+          : BookingRepository.instance.lastNoShowError ?? tr('booking_tracking.no_show_failed')),
+    ));
+    if (!mounted) return;
+    await _refresh();
+    if (mounted) setState(() => _isReportingNoShow = false);
   }
 
   @override
@@ -681,6 +712,9 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
     final workStarted = statusEnum == BookingStatus.serviceStarted;
     final canCancel = statusEnum.canBeCancelled;
     final canReschedule = statusEnum.canBeRescheduled;
+    // The slot has begun and the assigned professional is still not here
+    final canReportNoShow = DateTime.now().isAfter(_booking.date) &&
+        const [BookingStatus.professionalAssigned, BookingStatus.professionalAccepted, BookingStatus.onTheWay].contains(statusEnum);
 
     final base = _booking.basePrice;
     final discount = _booking.discountAmount;
@@ -1143,6 +1177,26 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                   ],
                 ),
               ),
+
+              if (canReportNoShow) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('report_worker_no_show'),
+                    onPressed: _isReportingNoShow ? null : _reportWorkerNoShow,
+                    icon: const Icon(Icons.person_off_outlined, size: 16, color: FixKaroDesignSystem.errorRose),
+                    label: Text(
+                      tr('booking_tracking.report_professional_no_show'),
+                      style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontWeight: FontWeight.w600),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: FixKaroDesignSystem.errorRose),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                ),
+              ],
 
               // ── Feature 17: Dispute Button ────────────────────────────
               if (isTerminal) ...[

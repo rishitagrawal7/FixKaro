@@ -48,4 +48,19 @@ void main() {
     expect(find.textContaining(booking.id), findsNothing);
     handle.dispose();
   });
+
+  // The web app had no way to say the professional never came
+  for (final (status, hoursFromNow, offered) in [('ASSIGNED', -1, true), ('WORKER_EN_ROUTE', -1, true), ('ASSIGNED', 2, false), ('CONFIRMED', -1, false), ('COMPLETED', -1, false)]) {
+    testWidgets('no-show report for $status, slot ${hoursFromNow}h from now: $offered', (tester) async {
+      tester.view.physicalSize = const Size(1366, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final booking = withStatus(status).copyWith(date: DateTime.now().add(Duration(hours: hoursFromNow)));
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: SizedBox(width: 640, height: 2900, child: CustomerWebBookingDetailsModal(booking: booking))),
+      ));
+      await tester.pump();
+      expect(find.byKey(const Key('report_worker_no_show')), offered ? findsOneWidget : findsNothing);
+    });
+  }
 }

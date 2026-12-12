@@ -173,4 +173,29 @@ describe('Batch 9: Arrival spoofing, poor accuracy & configurable radius', () =>
     expect(body.error.code).toBe('NOT_AT_LOCATION');
     expect(body.error.radiusMeters).toBe(50);
   });
+  // The worker web app sent no coordinates when its GPS read failed, and arrival 2 km away
+  // was accepted because the radius check was skipped without a fix.
+  it('refuses arrival without a GPS fix, and flags an override for review', async () => {
+    const bId = await createAssignedBooking('NL');
+    const arrive = (payload?: Record<string, unknown>) => app.inject({
+      method: 'POST',
+      url: `/api/v1/worker/jobs/${bId}/arrive`,
+      headers: { authorization: `Bearer ${workerToken}` },
+      ...(payload ? { payload } : {}),
+    });
+    const arrivals = () => prisma.auditLog.count({ where: { entityId: bId, action: 'WORKER_ARRIVED' } });
+
+    for (const payload of [undefined, { latitude: null, longitude: null }, { latitude: 'abc', longitude: 77.32 }]) {
+      const res = await arrive(payload);
+      expect(res.statusCode).toBe(422);
+      expect(res.json().error).toMatchObject({ code: 'LOCATION_REQUIRED', manualOverrideAvailable: true });
+    }
+    expect(await arrivals()).toBe(0);
+
+    const override = await arrive({ manualOverride: true });
+    expect(override.statusCode).toBe(200);
+    expect(override.json().data.flaggedForReview).toBe(true);
+    expect(override.json().data.flagReasons).toEqual(expect.arrayContaining(['MANUAL_OVERRIDE', 'NO_LOCATION']));
+    expect(await arrivals()).toBe(1);
+  });
 });

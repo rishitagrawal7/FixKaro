@@ -32,6 +32,27 @@ type MatchableBooking = {
 };
 
 /**
+ * What the worker app's sign-up form calls each trade, by category slug. Its "Plumber" is our
+ * "plumbing", so without this a plumber was never offered a plumbing job.
+ */
+export const TRADE_NAMES: Record<string, string[]> = {
+  electrical: ['Electrician', 'electrician'],
+  plumbing: ['Plumber', 'plumber'],
+  ac: ['AC Repair', 'ac_repair'],
+  appliance: ['Appliance Repair', 'appliance_repair'],
+  carpentry: ['Carpenter', 'carpenter'],
+  painting: ['Painter', 'painter'],
+  cleaning: ['Cleaning', 'cleaning'],
+  pest: ['Pest Control', 'pest_control'],
+  tutor: ['Home Tutor', 'home_tutor']
+};
+
+const asWords = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+
+/** Whole words only: as plain text "ac" is inside "washing machine" and inside many ids. */
+const sharesWords = (a: string, b: string) => a !== '' && b !== '' && (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `));
+
+/**
  * Whether a worker may do this job: one of their skills matches a booked service (when they list any),
  * and the address is in one of their service areas or close enough. Used for dispatch, the job list and accepting.
  */
@@ -45,9 +66,12 @@ export async function checkWorkerFitsBooking(
   const requiredServiceIds: string[] = [];
   for (const item of booking.bookingItems ?? []) {
     if (item.serviceId) requiredServiceIds.push(item.serviceId.toLowerCase());
-    if (item.service?.title) requiredTitles.push(item.service.title.toLowerCase());
-    if (item.service?.category?.name) requiredCategories.push(item.service.category.name.toLowerCase());
-    if (item.service?.category?.slug) requiredCategories.push(item.service.category.slug.toLowerCase());
+    if (item.service?.title) requiredTitles.push(asWords(item.service.title));
+    if (item.service?.category?.name) requiredCategories.push(asWords(item.service.category.name));
+    if (item.service?.category?.slug) {
+      requiredCategories.push(asWords(item.service.category.slug));
+      requiredCategories.push(...(TRADE_NAMES[item.service.category.slug.toLowerCase()] ?? []).map(asWords));
+    }
     // Skills are stored as category ids by the worker app
     const categoryId = item.service?.categoryId ?? item.service?.category?.id;
     if (categoryId) requiredServiceIds.push(categoryId.toLowerCase());
@@ -56,9 +80,9 @@ export async function checkWorkerFitsBooking(
   const skills = (worker.selectedServices ?? []).map((s) => s.toLowerCase());
   if (skills.length > 0 && (requiredCategories.length > 0 || requiredTitles.length > 0)) {
     const hasMatchingSkill = skills.some((skill) =>
-      requiredCategories.some((cat) => cat.includes(skill) || skill.includes(cat)) ||
-      requiredTitles.some((title) => title.includes(skill) || skill.includes(title)) ||
-      requiredServiceIds.some((sid) => sid === skill)
+      requiredServiceIds.includes(skill) ||
+      requiredCategories.some((cat) => sharesWords(cat, asWords(skill))) ||
+      requiredTitles.includes(asWords(skill))
     );
     if (!hasMatchingSkill) return { fits: false, distanceKm: null, reason: 'SKILL_MISMATCH' };
   }
@@ -101,7 +125,8 @@ export async function findEligibleWorkersForBooking(
   const onlineVerifiedWorkers = await prisma.workerProfile.findMany({
     where: {
       isOnline: true,
-      verificationStatus: VerificationStatus.VERIFIED
+      verificationStatus: VerificationStatus.VERIFIED,
+      accountStatus: 'ACTIVE'
     }
   });
 
@@ -358,6 +383,8 @@ export async function reassignBookingToNextCandidate(
 
   // Find all previously attempted/declined workers for this booking
   const attemptedWorkerUserIds = new Set<string>();
+  // By profile: admin assignments and released offers name the worker that way
+  const attemptedProfileIds = new Set<string>(booking.workerId ? [booking.workerId] : []);
   if ((prisma as any).auditLog) {
     const logs = await prisma.auditLog.findMany({
       where: {
@@ -367,7 +394,11 @@ export async function reassignBookingToNextCandidate(
             'WORKER_DECLINED_JOB',
             'WORKER_DISPATCH_ASSIGNED',
             'WORKER_REASSIGNED',
-            'WORKER_ACCEPTED_JOB'
+            'WORKER_ACCEPTED_JOB',
+            'ADMIN_WORKER_ASSIGNED',
+            'ADMIN_WORKER_REASSIGNED',
+            'BOOKING_WORKER_REASSIGNED',
+            'DISPATCH_OFFER_RELEASED'
           ]
         }
       }
@@ -377,6 +408,9 @@ export async function reassignBookingToNextCandidate(
       if (log.actorId) attemptedWorkerUserIds.add(log.actorId);
       const newState = log.newState as any;
       if (newState?.workerUserId) attemptedWorkerUserIds.add(newState.workerUserId);
+      for (const id of [newState?.workerProfileId, newState?.workerId, newState?.previousWorkerProfileId]) {
+        if (id) attemptedProfileIds.add(id);
+      }
     }
   }
 
@@ -384,7 +418,7 @@ export async function reassignBookingToNextCandidate(
   const eligibleWorkers = await findEligibleWorkersForBooking(prisma, bookingId);
 
   // Exclude previously attempted workers
-  const nextCandidates = eligibleWorkers.filter(w => !attemptedWorkerUserIds.has(w.userId));
+  const nextCandidates = eligibleWorkers.filter(w => !attemptedWorkerUserIds.has(w.userId) && !attemptedProfileIds.has(w.id));
 
   const runInTx = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
     '$transaction' in prisma ? prisma.$transaction(fn) : fn(prisma as Prisma.TransactionClient);
@@ -406,7 +440,8 @@ export async function reassignBookingToNextCandidate(
     // If no more candidates, release the booking back to the queue
     try {
       const released = await runInTx(async (tx) => {
-        if (booking.status !== BookingStatus.ASSIGNED || !(await lockAndCheckUnchanged(tx))) return null;
+        const releasable: BookingStatus[] = [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE];
+        if (!releasable.includes(booking.status) || !(await lockAndCheckUnchanged(tx))) return null;
         const updated = await applyBookingTransition(
           tx,
           bookingId,
@@ -445,6 +480,10 @@ export async function reassignBookingToNextCandidate(
   const assignedBooking = await runInTx(async (tx) => {
     if (!(await lockAndCheckUnchanged(tx))) return null;
 
+    // A worker already en route who did not turn up: release first, then assign the next
+    if (booking.status === BookingStatus.WORKER_EN_ROUTE) {
+      await applyBookingTransition(tx, bookingId, BookingStatus.ASSIGNING_WORKER, undefined, `RELEASED_${reassignmentReason}`);
+    }
     const updated = await applyBookingTransition(
       tx,
       bookingId,

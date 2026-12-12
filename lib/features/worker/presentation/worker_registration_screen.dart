@@ -100,6 +100,12 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
       return;
     }
 
+    final dobError = WorkerValidators.validateDateOfBirth(_dateOfBirth);
+    if (dobError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(dobError)));
+      return;
+    }
+
     setState(() => _isSubmitting = true);
 
     try {
@@ -130,7 +136,7 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
       } else {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('worker.registration.registration_failed_please_try'))),
+          SnackBar(content: Text(WorkerRepository.instance.lastActionError ?? tr('worker.registration.registration_failed_please_try'))),
         );
       }
     } catch (_) {
@@ -368,7 +374,7 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
           ),
           hint: Text(tr('worker.registration.select_gender')),
           items: _genders
-              .map((g) => DropdownMenuItem(value: g, child: Text(g)))
+              .map((g) => DropdownMenuItem(value: g, child: Text(tr('worker.registration.gender_${g.toLowerCase()}'))))
               .toList(),
           onChanged: (value) => setState(() => _gender = value),
           validator: WorkerValidators.validateGender,

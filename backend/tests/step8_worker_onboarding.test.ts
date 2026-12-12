@@ -447,6 +447,18 @@ describe('Phase 3 Worker Backend: Auth, Onboarding, Profile & Services Tests', (
     });
     const wrkToken = JSON.parse(wrkAuth.body).data.tokens.accessToken;
 
+    // Until FixKaro approves the documents there are no jobs to be online for
+    const tooSoon = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/worker/availability',
+      headers: { authorization: `Bearer ${wrkToken}` },
+      body: { isOnline: true }
+    });
+    expect(tooSoon.statusCode).toBe(403);
+    expect(JSON.parse(tooSoon.body).error.code).toBe('KYC_PENDING');
+    const workerUser = mockPrisma.users.find(u => u.phone === testWorkerPhone);
+    mockPrisma.workerProfiles.find(w => w.userId === workerUser.id).verificationStatus = VerificationStatus.VERIFIED;
+
     const availRes = await app.inject({
       method: 'PATCH',
       url: '/api/v1/worker/availability',
