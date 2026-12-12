@@ -34,8 +34,9 @@ describe('Load Race Conditions & Resilience (Real DB)', () => {
     await prisma.$connect();
 
     const tag = `${Date.now().toString().slice(-4)}${Math.floor(Math.random() * 10)}`;
-    let svc = await prisma.service.findFirst({ where: { isActive: true } });
-    if (!svc) {
+    // Its own service: one left by another test may not be bookable, which made these races flaky
+    let svc: Awaited<ReturnType<typeof prisma.service.create>> | null = null;
+    {
       const cat = await prisma.serviceCategory.create({
         data: { name: `Race Cat ${tag}`, slug: `race-cat-${tag}`, isActive: true },
       });
@@ -44,10 +45,8 @@ describe('Load Race Conditions & Resilience (Real DB)', () => {
         data: {
           categoryId: cat.id,
           title: `Race Service ${tag}`,
-          description: 'Race test service',
           basePricePaise: BigInt(59900),
-          estimatedMinutes: 60,
-          status: 'ACTIVE',
+          taxRateBasisPoints: 0,
         },
       });
       createdServiceId = svc.id;
@@ -323,7 +322,7 @@ describe('Load Race Conditions & Resilience (Real DB)', () => {
         }
       }
     }
-    expect(ids.size).toBe(1);
+    expect(ids.size, responses.map((r) => `${r.statusCode} ${r.statusCode >= 300 ? r.body.slice(0, 160) : ''}`).join(' | ')).toBe(1);
     const dbCount = await prisma.booking.count({ where: { idempotencyKey: idemKey } });
     expect(dbCount).toBe(1);
   });

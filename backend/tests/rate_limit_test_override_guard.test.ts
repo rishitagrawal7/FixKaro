@@ -80,7 +80,7 @@ describe('Test-only rate-limit env overrides guard', () => {
 
   it('refuses overrides for a test-named database on another host', async () => {
     process.env.NODE_ENV = 'test';
-    process.env.DATABASE_URL = 'postgresql://app:pw@db.example.com:5432/fixkaro_test_load';
+    process.env.DATABASE_URL = 'postgresql://app@db.example.com:5432/fixkaro_test_load';
     process.env.TEST_RATE_LIMIT_MULTIPLIER = '10000';
     process.env.TEST_DISABLE_OTP_COOLDOWN = 'true';
 
