@@ -19,7 +19,7 @@ import { calculateAuthoritativeQuote } from '../services/pricing.service.js';
 import { getBookingWorkerLocationAndEta } from '../services/location-distance.service.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { notifyEligibleWorkers, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
-import { reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
+import { findArrival, reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
 import { evaluateCoupon, redeemCoupon, reverseCouponForBooking } from './coupon.controller.js';
 import { completeReferralOnFirstBooking } from './referral.controller.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
@@ -27,7 +27,7 @@ import { getPlatformControls } from '../services/platform-control.service.js';
 import { getBusinessConfig } from '../config/businessRules.config.js';
 import { recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { customerBookingInclude, loadBookingExtras, toCustomerBooking } from '../services/customer-booking-view.service.js';
-import { isCashConfirmed, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
+import { auditPayoutHold, isCashConfirmed, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { validateMagicBytes } from '../utils/file-upload.js';
@@ -1703,6 +1703,21 @@ export async function customerReportWorkerNoShowHandler(request: FastifyRequest,
     });
   }
 
+  // A worker is not late before the slot begins, nor absent once they have checked in at the door
+  if (request.user!.role !== 'ADMIN' && booking.scheduledStartTime && new Date(booking.scheduledStartTime).getTime() > Date.now()) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'TOO_EARLY_FOR_NO_SHOW', message: 'You can report this once your booking time has started.', requestId: request.id }
+    });
+  }
+  const assigned = booking.workerId && await prisma.workerProfile?.findUnique?.({ where: { id: booking.workerId }, select: { userId: true } });
+  if (assigned && await findArrival(prisma, booking.id, assigned.userId)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'WORKER_HAS_ARRIVED', message: 'Your professional has already checked in at your address. Please contact FixKaro Support.', requestId: request.id }
+    });
+  }
+
   if ((prisma as any).auditLog) {
     await prisma.auditLog.create({
       data: {
@@ -2354,7 +2369,10 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
   }
 
   // Look up assigned worker for context
-  let assignedWorkerId = (booking as any).assignedWorkerId;
+  // The worker on the job. An assignment's audit record names the admin who made it as the actor.
+  let assignedWorkerId = booking.workerId
+    ? (await prisma.workerProfile?.findUnique?.({ where: { id: booking.workerId }, select: { userId: true } }))?.userId
+    : null;
   if (!assignedWorkerId && (prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
@@ -2363,7 +2381,7 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
       },
       orderBy: { createdAt: 'desc' }
     });
-    assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId || null;
+    assignedWorkerId = (assignmentLog?.newState as any)?.workerUserId || assignmentLog?.actorId || null;
   }
 
   const ticketId = `disp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
@@ -2410,6 +2428,7 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
       },
       include: { messages: true }
     });
+    await auditPayoutHold(prisma, ticketRecord, null, request.user!.userId);
   }
 
   if ((prisma as any).auditLog) {
@@ -2661,6 +2680,7 @@ export async function resolveCustomerDisputeHandler(request: FastifyRequest, rep
         updatedAt: new Date()
       }
     });
+    await auditPayoutHold(prisma, updatedTicket, ticket, request.user!.userId);
   }
 
   if ((prisma as any).auditLog) {

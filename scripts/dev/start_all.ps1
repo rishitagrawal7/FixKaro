@@ -279,7 +279,7 @@ $Command 2>&1 | Tee-Object -FilePath '$LogFile'
           if (Test-Path $outAbs) { Remove-Item $outAbs -Recurse -Force -ErrorAction SilentlyContinue }
           Push-Location $RepoRoot
           try {
-            & cmd /c ("flutter build web -t {0} -o `"{1}`" --dart-define=API_BASE_URL=http://127.0.0.1:{2}" -f $app.target, $outAbs, $BackendPort)
+            & cmd /c ("flutter build web -t {0} -o `"{1}`" --dart-define=API_BASE_URL=http://127.0.0.1:{2} --no-web-resources-cdn" -f $app.target, $outAbs, $BackendPort)
             $exitCode = $LASTEXITCODE
           } finally { Pop-Location }
 

@@ -62,16 +62,11 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     }
   }
 
-  /// Retry a FAILED refund by calling the existing manual refund API.
-  /// [paymentId] is the payment to refund; [amountPaise] is the amount.
-  Future<Map<String, dynamic>> retryRefund(
-      String paymentId, {required int amountPaise, String reason = 'Admin retry of failed refund'}) async {
+  /// Sends a FAILED refund again, as the same refund so it cannot be paid twice.
+  Future<Map<String, dynamic>> retryRefund(String refundId) async {
     try {
-      final url = '${ApiConfig.baseUrl}/api/v1/admin/payments/$paymentId/refund';
-      final res = await apiClient.post(url, body: {
-        'amountPaise': amountPaise,
-        'reason': reason,
-      });
+      final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds/$refundId/retry';
+      final res = await apiClient.post(url);
       return unwrapItem(res);
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: retryRefund failed: $e');
@@ -110,6 +105,22 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
       debugPrint('AdminMoneyHubRepository: createPayoutBatch failed: $e');
       rethrow;
     }
+  }
+
+  Future<void> rejectPayoutBatch(String id, String reason) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$id/reject', body: {'reason': reason});
+  }
+
+  /// The bank refused this one transfer: its money goes back to the worker's balance.
+  Future<void> failPayoutItem(String batchId, String itemId, String reason) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$batchId/items/$itemId/fail', body: {'reason': reason});
+  }
+
+  /// The bank transfer file for an approved batch.
+  Future<String> fetchPayoutBankCsv(String id) async {
+    final res = await apiClient.get('${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches/$id/bank-csv');
+    if (res is! String) throw Exception('The server did not send a bank file');
+    return res;
   }
 
   Future<Map<String, dynamic>> approvePayoutBatch(String id, String reason) async {

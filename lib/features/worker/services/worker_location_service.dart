@@ -389,7 +389,26 @@ class WorkerLocationService {
     return false;
   }
 
+  Position? _lastFix;
+  DateTime? _lastFixAt;
+
+  /// The last valid fix from live tracking, if under [maxAge] old. Arrival falls back to it
+  /// when a fresh GPS read is slow (cold GPS indoors), so the radius check still has a location.
+  Position? recentFix({Duration maxAge = const Duration(minutes: 2), DateTime? now}) {
+    final at = _lastFixAt;
+    if (_lastFix == null || at == null) return null;
+    return (now ?? DateTime.now()).difference(at) <= maxAge ? _lastFix : null;
+  }
+
+  @visibleForTesting
+  void recordFixForTesting(Position pos, DateTime at) {
+    _lastFix = pos;
+    _lastFixAt = at;
+  }
+
   Future<void> _processAndSendPosition(Position pos, String jobId) async {
+    _lastFix = pos;
+    _lastFixAt = DateTime.now();
     if (!_isTracking || !_repository.isLoggedInNotifier.value) return;
 
     if (!_shouldSendSample(pos)) return;

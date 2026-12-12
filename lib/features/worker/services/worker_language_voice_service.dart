@@ -106,6 +106,26 @@ class WorkerLanguageVoiceService {
       WorkerLanguage.english: 'Arrived at Location (Start Task)',
       WorkerLanguage.hindi: 'पते पर पहुँच गए',
     },
+    'arrival_refused_title': {
+      WorkerLanguage.english: 'Arrival not confirmed',
+      WorkerLanguage.hindi: 'पहुँचना पक्का नहीं हुआ',
+    },
+    'arrival_too_far': {
+      WorkerLanguage.english: 'You are {m} m from the job address. Move closer and try again.',
+      WorkerLanguage.hindi: 'आप काम के पते से {m} मीटर दूर हैं। पास जाकर फिर कोशिश करें।',
+    },
+    'arrival_no_gps': {
+      WorkerLanguage.english: 'Your location could not be read. Turn on GPS and try again.',
+      WorkerLanguage.hindi: 'आपकी लोकेशन नहीं मिली। GPS चालू करके फिर कोशिश करें।',
+    },
+    'arrival_override': {
+      WorkerLanguage.english: 'I am here (admin will review)',
+      WorkerLanguage.hindi: 'मैं यहीं हूँ (एडमिन जाँच करेगा)',
+    },
+    'try_again': {
+      WorkerLanguage.english: 'Try again',
+      WorkerLanguage.hindi: 'फिर कोशिश करें',
+    },
     'start_service': {
       WorkerLanguage.english: 'Start Service',
       WorkerLanguage.hindi: 'काम शुरू करें',

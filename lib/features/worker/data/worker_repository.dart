@@ -278,6 +278,7 @@ class WorkerRepository {
     required String pincode,
     required List<String> selectedServices,
   }) async {
+    lastActionError = null;
     final workerId = _api.getStoredUser()?.id ??
         _storage.getString(WorkerApiClient.keyUserId) ??
         'wrk-${DateTime.now().millisecondsSinceEpoch}';
@@ -304,15 +305,13 @@ class WorkerRepository {
       weekEarnings: 0,
     );
 
-    await _persistProfile(profile);
-    await _storage.setString(_keyRegistered, 'true');
-
     if (isLoggedInNotifier.value) {
       try {
         final data = await _api.completeOnboarding(
           fullName: name.trim(),
           email: email.trim(),
-          avatarUrl: avatarUrl,
+          // A photo still on this phone is no use to anyone else
+          avatarUrl: avatarUrl.startsWith('http') ? avatarUrl : null,
           dateOfBirth: dateOfBirth,
           gender: gender,
           address: address.trim(),
@@ -321,11 +320,18 @@ class WorkerRepository {
           selectedServices: selectedServices,
         );
         final merged = _mergeBackendProfile(data, phone: WorkerValidators.formatMobile(phone));
+        await _persistProfile(profile);
         await _persistProfile(merged);
       } catch (e) {
+        // Not registered on the server, so not registered: it used to carry on as if it were
         debugPrint('WorkerRepository: completeRegistration API call failed: $e');
+        lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
+        return false;
       }
+    } else {
+      await _persistProfile(profile);
     }
+    await _storage.setString(_keyRegistered, 'true');
 
     notificationsNotifier.value = [];
     await refreshProfileFromBackend();
@@ -364,24 +370,40 @@ class WorkerRepository {
     }
   }
 
-  void toggleAvailability(bool isOnline) {
-    final updated = profileNotifier.value.copyWith(isOnline: isOnline);
-    profileNotifier.value = updated;
-    _storage.setJson(_keyProfile, updated.toJson());
+  /// False when the server refused, with the reason in [lastActionError].
+  Future<bool> toggleAvailability(bool isOnline) async {
+    lastActionError = null;
+    void show(bool value) {
+      final updated = profileNotifier.value.copyWith(isOnline: value);
+      profileNotifier.value = updated;
+      _storage.setJson(_keyProfile, updated.toJson());
+    }
 
-    if (!isLoggedInNotifier.value) return;
+    show(isOnline);
+    if (!isLoggedInNotifier.value) return true;
 
-    _api.updateAvailability(isOnline).then(
-      (_) {},
-      onError: (Object e) {
-        debugPrint('WorkerRepository: toggleAvailability sync failed: $e');
-        WorkerOfflineSyncService.instance.enqueueAction(
-          actionType: 'UPDATE_AVAILABILITY',
-          targetId: 'availability',
-          payload: {'isOnline': isOnline},
-        );
-      },
-    );
+    try {
+      await _api.updateAvailability(isOnline);
+      return true;
+    } catch (e) {
+      debugPrint('WorkerRepository: toggleAvailability failed: $e');
+      if (e is ApiException && e.statusCode == 403) {
+        // Not a network problem, so not for later: show them as they are, and say why
+        show(!isOnline);
+        lastActionError = switch (e.code) {
+          'KYC_PENDING' => tr('worker.dashboard.kyc_pending_cannot_go_online'),
+          'ACCOUNT_SUSPENDED' => tr('worker.dashboard.account_suspended'),
+          _ => e.message,
+        };
+        return false;
+      }
+      WorkerOfflineSyncService.instance.enqueueAction(
+        actionType: 'UPDATE_AVAILABILITY',
+        targetId: 'availability',
+        payload: {'isOnline': isOnline},
+      );
+      return true;
+    }
   }
 
   Future<void> updateProfile({
@@ -1183,6 +1205,20 @@ class WorkerRepository {
     }
   }
 
+  /// The open report pausing this worker's payouts, or null when they are not paused.
+  Future<String?> fetchPayoutPauseReason() async {
+    if (!isLoggedInNotifier.value) return null;
+    try {
+      final res = await _api.fetchPayoutEligibility();
+      final data = res['data'] as Map<String, dynamic>? ?? const {};
+      if (data['code'] != 'PAYOUT_ON_HOLD') return null;
+      return (data['holdTicket'] as Map?)?['subject']?.toString() ?? '';
+    } catch (e) {
+      debugPrint('WorkerRepository: fetchPayoutPauseReason failed: $e');
+      return null;
+    }
+  }
+
   Future<Map<String, dynamic>?> fetchPaymentAccount() async {
     if (!isLoggedInNotifier.value) return null;
     try {
@@ -1969,6 +2005,9 @@ class WorkerRepository {
             accuracyMeters: accuracyMeters,
           );
         } catch (e) {
+          // The server refused the arrival (too far, no GPS fix): the worker must see why.
+          // Queueing it as "offline" hid the refusal and the app went on as if arrived.
+          if (e is ApiException && e.statusCode >= 400 && e.statusCode < 500 && e.statusCode != 408) rethrow;
           debugPrint('WorkerRepository: arriveAtLocation API failed: $e');
           WorkerOfflineSyncService.instance.enqueueAction(
             actionType: 'WORKER_ARRIVED',

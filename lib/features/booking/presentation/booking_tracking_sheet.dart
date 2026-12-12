@@ -186,6 +186,9 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
     );
     if (confirm == true && mounted) {
       final res = await _repo.reportWorkerNoShowOnBackend(widget.bookingId);
+      if (mounted && res == null && _repo.lastNoShowError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_repo.lastNoShowError!)));
+      }
       if (mounted && res != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(tr('booking_tracking.no_show_recorded'))),

@@ -1,6 +1,7 @@
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { cancelBookingWithRefund } from '../services/booking-cancellation.service.js';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
+import { TRADE_NAMES } from '../services/worker-dispatch.service.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -8,6 +9,19 @@ import { dispatchTemplateNotification } from './communications.controller.js';
 
 // In-memory fallback store for test environments without live DB migration
 const memoryBookings: Map<string, any> = new Map();
+
+/** Every value a worker's skill list may hold for these items: service or category ids, slugs or names. */
+function skillKeysOf(items: any[]): Set<string> {
+  const keys = new Set<string>();
+  for (const { serviceId, service } of items) {
+    for (const v of [serviceId, service?.categoryId, service?.category?.slug, service?.category?.name, service?.title]) {
+      if (v) { keys.add(String(v)); keys.add(String(v).toLowerCase()); }
+    }
+    for (const name of TRADE_NAMES[String(service?.category?.slug ?? '').toLowerCase()] ?? []) keys.add(name);
+  }
+  return keys;
+}
+
 const memoryTimelines: Map<string, any[]> = new Map();
 const memoryNotes: Map<string, any[]> = new Map();
 const memoryAdjustments: Map<string, any[]> = new Map();
@@ -550,8 +564,9 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
     let booking: any = null;
     try {
-      booking = await prisma.booking.findUnique({ where: { id }, include: { bookingItems: true, address: true } });
+      booking = await prisma.booking.findUnique({ where: { id }, include: { bookingItems: { include: { service: { include: { category: true } } } }, address: true } });
     } catch {}
+    const isStored = Boolean(booking);
     if (!booking) {
       booking = memoryBookings.get(id);
     }
@@ -590,9 +605,10 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           error: { code: 'WORKER_KYC_PENDING', message: 'Worker KYC is not approved' },
         });
       }
-      const bookingServices: string[] = (booking.bookingItems || []).map((bi: any) => bi.serviceId).filter(Boolean);
-      if (bookingServices.length > 0 && Array.isArray(worker.selectedServices) && worker.selectedServices.length > 0) {
-        const servesService = bookingServices.some(sid => worker.selectedServices.includes(sid));
+      // Same skill rule as the eligible list: the worker app stores category ids, not service ids
+      const bookingServices = skillKeysOf(booking.bookingItems || []);
+      if (bookingServices.size > 0 && Array.isArray(worker.selectedServices) && worker.selectedServices.length > 0) {
+        const servesService = worker.selectedServices.some((skill) => bookingServices.has(skill) || bookingServices.has(skill.toLowerCase()));
         if (!servesService) {
           return reply.status(400).send({
             success: false,
@@ -654,7 +670,12 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       });
 
       return reply.send({ success: true, message: 'Worker reassigned successfully', data: updated });
-    } catch {
+    } catch (err) {
+      // A stored booking that failed to save was not assigned; saying so beats a false success
+      if (isStored) {
+        req.log.error({ err, bookingId: id }, 'Worker reassignment failed');
+        return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Could not assign the worker. Please try again.' } });
+      }
       const existing = memoryBookings.get(id);
       if (existing) {
         existing.workerId = workerId;
@@ -1225,18 +1246,27 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
       // A worker's skills hold category ids (worker app) or older service ids / names, as in
       // checkWorkerFitsBooking. A worker with no skills listed can take any job.
-      const skillKeys = new Set<string>();
-      for (const item of booking.bookingItems) {
-        const service = (item as any).service;
-        for (const v of [item.serviceId, service?.categoryId, service?.category?.slug, service?.category?.name, service?.title]) {
-          if (v) { skillKeys.add(String(v)); skillKeys.add(String(v).toLowerCase()); }
-        }
-      }
+      const skillKeys = skillKeysOf(booking.bookingItems);
       const includeTestWorkers =
         process.env.NODE_ENV !== 'production' || Boolean((booking as any).isTestBooking);
+      // Only the top 50 are returned, so the admin's search (name or phone) is applied here,
+      // in the database, to reach a capable worker ranked below them
+      const rawSearch = String((req.query as { search?: unknown })?.search ?? '').trim().slice(0, 60);
+      const phoneDigits = rawSearch.replace(/\D/g, '');
+      const searchWhere = rawSearch
+        ? {
+            AND: [{
+              OR: [
+                { fullName: { contains: rawSearch, mode: 'insensitive' as const } },
+                ...(phoneDigits.length >= 4 ? [{ user: { phone: { contains: phoneDigits } } }] : []),
+              ],
+            }],
+          }
+        : {};
       // Every capable worker, filtered in the database (not the first N, then filtered)
       const eligible = await prisma.workerProfile.findMany({
         where: {
+          ...searchWhere,
           verificationStatus: 'VERIFIED',
           accountStatus: 'ACTIVE',
           ...(includeTestWorkers ? {} : { isTestAccount: false }),

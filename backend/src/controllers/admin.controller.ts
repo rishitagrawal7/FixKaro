@@ -17,6 +17,7 @@ import { consumeDbRateLimit } from '../services/rate-limit.service.js';
 import { NON_CRITICAL_ADMIN_MODULE_FLAGS } from '../config/admin-module-flags.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 import { reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
+import { auditPayoutHold, isInPayoutBatch, isPayoutHoldTicket } from '../services/worker-balance.service.js';
 import { reverseCouponForBooking } from './coupon.controller.js';
 
 export const SYSTEM_PERMISSIONS = [
@@ -804,6 +805,7 @@ export async function adminUpdateDisputeStatusHandler(request: FastifyRequest, r
       where: { id: ticketId },
       data: { status, updatedAt: new Date() }
     });
+    await auditPayoutHold(prisma, updatedTicket, ticket, request.user!.userId);
   }
 
   await prisma.auditLog.create({
@@ -1030,7 +1032,8 @@ export async function adminUpdateWorkerVerificationHandler(request: FastifyReque
 
   const updated = await prisma.workerProfile.update({
     where: { id: workerId },
-    data: { verificationStatus }
+    // Only a verified worker may be online
+    data: { verificationStatus, ...(verificationStatus === 'VERIFIED' ? {} : { isOnline: false }) }
   });
 
   await prisma.auditLog.create({
@@ -2234,9 +2237,18 @@ export async function getAdminDisputesHandler(request: FastifyRequest, reply: Fa
     });
   }
 
+  // Who it is about, and whether it is holding up their pay
+  const profiles: any[] = disputes.length && typeof (prisma as any).workerProfile?.findMany === 'function'
+    ? await prisma.workerProfile.findMany({ where: { userId: { in: disputes.map((d) => d.workerId) } }, select: { userId: true, fullName: true } })
+    : [];
+
   return reply.status(200).send({
     success: true,
-    data: disputes,
+    data: disputes.map((d) => ({
+      ...d,
+      workerName: profiles.find((p) => p.userId === d.workerId)?.fullName ?? null,
+      payoutHold: isPayoutHoldTicket(d)
+    })),
     pagination: { page, limit, count: disputes.length }
   });
 }
@@ -2559,6 +2571,13 @@ export async function adminUpdatePayoutStatusHandler(request: FastifyRequest, re
       return reply.status(404).send({
         success: false,
         error: { code: 'NOT_FOUND', message: 'Payout record not found.', requestId: request.id }
+      });
+    }
+
+    if (isWorkerPayoutModel && isInPayoutBatch(payoutRecord)) {
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'IN_PAYOUT_BATCH', message: `This payout is in batch ${payoutRecord.providerReference}. Mark that batch paid, or reject it first.`, requestId: request.id }
       });
     }
 
@@ -4233,6 +4252,9 @@ export async function getAdminOperationsCommandCenterHandler(request: FastifyReq
 }
 
 // ── 2. DISPATCH / ASSIGNMENT BOARD ─────────────────────────────────────────
+const DISPATCH_BOARD_LIMIT = 300;
+const DISPATCH_SUGGESTIONS = 20;
+
 function dispatchDistanceKm(
   fromLatitude: number | null | undefined,
   fromLongitude: number | null | undefined,
@@ -4266,7 +4288,11 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
     BookingStatus.WORK_IN_PROGRESS
   ];
 
-  const [unassignedBookings, workers] = await Promise.all([
+  // Midnight in India, where the business day is
+  const IST_MS = 5.5 * 3600_000;
+  const dayStart = new Date(Math.floor((Date.now() + IST_MS) / 86400_000) * 86400_000 - IST_MS);
+
+  const [unassignedBookings, workers, trackedBookings] = await Promise.all([
     prisma.booking.findMany({
       where: {
         status: { in: ['CONFIRMED', 'ASSIGNING_WORKER'] },
@@ -4292,6 +4318,22 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
         }
       },
       orderBy: [{ isOnline: 'desc' }, { ratingAvg: 'desc' }]
+    }),
+    prisma.booking.findMany({
+      where: {
+        OR: [
+          { status: { in: activeStatuses } },
+          { status: BookingStatus.COMPLETED, updatedAt: { gte: dayStart } }
+        ]
+      },
+      include: {
+        customer: true,
+        address: true,
+        bookingItems: { include: { service: true } }
+      },
+      // Oldest first: the late jobs are the ones that must not be cut off
+      orderBy: { scheduledStartTime: 'asc' },
+      take: DISPATCH_BOARD_LIMIT
     })
   ]);
 
@@ -4314,7 +4356,7 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
     };
   });
 
-  const serializedUnassigned = unassignedBookings.map((b: any) => ({
+  const toCard = (b: any) => ({
     id: b.id,
     bookingReference: b.bookingReference,
     status: b.status,
@@ -4324,7 +4366,14 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
     city: b.address?.city || '',
     pincode: b.address?.pincode || '',
     addressLine: b.address?.addressLine1 || '',
-    totalRupees: Number(b.totalPaise || 0) / 100,
+    totalRupees: Number(b.totalPaise || 0) / 100
+  });
+  const queue = (...statuses: BookingStatus[]) => trackedBookings.filter((b: any) => statuses.includes(b.status)).map(toCard);
+  const isLate = (b: any) => b.scheduledStartTime && new Date(b.scheduledStartTime).getTime() < Date.now();
+
+  const serializedUnassigned = unassignedBookings.map((b: any) => ({
+    ...toCard(b),
+    // Only the best few: every worker on every booking made this reply over 100 MB
     suggestedWorkers: workerWorkload.map((worker: any) => ({
       ...worker,
       distanceKm: dispatchDistanceKm(
@@ -4339,7 +4388,7 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
       || (a.distanceKm ?? Number.POSITIVE_INFINITY) - (b.distanceKm ?? Number.POSITIVE_INFINITY)
       || b.ratingAvg - a.ratingAvg
       || a.currentJobs - b.currentJobs
-    )
+    ).slice(0, DISPATCH_SUGGESTIONS)
   }));
 
   return reply.status(200).send({
@@ -4347,6 +4396,15 @@ export async function getAdminDispatchBoardHandler(request: FastifyRequest, repl
     data: {
       unassignedBookings: serializedUnassigned,
       unassignedQueue: serializedUnassigned,
+      assignedQueue: queue(BookingStatus.ASSIGNED),
+      enRouteQueue: queue(BookingStatus.WORKER_EN_ROUTE),
+      inProgressQueue: queue(BookingStatus.WORK_IN_PROGRESS),
+      completedTodayQueue: queue(BookingStatus.COMPLETED),
+      // Past its slot and not started: needs someone to look at it
+      issuesQueue: [
+        ...serializedUnassigned.filter(isLate),
+        ...trackedBookings.filter((b: any) => b.status === BookingStatus.ASSIGNED && isLate(b)).map(toCard)
+      ],
       workerWorkload
     }
   });

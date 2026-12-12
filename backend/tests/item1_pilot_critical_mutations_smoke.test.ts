@@ -380,13 +380,15 @@ describe('Item 1 – Pilot-Critical Admin Mutations Smoke Tests (Real DB)', () =
       const boardData = boardResponse.json().data;
       const dispatchBooking = boardData.unassignedBookings.find((booking: any) => booking.id === BOOKING_ID);
       expect(dispatchBooking).toBeDefined();
-      const suggestion = dispatchBooking.suggestedWorkers.find((worker: any) => worker.workerId === WRK_PRF_ID);
+      // Suggestions are the best 20; everyone else is listed once, for the whole board
+      const suggested = dispatchBooking.suggestedWorkers.find((worker: any) => worker.workerId === WRK_PRF_ID);
+      const suggestion = suggested ?? boardData.workerWorkload.find((worker: any) => worker.workerId === WRK_PRF_ID);
       expect(suggestion).toMatchObject({
         currentJobs: expect.any(Number),
         activeJobCount: expect.any(Number),
         maxConcurrentJobs: expect.any(Number),
       });
-      expect(suggestion.distanceKm).toBeNull();
+      if (suggested) expect(suggested.distanceKm).toBeNull();
 
       const response = await app.inject({
         method: 'POST',

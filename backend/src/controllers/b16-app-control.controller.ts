@@ -449,7 +449,7 @@ export async function registerB16AppControlRoutes(fastify: FastifyInstance) {
       else if (totalPoints >= 2) actionTaken = 'PENALTY';
       const strike = await prisma.workerConductStrike.create({ data: { workerId, violationCode, reason, strikePoints, actionTaken } });
       if (actionTaken === 'SUSPENSION' || actionTaken === 'BAN') {
-        try { await prisma.workerProfile.update({ where: { id: workerId }, data: { accountStatus: actionTaken === 'BAN' ? 'BANNED' : 'SUSPENDED' } }); } catch (_) {}
+        try { await prisma.workerProfile.update({ where: { id: workerId }, data: { accountStatus: actionTaken === 'BAN' ? 'BANNED' : 'SUSPENDED', isOnline: false } }); } catch (_) {}
       }
       await writeAudit(request, `CONDUCT_STRIKE_${actionTaken}`, 'WorkerProfile', workerId, { totalPoints: totalPoints - strikePoints }, { totalPoints, actionTaken }, reason);
       return reply.status(201).send({ success: true, data: { strike, totalPoints, actionTaken } });

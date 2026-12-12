@@ -162,7 +162,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
       padding: const EdgeInsets.all(4),
       child: Row(
         children: [
-          _buildPeriodButton('Today', EarningsPeriod.today),
+          _buildPeriodButton(tr('worker.earnings.today'), EarningsPeriod.today),
           _buildPeriodButton(tr('worker.earnings.this_week'), EarningsPeriod.week),
           _buildPeriodButton(tr('worker.earnings.this_month'), EarningsPeriod.month),
         ],

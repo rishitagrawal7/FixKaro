@@ -11,7 +11,8 @@ const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   [BookingStatus.CONFIRMED]: [BookingStatus.ASSIGNING_WORKER, BookingStatus.ASSIGNED, BookingStatus.CANCELLED],
   [BookingStatus.ASSIGNING_WORKER]: [BookingStatus.ASSIGNED, BookingStatus.CANCELLED],
   [BookingStatus.ASSIGNED]: [BookingStatus.WORKER_EN_ROUTE, BookingStatus.ASSIGNING_WORKER, BookingStatus.CANCELLED],
-  [BookingStatus.WORKER_EN_ROUTE]: [BookingStatus.WORK_IN_PROGRESS, BookingStatus.CANCELLED],
+  // ASSIGNING_WORKER: the worker never turned up, so the booking goes back for another
+  [BookingStatus.WORKER_EN_ROUTE]: [BookingStatus.WORK_IN_PROGRESS, BookingStatus.ASSIGNING_WORKER, BookingStatus.CANCELLED],
   [BookingStatus.WORK_IN_PROGRESS]: [BookingStatus.COMPLETED, BookingStatus.CANCELLED],
   [BookingStatus.COMPLETED]: [BookingStatus.DISPUTED],
   [BookingStatus.CANCELLED]: [], // Terminal state

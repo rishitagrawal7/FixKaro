@@ -367,7 +367,11 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
 
                             return FixKaroSectionCard(
                               padding: const EdgeInsets.all(16),
-                              child: Row(
+                              // Buttons under the details: beside them, a phone had no room for the text
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Container(
@@ -386,13 +390,14 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          Row(
+                                          Wrap(
+                                            spacing: 10,
+                                            runSpacing: 4,
                                             children: [
                                               Text(
                                                 docType.replaceAll('_', ' '),
                                                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                                               ),
-                                              const SizedBox(width: 10),
                                               FixKaroStatusBadge(label: status, color: statusColor),
                                             ],
                                           ),
@@ -409,10 +414,14 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
                                       ),
                                     ),
                                   ),
+                                ],
+                                ),
                                   if (status == 'PENDING') ...[
-                                    const SizedBox(width: 12),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
+                                    const SizedBox(height: 12),
+                                    Wrap(
+                                      alignment: WrapAlignment.end,
+                                      spacing: 8,
+                                      runSpacing: 8,
                                       children: [
                                         OutlinedButton.icon(
                                           style: OutlinedButton.styleFrom(
@@ -423,7 +432,6 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
                                           label: const Text('Reject'),
                                           onPressed: () => _handleDecision(docId, 'REJECTED'),
                                         ),
-                                        const SizedBox(width: 8),
                                         ElevatedButton.icon(
                                           style: ElevatedButton.styleFrom(
                                             backgroundColor: FixKaroDesignSystem.successGreen,

@@ -383,11 +383,23 @@ describe('End-to-End GPS Test Flow & Dev Booking Verification', () => {
   });
 
   describe('5. Worker Arrival & Tracking Teardown', () => {
-    it('worker marks arrival at location (WORKER_ARRIVED)', async () => {
+    it('refuses arrival without a GPS fix unless overridden', async () => {
       const res = await app.inject({
         method: 'POST',
         url: `/api/v1/worker/jobs/${testBookingId}/arrive`,
         headers: { authorization: `Bearer ${workerToken}` }
+      });
+      expect(res.statusCode).toBe(422);
+      expect(res.json().error.code).toBe('LOCATION_REQUIRED');
+      expect(mockPrisma.auditLogs.some(a => a.entityId === testBookingId && a.action === 'WORKER_ARRIVED')).toBe(false);
+    });
+
+    it('worker marks arrival at location (WORKER_ARRIVED)', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/v1/worker/jobs/${testBookingId}/arrive`,
+        headers: { authorization: `Bearer ${workerToken}` },
+        payload: { latitude: 28.6289, longitude: 77.2180, accuracyMeters: 10 }
       });
 
       expect(res.statusCode).toBe(200);

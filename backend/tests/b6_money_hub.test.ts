@@ -57,6 +57,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
   // ----------------------------------------------------------------
   // Mock Prisma implementation
   // ----------------------------------------------------------------
+  const capturedPayment = (id: string) => ({ id, status: 'CAPTURED', amountPaise: 100000n, gatewayOrderId: 'order_ref', gatewayPaymentId: 'pay_refund_test' });
   const makeMockPrisma = () => ({
     user: {
       upsert: async ({ where, update, create }: any) => {
@@ -124,16 +125,26 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
         mockRefunds.set(where.id, updated);
         return updated;
       },
+      updateMany: async ({ where, data }: any) => {
+        const existing = mockRefunds.get(where.id);
+        if (!existing || existing.status !== where.status) return { count: 0 };
+        mockRefunds.set(where.id, { ...existing, ...data });
+        return { count: 1 };
+      },
       aggregate: async ({ where }: any) => {
         let list = Array.from(mockRefunds.values());
         if (where?.paymentId) list = list.filter(r => r.paymentId === where.paymentId);
         if (where?.status?.not) list = list.filter(r => r.status !== where.status.not);
+        if (where?.status?.notIn) list = list.filter(r => !where.status.notIn.includes(r.status));
+        if (typeof where?.status === 'string') list = list.filter(r => r.status === where.status);
+        if (where?.id?.not) list = list.filter(r => r.id !== where.id.not);
         const sum = list.reduce((acc, r) => acc + Number(r.amountPaise), 0);
         return { _sum: { amountPaise: BigInt(sum) } };
       },
     },
     payment: {
-      findUnique: async ({ where }: any) => mockPayments.get(where.id) || null,
+      findUnique: async ({ where }: any) => mockPayments.get(where.id) || (where.id.startsWith('refpay_') ? capturedPayment(where.id) : null),
+      findFirst: async ({ where }: any) => capturedPayment(`refpay_${where.bookingId}`),
       findMany: async ({ where, skip = 0, take = 20 }: any) => {
         let list = Array.from(mockPayments.values());
         if (where?.status) list = list.filter(p => p.status === where.status);
@@ -215,7 +226,14 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       count: async ({ where }: any) => {
         let list = Array.from(mockBatches.values());
         if (where?.status?.in) list = list.filter(b => where.status.in.includes(b.status));
+        if (where?.utrNumber) list = list.filter(b => b.utrNumber === where.utrNumber && b.id !== where.id?.not);
         return list.length;
+      },
+      updateMany: async ({ where, data }: any) => {
+        const existing = mockBatches.get(where.id);
+        if (!existing || existing.status !== where.status) return { count: 0 };
+        mockBatches.set(where.id, { ...existing, ...data });
+        return { count: 1 };
       },
     },
     payoutBatchItem: {
@@ -262,8 +280,10 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
     booking: {
       aggregate: async () => ({ _sum: { totalPaise: 0n, discountPaise: 0n } }),
       findMany: async () => [],
+      findFirst: async ({ where }: any) => ({ id: where.id ?? where.bookingReference, customerId: 'cust_refund' }),
     },
     financialLedger: {
+      create: async ({ data }: any) => data,
       aggregate: async ({ where }: any) => {
         let list = Array.from(mockPayments.values());
         if (where?.status === 'CAPTURED') list = list.filter(p => p.status === 'CAPTURED' || p.status === 'PAID');
@@ -275,6 +295,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       findMany: async () => [],
     },
     workerPayout: {
+      updateMany: async () => ({ count: 0 }),
       aggregate: async ({ where }: any) => {
         let list = Array.from(mockPayments.values());
         if (where?.status === 'CAPTURED') list = list.filter(p => p.status === 'CAPTURED' || p.status === 'PAID');
@@ -286,6 +307,7 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
       findMany: async () => [],
     },
     workerProfile: {
+      findMany: async () => [],
       aggregate: async () => ({ _sum: { cashInHandPaise: 0n } }),
       count: async () => 0,
     },
@@ -524,7 +546,9 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
         payload: { decision: 'APPROVE', reason: 'Finance maker-checker verified and approved Rs 499 refund' },
       });
       expect(res.statusCode).toBe(200);
-      expect(res.json().data.status).toBe('APPROVED');
+      // Approval sends the money; it used to stop at a status change
+      expect(res.json().data.status).toBe('PROCESSED');
+      expect(res.json().data.gatewayRefundId).toBeTruthy();
     });
 
     it('INVARIANT: maker-checker — same actor cannot be requester AND approver', async () => {

@@ -122,6 +122,7 @@ class ApiConfig {
   static String workerServiceAreaById(String id) => '$baseUrl/api/v1/worker/service-areas/$id';
   static String get workerPayouts => '$baseUrl/api/v1/worker/payouts';
   static String get workerPayoutRequest => '$baseUrl/api/v1/worker/payouts/request';
+  static String get workerPayoutEligibility => '$baseUrl/api/v1/worker/payouts/eligibility';
   static String get workerPaymentAccount => '$baseUrl/api/v1/worker/payments/account';
   static String get workerPaymentMethods => '$baseUrl/api/v1/worker/payments/methods';
   static String workerPaymentMethodById(String id) => '$baseUrl/api/v1/worker/payments/methods/$id';

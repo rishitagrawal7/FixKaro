@@ -243,7 +243,7 @@ describe('Phase 7 — Worker Arrival, No-Show Flows & Cancellation Refund Integr
         subtotalPaise: 50000n,
         discountPaise: 0n,
         taxPaise: 0n,
-        scheduledStartTime: new Date(Date.now() + 3600000),
+        scheduledStartTime: new Date(Date.now() - 3600000),
         scheduledEndTime: new Date(Date.now() + 7200000),
       },
     });
