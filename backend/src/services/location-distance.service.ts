@@ -169,6 +169,22 @@ export function calculateWorkerEta(distanceKm: number | null): WorkerEtaResult {
  * Evaluates whether a specific Worker is eligible to serve a given customer address / booking location.
  * Validates Worker verification, active service areas, and calculates distance if coordinates are present.
  */
+export interface WorkerAreaContext {
+  profile: Awaited<ReturnType<PrismaClient['workerProfile']['findUnique']>>;
+  areas: Awaited<ReturnType<PrismaClient['workerServiceAreaRecord']['findMany']>>;
+}
+
+/** Everything checkWorkerLocationEligibility reads about one worker, for checking many jobs at once. */
+export async function loadWorkerAreaContext(prisma: PrismaClient, workerUserId: string): Promise<WorkerAreaContext> {
+  const [profile, areas] = await Promise.all([
+    prisma.workerProfile.findUnique({ where: { userId: workerUserId } }),
+    (prisma as any).workerServiceAreaRecord
+      ? prisma.workerServiceAreaRecord.findMany({ where: { workerId: workerUserId, isActive: true } })
+      : Promise.resolve([]),
+  ]);
+  return { profile, areas };
+}
+
 export async function checkWorkerLocationEligibility(
   prisma: PrismaClient,
   workerUserId: string,
@@ -177,9 +193,12 @@ export async function checkWorkerLocationEligibility(
     city?: string | null;
     latitude?: number | null;
     longitude?: number | null;
-  }
+  },
+  /** The worker's profile and active areas, when the caller checks many jobs for one worker:
+   *  read once instead of twice per job (the job list was waiting on the pool for each). */
+  preloaded?: WorkerAreaContext
 ): Promise<WorkerLocationEligibilityResult> {
-  const profile = await prisma.workerProfile.findUnique({
+  const profile = preloaded ? preloaded.profile : await prisma.workerProfile.findUnique({
     where: { userId: workerUserId },
   });
 
@@ -193,7 +212,7 @@ export async function checkWorkerLocationEligibility(
   }
 
   // 1. Service Area check via active WorkerServiceAreaRecords
-  const activeAreas = (prisma as any).workerServiceAreaRecord
+  const activeAreas = preloaded ? preloaded.areas : (prisma as any).workerServiceAreaRecord
     ? await prisma.workerServiceAreaRecord.findMany({
         where: {
           workerId: workerUserId,

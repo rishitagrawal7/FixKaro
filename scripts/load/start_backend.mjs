@@ -47,6 +47,8 @@ function stats(arr) {
 }
 
 const queryDurations = [];
+// Total time per query shape, to see which queries slow down as the tables grow
+const byQuery = new Map();
 const poolProbeDurations = [];
 const routeDurations = {
   workerEligible: [],
@@ -63,6 +65,10 @@ if (perfEnabled) {
 
   prisma.$on('query', (e) => {
     if (queryDurations.length < 50000) queryDurations.push(e.duration);
+    const shape = String(e.query).replace(/\$\d+/g, '?').replace(/\s+/g, ' ').slice(0, 220);
+    const q = byQuery.get(shape) ?? { count: 0, totalMs: 0, maxMs: 0 };
+    q.count++; q.totalMs += e.duration; q.maxMs = Math.max(q.maxMs, e.duration);
+    byQuery.set(shape, q);
   });
 
   probeTimer = setInterval(async () => {
@@ -87,6 +93,10 @@ function writePerfSummary() {
         }
       : null,
     dbQueryMs: stats(queryDurations),
+    topQueriesByTotalMs: [...byQuery.entries()]
+      .sort((a, b) => b[1].totalMs - a[1].totalMs)
+      .slice(0, 10)
+      .map(([query, q]) => ({ query, count: q.count, totalMs: q.totalMs, avgMs: +(q.totalMs / q.count).toFixed(2), maxMs: q.maxMs })),
     poolProbeMs: stats(poolProbeDurations),
     routesMs: {
       workerEligible: stats(routeDurations.workerEligible),

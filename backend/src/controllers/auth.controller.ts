@@ -70,53 +70,50 @@ function getPrisma(): PrismaClient {
 }
 
 /**
- * Stores a new refresh token, first revoking the oldest so at most `maxSessions` stay active.
- * Both happen under one lock on the user, so concurrent logins neither deadlock (they wait in
- * turn) nor each squeeze in a token past the limit (the insert used to happen after the lock).
+ * Stores a new refresh token (retiring the one it replaces, if any), then revokes all but the
+ * newest `maxSessions`. Each step is one statement, with no lock held across them: a lock on the
+ * user, held by an interactive transaction, made every concurrent login for that user wait while
+ * holding a pool connection (starving all other requests), and a transaction Prisma had given up
+ * on could keep that lock for hours. Returns false when the replaced token was already used.
  */
 async function issueRefreshToken(
   prisma: PrismaClient,
   data: { userId: string; tokenHash: string; expiresAt: Date },
   maxSessions = 5,
-  /** The token being exchanged: retired under the same lock, so a device refreshing at the same moment
-   *  never sees its own still-valid token revoked by this one's session limit (and raise the reuse alarm). */
   replaces?: { id: string; tokenHash: string }
 ): Promise<boolean> {
-  const run = async (tx: any) => {
-    if (typeof tx.$executeRaw === 'function') {
-      await tx.$executeRaw`SELECT id FROM users WHERE id = ${data.userId}::uuid FOR UPDATE`;
+  if (replaces) {
+    const rotated = typeof prisma.refreshToken?.updateMany === 'function'
+      ? await prisma.refreshToken.updateMany({ where: { id: replaces.id, tokenHash: replaces.tokenHash, isRevoked: false }, data: { isRevoked: true } })
+      : (await prisma.refreshToken.update({ where: { id: replaces.id }, data: { isRevoked: true } }), { count: 1 });
+    if (rotated.count === 0) {
+      // Already used: treat it as stolen and end every session
+      await prisma.refreshToken.updateMany({ where: { userId: data.userId }, data: { isRevoked: true } });
+      return false;
     }
-    if (replaces) {
-      const rotated = typeof tx.refreshToken?.updateMany === 'function'
-        ? await tx.refreshToken.updateMany({ where: { id: replaces.id, tokenHash: replaces.tokenHash, isRevoked: false }, data: { isRevoked: true } })
-        : (await tx.refreshToken.update({ where: { id: replaces.id }, data: { isRevoked: true } }), { count: 1 });
-      if (rotated.count === 0) {
-        // Already used: treat it as stolen and end every session, under the same lock so this
-        // cannot deadlock with another device's refresh
-        await tx.refreshToken.updateMany({ where: { userId: data.userId }, data: { isRevoked: true } });
-        return false;
-      }
-    }
-    if (typeof tx.refreshToken?.findMany === 'function') {
-      const activeTokens = await tx.refreshToken.findMany({
-        where: { userId: data.userId, isRevoked: false, expiresAt: { gt: new Date() } },
-        orderBy: { createdAt: 'asc' }
-      });
-      if (activeTokens.length >= maxSessions && typeof tx.refreshToken?.updateMany === 'function') {
-        const toRevoke = activeTokens.slice(0, activeTokens.length - maxSessions + 1);
-        await tx.refreshToken.updateMany({
-          where: { id: { in: toRevoke.map((t: any) => t.id).sort() } },
-          data: { isRevoked: true }
-        });
-      }
-    }
-    await tx.refreshToken.create({ data });
-    return true;
-  };
-  if (typeof (prisma as any).$transaction === 'function') {
-    return (prisma as any).$transaction(run, { maxWait: 15000, timeout: 15000 });
   }
-  return run(prisma);
+  await prisma.refreshToken.create({ data });
+
+  if (typeof (prisma as any).$executeRaw !== 'function') return true;
+  // Keep the newest few. Every login runs this after its own insert, so the last one to run sees
+  // them all; two at once that lock the same rows in another order make Postgres stop one (40P01)
+  const trim = () => prisma.$executeRaw`
+    UPDATE refresh_tokens SET is_revoked = true
+    WHERE user_id = ${data.userId}::uuid AND is_revoked = false AND id NOT IN (
+      SELECT id FROM refresh_tokens
+      WHERE user_id = ${data.userId}::uuid AND is_revoked = false AND expires_at > NOW()
+      ORDER BY created_at DESC, id DESC
+      LIMIT ${maxSessions}
+    )`;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await trim();
+      return true;
+    } catch (err: any) {
+      if (attempt < 2 && String(err?.meta?.code ?? err?.code) === '40P01') continue;
+      throw err;
+    }
+  }
 }
 
 export async function requestOtpHandler(request: FastifyRequest, reply: FastifyReply) {

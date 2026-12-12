@@ -22,6 +22,7 @@ import { CLEARED_JOB_CODES, verifyWorkerStartJobOtp, verifyWorkerCompletionPin }
 import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
 import { shouldSkipOtpForDemoPhone } from '../utils/dev-skip-otp.util.js';
 import { dispatchSosWithRetry } from '../services/sos-alert.service.js';
+import { loadWorkerAreaContext } from '../services/location-distance.service.js';
 
 let prismaClient: PrismaClient | null = null;
 export const claimedJobIds = new Set<string>();
@@ -983,9 +984,10 @@ export async function getEligibleJobsHandler(request: FastifyRequest, reply: Fas
 
   // Only jobs this worker could accept: same rule as accepting
   const availableBookings: any[] = [];
+  const areaContext = await loadWorkerAreaContext(prisma, workerProfile.userId);
   for (const b of bookings) {
     if (claimedJobIds.has(b.id)) continue;
-    if ((await checkWorkerFitsBooking(prisma, workerProfile, b)).fits) availableBookings.push(b);
+    if ((await checkWorkerFitsBooking(prisma, workerProfile, b, areaContext)).fits) availableBookings.push(b);
   }
 
   return reply.status(200).send({
@@ -1194,10 +1196,13 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
   }
 
   // Task 2: Worker Active-Job Conflict Protection
+  // This worker's, or old rows with no worker recorded: not every live job in the city
   const activeBookings = await prisma.booking.findMany({
     where: {
-      status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] }
-    }
+      status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] },
+      OR: [{ workerId: null }, { workerId: workerProfile.id }]
+    },
+    select: { id: true, workerId: true }
   });
 
   if (activeBookings.length > 0 && typeof (prisma.auditLog as any)?.findMany === 'function') {

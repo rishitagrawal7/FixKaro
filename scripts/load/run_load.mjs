@@ -48,7 +48,7 @@ function loadEnvFile(filePath) {
 loadEnvFile(path.join(backendDir, '.env.test'));
 loadEnvFile(path.join(backendDir, '.env'));
 
-const ALLOWED_LOAD_DBS = new Set(['fixkaro_test_load', 'fixkaro_test']);
+const ALLOWED_LOAD_DBS = new Set(['fixkaro_test_load', 'fixkaro_test', 'fixkaro_ci']);
 const rawDbUrl = process.env.DATABASE_URL || '';
 const dbNameMatch = rawDbUrl.match(/\/([^/?]+)(?:\?|$)/);
 const dbName = dbNameMatch ? dbNameMatch[1] : '';
