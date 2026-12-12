@@ -69,31 +69,54 @@ function getPrisma(): PrismaClient {
   return prismaClient;
 }
 
-async function enforceMaxSessions(prisma: PrismaClient, userId: string, maxSessions = 5) {
-  if (typeof prisma.refreshToken?.findMany !== 'function') return;
+/**
+ * Stores a new refresh token, first revoking the oldest so at most `maxSessions` stay active.
+ * Both happen under one lock on the user, so concurrent logins neither deadlock (they wait in
+ * turn) nor each squeeze in a token past the limit (the insert used to happen after the lock).
+ */
+async function issueRefreshToken(
+  prisma: PrismaClient,
+  data: { userId: string; tokenHash: string; expiresAt: Date },
+  maxSessions = 5,
+  /** The token being exchanged: retired under the same lock, so a device refreshing at the same moment
+   *  never sees its own still-valid token revoked by this one's session limit (and raise the reuse alarm). */
+  replaces?: { id: string; tokenHash: string }
+): Promise<boolean> {
   const run = async (tx: any) => {
     if (typeof tx.$executeRaw === 'function') {
-      await tx.$executeRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      await tx.$executeRaw`SELECT id FROM users WHERE id = ${data.userId}::uuid FOR UPDATE`;
     }
-    const activeTokens = await tx.refreshToken.findMany({
-      where: { userId, isRevoked: false, expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: 'asc' }
-    });
-    if (activeTokens.length >= maxSessions) {
-      const toRevoke = activeTokens.slice(0, activeTokens.length - maxSessions + 1);
-      if (typeof tx.refreshToken?.updateMany === 'function') {
+    if (replaces) {
+      const rotated = typeof tx.refreshToken?.updateMany === 'function'
+        ? await tx.refreshToken.updateMany({ where: { id: replaces.id, tokenHash: replaces.tokenHash, isRevoked: false }, data: { isRevoked: true } })
+        : (await tx.refreshToken.update({ where: { id: replaces.id }, data: { isRevoked: true } }), { count: 1 });
+      if (rotated.count === 0) {
+        // Already used: treat it as stolen and end every session, under the same lock so this
+        // cannot deadlock with another device's refresh
+        await tx.refreshToken.updateMany({ where: { userId: data.userId }, data: { isRevoked: true } });
+        return false;
+      }
+    }
+    if (typeof tx.refreshToken?.findMany === 'function') {
+      const activeTokens = await tx.refreshToken.findMany({
+        where: { userId: data.userId, isRevoked: false, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'asc' }
+      });
+      if (activeTokens.length >= maxSessions && typeof tx.refreshToken?.updateMany === 'function') {
+        const toRevoke = activeTokens.slice(0, activeTokens.length - maxSessions + 1);
         await tx.refreshToken.updateMany({
           where: { id: { in: toRevoke.map((t: any) => t.id).sort() } },
           data: { isRevoked: true }
         });
       }
     }
+    await tx.refreshToken.create({ data });
+    return true;
   };
   if (typeof (prisma as any).$transaction === 'function') {
-    await (prisma as any).$transaction(run, { maxWait: 15000, timeout: 15000 });
-  } else {
-    await run(prisma);
+    return (prisma as any).$transaction(run, { maxWait: 15000, timeout: 15000 });
   }
+  return run(prisma);
 }
 
 export async function requestOtpHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -391,19 +414,11 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
     900
   );
 
-  await enforceMaxSessions(prisma, user.id, 5);
-
   const rawRefreshToken = generateRandomToken();
   const tokenHash = hashValue(rawRefreshToken);
   const refreshExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
 
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      tokenHash,
-      expiresAt: refreshExpiresAt
-    }
-  });
+  await issueRefreshToken(prisma, { userId: user.id, tokenHash, expiresAt: refreshExpiresAt }, 5);
 
   return reply.status(200).send({
     success: true,
@@ -497,32 +512,6 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
   }
 
   // Revoke current refresh token atomically (Token rotation + concurrency guard)
-  if (typeof (prisma.refreshToken as any).updateMany === 'function') {
-    const rotated = await prisma.refreshToken.updateMany({
-      where: { id: tokenRecord.id, tokenHash, isRevoked: false },
-      data: { isRevoked: true }
-    });
-    if (rotated.count === 0) {
-      await prisma.refreshToken.updateMany({
-        where: { userId: tokenRecord.userId },
-        data: { isRevoked: true }
-      });
-      return reply.status(401).send({
-        success: false,
-        error: {
-          code: 'INVALID_REFRESH_TOKEN',
-          message: 'Security alert: Concurrent refresh token reuse detected. Please log in again.',
-          requestId: request.id
-        }
-      });
-    }
-  } else {
-    await prisma.refreshToken.update({
-      where: { id: tokenRecord.id },
-      data: { isRevoked: true }
-    });
-  }
-
   // Resolve effective role for ADMIN/STAFF (OPS, FINANCE, SUPPORT, CONTENT are stored as STAFF in User.role)
   let effectiveRole: string = tokenRecord.user.role;
   if (
@@ -553,19 +542,27 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
     900
   );
 
-  await enforceMaxSessions(prisma, tokenRecord.user.id, 5);
-
   const newRawRefreshToken = generateRandomToken();
   const newTokenHash = hashValue(newRawRefreshToken);
   const refreshExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
 
-  await prisma.refreshToken.create({
-    data: {
-      userId: tokenRecord.user.id,
-      tokenHash: newTokenHash,
-      expiresAt: refreshExpiresAt
-    }
-  });
+  const issued = await issueRefreshToken(
+    prisma,
+    { userId: tokenRecord.user.id, tokenHash: newTokenHash, expiresAt: refreshExpiresAt },
+    5,
+    { id: tokenRecord.id, tokenHash }
+  );
+  if (!issued) {
+    // The same refresh token was used twice at once: every session was ended as stolen
+    return reply.status(401).send({
+      success: false,
+      error: {
+        code: 'INVALID_REFRESH_TOKEN',
+        message: 'Security alert: Concurrent refresh token reuse detected. Please log in again.',
+        requestId: request.id
+      }
+    });
+  }
 
   return reply.status(200).send({
     success: true,

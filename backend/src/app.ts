@@ -46,6 +46,20 @@ if (typeof (BigInt.prototype as any).toJSON !== 'function') {
   };
 }
 
+/**
+ * The database is down, unreachable, out of connections or dropped ours: a 503 the client may retry.
+ * Prisma reports this in more than one shape: an initialization error with no code when it cannot
+ * connect at all, and P2010 wrapping the Postgres code when a raw query loses its connection.
+ */
+export function isDatabaseUnavailable(error: any): boolean {
+  const code = error?.code ?? error?.errorCode;
+  if (['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2028'].includes(code)) return true;
+  if (error?.constructor?.name === 'PrismaClientInitializationError') return true;
+  // 08xxx connection exceptions, 57P01-57P03 server shutting down, 53300 too many connections
+  const pgCode = String(error?.meta?.code ?? '');
+  return code === 'P2010' && (/^08/.test(pgCode) || /^57P0[123]$/.test(pgCode) || pgCode === '53300');
+}
+
 export function buildApp(prisma?: PrismaClient): FastifyInstance {
   const env = getEnv();
   if (env.NODE_ENV === 'production') {
@@ -362,7 +376,7 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
       statusCode = 400;
       safeCode = 'INVALID_REFERENCE';
       rawMessage = 'Referenced resource does not exist.';
-    } else if (error?.code === 'P1001' || error?.code === 'P1017' || error?.code === 'P2024' || error?.code === 'P2028') {
+    } else if (isDatabaseUnavailable(error)) {
       statusCode = 503;
       safeCode = 'DATABASE_UNAVAILABLE';
       rawMessage = 'Database is temporarily unavailable. Please retry shortly.';

@@ -57,10 +57,11 @@ if (!ALLOWED_LOAD_DBS.has(dbName)) {
   process.exit(1);
 }
 
+const POOL_SIZE = Number(process.env.POOL_SIZE || 40);
 function withPoolParams(url) {
   const sep = url.includes('?') ? '&' : '?';
   const params = [];
-  if (!url.includes('connection_limit=')) params.push('connection_limit=40');
+  if (!url.includes('connection_limit=')) params.push(`connection_limit=${POOL_SIZE}`);
   if (!url.includes('pool_timeout=')) params.push('pool_timeout=30');
   return params.length ? `${url}${sep}${params.join('&')}` : url;
 }
@@ -505,13 +506,20 @@ async function main() {
       return tot > m ? tot : m;
     }, 0);
 
+    const perfProfilePath = path.join(__dirname, '.perf_profile.json');
+    const perfProfile = process.env.PERF_PROFILE === '1' && fs.existsSync(perfProfilePath)
+      ? JSON.parse(fs.readFileSync(perfProfilePath, 'utf8'))
+      : undefined;
+
     const report = {
       durationSeconds: DURATION_SECONDS,
+      poolSize: POOL_SIZE,
       scenarios: summaries,
       maxRssMb,
       maxDbConns,
       slowest5Queries: queryTimings.slice(0, 5),
       sampleCount: samples.length,
+      ...(perfProfile ? { perfProfile } : {}),
     };
 
     console.log('\n=== LOAD TEST REPORT ===');

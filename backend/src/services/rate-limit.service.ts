@@ -1,4 +1,23 @@
 import { PrismaClient } from '@prisma/client';
+import { assertAllowedTestDatabase } from '../utils/test-db-guard.js';
+
+/**
+ * TEST_RATE_LIMIT_MULTIPLIER and TEST_DISABLE_OTP_COOLDOWN loosen login protection, so they work
+ * only in a test run (never NODE_ENV=production) against a test database on this machine (or CI's).
+ * Anything else ignores them, so a stray variable on a server changes nothing.
+ */
+export function isTestOverrideAllowed(): boolean {
+  if (process.env.NODE_ENV !== 'test') return false;
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return false;
+  try {
+    assertAllowedTestDatabase(dbUrl);
+    const host = new URL(dbUrl).hostname;
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
+  } catch {
+    return false;
+  }
+}
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -15,7 +34,7 @@ export async function consumeDbRateLimit(
   windowMs: number
 ): Promise<RateLimitResult> {
   const testMult =
-    process.env.NODE_ENV === 'test' && Number(process.env.TEST_RATE_LIMIT_MULTIPLIER) > 1
+    isTestOverrideAllowed() && Number(process.env.TEST_RATE_LIMIT_MULTIPLIER) > 1
       ? Math.floor(Number(process.env.TEST_RATE_LIMIT_MULTIPLIER))
       : 1;
   const effectiveMax = maxRequests * testMult;
@@ -88,7 +107,7 @@ export async function checkOtpResendCooldown(
   phone: string,
   cooldownSeconds = 60
 ): Promise<{ allowed: boolean; retryAfter: number }> {
-  if (process.env.NODE_ENV === 'test' && process.env.TEST_DISABLE_OTP_COOLDOWN === 'true') {
+  if (isTestOverrideAllowed() && process.env.TEST_DISABLE_OTP_COOLDOWN === 'true') {
     return { allowed: true, retryAfter: 0 };
   }
   try {
