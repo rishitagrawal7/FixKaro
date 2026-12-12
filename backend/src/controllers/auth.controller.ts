@@ -82,17 +82,35 @@ async function issueRefreshToken(
   maxSessions = 5,
   replaces?: { id: string; tokenHash: string }
 ): Promise<boolean> {
-  if (replaces) {
-    const rotated = typeof prisma.refreshToken?.updateMany === 'function'
-      ? await prisma.refreshToken.updateMany({ where: { id: replaces.id, tokenHash: replaces.tokenHash, isRevoked: false }, data: { isRevoked: true } })
-      : (await prisma.refreshToken.update({ where: { id: replaces.id }, data: { isRevoked: true } }), { count: 1 });
-    if (rotated.count === 0) {
+  if (replaces && typeof (prisma as any).$queryRaw === 'function') {
+    // Retire the old token and store the new one in one statement: a second use of the old token
+    // then waits for it, sees it used, and its "stolen" sweep also catches the new one
+    const issued = await prisma.$queryRaw<{ id: string }[]>`
+      WITH retired AS (
+        UPDATE refresh_tokens SET is_revoked = true
+        WHERE id = ${replaces.id}::uuid AND token_hash = ${replaces.tokenHash} AND is_revoked = false
+        RETURNING user_id
+      )
+      INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at)
+      SELECT gen_random_uuid(), user_id, ${data.tokenHash}, ${data.expiresAt} FROM retired
+      RETURNING id`;
+    if (issued.length === 0) {
       // Already used: treat it as stolen and end every session
       await prisma.refreshToken.updateMany({ where: { userId: data.userId }, data: { isRevoked: true } });
       return false;
     }
+  } else if (replaces) {
+    const rotated = typeof prisma.refreshToken?.updateMany === 'function'
+      ? await prisma.refreshToken.updateMany({ where: { id: replaces.id, tokenHash: replaces.tokenHash, isRevoked: false }, data: { isRevoked: true } })
+      : (await prisma.refreshToken.update({ where: { id: replaces.id }, data: { isRevoked: true } }), { count: 1 });
+    if (rotated.count === 0) {
+      await prisma.refreshToken.updateMany({ where: { userId: data.userId }, data: { isRevoked: true } });
+      return false;
+    }
+    await prisma.refreshToken.create({ data });
+  } else {
+    await prisma.refreshToken.create({ data });
   }
-  await prisma.refreshToken.create({ data });
 
   if (typeof (prisma as any).$executeRaw !== 'function') return true;
   // Keep the newest few. Every login runs this after its own insert, so the last one to run sees
