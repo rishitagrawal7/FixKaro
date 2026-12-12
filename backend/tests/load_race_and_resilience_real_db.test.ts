@@ -27,6 +27,7 @@ describe('Load Race Conditions & Resilience (Real DB)', () => {
 
   let createdServiceId: string | null = null;
   let createdCategoryId: string | null = null;
+  let racePincode = '';
 
   beforeAll(async () => {
     process.env.DATABASE_URL = dbUrl;
@@ -52,6 +53,13 @@ describe('Load Race Conditions & Resilience (Real DB)', () => {
       createdServiceId = svc.id;
     }
     serviceId = svc.id;
+    // Its own serviceable pincode: another test may switch 474001 off
+    racePincode = `7${tag.padStart(5, '0').slice(-5)}`;
+    await prisma.serviceArea.upsert({
+      where: { pincode: racePincode },
+      update: { isEnabled: true, isServiceable: true, isPaused: false, capacityPerSlot: 100 },
+      create: { pincode: racePincode, cityName: 'Gwalior', areaName: 'Race', capacityPerSlot: 100 },
+    });
 
     const custUser = await prisma.user.create({
       data: { phone: `+9194400${String(tag).padStart(5, '0')}`, role: 'CUSTOMER', isActive: true },
@@ -69,7 +77,7 @@ describe('Load Race Conditions & Resilience (Real DB)', () => {
         streetArea: 'Race Road',
         city: 'Gwalior',
         state: 'MP',
-        pincode: '474001',
+        pincode: racePincode,
         latitude: 26.2183,
         longitude: 78.1828,
       },
@@ -89,7 +97,7 @@ describe('Load Race Conditions & Resilience (Real DB)', () => {
           userId: wu.id,
           fullName: `Race Worker ${i}`,
           city: 'Gwalior',
-          pincode: '474001',
+          pincode: racePincode,
           verificationStatus: VerificationStatus.VERIFIED,
           isOnline: true,
           accountStatus: 'ACTIVE',
@@ -120,6 +128,7 @@ describe('Load Race Conditions & Resilience (Real DB)', () => {
     await prisma.customerProfile.deleteMany({ where: { id: customerProfileId } }).catch(() => {});
     await prisma.workerProfile.deleteMany({ where: { id: { in: workerProfileIds } } }).catch(() => {});
     await prisma.user.deleteMany({ where: { id: { in: [customerUserId, ...workerUserIds] } } }).catch(() => {});
+    if (racePincode) await prisma.serviceArea.deleteMany({ where: { pincode: racePincode } }).catch(() => {});
     if (createdServiceId) await prisma.service.deleteMany({ where: { id: createdServiceId } }).catch(() => {});
     if (createdCategoryId) await prisma.serviceCategory.deleteMany({ where: { id: createdCategoryId } }).catch(() => {});
     await app?.close();
