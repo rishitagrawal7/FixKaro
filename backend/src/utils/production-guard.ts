@@ -47,6 +47,8 @@ export function productionProblems(env: Env): string[] {
   refuse(!!(env.YOUPI_BASE_URL || env.YOUPI_MERCHANT_ID || env.YOUPI_MERCHANT_KEY || env.YOUPI_WEBHOOK_SECRET),
     'YouPI-PG is a sandbox-only payment provider and must not be configured in production.');
 
+  refuse(!!env.STORAGE_API_BASE, 'STORAGE_API_BASE points storage at a test stand-in; remove it.');
+
   const url: string = env.DATABASE_URL ?? '';
   let database = '';
   let sslmode = '';

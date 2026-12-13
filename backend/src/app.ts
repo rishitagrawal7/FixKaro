@@ -1,3 +1,4 @@
+import { registerStorageUrls } from './utils/storage-urls.js';
 import { setBusinessRulesPrismaClient } from './config/businessRules.config.js';
 import fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
@@ -120,6 +121,7 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
   });
 
   registerOutageGuard(app);
+  registerStorageUrls(app);
 
   // Preserve Raw Body string for Webhook HMAC Signature Verification
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
