@@ -42,7 +42,7 @@ image *is* running the migration: take the backup first.
 | When | Do |
 |---|---|
 | Migration or boot failed, **before** the backfill | Redeploy the previous image. The new columns are ignored by it. Leave them |
-| **After** the backfill | **First** `npx tsx scripts/encrypt_bank_accounts.ts --revert` (needs `DATA_ENCRYPTION_KEY`), **then** redeploy the previous image. The old release cannot read encrypted numbers and would put ciphertext in the bank file |
+| **After** the backfill | **Stop the backend first** (maintenance mode does not stop admin, and a running new release would encrypt whatever is added). Then run `npx tsx scripts/encrypt_bank_accounts.ts --revert` in a one-off container of the new image with the server env (needs `DATA_ENCRYPTION_KEY`), and only then start the previous image. The old release cannot read encrypted numbers and would put ciphertext in the bank file |
 | Data is damaged | Restore the step 3 backup into a new database and point the app at it. Everything written since the backup is lost: reconcile payments and cash by hand |
 
 Before running the old release after a rollback, check that no payout batch is waiting to be downloaded.

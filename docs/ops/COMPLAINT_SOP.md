@@ -1,6 +1,9 @@
 # Complaint handling SOP
 
-Every complaint becomes a ticket in admin **Support Inbox** the moment it arrives, whatever the channel.
+Every complaint is written down the moment it arrives.
+
+- Raised in the app (customer: from the booking; worker: Support): it is a ticket in admin **Support Inbox**, and it holds the worker's payout while open.
+- Phone or WhatsApp: **admin cannot create a ticket.** Ask the person to raise it in the app; until they do, keep it in the offline log (a sheet with date, booking, who, what, action, closed on). If money is at stake, put a **payout hold** on the worker (admin **Workers**).
 
 | Level | Examples | First reply | Resolve | Who |
 |---|---|---|---|---|
@@ -12,8 +15,8 @@ Every complaint becomes a ticket in admin **Support Inbox** the moment it arrive
 **Steps**
 1. Record: booking number, who, what, when, photos. Do not argue or promise money on the first call.
 2. Read the booking timeline, chat, payment and cash record. Call the worker for their side.
-3. P1/P2: open a dispute in **Disputes & Incidents** if money is involved. The worker's payout is held while it is open, and neither side can delete their account.
-4. Decide: redo free (30-day warranty), partial refund (admin **Refunds**; above ₹2,000 needs a senior admin), or explain with evidence.
+3. P1/P2 with money involved: check that the payout is held (open ticket, or the manual hold). While a ticket, dispute or warranty claim is open, neither side can delete their account. Do not use the admin **Incidents** screen: it does not save (switched off).
+4. Decide: redo free (30-day warranty), refund, or explain with evidence. Admin **Refunds** works only for bookings paid **online** (above ₹2,000 needs a senior admin). A **cash** booking is refunded by hand from the company UPI: record the UPI reference on the ticket and in the offline log.
 5. Tell the customer what was done (WhatsApp template 7b) and close the ticket with a note.
 6. Weekly: list the top 3 causes and one change for next week.
 

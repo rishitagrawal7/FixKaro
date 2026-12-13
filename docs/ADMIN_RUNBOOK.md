@@ -88,7 +88,7 @@ Every action needs a reason. Reopen the record afterwards and check the change a
 
 ### Tickets and disputes
 - [ ] **Support Inbox**: first reply within 2 hours (9 am–8 pm).
-- [ ] **Disputes & Incidents**: check booking, timeline, photos and payment before deciding. Record the resolution and
+- [ ] **Disputes** (the Incidents screen does not save and is off): check booking, timeline, photos and payment before deciding. Record the resolution and
       any compensation in paise. A dispute holds that worker's payout until it is resolved.
 - [ ] **Issues & Escalations**: anything over 24 hours old goes to the founder.
 

@@ -5,6 +5,9 @@ import { buildApp } from "../src/app.js";
 import { signJwt } from "../src/utils/crypto.js";
 import { getEnv } from "../src/config/env.js";
 
+// These tests exercise admin tools that are switched off by default (their data is not saved)
+process.env.ADMIN_UNSAVED_TOOLS = 'true';
+
 function uuid(prefix: string): string {
   const h = crypto.createHash("md5").update(prefix).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;

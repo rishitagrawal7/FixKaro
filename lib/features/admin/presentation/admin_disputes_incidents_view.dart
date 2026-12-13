@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'unsaved_tool_gate.dart';
 
 class AdminDisputesIncidentsView extends StatefulWidget {
   const AdminDisputesIncidentsView({
@@ -284,7 +285,8 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
       children: [
         // Editorial Page Header. Not on a phone: it took the whole screen and left no room for the
         // disputes themselves, so there it is just the button
-        if (isPhone)
+        // Logging an incident does not save it yet, so the button is offered only with unsaved tools on
+        if (isPhone && unsavedToolsEnabled())
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
@@ -293,7 +295,7 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
               onPressed: _handleCreateIncident,
             ),
           )
-        else
+        else if (!isPhone)
         Padding(
           padding: const EdgeInsets.fromLTRB(32, 28, 32, 12),
           child: AdminEditorialHeader(
@@ -301,7 +303,7 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
             title: 'Dispute & Resolution Desk',
             subtitle: 'Manage customer complaints, worker grievances, and trust & safety incidents',
             statusBadgeText: 'AUDIT ENFORCED',
-            action: ElevatedButton.icon(
+            action: !unsavedToolsEnabled() ? null : ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AdminEditorialTheme.errorRose,
                 foregroundColor: Colors.white,

@@ -188,7 +188,7 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
     // A customer's complaint on a professional is the customer's text: it goes only when the customer does
     ['workerSupportTicket', { OR: [
       { AND: [by('workerId', workerIds), { messages: { none: { senderRole: 'CUSTOMER' } } }] },
-      { messages: { some: { senderId: userId } } },
+      { messages: { some: { senderId: userId, senderRole: 'CUSTOMER' } } },
     ] }, { subject: DELETED_TEXT, description: DELETED_TEXT }],
     ['workerSupportMessage', { senderId: userId }, { messageText: DELETED_TEXT }],
     ['customerSupportTicket', by('customerId', customerIds), { subject: DELETED_TEXT, description: DELETED_TEXT, agentNotes: null }],

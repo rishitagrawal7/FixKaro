@@ -11,6 +11,13 @@ import { isFeatureEnabled } from '../services/feature-flag.service.js';
 export const UNSAVED_TOOLS_FLAG = 'admin_module_unsaved_tools';
 
 export const MEMORY_ONLY_ADMIN_ROUTES: ReadonlySet<string> = new Set([
+  // Kept in an array in admin.controller.ts
+  'POST /api/v1/admin/incidents',
+  'PATCH /api/v1/admin/incidents/:id',
+  // Answer "saved" but store nothing
+  'POST /api/v1/admin/incidents/response-center',
+  'PATCH /api/v1/admin/incidents/response-center/:id/status',
+  'POST /api/v1/admin/incidents/response-center/:id/postmortem',
   'DELETE /api/v1/admin/feature-flags/:id',
   'DELETE /api/v1/admin/governance/sessions/:id',
   'PATCH /api/v1/admin/b2b/accounts/:id/status',

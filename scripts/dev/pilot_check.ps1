@@ -42,6 +42,7 @@ if ($Staging) {
   if (-not $Phone) { Fail 'booking run - pass -Phone +91XXXXXXXXXX (a number kept for testing)' }
   elseif ($script:failed) { Fail 'booking run - skipped: fix the failures above first' }
   else {
+    $global:LASTEXITCODE = 1
     & node (Join-Path $PSScriptRoot '..\..\deploy\staging\smoke.mjs') --api $BaseUrl --phone $Phone --pincode $Pincode --sms $SmsUrl
     if ($LASTEXITCODE -ne 0) { Fail 'booking run - see the failing step above' } else { Pass 'booking run - OTP login, booking and cancel' }
   }
@@ -53,6 +54,7 @@ if ($Staging) {
     $migrate = (cmd /c "npx prisma migrate status 2>&1") -join "`n"
     if ($LASTEXITCODE -eq 0 -and $migrate -match 'Database schema is up to date') { Pass 'migrations - up to date' }
     else { Fail 'migrations - pending, failed or database not reachable (run: npx prisma migrate status)' }
+    $global:LASTEXITCODE = 1
     & npx tsx scripts/pilot_check.ts
     if ($LASTEXITCODE -ne 0) { $script:failed = $true }
   } finally {

@@ -52,6 +52,7 @@ describe('Memory-only features in the pilot', () => {
   it('refuses them by default and opens them only when the flag is switched on', async () => {
     const tries = () => Promise.all([
       call('POST', '/api/v1/admin/tasks', admin, { title: 'x' }),
+      call('POST', '/api/v1/admin/incidents', admin, { incidentType: 'X', severity: 'LOW', entityId: 'e1' }),
       call('POST', '/api/v1/admin/governance/approvals', admin, {}),
       call('POST', '/api/v1/admin/compensation/policies', admin, {}),
       call('POST', '/api/v1/admin/communications/test-send', admin, {}),

@@ -3,11 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_disputes_incidents_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_customers_view.dart';
 import 'package:fixkaro_app/core/theme/fixkaro_theme.dart';
+import 'package:fixkaro_app/core/config/admin_feature_flags.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('AdminDisputesIncidentsView renders dispute tickets and incident logging', (tester) async {
+    AdminFeatureFlags.instance.setFlag('admin_module_unsaved_tools', true);
+    addTearDown(AdminFeatureFlags.instance.resetToDefaults);
     final sampleDisputes = [
       {
         'id': 'disp-001',
@@ -53,6 +56,18 @@ void main() {
 
     expect(find.text('PROPERTY DAMAGE'), findsOneWidget);
     expect(find.text('HIGH'), findsOneWidget);
+  });
+
+  testWidgets('Log Incident is not offered while incidents are not saved', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixKaroTheme.lightTheme,
+        home: const Scaffold(body: AdminDisputesIncidentsView(initialDisputes: [], initialIncidents: [])),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Dispute Resolution Desk'), findsOneWidget);
+    expect(find.text('Log Incident'), findsNothing);
   });
 
   testWidgets('AdminCustomersView renders customer profiles and search filter', (tester) async {
