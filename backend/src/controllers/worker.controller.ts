@@ -3164,15 +3164,17 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
   if (status === 'FAILED') targetPayout.failedAt = now;
 
   // The status and the money it releases are saved together, or not at all
-  await prisma.$transaction(async (tx: any) => {
-    await tx.workerPayout.update({
-      where: { id: payoutId },
+  const claimed = await prisma.$transaction(async (tx: any) => {
+    // Only from the status just read: of two concurrent calls (or a batch taking it) one wins
+    const changed = await tx.workerPayout.updateMany({
+      where: { id: payoutId, status: currentStatus },
       data: {
         status,
         ...(providerReference ? { providerReference } : {}),
         ...(failureReason ? { failureReason } : {})
       }
     });
+    if (changed.count !== 1) return false;
     // A failed or cancelled payout reverses its DEBIT so the funds are released back
     if (status === 'FAILED' || status === 'CANCELLED') {
       await tx.financialLedger.create({
@@ -3187,7 +3189,14 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
         }
       });
     }
+    return true;
   });
+  if (!claimed) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'PAYOUT_CHANGED', message: 'This payout was changed by someone else. Refresh and try again.', requestId: request.id }
+    });
+  }
 
   return reply.status(200).send({
     success: true,

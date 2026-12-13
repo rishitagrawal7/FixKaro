@@ -81,6 +81,7 @@ describe('Account deletion removes personal data from every table', () => {
     await prisma.cashCollection.deleteMany({ where: { bookingId } });
     await prisma.financialLedger.deleteMany({ where: { bookingId } });
     await prisma.cashSettlement.deleteMany({ where: { workerId: workerProfileId } });
+    await prisma.supportDispute.deleteMany({ where: { bookingId } });
     await prisma.booking.deleteMany({ where: { id: bookingId } });
     await prisma.address.deleteMany({ where: { id: addressId } });
     await prisma.workerDeletionRequest.deleteMany({ where: { workerId: workId } });
@@ -106,6 +107,18 @@ describe('Account deletion removes personal data from every table', () => {
     expect(holding.json().error.code).toBe('CASH_DUE');
     expect((await prisma.user.findUniqueOrThrow({ where: { id: workId } })).phone).toBe(work.phone);
 
+    // An open complaint blocks both sides, so neither can wipe the other's evidence
+    const dispute = await prisma.supportDispute.create({
+      data: { disputeNumber: `DSP-${tag}`, bookingId, customerId, workerId: workerProfileId, reason: `${cust.note} about ${work.name}`, status: 'OPEN' },
+    });
+    for (const blocked of [await del('/api/v1/profile', custToken), await post('/api/v1/worker/account/deletion-request', workToken)]) {
+      expect(blocked.statusCode).toBe(400);
+      expect(blocked.json().error.code).toBe('OPEN_COMPLAINT');
+    }
+    await prisma.supportDispute.update({ where: { id: dispute.id }, data: { status: 'RESOLVED_DISMISSED' } });
+    // A longer number that merely contains the phone's digits belongs to someone else
+    await prisma.auditLog.create({ data: { action: 'BANK_REFERENCE', entityType: 'Misc', entityId: crypto.randomUUID(), newState: { utr: `77${cust.phone.slice(3)}88` } } });
+
     await prisma.cashSettlement.create({ data: { workerId: workerProfileId, amountPaise: 50000, method: 'CASH_DEPOSIT', idempotencyKey: `erase-${tag}` } });
   });
 
@@ -113,6 +126,11 @@ describe('Account deletion removes personal data from every table', () => {
     const response = await del('/api/v1/profile', custToken);
     expect(response.statusCode, response.body).toBe(200);
     expect(response.json().message).toContain('deleted');
+
+    // The unrelated reference keeps its digits
+    const reference = await prisma.auditLog.findFirstOrThrow({ where: { action: 'BANK_REFERENCE' }, orderBy: { createdAt: 'desc' } });
+    expect((reference.newState as any).utr).toBe(`77${cust.phone.slice(3)}88`);
+    await prisma.auditLog.delete({ where: { id: reference.id } });
 
     for (const marker of [cust.phone.slice(3), cust.email, cust.name, cust.street, cust.chat, cust.note]) {
       expect(await tablesContaining(marker), marker).toEqual([]);

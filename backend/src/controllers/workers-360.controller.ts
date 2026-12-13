@@ -1,3 +1,4 @@
+import { decryptField, last4, maskAccount } from '../utils/data-encryption.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
@@ -9,6 +10,10 @@ const memoryWorkers: Map<string, any> = new Map();
 const memoryKycDocs: Map<string, any[]> = new Map();
 const memoryPenaltiesBonuses: Map<string, any[]> = new Map();
 const memoryPayoutMethods: Map<string, any[]> = new Map();
+
+/** A bank account number is shown as its last four digits only. */
+const maskedMethod = (m: any) =>
+  m?.type === 'BANK_ACCOUNT' ? { ...m, details: maskAccount(m.accountLast4 ?? (m.details ? last4(decryptField(m.details)) : '')) } : m;
 let memoryAppControls = {
   dispatchRadiusKm: 15.0,
   acceptTimeoutSeconds: 45,
@@ -175,9 +180,9 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
 
     let payoutMethods: any[] = [];
     try {
-      payoutMethods = await (prisma as any).workerPaymentMethod.findMany({
+      payoutMethods = (await (prisma as any).workerPaymentMethod.findMany({
         where: { workerId: worker.userId },
-      });
+      })).map(maskedMethod);
     } catch (dbError) { rethrowIfDatabaseError(dbError);
       payoutMethods = memoryPayoutMethods.get(id) || [];
     }
@@ -507,7 +512,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         },
       }).catch(() => {});
 
-      return reply.send({ success: true, message: `Payout method verification set to ${isVerified}`, data: updated });
+      return reply.send({ success: true, message: `Payout method verification set to ${isVerified}`, data: maskedMethod(updated) });
     } catch (dbError) { rethrowIfDatabaseError(dbError);
       const list = memoryPayoutMethods.get(workerId) || [];
       const item = list.find(m => m.id === methodId);

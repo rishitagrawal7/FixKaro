@@ -28,6 +28,10 @@ describe('Production 4 Issues Batch 5 Verification Suite', () => {
         return null;
       }
     },
+    // No complaint, claim or alert is open for these accounts
+    supportDispute: { count: async () => 0 },
+    warrantyClaim: { count: async () => 0 },
+    customerSosIncident: { count: async () => 0 },
     workerDeletionRequest: {
       findFirst: async ({ where }: any) => {
         if (where?.workerId === 'worker-with-pending-del') {

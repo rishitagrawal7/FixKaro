@@ -6,6 +6,7 @@
  * documents, bank details and chat are removed; bookings, payments, ledger and payout rows stay as
  * anonymous records for the accounts. Uploaded files are deleted from storage first.
  */
+import { uploaderOf } from '../utils/storage-urls.js';
 import { Prisma, PrismaClient, BookingStatus } from '@prisma/client';
 import { getAmountDuePaise, getCashInHandPaise, getPendingCashPaise } from './worker-balance.service.js';
 import { getWorkerBalance } from './worker-balance.service.js';
@@ -15,7 +16,7 @@ export const DELETED_TEXT = '[deleted]';
 
 export interface Blocker { code: string; message: string }
 
-const OPEN_BOOKING: BookingStatus[] = ['CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as BookingStatus[];
+const OPEN_BOOKING: BookingStatus[] = ['DISPUTED', 'CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as BookingStatus[];
 
 interface Subject {
   userId: string;
@@ -41,6 +42,17 @@ async function findSubject(db: any, userId: string): Promise<Subject | null> {
 export async function deletionBlocker(db: any, userId: string): Promise<Blocker | null> {
   const subject = await findSubject(db, userId);
   if (!subject) return { code: 'ACCOUNT_NOT_FOUND', message: 'Account not found.' };
+
+  // A complaint still being looked at needs both sides' records
+  const parties = [subject.userId, subject.customerId, subject.workerProfileId].filter(Boolean) as string[];
+  const involved = { OR: [{ customerId: { in: parties } }, { workerId: { in: parties } }] };
+  if (
+    (await db.supportDispute.count({ where: { AND: [involved, { status: { in: ['OPEN', 'UNDER_REVIEW'] } }] } })) ||
+    (await db.warrantyClaim.count({ where: { AND: [involved, { status: { notIn: ['RESOLVED', 'REJECTED', 'CLOSED'] } }] } })) ||
+    (await db.customerSosIncident.count({ where: { AND: [involved, { status: { in: ['ACTIVE', 'ACKNOWLEDGED', 'DISPATCHED_RESPONDER'] } }] } }))
+  ) {
+    return { code: 'OPEN_COMPLAINT', message: 'A complaint, warranty claim or safety alert involving you is still open. Delete your account after it is closed.' };
+  }
 
   if (subject.customerId) {
     if (await db.booking.count({ where: { customerId: subject.customerId, status: { in: OPEN_BOOKING } } })) {
@@ -98,12 +110,21 @@ async function uploadedFiles(db: any, subject: Subject, bookingIds: string[]): P
   }
   const ratings = await db.workerRating.findMany({ where: { customerId: subject.userId }, select: { photoUrls: true } });
   for (const r of ratings) urls.push(...((r.photoUrls as string[] | null) ?? []));
-  return [...new Set(urls.filter((u): u is string => !!u))];
+  // Only what this person uploaded: a URL in their chat or review may point at someone else's file
+  return [...new Set(urls.filter((u): u is string => !!u))].filter((u) => {
+    const owner = uploaderOf(u);
+    return owner === null || owner === subject.userId;
+  });
 }
 
 /** Removes the phone number and email from every text column, wherever a record copied them. */
 async function sweepContactDetails(tx: any, subject: Subject): Promise<void> {
-  const needles = [subject.phone, subject.phone.replace(/^\+91/, ''), subject.email].filter((n): n is string => !!n && n.length >= 10);
+  const local = subject.phone.replace(/^\+91/, '');
+  const needles = [local, subject.email].filter((n): n is string => !!n);
+  // A phone number only as a whole number (never digits inside a longer reference); email in any case
+  const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules: [string, string][] = [[`(^|[^0-9])(\\+?91)?${literal(local)}(?![0-9])`, `\\1${DELETED_TEXT}`]];
+  if (subject.email) rules.push([literal(subject.email), DELETED_TEXT]);
   const columns: { table_name: string; column_name: string; data_type: string }[] = await tx.$queryRaw(
     Prisma.sql`SELECT c.table_name, c.column_name, c.data_type FROM information_schema.columns c
      JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
@@ -115,7 +136,7 @@ async function sweepContactDetails(tx: any, subject: Subject): Promise<void> {
   // Table and column names come from the database's own catalogue; the values are bound parameters
   const id = (name: string) => Prisma.raw(`"${name.replace(/"/g, '""')}"`);
   const like = needles.map((n) => `%${n.replace(/[\\%_]/g, '\\$&')}%`);
-  const holds = (column: string) => Prisma.join(like.map((pattern) => Prisma.sql`${id(column)}::text LIKE ${pattern}`), ' OR ');
+  const holds = (column: string) => Prisma.join(like.map((pattern) => Prisma.sql`${id(column)}::text ILIKE ${pattern}`), ' OR ');
   for (const [table, cols] of byTable) {
     // One probe per table: most tables never held this person's details
     const [probe] = await tx.$queryRaw(
@@ -123,9 +144,8 @@ async function sweepContactDetails(tx: any, subject: Subject): Promise<void> {
     );
     if (!probe.found) continue;
     for (const { column_name: column, data_type: type } of cols) {
-      // The longest form first, so "+91..." is not left as "+91[deleted]"
       let expression = Prisma.sql`${id(column)}::text`;
-      for (const needle of needles) expression = Prisma.sql`replace(${expression}, ${needle}, ${DELETED_TEXT})`;
+      for (const [pattern, replacement] of rules) expression = Prisma.sql`regexp_replace(${expression}, ${pattern}, ${replacement}, 'gi')`;
       const cast = Prisma.raw(type === 'jsonb' ? '::jsonb' : type === 'json' ? '::json' : '');
       await tx.$executeRaw(Prisma.sql`UPDATE ${id(table)} SET ${id(column)} = (${expression})${cast} WHERE ${holds(column)}`);
     }
@@ -155,15 +175,15 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
   const blank: [string, object, object][] = [
     ['address', by('customerId', customerIds), { houseFlat: DELETED_TEXT, streetArea: DELETED_TEXT, landmark: null, latitude: null, longitude: null }],
     ['booking', { id: { in: bookingIds } }, { cancellationReason: null }],
-    ['workerRating', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { reviewText: null, tags: Prisma.DbNull, photoUrls: Prisma.DbNull }],
+    ['workerRating', by('customerId', customerIds), { reviewText: null, tags: Prisma.DbNull, photoUrls: Prisma.DbNull }],
     ['bookingChatMessage', { OR: [{ senderId: userId }, { bookingId: { in: bookingIds } }] }, { messageText: DELETED_TEXT, attachmentUrl: null }],
     ['workerSupportTicket', by('workerId', workerIds), { subject: DELETED_TEXT, description: DELETED_TEXT }],
     ['workerSupportMessage', { senderId: userId }, { messageText: DELETED_TEXT }],
     ['customerSupportTicket', by('customerId', customerIds), { subject: DELETED_TEXT, description: DELETED_TEXT, agentNotes: null }],
-    ['supportDispute', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { reason: DELETED_TEXT, resolutionNotes: null }],
-    ['customerSosIncident', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { latitude: null, longitude: null, timelineNotes: null }],
+    ['supportDispute', by('customerId', customerIds), { reason: DELETED_TEXT, resolutionNotes: null }],
+    ['customerSosIncident', { OR: [by('customerId', customerIds), { customerId: 'WORKER', workerId: { in: workerIds } }] }, { latitude: null, longitude: null, timelineNotes: null }],
     ['customerSosIncident', { OR: [by('customerId', customerIds), { customerId: 'WORKER', workerId: { in: workerIds } }] }, { customerName: DELETED_TEXT }],
-    ['warrantyClaim', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { description: DELETED_TEXT, evidenceUrls: null, resolutionNotes: null }],
+    ['warrantyClaim', by('customerId', customerIds), { description: DELETED_TEXT, evidenceUrls: null, resolutionNotes: null }],
     ['bookingTimeline', { bookingId: { in: bookingIds } }, { notes: null }],
     ['bookingInternalNote', { bookingId: { in: bookingIds } }, { note: DELETED_TEXT }],
     ['customerInternalNote', by('customerId', customerIds), { note: DELETED_TEXT }],
@@ -175,6 +195,18 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
     ['auditLog', { OR: [{ actorId: userId }, { entityId: { in: [...who, ...bookingIds] } }] }, { oldState: Prisma.DbNull, newState: Prisma.DbNull, ipAddress: null }],
   ];
   for (const [model, where, data] of blank) await tx[model].updateMany({ where, data });
+
+  // Where a customer wrote about this professional, their text stays but the professional's name goes
+  if (workerProfileId) {
+    const name: string = (await tx.workerProfile.findUnique({ where: { id: workerProfileId }, select: { fullName: true } }))?.fullName ?? '';
+    for (const [model, field] of [['workerRating', 'reviewText'], ['supportDispute', 'reason'], ['warrantyClaim', 'description']]) {
+      const rows = name.length < 3 ? [] : await tx[model].findMany({ where: { AND: [by('workerId', workerIds), { [field]: { contains: name, mode: 'insensitive' } }] }, select: { id: true, [field]: true } });
+      for (const row of rows) {
+        const cleaned = String(row[field]).replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), DELETED_TEXT);
+        await tx[model].update({ where: { id: row.id }, data: { [field]: cleaned } });
+      }
+    }
+  }
 
   if (customerId) {
     await tx.customerProfile.update({ where: { id: customerId }, data: { fullName: 'Deleted Customer', defaultAddressId: null, blockReason: null } });
@@ -209,12 +241,16 @@ export async function eraseAccount(prisma: PrismaClient, userId: string): Promis
   // Files first: if storage refuses, nothing has changed and the person can try again
   for (const url of await uploadedFiles(prisma, subject, ownBookingIds)) await deleteStoredFile(url);
 
+  let late: Blocker | null = null;
   await prisma.$transaction(async (tx) => {
+    // Again, inside: a payout or booking may have been made a moment ago
+    late = await deletionBlocker(tx, userId);
+    if (late) return;
     await anonymise(tx, subject, ownBookingIds);
     await sweepContactDetails(tx, subject);
     await tx.auditLog.create({
       data: { actorId: subject.userId, action: 'ACCOUNT_ERASED', entityType: 'User', entityId: subject.userId },
     });
   }, { maxWait: 15000, timeout: 120000 });
-  return { ok: true };
+  return late ? { ok: false, blocker: late } : { ok: true };
 }
