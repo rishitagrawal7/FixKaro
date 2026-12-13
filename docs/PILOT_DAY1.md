@@ -1,11 +1,28 @@
 # Gwalior pilot: launch day and daily tracking
 
 The daily routine is in `docs/ADMIN_RUNBOOK.md` §7. Settings are in `docs/PILOT_CONFIRM_SHEET.md`.
+The 4-week plan is in `docs/GWALIOR_LAUNCH_PLAN.md`.
+
+**Replace every `[[FILL: …]]` before launch day.** Find what is left with `Select-String 'FILL:' docs\PILOT_DAY1.md`.
+
+## 0. Fill these first
+
+| Field | Value |
+|---|---|
+| Launch date (D0) | [[FILL: date]] |
+| Staging / pilot API URL | [[FILL: https://…]] |
+| Ops phone / WhatsApp number (customers) | [[FILL: number]] |
+| Helpline hours | [[FILL: e.g. 8 am to 9 pm]] |
+| Company UPI ID (manual fallback) | [[FILL: company UPI ID]] |
+| WhatsApp group for workers and admins | [[FILL: group name]] |
+| Nearest police station (launch areas) | [[FILL: name and phone]] |
+| Where database backups are copied (second place) | [[FILL: drive or cloud folder]] |
 
 ## 1. The day before (T-1)
 
 - [ ] `PILOT_CONFIRM_SHEET.md` fully ticked. Seed dry run reviewed, then seed applied to the pilot database.
 - [ ] Database backup taken **and a restore tested** (`docs/STAGING_RUNBOOK.md`).
+- [ ] `scripts\release\preflight_release.ps1` says READY and `scripts\dev\pilot_check.ps1` says PASS.
 - [ ] `/health` and `/ready` return 200 on the pilot server. The smoke test passes.
 - [ ] Razorpay **live** keys are in the server env (not in git). A ₹1 live payment was made and refunded.
 - [ ] SMS/OTP provider is live. OTP reached a Jio, an Airtel and a Vi number.
@@ -17,10 +34,10 @@ The daily routine is in `docs/ADMIN_RUNBOOK.md` §7. Settings are in `docs/PILOT
 
 | Role | Name | Phone |
 |---|---|---|
-| Ops lead (admin) | | |
-| Backup admin | | |
-| Tech on-call | | |
-| Founder | | |
+| Ops lead (admin) | [[FILL: name]] | [[FILL: phone]] |
+| Backup admin | [[FILL: name]] | [[FILL: phone]] |
+| Tech on-call | [[FILL: name]] | [[FILL: phone]] |
+| Founder | [[FILL: name]] | [[FILL: phone]] |
 
 ## 2. Launch day (D0)
 
@@ -52,10 +69,10 @@ customer with an open booking, finish jobs already started, and fix the problem 
 
 ## 4. Manual fallback (app or server down)
 
-1. Switch on **maintenance mode** with a message if admin still opens. Otherwise post the fallback number on WhatsApp and Instagram.
+1. Switch on **maintenance mode** with a message if admin still opens. Otherwise post the ops number (section 0) on WhatsApp and Instagram.
 2. Take bookings by **phone / WhatsApp** on the ops number. Write each one on the sheet below. Never take card or UPI details by message.
 3. Assign workers by WhatsApp/phone call: send the customer's name, address, time and job. Workers **collect cash only** and send a photo of the finished work.
-4. Payment: cash, or UPI to the **company UPI ID** only (never a worker's personal UPI). Receipt by WhatsApp.
+4. Payment: cash, or UPI to the **company UPI ID** (section 0) only (never a worker's personal UPI). Receipt by WhatsApp.
 5. When the app is back, enter every manual booking in admin with a note "manual fallback" so cash and payouts match.
 
 | # | Time | Customer name / phone | Pincode | Service | Worker | Amount | Cash / UPI | Done | Entered in app |
