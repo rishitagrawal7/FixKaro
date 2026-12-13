@@ -25,6 +25,7 @@ describe('Gwalior pilot config (prisma/pilot_config.json)', () => {
     bad.platformControls.commissionPercent = 80;
     bad.businessRules.arrivalRadiusMeters = 10;
     delete bad.platformControls.cancellationFeePaise;
+    bad.platformControls.platformFeePaise = 490000; // an extra zero or two
     const errors = validatePilotConfig(bad).join('\n');
     expect(errors).toMatch(/listed twice/);
     expect(errors).toMatch(/basePricePaise/);
@@ -32,6 +33,7 @@ describe('Gwalior pilot config (prisma/pilot_config.json)', () => {
     expect(errors).toMatch(/commissionPercent/);
     expect(errors).toMatch(/arrivalRadiusMeters/);
     expect(errors).toMatch(/cancellationFeePaise/);
+    expect(errors).toMatch(/platformFeePaise must be whole paise, at most/);
   });
 
   it('has no built-in fallback: a missing file or section stops the seed', () => {

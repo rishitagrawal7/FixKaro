@@ -2,6 +2,13 @@ import { FastifyInstance } from 'fastify';
 import crypto from 'crypto';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
+import { getPlatformControls } from '../services/platform-control.service.js';
+
+/** Same cash-in-hand limit that blocks a worker's new jobs. */
+async function cashLimitPaise(prisma: any): Promise<bigint> {
+  const limit = BigInt((await getPlatformControls(prisma)).cashInHandRiskLimitPaise ?? 500000);
+  return limit > 0n ? limit : 500000n;
+}
 
 export async function registerB15AdminRoutes(fastify: FastifyInstance) {
   const prisma = (fastify as any).prisma;
@@ -55,7 +62,7 @@ export async function registerB15AdminRoutes(fastify: FastifyInstance) {
     });
 
     await safe(async () => {
-      const overCash = await prisma.workerProfile.findMany({ where: { cashInHandPaise: { gt: 500000 } }, take: 10 });
+      const overCash = await prisma.workerProfile.findMany({ where: { cashInHandPaise: { gte: await cashLimitPaise(prisma) } }, take: 10 });
       for (const w of overCash) {
         alerts.push({ id: `BELL-CASH-${w.id}`, type: 'CASH_OVER_LIMIT', severity: 'HIGH', title: `Cash Over Limit: ${w.fullName || w.id}`, message: 'Worker cash-in-hand exceeds limit.', navSection: 'cashCollection', filter: { workerId: w.id }, createdAt: new Date() });
       }
@@ -533,7 +540,7 @@ export async function registerB15AdminRoutes(fastify: FastifyInstance) {
       let cashAlertCount = 0;
       try {
         workersOnline = await prisma.workerProfile.count({ where: { isOnline: true } });
-        cashAlertCount = await prisma.workerProfile.count({ where: { cashInHandPaise: { gt: 500000 } } });
+        cashAlertCount = await prisma.workerProfile.count({ where: { cashInHandPaise: { gte: await cashLimitPaise(prisma) } } });
       } catch (_) {}
       return reply.send({
         success: true,

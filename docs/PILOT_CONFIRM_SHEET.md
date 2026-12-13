@@ -53,7 +53,7 @@ Pincodes you remove from the file are **not** switched off by the seed. Switch t
 | Platform fee | ₹49 | Added to every booking | ☐ | |
 | Express fee | ₹100 | Added to express bookings in express pincodes | ☐ | |
 | Cancellation fee | ₹99 | Kept from the refund only if the customer cancels **after the worker is on the way**; free before that | ☐ | |
-| Cash-in-hand limit | ₹5,000 | A worker holding this much unsettled cash cannot accept new jobs until they settle | ☐ | |
+| Cash-in-hand limit | ₹5,000 | A worker holding this much unsettled cash cannot accept new jobs until they settle; admin "cash over limit" alerts use the same value. Change it later in admin **App Control Panel** (platform controls), **not** the Money Hub settings field of the same name, which the job block does not read | ☐ | |
 | Refund approval limit | ₹2,000 | Refunds above this need a senior admin's approval | ☐ | |
 
 ## 4. Worker rules (`businessRules`)

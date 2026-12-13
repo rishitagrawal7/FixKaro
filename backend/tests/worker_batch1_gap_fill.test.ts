@@ -244,6 +244,8 @@ describe('Worker Batch 1 Gap-Fill: KYC Acceptance Gate, Cash Hold Limit, Custome
       await prisma.platformControlConfig.update({ where: { id: row!.id }, data: { cashInHandRiskLimitPaise: BigInt(500000) } });
       invalidateControlConfigCache();
       const allowed = await accept();
+      // This worker already has an active job (409 WORKER_ALREADY_BUSY); what matters is no cash 403
+      expect(allowed.statusCode, allowed.body).not.toBe(403);
       expect(allowed.json()?.error?.code).not.toBe('CASH_HOLD_LIMIT_EXCEEDED');
     } finally {
       await prisma.platformControlConfig.update({ where: { id: row!.id }, data: { cashInHandRiskLimitPaise: original } });

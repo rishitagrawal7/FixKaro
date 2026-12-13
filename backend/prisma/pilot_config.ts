@@ -22,7 +22,10 @@ export interface PilotConfig {
   };
 }
 
-const isInt = (v: unknown, min = 0) => Number.isInteger(v) && (v as number) >= min;
+const isInt = (v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) =>
+  Number.isSafeInteger(v) && (v as number) >= min && (v as number) <= max;
+// Upper limits catch a typo (an extra zero) before it reaches customers or workers
+const RS = 100;
 
 /** Returns every problem found; an empty list means the config can be seeded. */
 export function validatePilotConfig(raw: any): string[] {
@@ -50,30 +53,32 @@ export function validatePilotConfig(raw: any): string[] {
   need(services.length > 0, 'at least one service is required');
   for (const s of services) {
     need(slugs.has(s?.categorySlug), `service "${s?.title}": unknown category ${s?.categorySlug}`);
-    need(isInt(s?.basePricePaise, 100), `service "${s?.title}": basePricePaise must be a whole number of paise, at least 100`);
+    need(isInt(s?.basePricePaise, 100, 50000 * RS), `service "${s?.title}": basePricePaise must be whole paise between Rs 1 and Rs 50,000`);
     need(isInt(s?.durationMinutes, 5), `service "${s?.title}": durationMinutes must be at least 5`);
   }
 
   const c = raw.coupon;
   need(typeof c?.code === 'string' && /^[A-Z0-9]{3,20}$/.test(c.code), 'coupon.code must be 3-20 capital letters or digits');
   need(c?.type === 'FLAT' || c?.type === 'PERCENT', 'coupon.type must be FLAT or PERCENT');
-  need(isInt(c?.valuePaise, 1) && isInt(c?.maxDiscountPaise, 1) && isInt(c?.minOrderPaise), 'coupon amounts must be whole paise');
-  if (c?.type === 'FLAT') need(c.valuePaise < c.minOrderPaise, 'coupon.valuePaise must be below minOrderPaise');
+  need(isInt(c?.maxDiscountPaise, 1, 1000 * RS) && isInt(c?.minOrderPaise, 0, 50000 * RS), 'coupon amounts must be whole paise; max discount at most Rs 1,000');
+  if (c?.type === 'FLAT') need(isInt(c?.valuePaise, 1) && c.valuePaise < c.minOrderPaise, 'coupon.valuePaise must be below minOrderPaise');
+  if (c?.type === 'PERCENT') need(isInt(c?.valuePaise, 1, 50), 'a PERCENT coupon value must be 1-50');
 
   const pc = raw.platformControls;
   need(typeof pc?.commissionPercent === 'number' && pc.commissionPercent >= 0 && pc.commissionPercent <= 50,
     'platformControls.commissionPercent must be between 0 and 50');
-  for (const k of ['platformFeePaise', 'expressFeePaise', 'cancellationFeePaise', 'cashInHandRiskLimitPaise', 'refundApprovalLimitPaise']) {
-    need(isInt(pc?.[k]), `platformControls.${k} must be whole paise`);
+  for (const k of ['platformFeePaise', 'expressFeePaise', 'cancellationFeePaise']) {
+    need(isInt(pc?.[k], 0, 1000 * RS), `platformControls.${k} must be whole paise, at most Rs 1,000`);
   }
-  need(isInt(pc?.cashInHandRiskLimitPaise, 10000), 'platformControls.cashInHandRiskLimitPaise must be at least 10000 (Rs 100)');
+  need(isInt(pc?.cashInHandRiskLimitPaise, 100 * RS, 50000 * RS), 'platformControls.cashInHandRiskLimitPaise must be Rs 100 - Rs 50,000');
+  need(isInt(pc?.refundApprovalLimitPaise, 0, 50000 * RS), 'platformControls.refundApprovalLimitPaise must be at most Rs 50,000');
 
   const br = raw.businessRules;
   need(isInt(br?.arrivalRadiusMeters, 50) && br.arrivalRadiusMeters <= 2000, 'businessRules.arrivalRadiusMeters must be 50-2000');
-  for (const k of ['poorGpsAccuracyThresholdMeters', 'travelAllowancePerKmPaise', 'minimumPayoutPaise']) {
-    need(isInt(br?.[k]), `businessRules.${k} must be a whole number`);
-  }
-  need(isInt(br?.maxDailyPayoutsPerWorker, 1), 'businessRules.maxDailyPayoutsPerWorker must be at least 1');
+  need(isInt(br?.poorGpsAccuracyThresholdMeters, 10, 1000), 'businessRules.poorGpsAccuracyThresholdMeters must be 10-1000');
+  need(isInt(br?.travelAllowancePerKmPaise, 0, 50 * RS), 'businessRules.travelAllowancePerKmPaise must be at most Rs 50/km');
+  need(isInt(br?.minimumPayoutPaise, 0, 10000 * RS), 'businessRules.minimumPayoutPaise must be at most Rs 10,000');
+  need(isInt(br?.maxDailyPayoutsPerWorker, 1, 20), 'businessRules.maxDailyPayoutsPerWorker must be 1-20');
   return errors;
 }
 
