@@ -121,8 +121,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Delete Account?'), findsOneWidget);
-      expect(find.textContaining('This action permanently deletes your account'), findsOneWidget);
-      expect(find.textContaining('Accounts with active bookings cannot be deleted'), findsOneWidget);
+      expect(find.textContaining('Your account is deleted at once'), findsOneWidget);
+      expect(find.textContaining('You cannot delete while a booking is active'), findsOneWidget);
       expect(find.text('Keep Account'), findsOneWidget);
 
       await tester.tap(find.text('Keep Account'));

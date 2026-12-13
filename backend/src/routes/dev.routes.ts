@@ -1,3 +1,4 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -12,7 +13,7 @@ import { requireAuth } from '../middleware/auth.middleware.js';
 let fallbackPrisma: PrismaClient | null = null;
 function getFallbackPrisma(): PrismaClient {
   if (!fallbackPrisma) {
-    fallbackPrisma = new PrismaClient();
+    fallbackPrisma = watchDatabase(new PrismaClient());
   }
   return fallbackPrisma;
 }

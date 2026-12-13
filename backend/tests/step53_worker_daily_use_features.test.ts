@@ -1,4 +1,4 @@
-import { extraWorkQuotesStore } from '../src/controllers/worker.controller.js';
+import { mockTable } from './helpers/mock-table.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
@@ -13,6 +13,12 @@ function uuid(prefix: string): string {
 }
 
 class DailyUseMockPrisma {
+  workerExtraWorkQuotes: any[] = [];
+  workerExtraWorkQuote = mockTable(() => this.workerExtraWorkQuotes);
+  workerMaterialRequests: any[] = [];
+  workerMaterialRequest = mockTable(() => this.workerMaterialRequests);
+  $transaction = async (fn: any) => fn(this);
+  workerJobExpense = { create: (args: any) => this.jobExpense.create(args), findUnique: async () => null };
   users: any[] = [];
   customerProfiles: any[] = [];
   workerProfiles: any[] = [];
@@ -44,6 +50,7 @@ class DailyUseMockPrisma {
       this.financialLedgers.filter((f) => f.actorId === where.actorId),
   };
   auditLog = {
+    findMany: async ({ where }: any) => this.auditLogs.filter((a: any) => a.entityId === where.entityId && a.action === where.action),
     create: async ({ data }: any) => {
       const entry = { id: uuid('al'), ...data, createdAt: new Date() };
       this.auditLogs.push(entry);
@@ -150,7 +157,7 @@ describe('Worker Daily-Use 8 Features API Integration', () => {
     expect(createBody.success).toBe(true);
     const quoteId = createBody.quote.id;
     expect(createBody.quote.totalAmountPaise).toBe(70000);
-    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
+    mockPrisma.workerExtraWorkQuotes.find((q: any) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     const execRes = await app.inject({
       method: 'PATCH',

@@ -6,6 +6,7 @@ import '../domain/worker_profile_model.dart';
 import 'worker_earnings_payout_screen.dart';
 import 'worker_tax_document_screen.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/config/admin_feature_flags.dart';
 
 enum EarningsPeriod { today, week, month }
 
@@ -401,7 +402,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
           ),
           const SizedBox(height: 12),
-          SizedBox(
+          if (kWorkerTaxDocuments) SizedBox(
             width: double.infinity,
             child: _buildActionTile(
               title: tr('worker.earnings.tax_gst_docs'),

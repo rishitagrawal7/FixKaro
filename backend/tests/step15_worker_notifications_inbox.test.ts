@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+// The erasure itself is tested against a real database (account_erasure_real_db.test.ts)
+vi.mock('../src/services/account-erasure.service.js', () => ({ eraseAccount: async () => ({ ok: true }) }));
+import { mockTable } from './helpers/mock-table.js';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import crypto from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
@@ -12,6 +15,11 @@ function generateTestUuid(prefix: string): string {
 }
 
 class Step15MockPrismaClient {
+  workerPayoutRows: any[] = [];
+  workerPayout = mockTable(() => this.workerPayoutRows);
+  workerPaymentMethodRows: any[] = [];
+  workerPaymentMethod = mockTable(() => this.workerPaymentMethodRows);
+  $transaction = async (fn: any) => fn(this);
   users: any[] = [];
   workerProfiles: any[] = [];
   auditLogs: any[] = [];
@@ -1537,21 +1545,22 @@ describe('Worker Account & Security Management', () => {
     expect(res.statusCode).toBe(200);
   });
 
-  it('submits account deletion request and cancels it', async () => {
+  it('completes an account deletion request at once', async () => {
     const reqRes = await app.inject({
       method: 'POST', url: '/api/v1/worker/account/deletion-request',
       headers: { authorization: `Bearer ${workerToken}` },
       payload: { reason: 'No longer using platform' }
     });
     expect(reqRes.statusCode).toBe(201);
-    expect(reqRes.json().data.status).toBe('PENDING');
+    expect(reqRes.json().data.status).toBe('COMPLETED');
 
     const statusRes = await app.inject({ method: 'GET', url: '/api/v1/worker/account/deletion-request', headers: { authorization: `Bearer ${workerToken}` } });
     expect(statusRes.statusCode).toBe(200);
-    expect(statusRes.json().data.status).toBe('PENDING');
+    expect(statusRes.json().data.status).toBe('COMPLETED');
 
+    // Nothing is left waiting, so there is nothing to cancel
     const cancelRes = await app.inject({ method: 'POST', url: '/api/v1/worker/account/deletion-request/cancel', headers: { authorization: `Bearer ${workerToken}` } });
-    expect(cancelRes.statusCode).toBe(200);
+    expect(cancelRes.statusCode).toBe(404);
   });
 
   it('deactivates worker account safely', async () => {

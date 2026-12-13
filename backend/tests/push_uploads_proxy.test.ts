@@ -138,7 +138,7 @@ describe('Uploads', () => {
   it('stores a file privately under its owner and returns a tokened link', async () => {
     const res = await upload('kyc', 'WORKER', 'work');
     expect(res.statusCode).toBe(201);
-    expect(res.json().data.url).toMatch(/^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/demo\.firebasestorage\.app\/o\/kyc-documents%2Fwork%2F[0-9a-f-]{36}\.jpg\?alt=media&token=[0-9a-f-]{36}$/);
+    expect(res.json().data.url).toMatch(/^https:\/\/storage\.googleapis\.com\/demo\.firebasestorage\.app\/kyc-documents\/work\/[0-9a-f-]{36}\.jpg\?X-Goog-Algorithm=GOOG4-RSA-SHA256&/);
     const sent = calls.at(-1)!;
     expect(sent.url).toContain('storage.googleapis.com/upload');
     expect(Buffer.from(sent.init.body).includes(JPEG)).toBe(true);

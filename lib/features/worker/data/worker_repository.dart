@@ -1722,15 +1722,21 @@ class WorkerRepository {
     }
   }
 
-  Future<Map<String, dynamic>?> requestAccountDeletion({String? reason}) async {
-    if (!isLoggedInNotifier.value) return null;
+  /// Deletes the account. Returns null on success, otherwise why it was not deleted
+  /// (the server's message, or an empty string when there is none to show).
+  Future<String?> requestAccountDeletion({String? reason}) async {
+    if (!isLoggedInNotifier.value) return '';
     try {
-      final res = await _api.requestAccountDeletion(reason: reason);
+      await _api.requestAccountDeletion(reason: reason);
       await purgeOfflineData();
-      return res['data'] as Map<String, dynamic>?;
+      await logout();
+      return null;
+    } on ApiException catch (e) {
+      debugPrint('WorkerRepository: requestAccountDeletion refused: ${e.code}');
+      return e.message;
     } catch (e) {
       debugPrint('WorkerRepository: requestAccountDeletion failed: $e');
-      return null;
+      return '';
     }
   }
 

@@ -1,3 +1,4 @@
+import { eraseAccount } from '../services/account-erasure.service.js';
 import { sendPushToUser } from '../services/push.service.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
@@ -5,7 +6,6 @@ import { z } from 'zod';
 import { maskPhone } from '../utils/crypto.js';
 
 let prismaClient: PrismaClient | null = null;
-export const customerFcmTokenStore = new Map<string, string>();
 
 export function setCustomerProfilePrismaClient(client: PrismaClient) {
   prismaClient = client;
@@ -226,27 +226,21 @@ export async function registerCustomerFcmTokenHandler(request: FastifyRequest, r
 
   const customerUserId = request.user!.userId;
   const cleanToken = token.trim();
-  customerFcmTokenStore.set(customerUserId, cleanToken);
-
   const prisma = getPrisma(request);
-  try {
-    // A phone belongs to whoever signed in last: stop sending the previous user's alerts to it
-    await (prisma as any).deviceFcmToken.deleteMany?.({ where: { token: cleanToken, userId: { not: customerUserId } } });
-    await (prisma as any).deviceFcmToken.upsert({
-      where: { userId: customerUserId },
-      update: {
-        token: cleanToken,
-        userType: 'CUSTOMER'
-      },
-      create: {
-        userId: customerUserId,
-        userType: 'CUSTOMER',
-        token: cleanToken
-      }
-    });
-  } catch (err) {
-    request.log.warn({ err }, 'Failed to persist customer FCM token to DB, cached in-memory');
-  }
+  // A phone belongs to whoever signed in last: stop sending the previous user's alerts to it
+  await (prisma as any).deviceFcmToken.deleteMany?.({ where: { token: cleanToken, userId: { not: customerUserId } } });
+  await (prisma as any).deviceFcmToken.upsert({
+    where: { userId: customerUserId },
+    update: {
+      token: cleanToken,
+      userType: 'CUSTOMER'
+    },
+    create: {
+      userId: customerUserId,
+      userType: 'CUSTOMER',
+      token: cleanToken
+    }
+  });
 
   return reply.status(200).send({
     success: true,
@@ -257,11 +251,8 @@ export async function registerCustomerFcmTokenHandler(request: FastifyRequest, r
 
 export async function deregisterCustomerFcmTokenHandler(request: FastifyRequest, reply: FastifyReply) {
   const customerUserId = request.user!.userId;
-  customerFcmTokenStore.delete(customerUserId);
   const prisma = getPrisma(request);
-  try {
-    await (prisma as any).deviceFcmToken.deleteMany({ where: { userId: customerUserId } }).catch(() => {});
-  } catch (_) {}
+  await (prisma as any).deviceFcmToken.deleteMany({ where: { userId: customerUserId } });
   return reply.status(200).send({ success: true, message: 'FCM token deregistered.' });
 }
 
@@ -269,88 +260,23 @@ export async function requestCustomerAccountDeletionHandler(request: FastifyRequ
   const prisma = getPrisma(request);
   const userId = request.user!.userId;
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: { customerProfile: true }
-  });
-
-  if (!user || !user.customerProfile) {
+  const customer = await prisma.customerProfile.findUnique({ where: { userId } });
+  if (!customer) {
     return reply.status(404).send({
       success: false,
       error: { code: 'CUSTOMER_NOT_FOUND', message: 'Customer profile not found.', requestId: request.id }
     });
   }
 
-  // Active bookings check: Cannot delete if customer has active in-progress bookings
-  const activeBookingsCount = await prisma.booking.count({
-    where: {
-      customerId: user.customerProfile.id,
-      status: { in: ['CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as any }
-    }
-  });
-
-  if (activeBookingsCount > 0) {
-    return reply.status(400).send({
-      success: false,
-      error: {
-        code: 'ACTIVE_BOOKINGS_EXIST',
-        message: 'Cannot delete account while you have active service bookings. Please wait for completion or cancel first.',
-        requestId: request.id
-      }
-    });
+  const result = await eraseAccount(prisma, userId);
+  if (!result.ok) {
+    return reply.status(400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
   }
-
-  // Record audit log and deactivate user account sessions
-  const now = new Date();
-  await prisma.$transaction(async (tx) => {
-    // Revoke all refresh tokens
-    await tx.refreshToken.updateMany({
-      where: { userId },
-      data: { isRevoked: true }
-    });
-
-    // Remove device FCM tokens
-    customerFcmTokenStore.delete(userId);
-    if ((tx as any).deviceFcmToken) {
-      await (tx as any).deviceFcmToken.deleteMany({ where: { userId } }).catch(() => {});
-    }
-
-    await tx.user.update({
-      where: { id: userId },
-      data: {
-        isActive: false,
-        email: null,
-      }
-    });
-
-    if (user.customerProfile) {
-      await tx.customerProfile.update({
-        where: { id: user.customerProfile.id },
-        data: {
-          fullName: 'Deleted Customer',
-        }
-      });
-    }
-
-    if ((tx as any).auditLog) {
-      await tx.auditLog.create({
-        data: {
-          actorId: userId,
-          action: 'CUSTOMER_ACCOUNT_DELETION_REQUESTED',
-          entityType: 'User',
-          entityId: userId,
-          newState: { deletedAt: now.toISOString(), phone: maskPhone(user.phone) }
-        }
-      });
-    }
-  });
 
   return reply.status(200).send({
     success: true,
-    message: 'Your FixKaro account and personal data have been scheduled for deletion and all active sessions revoked.',
-    data: {
-      scheduledDeletionDate: new Date(Date.now() + 30 * 86400000).toISOString()
-    }
+    message: 'Your account has been deleted. Your name, phone number, email, addresses, photos and chats were removed. Booking and payment records are kept without your details, as accounting law requires.',
+    data: { deletedAt: new Date().toISOString() }
   });
 }
 
@@ -653,7 +579,6 @@ export async function updateCustomerPreferenceProfileHandler(request: FastifyReq
 // ============================================================================
 // 5. TRUST & SERVICE VERIFICATION CENTER (Public/Customer verification of worker)
 // ============================================================================
-const suspiciousReportsStore: any[] = [];
 
 export async function verifyAssignedWorkerHandler(request: FastifyRequest, reply: FastifyReply) {
   const { workerId } = request.params as { workerId: string };
@@ -701,17 +626,27 @@ export async function reportSuspiciousWorkerHandler(request: FastifyRequest, rep
     });
   }
 
+  // A safety report: saved where the support team reads it
+  const prisma = getPrisma(request);
+  const ticket = await prisma.customerSupportTicket.create({
+    data: {
+      customerId: customerUserId,
+      category: 'SAFETY_REPORT',
+      subject: `Suspicious professional reported: ${reason}`.slice(0, 200),
+      description: `${description.trim()}\nReported professional: ${workerId}`,
+      priority: 'HIGH',
+      status: 'OPEN'
+    }
+  });
   const report = {
-    id: `SUSP-${Date.now()}`,
+    id: ticket.id,
     reportedWorkerId: workerId,
     reportedByCustomerUserId: customerUserId,
     reason,
     description: description.trim(),
     status: 'FLAGGED_FOR_AUDIT',
-    reportedAt: new Date().toISOString()
+    reportedAt: ticket.createdAt.toISOString()
   };
-
-  suspiciousReportsStore.push(report);
 
   return reply.status(201).send({
     success: true,

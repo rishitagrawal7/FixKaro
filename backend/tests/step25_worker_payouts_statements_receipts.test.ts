@@ -1,3 +1,4 @@
+import { mockTable } from './helpers/mock-table.js';
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { FastifyInstance } from "fastify";
 import crypto from "node:crypto";
@@ -12,6 +13,10 @@ function uuid(prefix: string): string {
 }
 
 class Step25MockPrisma {
+  workerPayoutRows: any[] = [];
+  workerPayout = mockTable(() => this.workerPayoutRows);
+  workerPaymentMethodRows: any[] = [];
+  workerPaymentMethod = mockTable(() => this.workerPaymentMethodRows);
   users: any[] = [];
   customerProfiles: any[] = [];
   workerProfiles: any[] = [];

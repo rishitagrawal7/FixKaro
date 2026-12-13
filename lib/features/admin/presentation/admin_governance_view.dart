@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../data/admin_governance_repository.dart';
+import 'unsaved_tool_gate.dart';
 
 class AdminGovernanceView extends StatefulWidget {
   final AdminGovernanceRepository? repository;
@@ -235,8 +236,8 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
                   controller: _tabController,
                   children: [
                     _buildRolesTab(),
-                    _buildApprovalsTab(),
-                    _buildSessionsTab(),
+                    UnsavedToolGate(child: _buildApprovalsTab()),
+                    UnsavedToolGate(child: _buildSessionsTab()),
                     _buildSecurityTab(),
                     _buildChecklistTab(),
                   ],

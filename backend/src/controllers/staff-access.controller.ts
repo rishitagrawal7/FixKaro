@@ -1,3 +1,4 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
@@ -13,7 +14,7 @@ import {
 let fallbackPrisma: PrismaClient | null = null;
 function getPrisma(): PrismaClient {
   if (!fallbackPrisma) {
-    fallbackPrisma = new PrismaClient();
+    fallbackPrisma = watchDatabase(new PrismaClient());
   }
   return fallbackPrisma;
 }

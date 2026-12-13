@@ -25,6 +25,7 @@ import 'worker_support_screen.dart';
 import 'worker_accessibility_screen.dart';
 import 'worker_language_voice_screen.dart';
 import 'worker_tax_document_screen.dart';
+import '../../../core/config/admin_feature_flags.dart';
 
 class WorkerProfileView extends StatefulWidget {
   const WorkerProfileView({super.key, required this.onLogout});
@@ -618,7 +619,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             ),
           ),
           const SizedBox(height: 6),
-          _buildMenuTile(
+          if (kWorkerTaxDocuments) _buildMenuTile(
             context,
             icon: Icons.receipt_long_rounded,
             iconColor: const Color(0xFF0D9488),
@@ -990,14 +991,14 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
             onPressed: () async {
               Navigator.of(dialogCtx).pop();
-              final res = await repository.requestAccountDeletion(reason: reasonController.text.trim());
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
+              final messenger = ScaffoldMessenger.of(context);
+              final problem = await repository.requestAccountDeletion(reason: reasonController.text.trim());
+              messenger.showSnackBar(
                 SnackBar(
                   content: Text(
-                    res != null
+                    problem == null
                         ? tr('worker.profile.account_deletion_request_submitted')
-                        : tr('worker.profile.could_not_submit_deletion'),
+                        : (problem.isEmpty ? tr('worker.profile.could_not_submit_deletion') : problem),
                   ),
                 ),
               );

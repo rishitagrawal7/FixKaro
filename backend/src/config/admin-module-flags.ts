@@ -7,6 +7,7 @@ export interface AdminModuleFlagDef {
 }
 
 export const NON_CRITICAL_ADMIN_MODULE_FLAGS: AdminModuleFlagDef[] = [
+  { key: 'admin_module_unsaved_tools', label: 'Admin: Unsaved tools', category: 'ADMIN_MODULE', description: 'Tools whose data is kept only in memory and lost on restart.', defaultEnabled: false },
   { key: 'admin_module_loyalty', label: 'Admin: Loyalty Center', category: 'ADMIN_MODULE', description: 'Non-pilot loyalty & rewards admin module.', defaultEnabled: false },
   { key: 'admin_module_referrals_growth', label: 'Admin: Referrals & Growth', category: 'ADMIN_MODULE', description: 'Non-pilot referrals & marketing attribution module.', defaultEnabled: false },
   { key: 'admin_module_inventory', label: 'Admin: Inventory & Assets', category: 'ADMIN_MODULE', description: 'Non-pilot inventory & worker equipment module.', defaultEnabled: false },

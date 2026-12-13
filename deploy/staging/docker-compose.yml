@@ -105,6 +105,9 @@ services:
       DEV_SKIP_OTP: "false"
       ADVANCED_MODULES: "false"
       SMS_PROVIDER: production
+      # Staging only: allows the stand-in gateway below
+      DEPLOY_ENV: staging
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY in staging.env}
       SMS_GATEWAY_URL: http://sms-stub:8025/send
       PAYMENT_GATEWAY_PROVIDER: razorpay
       # YouPI sandbox stays off: production refuses to start if YOUPI_BASE_URL or YOUPI_MERCHANT_KEY

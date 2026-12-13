@@ -6,8 +6,6 @@ import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 import { checkOperationalGate } from '../src/services/feature-flag.service.js';
 import {
-  extraWorkQuotesStore,
-  materialRequestsStore,
   activeFinancialLocks,
 } from '../src/controllers/worker.controller.js';
 import { sendFcmNotificationToCustomer } from '../src/controllers/customer-profile.controller.js';
@@ -19,6 +17,7 @@ function uuid(prefix: string): string {
 }
 
 class PilotMockPrisma {
+  $transaction = async (fn: any) => fn(this);
   users: any[] = [];
   workerProfiles: any[] = [];
   bookings: any[] = [];
@@ -201,8 +200,6 @@ describe('FixKaro Pilot Readiness: Persistent Drafts, Pilot Controls & Privacy V
   });
 
   beforeEach(() => {
-    extraWorkQuotesStore.clear();
-    materialRequestsStore.clear();
     activeFinancialLocks.clear();
   });
 
@@ -231,8 +228,6 @@ describe('FixKaro Pilot Readiness: Persistent Drafts, Pilot Controls & Privacy V
     expect(mockPrisma.workerExtraWorkQuotes[0].id).toBe(quote.id);
 
     // Simulate process crash / server restart by clearing in-memory store
-    extraWorkQuotesStore.clear();
-    expect(extraWorkQuotesStore.size).toBe(0);
 
     // GET quotes after restart: Must fetch from PostgreSQL database
     const getRes = await app.inject({
@@ -311,7 +306,6 @@ describe('FixKaro Pilot Readiness: Persistent Drafts, Pilot Controls & Privacy V
     expect(mockPrisma.workerMaterialRequests[0].id).toBe(matReq.id);
 
     // Simulate process crash / server restart
-    materialRequestsStore.clear();
 
     // GET material requests after restart: Reconstructed from DB
     const getRes = await app.inject({

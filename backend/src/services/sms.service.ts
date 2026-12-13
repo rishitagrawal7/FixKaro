@@ -111,10 +111,48 @@ export class ProductionSmsProvider implements SmsProvider {
   }
 }
 
+/**
+ * MSG91 "Send SMS" (Flow) API, per docs.msg91.com/sms/send-sms (page dated 29 Oct 2026):
+ * POST https://control.msg91.com/api/v5/flow with an `authkey` header and
+ * { template_id, short_url, recipients: [{ mobiles: "91XXXXXXXXXX", <variable>: value }] };
+ * success is { "type": "success", "message": "<request id>" }.
+ * The sender ID and DLT template are attached to the MSG91 template, not sent with the request.
+ */
+export class Msg91SmsProvider implements SmsProvider {
+  async sendOtp(phone: string, otp: string): Promise<boolean> {
+    const env = getEnv();
+    if (!env.SMS_API_KEY || !env.SMS_TEMPLATE_ID) {
+      throw new Error('[SMS_PROVIDER_ERROR] MSG91 auth key or template id is not configured.');
+    }
+    const body = JSON.stringify({
+      template_id: env.SMS_TEMPLATE_ID,
+      short_url: '0',
+      recipients: [{ mobiles: phone.replace(/\D/g, ''), [env.SMS_OTP_VARIABLE]: otp }],
+    });
+    // One retry, and only when the request never got an answer or MSG91 itself failed (5xx)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch(env.SMS_API_URL || 'https://control.msg91.com/api/v5/flow', {
+          method: 'POST',
+          headers: { accept: 'application/json', 'content-type': 'application/json', authkey: env.SMS_API_KEY },
+          body,
+          signal: AbortSignal.timeout(5000),
+        });
+        if (response.status >= 500) continue;
+        const result = (await response.json().catch(() => null)) as { type?: string } | null;
+        return response.ok && result?.type === 'success';
+      } catch {
+        // no answer: try once more
+      }
+    }
+    return false;
+  }
+}
+
 export function getSmsProvider(): SmsProvider {
   const env = getEnv();
   if (env.SMS_PROVIDER === 'production') {
-    return new ProductionSmsProvider();
+    return env.SMS_ADAPTER === 'msg91' ? new Msg91SmsProvider() : new ProductionSmsProvider();
   }
   if (env.SMS_PROVIDER === 'dev_test') {
     return new DevTestSmsProvider();

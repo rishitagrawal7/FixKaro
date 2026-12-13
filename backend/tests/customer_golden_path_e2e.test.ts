@@ -313,10 +313,12 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
     });
     expect(rejRes.statusCode).toBe(400);
 
-    // 2. Update booking to COMPLETED
+    // 2. Update booking to COMPLETED, done by a professional (a review is saved against them)
+    const pro = await prisma.user.upsert({ where: { phone: '+919999900077' }, update: {}, create: { phone: '+919999900077', role: 'WORKER' } });
+    const proProfile = await prisma.workerProfile.upsert({ where: { userId: pro.id }, update: {}, create: { userId: pro.id, fullName: 'Golden Pro' } });
     await prisma.booking.update({
       where: { id: testBookingId },
-      data: { status: BookingStatus.COMPLETED },
+      data: { status: BookingStatus.COMPLETED, workerId: proProfile.id },
     });
 
     // 3. First review succeeds

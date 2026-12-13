@@ -5,6 +5,9 @@ import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 import { PrismaClient } from '@prisma/client';
 
+// These tests exercise admin tools that are switched off by default (their data is not saved)
+process.env.ADMIN_UNSAVED_TOOLS = 'true';
+
 let app: FastifyInstance;
 let prisma: PrismaClient;
 let adminToken: string;
@@ -29,6 +32,16 @@ beforeAll(async () => {
     update: { role: 'STAFF' },
     create: { id: '00000000-0000-4000-a000-000000000003', phone: '+919999900003', role: 'STAFF' },
   });
+
+  // Real rows for the actions below: they no longer "succeed" on records that do not exist
+  const SOS = '00000000-0000-4000-a700-000000000001';
+  const FRAUD = '00000000-0000-4000-a700-000000000002';
+  const CHAT = '00000000-0000-4000-a700-000000000003';
+  const REVIEW = '00000000-0000-4000-a700-000000000004';
+  await prisma.customerSosIncident.upsert({ where: { id: SOS }, update: { status: 'ACTIVE' }, create: { id: SOS, incidentId: 'B7-SOS', customerId: 'b7', customerName: 'B7' } });
+  await prisma.fraudAbuseCase.upsert({ where: { id: FRAUD }, update: { status: 'OPEN' }, create: { id: FRAUD, caseId: 'B7-FRD', sourceEvent: 'TEST', entityType: 'CUSTOMER', entityId: 'b7', entityName: 'B7', evidenceSummary: 'x', detectionReason: 'x' } });
+  await prisma.bookingChatMessage.upsert({ where: { id: CHAT }, update: { isFlagged: true }, create: { id: CHAT, bookingId: 'b7', senderId: '00000000-0000-4000-a000-000000000001', senderRole: 'ADMIN', messageText: 'x', isFlagged: true } });
+  await prisma.reviewModerationRecord.upsert({ where: { id: REVIEW }, update: {}, create: { id: REVIEW, reviewId: 'B7-REV', customerName: 'B7', reviewContent: 'x' } });
 
   app = await buildApp(prisma);
 
@@ -220,7 +233,7 @@ describe('Batch 7: Support & Safety Operations', () => {
     it('POST /sos-incidents/:id/respond dispatches emergency responder', async () => {
       const res = await app.inject({
         method: 'POST',
-        url: '/api/v1/admin/support-safety/sos-incidents/sos_sample_1/respond',
+        url: '/api/v1/admin/support-safety/sos-incidents/00000000-0000-4000-a700-000000000001/respond',
         headers: { authorization: `Bearer ${adminToken}` },
         payload: {
           status: 'DISPATCHED_RESPONDER',
@@ -248,7 +261,7 @@ describe('Batch 7: Support & Safety Operations', () => {
     it('POST /fraud-cases/:id/action updates fraud investigation status', async () => {
       const res = await app.inject({
         method: 'POST',
-        url: '/api/v1/admin/support-safety/fraud-cases/fraud_sample_1/action',
+        url: '/api/v1/admin/support-safety/fraud-cases/00000000-0000-4000-a700-000000000002/action',
         headers: { authorization: `Bearer ${adminToken}` },
         payload: {
           status: 'INVESTIGATING',
@@ -273,7 +286,7 @@ describe('Batch 7: Support & Safety Operations', () => {
 
       const actionRes = await app.inject({
         method: 'POST',
-        url: '/api/v1/admin/support-safety/chat-moderation/chat_sample_1/action',
+        url: '/api/v1/admin/support-safety/chat-moderation/00000000-0000-4000-a700-000000000003/action',
         headers: { authorization: `Bearer ${opsToken}` },
         payload: {
           isFlagged: false,
@@ -294,7 +307,7 @@ describe('Batch 7: Support & Safety Operations', () => {
 
       const modRes = await app.inject({
         method: 'POST',
-        url: '/api/v1/admin/support-safety/reviews/rev_sample_1/moderate',
+        url: '/api/v1/admin/support-safety/reviews/00000000-0000-4000-a700-000000000004/moderate',
         headers: { authorization: `Bearer ${opsToken}` },
         payload: {
           moderationStatus: 'APPROVED',

@@ -18,15 +18,15 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('Request Account Deletion'),
+        find.text('Delete Account'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Request Account Deletion'), findsOneWidget);
+      expect(find.text('Delete Account'), findsOneWidget);
 
-      await tester.tap(find.text('Request Account Deletion'));
+      await tester.tap(find.text('Delete Account'));
       await tester.pumpAndSettle();
-      expect(find.text('Submit Request'), findsOneWidget);
+      expect(find.text('Delete my account'), findsOneWidget);
     });
 
     testWidgets('H8: FixKaroListSkeleton is non-blocking and fits 360x640 at 1.3 text scale', (tester) async {

@@ -1,3 +1,4 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import { PrismaClient } from '@prisma/client';
 import pino from 'pino';
 
@@ -36,7 +37,7 @@ export class MembershipService {
   private memberships: Map<string, CustomerMembership[]> = new Map();
 
   private constructor() {
-    this.prisma = new PrismaClient();
+    this.prisma = watchDatabase(new PrismaClient());
     this.initDefaultPlans();
   }
 

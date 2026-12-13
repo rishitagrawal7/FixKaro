@@ -1,3 +1,5 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { cancelBookingWithRefund } from '../services/booking-cancellation.service.js';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
@@ -27,7 +29,7 @@ const memoryNotes: Map<string, any[]> = new Map();
 const memoryAdjustments: Map<string, any[]> = new Map();
 
 function getPrisma(req: FastifyRequest): PrismaClient {
-  return (req as any).server?.prisma || (req as any).prisma || new PrismaClient();
+  return (req as any).server?.prisma || (req as any).prisma || watchDatabase(new PrismaClient());
 }
 
 function getActorName(req: FastifyRequest): string {
@@ -151,7 +153,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           totalPages: Math.ceil(totalCount / limitNum),
         },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       let list = Array.from(memoryBookings.values());
       if (status) list = list.filter(b => b.status === status);
       if (search) list = list.filter(b => b.bookingReference?.toLowerCase().includes(search.toLowerCase()));
@@ -187,7 +189,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           payments: true,
         },
       });
-    } catch {}
+    } catch (dbError) { rethrowIfDatabaseError(dbError);}
 
     if (!booking) {
       const memoryBooking = memoryBookings.get(id);
@@ -220,7 +222,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           where: { bookingId: id },
           orderBy: { createdAt: 'desc' },
         });
-      } catch {
+      } catch (dbError) { rethrowIfDatabaseError(dbError);
         timelines = memoryTimelines.get(id) || [];
       }
 
@@ -229,7 +231,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           where: { bookingId: id },
           orderBy: { createdAt: 'desc' },
         });
-      } catch {
+      } catch (dbError) { rethrowIfDatabaseError(dbError);
         notes = memoryNotes.get(id) || [];
       }
 
@@ -238,7 +240,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           where: { bookingId: id },
           orderBy: { createdAt: 'desc' },
         });
-      } catch {
+      } catch (dbError) { rethrowIfDatabaseError(dbError);
         adjustments = memoryAdjustments.get(id) || [];
       }
 
@@ -294,7 +296,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           sla: calculateSla(booking),
         },
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -386,7 +388,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         success: true,
         data: { ...booking, totalRupees: Number(totalPaise) / 100 },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const id = `bk_${Date.now()}`;
       const record = {
         id,
@@ -530,7 +532,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       }).catch(() => {});
 
       return reply.send({ success: true, message: 'Booking rescheduled successfully', data: updated });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memoryBookings.get(id);
       if (existing) {
         existing.scheduledStartTime = new Date(newScheduledStartTime);
@@ -670,7 +672,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       });
 
       return reply.send({ success: true, message: 'Worker reassigned successfully', data: updated });
-    } catch (err) {
+    } catch (err) { rethrowIfDatabaseError(err);
       // A stored booking that failed to save was not assigned; saying so beats a false success
       if (isStored) {
         req.log.error({ err, bookingId: id }, 'Worker reassignment failed');
@@ -799,7 +801,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           workerCompensationPaise,
         },
       });
-    } catch (err) {
+    } catch (err) { rethrowIfDatabaseError(err);
       const existing = memoryBookings.get(id);
       if (existing) {
         existing.status = 'CANCELLED';
@@ -842,6 +844,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
     }
 
     const { targetStatus, reason } = parse.data;
+    // The admin screen says IN_PROGRESS; the database status is WORK_IN_PROGRESS
+    const dbStatus = targetStatus === 'IN_PROGRESS' ? 'WORK_IN_PROGRESS' : targetStatus;
     const prisma = getPrisma(req);
     const actorName = getActorName(req);
 
@@ -856,11 +860,9 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Booking not found' } });
     }
 
-    try {
-
       const updated = await prisma.booking.update({
         where: { id },
-        data: { status: targetStatus as any },
+        data: { status: dbStatus as any },
       });
 
       try {
@@ -888,14 +890,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       }).catch(() => {});
 
       return reply.send({ success: true, message: `Status forced to ${targetStatus}`, data: updated });
-    } catch {
-      const existing = memoryBookings.get(id);
-      if (existing) {
-        existing.status = targetStatus;
-        memoryBookings.set(id, existing);
-      }
-      return reply.send({ success: true, message: `Status forced to ${targetStatus}` });
-    }
+
   });
 
   // ----------------------------------------------------
@@ -958,7 +953,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
             approvedByName: autoApprove ? actorName : null,
           },
         });
-      } catch {
+      } catch (dbError) { rethrowIfDatabaseError(dbError);
         adjustment = {
           id: `adj_${Date.now()}`,
           bookingId: id,
@@ -984,7 +979,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
             where: { id },
             data: { totalPaise: BigInt(adjustedTotalPaise) },
           });
-        } catch {
+        } catch (dbError) { rethrowIfDatabaseError(dbError);
           if (booking) {
             booking.totalPaise = adjustedTotalPaise;
             booking.totalRupees = adjustedTotalPaise / 100;
@@ -1009,7 +1004,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         message: autoApprove ? 'Price adjusted and applied immediately' : 'Price adjustment submitted for approval',
         data: adjustment,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -1072,7 +1067,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         orderBy: { createdAt: 'desc' },
       });
       return reply.send({ success: true, data: notes });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       return reply.send({ success: true, data: memoryNotes.get(id) || [] });
     }
   });
@@ -1113,7 +1108,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       }).catch(() => {});
 
       return reply.status(201).send({ success: true, data: created });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const record = { id: `note_${Date.now()}`, bookingId: id, authorName: actorName, note, createdAt: new Date() };
       const list = memoryNotes.get(id) || [];
       list.push(record);
@@ -1165,7 +1160,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           });
           affectedCount++;
         }
-      } catch {
+      } catch (dbError) { rethrowIfDatabaseError(dbError);
         // Only report bookings that really changed
         if (memoryBookings.has(bId)) affectedCount++;
       }
@@ -1194,7 +1189,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         include: { customer: true, address: true },
         take: 1000,
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       bookings = Array.from(memoryBookings.values());
     }
 
@@ -1341,7 +1336,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         .slice(0, ELIGIBLE_WORKERS_LIMIT);
 
       return reply.send({ success: true, data: ranked });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -1377,7 +1372,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         },
       });
       return reply.status(201).send({ success: true, data: created });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -1415,7 +1410,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         data: { actorId: (req as any).user?.userId, action: 'BOOKING_REDO_CREATED', entityType: 'Booking', entityId: redo.id, reason, newState: { originalBookingId: id, actorName } },
       }).catch(() => {});
       return reply.status(201).send({ success: true, data: redo, message: 'Redo job created' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -1441,7 +1436,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         data: { actorId: (req as any).user?.userId, action: 'BOOKING_ESCALATED_DISPUTE', entityType: 'Booking', entityId: id, reason, newState: { disputeId: dispute?.id } },
       }).catch(() => {});
       return reply.status(201).send({ success: true, data: dispute, message: 'Escalated to dispute' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -1473,7 +1468,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         data: { actorId: (req as any).user?.userId, action: 'BOOKING_MARKED_PAID', entityType: 'Booking', entityId: id, reason, newState: { idempotencyKey } },
       }).catch(() => {});
       return reply.send({ success: true, message: 'Booking payment marked as paid' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });

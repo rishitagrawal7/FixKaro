@@ -13,7 +13,10 @@ Values from 2026-12-13, branch `pilot-ready`.
 
 ## 1. Service prices (`services`)
 
-GST is not in these prices: each service's `taxRateBasisPoints` is added at checkout (default 0 for seeded services).
+**GST is not in these prices and is added at checkout: 18% on every seeded service** (the database default,
+`taxRateBasisPoints = 1800`), so ₹599 is charged as ₹706.82. Change the rate per service in admin **Service
+Catalog**. Do not charge GST before you have a GSTIN (`CA_QUESTIONS.md`). (Corrected 14 Dec 2026: this sheet
+earlier said 0.)
 
 | Category | Service | Price | Duration | OK | Change to |
 |---|---|---|---|---|---|
@@ -50,7 +53,7 @@ Pincodes you remove from the file are **not** switched off by the seed. Switch t
 | Setting | Value | What it does | OK | Change to |
 |---|---|---|---|---|
 | Commission | **20%** → worker share **80%** | Platform's cut of the job subtotal when the job completes; the worker app shows the same rate | ☐ | |
-| Platform fee | ₹49 | Added to every booking | ☐ | |
+| Platform fee | ₹49 | **Recorded on the booking but NOT added to what the customer pays** (earlier this sheet said it was). Decide with your CA whether to charge it; charging it needs a code change | ☐ | |
 | Express fee | ₹100 | Added to express bookings in express pincodes | ☐ | |
 | Cancellation fee | ₹99 | Kept from the refund only if the customer cancels **after the worker is on the way**; free before that | ☐ | |
 | Cash-in-hand limit | ₹5,000 | A worker holding this much unsettled cash cannot accept new jobs until they settle; admin "cash over limit" alerts use the same value. Change it later in admin **App Control Panel** (platform controls), **not** the Money Hub settings field of the same name, which the job block does not read | ☐ | |

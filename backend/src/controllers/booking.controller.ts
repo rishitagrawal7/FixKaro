@@ -784,9 +784,6 @@ export async function getCustomerBookingsHandler(request: FastifyRequest, reply:
   });
 }
 
-// Memory cache store for reviews (if Prisma model is dynamic or in memory mode)
-const inMemoryReviews: Map<string, { rating: number; tags: string[]; comment?: string; photoUrls: string[]; createdAt: string }> = new Map();
-
 const reviewSchema = z.object({
   rating: z.number().min(1).max(5),
   tags: z.array(z.string().trim().min(1).max(50)).max(10, 'Maximum 10 tags allowed').optional().default([]),
@@ -844,13 +841,7 @@ export async function submitBookingReviewHandler(request: FastifyRequest, reply:
     });
   }
 
-  // 4. Check duplicate review (both in-memory and database)
-  if (inMemoryReviews.has(id)) {
-    return reply.status(409).send({
-      success: false,
-      error: { code: 'DUPLICATE_REVIEW', message: 'Review has already been submitted for this booking.', requestId: request.id }
-    });
-  }
+  // 4. Check duplicate review
 
   const existingRating = await prisma.workerRating.findUnique({ where: { bookingId: id } });
   if (existingRating) {
@@ -867,8 +858,6 @@ export async function submitBookingReviewHandler(request: FastifyRequest, reply:
     photoUrls: bodyParse.data.photoUrls,
     createdAt: new Date().toISOString()
   };
-
-  inMemoryReviews.set(id, reviewData);
 
   // 5. If a worker was assigned, persist WorkerRating record and recalculate worker's ratingAvg
   let assignedWorkerId = (booking as any).assignedWorkerId || null;
@@ -889,33 +878,37 @@ export async function submitBookingReviewHandler(request: FastifyRequest, reply:
       || null;
   }
 
-  if (assignedWorkerId && customerUserId) {
-    try {
-      await prisma.workerRating.create({
-        data: {
-          bookingId: id,
-          workerId: assignedWorkerId,
-          customerId: customerUserId,
-          score: bodyParse.data.rating,
-          reviewText: bodyParse.data.comment || (bodyParse.data.tags.length > 0 ? bodyParse.data.tags.join(', ') : null),
-          status: 'APPROVED'
-        }
-      });
+  // A review is only accepted if it can be saved
+  if (!assignedWorkerId || !customerUserId) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'NO_ASSIGNED_PROFESSIONAL', message: 'This booking has no assigned professional to rate.', requestId: request.id }
+    });
+  }
 
-      const avgAggregate = await prisma.workerRating.aggregate({
-        where: { workerId: assignedWorkerId, status: 'APPROVED' },
-        _avg: { score: true }
-      });
-      if (avgAggregate._avg.score !== null) {
-        const avg = Math.round(avgAggregate._avg.score * 100) / 100;
-        await prisma.workerProfile.updateMany({
-          where: { userId: assignedWorkerId },
-          data: { ratingAvg: avg }
-        });
-      }
-    } catch (err) {
-      request.log.warn({ err }, 'WorkerRating creation non-fatal error');
+  await prisma.workerRating.create({
+    data: {
+      bookingId: id,
+      workerId: assignedWorkerId,
+      customerId: customerUserId,
+      score: bodyParse.data.rating,
+      reviewText: bodyParse.data.comment || null,
+      tags: bodyParse.data.tags,
+      photoUrls: bodyParse.data.photoUrls,
+      status: 'APPROVED'
     }
+  });
+
+  const avgAggregate = await prisma.workerRating.aggregate({
+    where: { workerId: assignedWorkerId, status: 'APPROVED' },
+    _avg: { score: true }
+  });
+  if (avgAggregate._avg.score !== null) {
+    const avg = Math.round(avgAggregate._avg.score * 100) / 100;
+    await prisma.workerProfile.updateMany({
+      where: { userId: assignedWorkerId },
+      data: { ratingAvg: avg }
+    });
   }
 
   return reply.status(201).send({
@@ -972,23 +965,15 @@ export async function getBookingReviewHandler(request: FastifyRequest, reply: Fa
     });
   }
 
-  const review = inMemoryReviews.get(id);
-  if (review) {
-    return reply.status(200).send({
-      success: true,
-      data: review
-    });
-  }
-
   const dbRating = await prisma.workerRating.findUnique({ where: { bookingId: id } });
   if (dbRating) {
     return reply.status(200).send({
       success: true,
       data: {
         rating: dbRating.score,
-        tags: [],
+        tags: (dbRating.tags as string[] | null) ?? [],
         comment: dbRating.reviewText || undefined,
-        photoUrls: [],
+        photoUrls: (dbRating.photoUrls as string[] | null) ?? [],
         createdAt: dbRating.createdAt.toISOString()
       }
     });

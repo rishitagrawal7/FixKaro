@@ -30,7 +30,7 @@ export async function customerSosHandler(request: FastifyRequest, reply: Fastify
   }
 
   const open = await prisma.customerSosIncident.findFirst({
-    where: { customerId: customer.id, bookingId: bookingId ?? null, status: { in: ['ACTIVE', 'DISPATCHED_RESPONDER'] } }
+    where: { customerId: customer.id, bookingId: bookingId ?? null, status: { in: ['ACTIVE', 'ACKNOWLEDGED', 'DISPATCHED_RESPONDER'] } }
   });
   const incident = open ?? await prisma.customerSosIncident.create({
     data: {

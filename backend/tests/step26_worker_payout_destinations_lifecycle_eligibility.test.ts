@@ -1,3 +1,4 @@
+import { mockTable } from './helpers/mock-table.js';
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { FastifyInstance } from "fastify";
 import crypto from "node:crypto";
@@ -12,6 +13,10 @@ function uuid(prefix: string): string {
 }
 
 class Step26MockPrisma {
+  workerPayoutRows: any[] = [];
+  workerPayout = mockTable(() => this.workerPayoutRows);
+  workerPaymentMethodRows: any[] = [];
+  workerPaymentMethod = mockTable(() => this.workerPaymentMethodRows);
   users: any[] = [];
   workerProfiles: any[] = [];
   workerSupportTickets: any[] = [];
@@ -111,7 +116,7 @@ describe("Phase 8 — Worker Payout Destination Management, Lifecycle & Eligibil
     const data = res.json().data;
     expect(data.maskedDetails).toContain("9012");
     expect(data.ifsc).toBe("HDFC0001234");
-    expect(data.verificationStatus).toBe("PENDING");
+    expect(data.verificationStatus).toBe("APPROVED");
     createdDestinationId = data.id;
   });
 

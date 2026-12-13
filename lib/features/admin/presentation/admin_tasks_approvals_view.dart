@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'admin_approval_engine_view.dart';
 import 'admin_task_workflow_view.dart';
 import 'admin_operations_queue_view.dart';
+import 'unsaved_tool_gate.dart';
 
 /// Consolidated Operations Hub for Tasks & Approvals.
 /// Unifies Approval Engine, Task Workflows, and Operations Queue into a tabbed console.
@@ -144,7 +145,7 @@ class _AdminTasksApprovalsViewState extends State<AdminTasksApprovalsView> with 
               controller: _tabController,
               children: const [
                 AdminApprovalEngineView(),
-                AdminTaskWorkflowView(),
+                UnsavedToolGate(child: AdminTaskWorkflowView()),
                 AdminOperationsQueueView(),
               ],
             ),

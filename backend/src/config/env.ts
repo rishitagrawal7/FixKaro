@@ -1,3 +1,4 @@
+import { assertProductionSafe } from '../utils/production-guard.js';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 import { assertSafeLocalDevEnvironment } from '../utils/dev-db-guard.js';
@@ -35,12 +36,32 @@ const envSchema = z.object({
   // SMS Gateway (required when SMS_PROVIDER=production)
   SMS_GATEWAY_URL: z.string().url().optional(),
   SMS_API_KEY: z.string().optional(),
+  // 'gateway' is the stand-in used locally and on staging; 'msg91' is the real provider
+  SMS_ADAPTER: z.enum(['gateway', 'msg91']).default('gateway'),
+  SMS_API_URL: z.string().url().optional(),
+  SMS_TEMPLATE_ID: z.string().optional(),
+  SMS_SENDER_ID: z.string().optional(),
+  SMS_DLT_ENTITY_ID: z.string().optional(),
+  SMS_DLT_TEMPLATE_ID: z.string().optional(),
+  SMS_OTP_TEMPLATE: z.string().optional(),
+  SMS_OTP_VARIABLE: z.string().default('OTP'),
+
+  // Encrypts stored bank account numbers (32 bytes, base64 or hex). PREVIOUS is for rotation only.
+  DATA_ENCRYPTION_KEY: z.string().optional(),
+  DATA_ENCRYPTION_KEY_PREVIOUS: z.string().optional(),
+
+  // A staging server runs with NODE_ENV=production and DEPLOY_ENV=staging
+  DEPLOY_ENV: z.enum(['production', 'staging']).default('production'),
 
   // Firebase service account: push notifications and file uploads (both stay off until set)
   FIREBASE_PROJECT_ID: z.string().optional(),
   FIREBASE_CLIENT_EMAIL: z.string().optional(),
   FIREBASE_PRIVATE_KEY: z.string().optional(),
   FIREBASE_STORAGE_BUCKET: z.string().optional(),
+  // Opens the memory-only admin tools without the database flag; refused on a production server
+  ADMIN_UNSAVED_TOOLS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  // Tests only: a local stand-in for the Cloud Storage API
+  STORAGE_API_BASE: z.string().url().optional(),
 
   // Referral Configuration (server-authoritative, never sent from client)
   REFERRAL_REWARD_PAISE: z.coerce.number().int().min(0).default(5000), // default ₹50
@@ -82,13 +103,8 @@ export function getEnv(): Env {
     }
     const candidateEnv = result.data;
 
-    if (candidateEnv.NODE_ENV === 'production' && (candidateEnv.YOUPI_BASE_URL || candidateEnv.YOUPI_MERCHANT_KEY)) {
-      throw new Error('[PRODUCTION] YouPI-PG is a sandbox-only payment provider and must not be configured in production.');
-    }
     if (candidateEnv.DEV_SKIP_OTP) {
-      if (candidateEnv.NODE_ENV === 'production') {
-        throw new Error('[PRODUCTION] DEV_SKIP_OTP=true is strictly forbidden in production.');
-      }
+      if (candidateEnv.NODE_ENV === 'production') assertProductionSafe(candidateEnv);
       assertSafeLocalDevEnvironment({
         nodeEnv: candidateEnv.NODE_ENV,
         databaseUrl: candidateEnv.DATABASE_URL,
@@ -109,68 +125,8 @@ export function getEnv(): Env {
       }
     }
 
-    // ── PRODUCTION SECRET ENFORCEMENT ──────────────────────────────────────────
-    // Fail-safe: missing or weak secrets in production must never silently fall
-    // back to development defaults.  Throw at startup so the process never
-    // serves traffic with insecure configuration.
-    if (candidateEnv.NODE_ENV === 'production') {
-      const KNOWN_DEV_JWTS = [
-        'super_secret_development_key_change_me_32_chars',
-        'super_secret_change_me_in_production_min_32_chars',
-        'fixkaro-super-secret-jwt-key-2026',
-        'secret',
-        'changeme',
-      ];
-      const DEV_RZP_ID    = 'rzp_test_dev_key_id';
-      const DEV_RZP_SEC   = 'rzp_test_dev_key_secret_32_chars';
-      const DEV_RZP_HOOK  = 'rzp_webhook_secret_dev_32_chars';
-
-      const effectiveCors = candidateEnv.CORS_ORIGINS || candidateEnv.CORS_ORIGIN;
-      if (effectiveCors === '*' || !effectiveCors) {
-        throw new Error('[PRODUCTION] CORS_ORIGIN / CORS_ORIGINS must not be wildcard (*) in production. Set it to your allowed origin(s).');
-      }
-      if (
-        KNOWN_DEV_JWTS.includes(candidateEnv.JWT_SECRET) ||
-        candidateEnv.JWT_SECRET.toLowerCase().includes('change_me') ||
-        candidateEnv.JWT_SECRET.length < 32
-      ) {
-        throw new Error('[PRODUCTION] JWT_SECRET is still set to the development default or lacks sufficient length (min 32 chars). Set a strong production secret.');
-      }
-      if (candidateEnv.TRUST_PROXY === 'true') {
-        throw new Error('[PRODUCTION] TRUST_PROXY=true is unsafe in production because it blindly trusts all upstream headers. Specify trusted proxy CIDRs/IPs (e.g. "10.0.0.0/8,172.16.0.0/12") or hop count (e.g. "1"), or "false".');
-      }
-      if (candidateEnv.RAZORPAY_KEY_ID === DEV_RZP_ID) {
-        throw new Error('[PRODUCTION] RAZORPAY_KEY_ID is still set to the development default.');
-      }
-      if (candidateEnv.RAZORPAY_KEY_SECRET === DEV_RZP_SEC) {
-        throw new Error('[PRODUCTION] RAZORPAY_KEY_SECRET is still set to the development default.');
-      }
-      if (candidateEnv.RAZORPAY_WEBHOOK_SECRET === DEV_RZP_HOOK) {
-        throw new Error('[PRODUCTION] RAZORPAY_WEBHOOK_SECRET is still set to the development default.');
-      }
-      if (candidateEnv.SMS_PROVIDER === 'dev_test' || candidateEnv.SMS_PROVIDER === 'dev') {
-        throw new Error('[PRODUCTION] SMS_PROVIDER=dev_test/dev is a test-only mechanism and must never be used in production.');
-      }
-      if (candidateEnv.PAYMENT_GATEWAY_PROVIDER === 'dev') {
-        throw new Error('[PRODUCTION] PAYMENT_GATEWAY_PROVIDER=dev is a mock mechanism and must never be used in production.');
-      }
-      const DEV_DB = 'postgresql://postgres:postgres@localhost:5432/fixkaro_db?schema=public';
-      if (candidateEnv.DATABASE_URL === DEV_DB || candidateEnv.DATABASE_URL.includes('localhost:5432/fixkaro_db')) {
-        throw new Error('[PRODUCTION] DATABASE_URL is set to local default. Configure production PostgreSQL connection string.');
-      }
-      const dbUrlLower = candidateEnv.DATABASE_URL.toLowerCase();
-      if (!dbUrlLower.includes('sslmode=') && !dbUrlLower.includes('ssl=true')) {
-        throw new Error('[PRODUCTION] DATABASE_URL must configure TLS/SSL (e.g. ?sslmode=require or ?sslmode=verify-full). Plaintext connections are prohibited in production.');
-      }
-      if (candidateEnv.SMS_PROVIDER === 'production') {
-        if (!candidateEnv.SMS_GATEWAY_URL) {
-          throw new Error('[PRODUCTION] SMS_GATEWAY_URL is required when SMS_PROVIDER=production.');
-        }
-        if (!candidateEnv.SMS_API_KEY) {
-          throw new Error('[PRODUCTION] SMS_API_KEY is required when SMS_PROVIDER=production.');
-        }
-      }
-    }
+    // One guard for every production requirement (utils/production-guard.ts)
+    if (candidateEnv.NODE_ENV === 'production') assertProductionSafe(candidateEnv);
 
     _env = candidateEnv;
   }
