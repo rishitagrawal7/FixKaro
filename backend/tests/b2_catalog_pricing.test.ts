@@ -85,6 +85,8 @@ describe('Batch 2: Catalog & Pricing Test Suite', () => {
     it('POST /api/v1/admin/catalog/services creates service and writes price history', async () => {
       const categoryId = '00000000-0000-4000-a000-000000000001';
       await prisma.serviceCategory.upsert({ where: { id: categoryId }, update: {}, create: { id: categoryId, name: 'B2 Category', slug: 'b2-category' } });
+      // Left by an earlier run on the same database
+      await prisma.service.deleteMany({ where: { categoryId, title: 'Deep Home Cleaning - Test' } });
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/admin/catalog/services',

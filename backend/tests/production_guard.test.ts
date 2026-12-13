@@ -62,14 +62,14 @@ describe('Production startup guard', () => {
     const saved = { ...process.env };
     try {
       resetEnvForTesting();
-      Object.assign(process.env, { NODE_ENV: 'production', JWT_SECRET: 'short-secret-value-123', CORS_ORIGINS: '*', DATABASE_URL: 'postgresql://u:hunter2-pass@db:5432/fixkaro' });
+      Object.assign(process.env, { NODE_ENV: 'production', JWT_SECRET: 'short-secret-value-123', CORS_ORIGINS: '*', DATABASE_URL: 'postgresql://u:example-password@db:5432/fixkaro' });
       delete process.env.DATA_ENCRYPTION_KEY;
       let message = '';
       try { getEnv(); } catch (error) { message = (error as Error).message; }
       expect(message).toMatch(/JWT_SECRET/);
       expect(message).toMatch(/DATA_ENCRYPTION_KEY/);
       expect(message).toMatch(/wildcard/);
-      expect(message).not.toContain('hunter2-pass');
+      expect(message).not.toContain('example-password');
       expect(message).not.toContain('short-secret-value-123');
     } finally {
       process.env = saved;

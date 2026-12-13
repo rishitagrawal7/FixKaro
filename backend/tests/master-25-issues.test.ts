@@ -111,6 +111,7 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
       update: async ({ data }: any) => ({ id: 'bk-cust1-completed', ...data })
     },
     warrantyClaim: {
+      count: async () => 0,
       findUnique: async ({ where }: any) => {
         if (where.id === 'wc-1' || where.id === '550e8400-e29b-41d4-a716-446655440020') {
           return {
@@ -154,6 +155,9 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
       findFirst: async () => null,
       updateMany: async () => ({ count: 1 })
     },
+    // No complaint, claim or alert is open for these accounts
+    supportDispute: { count: async () => 0 },
+    customerSosIncident: { count: async () => 0 },
     deviceFcmToken: {
       deleteMany: async () => ({ count: 1 }),
       upsert: async () => ({})
