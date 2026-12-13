@@ -21,6 +21,7 @@ import 'features/profile/presentation/customer_auth_gate.dart' show kDevBypassAu
 import 'features/profile/services/customer_fcm_service.dart';
 import 'firebase_options.dart';
 import 'worker_main.dart' as worker;
+import 'core/services/pricing_config_service.dart';
 
 /// Restores existing customer authentication session on app launch if tokens are present.
 Future<void> restoreCustomerSession() async {
@@ -81,6 +82,7 @@ Future<void> main() async {
   CustomerConnectivityService.instance.initialize();
   // Fetch remote feature flags and emergency controls from backend
   FeatureFlagService.instance.refresh();
+  PricingConfigService.refresh();
   AppConfigService.instance.initialize(clientType: AppClientType.customerApp);
 
   FlutterError.onError = (details) {

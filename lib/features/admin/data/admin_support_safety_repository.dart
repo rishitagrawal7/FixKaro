@@ -20,6 +20,10 @@ class AdminSupportSafetyRepository extends AdminBaseRepository {
     }
   }
 
+  Future<void> logComplaint(Map<String, dynamic> complaint) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/support/complaints', body: complaint);
+  }
+
   Future<Map<String, dynamic>> assignTicket(String id, {required String assignedTo, String? assignedToName, required String reason}) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/support-safety/tickets/$id/assign';

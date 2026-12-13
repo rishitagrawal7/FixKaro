@@ -1,4 +1,5 @@
 let _supportsPlatformFeeCols: boolean | null = null;
+import { pendingFeeDues, pendingLateFeePaise, recordCashLateFee } from '../services/late-fee.service.js';
 import { YOUPI_ORDER_PREFIX } from '../services/youpi.service.js';
 async function checkPlatformFeeColumnsSupport(prisma: any): Promise<boolean> {
   if (_supportsPlatformFeeCols !== null) return _supportsPlatformFeeCols;
@@ -454,7 +455,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       const codRule = await enforcePaymentRules(prisma, {
         appId: 'CUSTOMER_APP',
         paymentMethod: 'COD',
-        amountRupees: Number(quote.totalPaise) / 100
+        amountRupees: (Number(quote.totalPaise) + (await pendingLateFeePaise(prisma, request.user!.userId))) / 100
       });
       if (!codRule.allowed) {
         return reply.status(400).send({
@@ -510,6 +511,11 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     const bookingReference = generateBookingReference();
 
     const supportsNewCols = await checkPlatformFeeColumnsSupport(prisma);
+    // A late fee still owed from an earlier cash booking is collected with this one
+    // Not onto an online order: an abandoned payment would hold the fee forever
+    const feeDues = isPayAfterService ? await pendingFeeDues(prisma, customerProfile.id) : [];
+    const carriedFeePaise = feeDues.reduce((sum, due) => sum + due.amountPaise, 0n);
+
     const bookingData: any = {
       bookingReference,
       customerId: customerProfile.id,
@@ -522,7 +528,8 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       discountPaise: quote.discountPaise,
       expressFeePaise: quote.expressFeePaise,
       taxPaise: quote.taxPaise,
-      totalPaise: quote.totalPaise,
+      totalPaise: BigInt(quote.totalPaise) + carriedFeePaise,
+      ...(carriedFeePaise > 0n ? { carriedFeePaise } : {}),
       isExpress: quote.isExpress,
       bookingItems: {
         create: quote.items.map(item => ({
@@ -554,6 +561,15 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
             bookingItems: true
           }
         });
+
+        if (feeDues.length > 0) {
+          const claimed = await tx.customerFeeDue.updateMany({
+            where: { id: { in: feeDues.map((due) => due.id) }, appliedBookingId: null },
+            data: { appliedBookingId: created.id }
+          });
+          // Another booking took it first: charging it again is worse than asking to retry
+          if (claimed.count !== feeDues.length) throw new Error('LATE_FEE_ALREADY_APPLIED');
+        }
 
         if (parseResult.data.notes && typeof (tx as any).bookingInternalNote?.create === 'function') {
           await tx.bookingInternalNote.create({
@@ -1889,6 +1905,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
           // keeping the same late-cancellation fee
           const feePaise = liveBooking.status === BookingStatus.WORKER_EN_ROUTE ? BigInt(liveBooking.cancellationFeePaise ?? 9900) : 0n;
           otherRefunds = await reserveRefunds(tx, refundContext, { feePaise });
+          await recordCashLateFee(tx, liveBooking, feePaise);
         }
         await reverseCouponForBooking(tx, booking.id);
       }

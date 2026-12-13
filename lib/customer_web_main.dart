@@ -12,6 +12,7 @@ import 'core/services/storage_service.dart';
 import 'core/theme/fixkaro_theme.dart';
 import 'features/customer_web/presentation/customer_web_shell.dart';
 import 'features/profile/data/profile_repository.dart';
+import 'core/services/pricing_config_service.dart';
 
 void main() async {
   FixKaroLocalization.addStrings(customerStrings);
@@ -24,6 +25,7 @@ void main() async {
   await AuthRepository.instance.init();
   // Fetch remote feature flags and emergency controls from backend
   FeatureFlagService.instance.refresh();
+  PricingConfigService.refresh();
   AppConfigService.instance.initialize(clientType: AppClientType.customerWeb);
 
   if (AuthRepository.instance.isAuthenticated) {

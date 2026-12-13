@@ -51,6 +51,23 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     }
   }
 
+  Future<List<Map<String, dynamic>>> fetchCashRefunds() async =>
+      unwrapList(await apiClient.get('${ApiConfig.baseUrl}/api/v1/admin/money-hub/cash-refunds'));
+
+  Future<void> recordCashRefund(Map<String, dynamic> data) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/cash-refunds', body: data);
+  }
+
+  Future<void> markCashRefundPaid(String id, Map<String, dynamic> data) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/cash-refunds/$id/paid', body: data);
+  }
+
+  Future<String> fetchDailyMetricsCsv() async {
+    final res = await apiClient.get('${ApiConfig.baseUrl}/api/v1/admin/reports/daily-metrics');
+    if (res is! String) throw Exception('The server did not send a CSV file');
+    return res;
+  }
+
   Future<Map<String, dynamic>> requestRefund(Map<String, dynamic> data) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds/request';

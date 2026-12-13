@@ -7,6 +7,7 @@ import '../data/cart_repository.dart';
 import '../domain/cart_item.dart';
 import 'checkout_screen.dart';
 import '../../../core/services/localization_service.dart';
+import 'package:fixkaro_app/features/booking/domain/pricing_engine.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
@@ -345,7 +346,7 @@ class _CartScreenState extends State<CartScreen> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          tr('cart.taxes_gst_18'),
+                                          tr('cart.taxes_gst_18', {'gst': PricingEngine.gstPercentLabel}),
                                           style: Theme.of(context).textTheme.bodyMedium,
                                         ),
                                       ),

@@ -1,3 +1,4 @@
+import { gstBasisPoints } from '../config/pilot-settings.js';
 import { PrismaClient } from '@prisma/client';
 import { getPlatformControls } from './platform-control.service.js';
 import { checkOperationalGate } from './feature-flag.service.js';
@@ -155,7 +156,9 @@ export async function calculateAuthoritativeQuote(
     }
 
     const itemSubtotalPaise = unitPricePaise * BigInt(item.quantity);
-    const itemTaxPaise = (itemSubtotalPaise * BigInt(service.taxRateBasisPoints)) / BigInt(10000);
+    // One rate for every service, from pilot_config.json
+    const taxBasisPoints = gstBasisPoints();
+    const itemTaxPaise = (itemSubtotalPaise * BigInt(taxBasisPoints)) / BigInt(10000);
 
     subtotalPaise += itemSubtotalPaise;
     taxPaise += itemTaxPaise;
@@ -172,7 +175,7 @@ export async function calculateAuthoritativeQuote(
       quantity: item.quantity,
       subtotalPaise: itemSubtotalPaise,
       subtotalRupees: Number((itemSubtotalNum / 100).toFixed(2)),
-      taxBasisPoints: service.taxRateBasisPoints,
+      taxBasisPoints,
       taxPaise: itemTaxPaise,
       taxRupees: Number((itemTaxNum / 100).toFixed(2))
     });

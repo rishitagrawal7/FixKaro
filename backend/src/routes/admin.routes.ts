@@ -1,3 +1,4 @@
+import { registerPilotOpsRoutes } from '../controllers/pilot-ops.controller.js';
 import crypto from 'node:crypto';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
 import { adminConfirmYoupiPaymentHandler } from '../controllers/youpi.controller.js';
@@ -4230,6 +4231,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
   registerCustomers360Routes(fastify);
   registerMoneyHubRoutes(fastify);
   registerSupportSafetyRoutes(fastify);
+  registerPilotOpsRoutes(fastify, () => (fastify as any).prisma);
   registerCommunicationsRoutes(fastify);
   registerGovernanceRoutes(fastify);
   registerAnalyticsRoutes(fastify);

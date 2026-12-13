@@ -2,6 +2,8 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'package:fixkaro_app/core/utils/save_text_file.dart';
+import '../data/admin_money_hub_repository.dart';
 
 class AdminReportExportView extends StatefulWidget {
   const AdminReportExportView({super.key});
@@ -45,6 +47,17 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
           _errorMessage = 'Failed to load report export audit logs.';
         });
       }
+    }
+  }
+
+  Future<void> _downloadDailyMetrics() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final csv = await AdminMoneyHubRepository().fetchDailyMetricsCsv();
+      await saveTextFile('fixkaro-daily-${DateTime.now().toIso8601String().split('T').first}.csv', csv);
+      messenger.showSnackBar(const SnackBar(content: Text('Daily numbers downloaded')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not download the daily numbers: $e')));
     }
   }
 
@@ -251,6 +264,12 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
                           }
                         },
                       ),
+                    ),
+                    TextButton.icon(
+                      key: const Key('daily_metrics_btn'),
+                      icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                      label: const Text('Daily numbers (30 days)'),
+                      onPressed: _downloadDailyMetrics,
                     ),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(

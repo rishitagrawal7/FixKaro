@@ -338,7 +338,7 @@ export async function getAdminTodayHandler(request: FastifyRequest, reply: Fasti
     lateBookings,
     onlineWorkers,
     workerSos,
-    customerSos,
+    customerSos, loggedSos,
     failedRefunds,
     pendingKyc,
     ticketsBreachingSla,
@@ -370,6 +370,10 @@ export async function getAdminTodayHandler(request: FastifyRequest, reply: Fasti
     }),
     prisma.customerSosIncident.count({
       where: { status: { in: ['ACTIVE', 'DISPATCHED_RESPONDER'] } }
+    }),
+    // SOS calls the office logged by hand
+    prisma.customerSupportTicket.count({
+      where: { category: 'SOS', status: { notIn: ['RESOLVED', 'CLOSED'] } }
     }),
     prisma.paymentRefund.count({ where: { status: 'FAILED' } }),
     prisma.workerKycDocument.count({ where: { status: 'PENDING' } }),
@@ -411,7 +415,7 @@ export async function getAdminTodayHandler(request: FastifyRequest, reply: Fasti
       unassignedBookings,
       lateBookings,
       onlineWorkers,
-      openSos: workerSos + customerSos,
+      openSos: workerSos + customerSos + loggedSos,
       failedRefunds,
       cashDuePaise: Number(cashDuePaise),
       pendingKyc,
@@ -3354,6 +3358,7 @@ export const KNOWN_FLAG_KEYS = [
   { key: 'coupons_enabled',            label: 'Coupons',                  category: 'FEATURE',   description: 'Enable coupon redemption at checkout.', defaultEnabled: true },
   { key: 'reviews_enabled',            label: 'Reviews',                  category: 'FEATURE',   description: 'Allow customers to submit reviews.', defaultEnabled: true },
   { key: 'chat_enabled',               label: 'In-App Chat',              category: 'FEATURE',   description: 'Enable customer-worker chat.', defaultEnabled: true },
+  { key: 'late_fee_cash_enabled',      label: 'Late fee on cash bookings', category: 'PAYMENT',  description: 'Add an unpaid late-cancellation fee to the customer\'s next booking.', defaultEnabled: false },
   { key: 'referrals_enabled',          label: 'Referrals & Rewards',      category: 'FEATURE',   description: 'Enable referral program and rewards.', defaultEnabled: true },
   { key: 'rescheduling_enabled',       label: 'Rescheduling',             category: 'FEATURE',   description: 'Allow customers to reschedule bookings.', defaultEnabled: true },
   { key: 'new_service_categories_visible', label: 'New Service Categories', category: 'FEATURE', description: 'Show newly added service categories.', defaultEnabled: true },

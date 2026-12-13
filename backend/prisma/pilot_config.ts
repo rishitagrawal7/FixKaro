@@ -4,6 +4,8 @@
 import fs from 'node:fs';
 
 export interface PilotConfig {
+  /** GST on the service price. Also read live by the server (src/config/pilot-settings.ts). */
+  gstPercent: number;
   city: { name: string; state: string; isEnabled: boolean };
   pincodes: { pincode: string; areaName: string; isExpressSupported: boolean }[];
   categories: { name: string; slug: string; description: string; sortOrder: number }[];
@@ -33,6 +35,7 @@ export function validatePilotConfig(raw: any): string[] {
   const need = (ok: boolean, msg: string) => { if (!ok) errors.push(msg); };
   if (!raw || typeof raw !== 'object') return ['config is not a JSON object'];
 
+  need(typeof raw.gstPercent === 'number' && raw.gstPercent >= 0 && raw.gstPercent <= 28, 'gstPercent must be a number from 0 to 28');
   need(typeof raw.city?.name === 'string' && raw.city.name.length > 0, 'city.name is required');
   need(typeof raw.city?.state === 'string' && raw.city.state.length > 0, 'city.state is required');
 

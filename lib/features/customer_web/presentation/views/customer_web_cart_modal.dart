@@ -6,6 +6,7 @@ import '../../../cart/domain/cart_item.dart';
 import '../../../home/data/home_repository.dart';
 import 'customer_web_offers_modal.dart';
 import '../../../../core/services/localization_service.dart';
+import 'package:fixkaro_app/features/booking/domain/pricing_engine.dart';
 
 class CustomerWebCartModal extends StatefulWidget {
   final void Function(PopularService service, [List<CartItem>? cartItems])? onProceedToBooking;
@@ -369,7 +370,7 @@ class _CustomerWebCartModalState extends State<CustomerWebCartModal> {
                           '-₹${breakdown.discountAmount.toStringAsFixed(0)}',
                           isDiscount: true,
                         ),
-                      _billRow(tr('web.cart.taxes_gst_18'), '₹${breakdown.tax.toStringAsFixed(0)}'),
+                      _billRow(tr('web.cart.taxes_gst_18', {'gst': PricingEngine.gstPercentLabel}), '₹${breakdown.tax.toStringAsFixed(0)}'),
                       const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,

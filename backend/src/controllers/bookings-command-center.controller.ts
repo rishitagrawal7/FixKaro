@@ -1,3 +1,6 @@
+import { refundView } from './pilot-ops.controller.js';
+import { gstBasisPoints } from '../config/pilot-settings.js';
+import { recordCashLateFee } from '../services/late-fee.service.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
@@ -8,6 +11,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { dispatchTemplateNotification } from './communications.controller.js';
+import { PAID_ONLINE_STATUSES } from '../services/worker-balance.service.js';
 
 // In-memory fallback store for test environments without live DB migration
 const memoryBookings: Map<string, any> = new Map();
@@ -273,10 +277,13 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       const discountPaise = Number(booking.discountPaise);
       const taxPaise = Number(booking.taxPaise);
 
+      const cashRefunds = (await (prisma as any).cashRefund?.findMany({ where: { bookingId: id }, orderBy: { createdAt: 'desc' } })) ?? [];
+
       return reply.send({
         success: true,
         data: {
           ...booking,
+          cashRefunds: cashRefunds.map(refundView),
           assignedWorker,
           moneyBreakdown: {
             subtotalPaise,
@@ -285,6 +292,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
             discountRupees: discountPaise / 100,
             taxPaise,
             taxRupees: taxPaise / 100,
+            carriedFeePaise: Number(booking.carriedFeePaise ?? 0),
             totalPaise,
             totalRupees: totalPaise / 100,
           },
@@ -329,7 +337,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
     try {
       const service = await prisma.service.findUnique({ where: { id: serviceId } });
       const basePricePaise = service ? service.basePricePaise : BigInt(50000);
-      const taxRate = service ? service.taxRateBasisPoints : 1800;
+      const taxRate = gstBasisPoints();
       const taxPaise = (basePricePaise * BigInt(taxRate)) / BigInt(10000);
       const totalPaise = basePricePaise + taxPaise;
 
@@ -735,6 +743,11 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           error: { code: 'TERMINAL_STATE', message: `Cannot cancel a ${booking.status} booking` },
         });
       }
+      // A carried late fee stays settled when the money that paid it is kept
+      const keptFees = refundChoice === 'NONE'
+        && (await prisma.payment?.count({ where: { bookingId: id, status: { in: PAID_ONLINE_STATUSES } } })) > 0
+        ? await prisma.customerFeeDue.findMany({ where: { appliedBookingId: id }, select: { id: true } })
+        : [];
       // Refunds always go back to the original payment method
       const { booking: updated, refundedPaise } = await cancelBookingWithRefund(prisma, {
         bookingId: id,
@@ -744,6 +757,10 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         refund: refundChoice !== 'NONE',
         inTransaction: async (tx) => {
           await tx.booking.update({ where: { id }, data: { cancellationFeePaise: feePaise as any } });
+          await recordCashLateFee(tx, booking, feePaise);
+          if (keptFees.length > 0) {
+            await tx.customerFeeDue.updateMany({ where: { id: { in: keptFees.map((due) => due.id) } }, data: { appliedBookingId: id } });
+          }
         },
       });
       const refundAmountPaise = Number(refundedPaise);

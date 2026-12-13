@@ -7762,7 +7762,10 @@ export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply:
   const credits = await prisma.financialLedger.findMany({
     where: { bookingId: booking.id, accountType: 'WORKER_EARNING', entryType: 'CREDIT' }
   });
-  const partnerSharePaise = credits.reduce((sum: number, c: any) => sum + Number(c.amountPaise), 0);
+  // A cash refund returned to the worker is their own money back, not a share of this job
+  const partnerSharePaise = credits
+    .filter((c: any) => !String(c.description ?? '').includes('[cashrefund:'))
+    .reduce((sum: number, c: any) => sum + Number(c.amountPaise), 0);
   const totalPaise = Number(booking.totalPaise);
   const taxPaise = Number(booking.taxPaise);
   const rupees = (paise: number) => Math.round(paise) / 100;
@@ -7783,7 +7786,8 @@ export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply:
         grossTotal: rupees(totalPaise),
         discountApplied: rupees(Number(booking.discountPaise)),
         taxes: rupees(taxPaise),
-        platformFee: rupees(Math.max(0, totalPaise - taxPaise - partnerSharePaise)),
+        lateFee: rupees(Number(booking.carriedFeePaise ?? 0)),
+        platformFee: rupees(Math.max(0, totalPaise - taxPaise - partnerSharePaise - Number(booking.carriedFeePaise ?? 0))),
         partnerShare: rupees(partnerSharePaise)
       }
     }

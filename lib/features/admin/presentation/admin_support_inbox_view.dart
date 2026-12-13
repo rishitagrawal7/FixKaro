@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_support_safety_repository.dart';
+import 'admin_log_complaint_dialog.dart';
 
 class AdminSupportInboxView extends StatefulWidget {
   const AdminSupportInboxView({super.key, this.repository});
@@ -292,6 +293,15 @@ class _TicketsTabState extends State<_TicketsTab> {
           _chip('Urgent', _priorityFilter == 'URGENT', () { setState(() => _priorityFilter = _priorityFilter == 'URGENT' ? null : 'URGENT'); _load(); }),
           const SizedBox(width: 10),
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: _load),
+          IconButton(
+            key: const Key('log_complaint_btn'),
+            icon: const Icon(Icons.add_call),
+            tooltip: 'Log phone/WhatsApp complaint',
+            onPressed: () async {
+              final saved = await showDialog<bool>(context: context, builder: (_) => AdminLogComplaintDialog(repository: _repo));
+              if (saved == true) await _load();
+            },
+          ),
         ]),
       ),
 
@@ -367,7 +377,7 @@ class _TicketsTabState extends State<_TicketsTab> {
                                 ]),
                                 const SizedBox(height: 4),
                                 Text(t['subject']?.toString() ?? '', style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                Text('${t['customerName'] ?? ''} · $status', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
+                                Text([t['customerName'] ?? '', status, if (t['source'] != null && t['source'] != 'APP') 'via ${t['source']}'].where((s) => '$s'.isNotEmpty).join(' · '), style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                               ])),
                             ]),
                           ),
