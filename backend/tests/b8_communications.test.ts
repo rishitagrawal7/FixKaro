@@ -5,6 +5,9 @@ import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 import { PrismaClient } from '@prisma/client';
 
+// These tests exercise admin tools that are switched off by default (their data is not saved)
+process.env.ADMIN_UNSAVED_TOOLS = 'true';
+
 let app: FastifyInstance;
 let prisma: PrismaClient;
 let adminToken: string;

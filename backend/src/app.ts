@@ -1,4 +1,4 @@
-import { MEMORY_ONLY_ADMIN_ROUTES, UNSAVED_TOOLS_FLAG } from './config/memory-only-routes.js';
+import { registerUnsavedToolsGuard } from './config/memory-only-routes.js';
 import { registerStorageUrls } from './utils/storage-urls.js';
 import { setBusinessRulesPrismaClient } from './config/businessRules.config.js';
 import fastify, { FastifyInstance } from 'fastify';
@@ -123,6 +123,7 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
 
   registerOutageGuard(app);
   registerStorageUrls(app);
+  registerUnsavedToolsGuard(app);
 
   // Preserve Raw Body string for Webhook HMAC Signature Verification
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
@@ -243,9 +244,7 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
     if (!url.startsWith('/api/v1/admin')) {
       return;
     }
-    // Memory-only tools are one more module that is OFF unless switched on
-    const unsaved = MEMORY_ONLY_ADMIN_ROUTES.has(`${request.method} ${request.routeOptions?.url}`) && !env.ADMIN_UNSAVED_TOOLS;
-    const rule = matchAdminModuleFlag(url) ?? (unsaved ? { prefix: url, flagKey: UNSAVED_TOOLS_FLAG } : null);
+    const rule = matchAdminModuleFlag(url);
     if (!rule) {
       return;
     }

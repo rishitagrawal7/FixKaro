@@ -12,6 +12,9 @@ import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
 
+// These tests exercise admin tools that are switched off by default (their data is not saved)
+process.env.ADMIN_UNSAVED_TOOLS = 'true';
+
 const prisma = new PrismaClient();
 const app = buildApp(prisma);
 

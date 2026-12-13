@@ -8,6 +8,9 @@ import { getEffectivePermissions, hasPermission } from '../src/utils/rbac.helper
 import { resolveModuleAndAction } from '../src/routes/admin.routes.js';
 import { assertAllowedTestDatabase, requireDatabaseUrl } from '../src/utils/test-db-guard.js';
 
+// These tests exercise admin tools that are switched off by default (their data is not saved)
+process.env.ADMIN_UNSAVED_TOOLS = 'true';
+
 const dbUrl = requireDatabaseUrl();
 assertAllowedTestDatabase(dbUrl);
 

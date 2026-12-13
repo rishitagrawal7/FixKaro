@@ -105,11 +105,20 @@ old code, not verified on a server.
 
 ### Still open after this work
 
-- **Memory-only features with no database at all** (lost on restart, not a fallback): customer preferences,
-  saved bundles and maintenance reminders; the older admin feature-flag create/toggle screen (the real kill
-  switches in App Control Panel are saved); governance sessions and approvals; ops alerts, B2B, contracts,
-  developer apps, releases and similar non-pilot admin modules; sample warranty/AMC data for workers.
-  Do not rely on these in the pilot.
+- **Memory-only features** (lost on restart):
+  - *Admin writes* (`backend/src/config/memory-only-routes.ts`: tasks, governance approvals and sessions,
+    compensation policies, communications test-send, campaigns, ops alerts, B2B, memberships, contracts,
+    developer apps, releases, partners, training, incentives and other non-pilot modules): **off by default**
+    (403) behind `admin_module_unsaved_tools`, and the screens that reach them are hidden. Their reads show
+    sample data.
+  - *Customer:* "report suspicious professional" is now saved as a support ticket. Preferences, saved bundles
+    and maintenance reminders are still memory only, but no screen in the apps calls them.
+  - *Worker:* sample warranty, AMC, portfolio and quality-report data, and the admin peak-pay rules, are
+    memory only; no pilot worker screen depends on saving them.
+  - The older admin feature-flag create/toggle routes are memory only and off; the real kill switches in
+    App Control Panel are saved.
+- **Worker tax documents** showed invented figures and said TDS was deducted: now off in production and not
+  offered in the app (`CA_QUESTIONS.md` §C).
 - The database-failure guard watches Prisma's internal request method; a Prisma upgrade must keep
   `tests/db_outage_real_db.test.ts` passing.
 - The admin "retry delivery log" action only resets the record; it does not resend anything.

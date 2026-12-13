@@ -75,6 +75,7 @@ describe('Production 4 Issues Batch 5 Verification Suite', () => {
       create: async () => ({ id: 'audit-log-1' })
     },
     workerSupportTicket: {
+      count: async () => 0,
       create: async ({ data }: any) => ({
         id: 'ticket-created-1',
         ...data,

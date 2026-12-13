@@ -12,6 +12,7 @@ function uuid(prefix: string): string {
 }
 
 class CustomerFeaturesMockPrisma {
+  customerSupportTicket = { create: async ({ data }: any) => ({ id: 'ticket-susp-1', createdAt: new Date(), ...data }) };
   users: any[] = [];
   customerProfiles: any[] = [];
   workerProfiles: any[] = [];

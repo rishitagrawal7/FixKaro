@@ -1,67 +1,18 @@
 /**
- * Admin routes that keep their data only in this process's memory: whatever is entered is lost on restart
- * and not shared between servers. They answer 403 unless the admin_module_unsaved_tools flag is ON
- * (default OFF). tests/admin_unsaved_tools_real_db.test.ts fails if a new memory-only route is not listed.
+ * Admin writes that are kept only in this process's memory: whatever is entered is lost on restart and not
+ * shared between servers. They answer 403 unless the admin_module_unsaved_tools flag is ON (default OFF),
+ * and the admin screens that use them are hidden. Reads stay open (they show sample data).
+ * tests/admin_unsaved_tools_real_db.test.ts fails if a new memory-only write is not listed.
  */
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { getEnv } from './env.js';
+import { isFeatureEnabled } from '../services/feature-flag.service.js';
+
 export const UNSAVED_TOOLS_FLAG = 'admin_module_unsaved_tools';
 
 export const MEMORY_ONLY_ADMIN_ROUTES: ReadonlySet<string> = new Set([
   'DELETE /api/v1/admin/feature-flags/:id',
   'DELETE /api/v1/admin/governance/sessions/:id',
-  'GET /api/v1/admin/api-events',
-  'GET /api/v1/admin/b2b/accounts',
-  'GET /api/v1/admin/branches',
-  'GET /api/v1/admin/campaigns',
-  'GET /api/v1/admin/changes',
-  'GET /api/v1/admin/communication/messages',
-  'GET /api/v1/admin/communications/export',
-  'GET /api/v1/admin/compensation/policies',
-  'GET /api/v1/admin/consent/preferences',
-  'GET /api/v1/admin/contracts',
-  'GET /api/v1/admin/dispatch/recommendations',
-  'GET /api/v1/admin/documents',
-  'GET /api/v1/admin/documents/:id',
-  'GET /api/v1/admin/documents/access-logs',
-  'GET /api/v1/admin/enterprise/organizations',
-  'GET /api/v1/admin/experiments',
-  'GET /api/v1/admin/feedback/intelligence',
-  'GET /api/v1/admin/financial/settlement-cycles',
-  'GET /api/v1/admin/fraud/cases',
-  'GET /api/v1/admin/governance/approvals',
-  'GET /api/v1/admin/governance/export',
-  'GET /api/v1/admin/governance/login-history',
-  'GET /api/v1/admin/governance/pii-logs',
-  'GET /api/v1/admin/governance/sessions',
-  'GET /api/v1/admin/incentives/programs',
-  'GET /api/v1/admin/incentives/worker-progress',
-  'GET /api/v1/admin/integrations',
-  'GET /api/v1/admin/integrations/failures',
-  'GET /api/v1/admin/intelligence/recommendations',
-  'GET /api/v1/admin/knowledge/articles',
-  'GET /api/v1/admin/knowledge/review-dashboard',
-  'GET /api/v1/admin/memberships/plans',
-  'GET /api/v1/admin/memberships/subscribers',
-  'GET /api/v1/admin/operations/queue/unified',
-  'GET /api/v1/admin/ops-command/alerts',
-  'GET /api/v1/admin/partners',
-  'GET /api/v1/admin/platform/status',
-  'GET /api/v1/admin/procurement/requests',
-  'GET /api/v1/admin/recovery/queue',
-  'GET /api/v1/admin/recruitment/candidates',
-  'GET /api/v1/admin/referrals',
-  'GET /api/v1/admin/referrals/analytics',
-  'GET /api/v1/admin/referrals/program-config',
-  'GET /api/v1/admin/releases',
-  'GET /api/v1/admin/reviews/moderation-queue',
-  'GET /api/v1/admin/rules',
-  'GET /api/v1/admin/subscriptions/plans',
-  'GET /api/v1/admin/support-safety/export',
-  'GET /api/v1/admin/tasks',
-  'GET /api/v1/admin/training/certifications',
-  'GET /api/v1/admin/training/courses',
-  'GET /api/v1/admin/trust/profiles',
-  'GET /api/v1/admin/waitlist',
-  'GET /api/v1/admin/webhooks',
   'PATCH /api/v1/admin/b2b/accounts/:id/status',
   'PATCH /api/v1/admin/changes/:id/status',
   'PATCH /api/v1/admin/consent/preferences',
@@ -146,3 +97,25 @@ export const MEMORY_ONLY_ADMIN_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/v1/admin/webhooks',
   'PUT /api/v1/admin/referrals/program-config',
 ]);
+
+/** Added to each listed route after its own preHandlers, so sign-in and roles are checked first. */
+export function registerUnsavedToolsGuard(app: FastifyInstance): void {
+  const refuse = async (request: FastifyRequest, reply: FastifyReply) => {
+    if (getEnv().ADMIN_UNSAVED_TOOLS) return;
+    const prisma = (request.server as any).prisma;
+    if (prisma && (await isFeatureEnabled(prisma, UNSAVED_TOOLS_FLAG))) return;
+    return reply.status(403).send({
+      success: false,
+      error: {
+        code: 'FEATURE_NOT_ENABLED',
+        message: 'Switched off: this tool does not save its data yet.',
+        flagKey: UNSAVED_TOOLS_FLAG,
+        requestId: request.id
+      }
+    });
+  };
+  app.addHook('onRoute', (route) => {
+    if (![route.method].flat().some((method) => MEMORY_ONLY_ADMIN_ROUTES.has(`${method} ${route.url}`))) return;
+    route.preHandler = [...[route.preHandler ?? []].flat(), refuse];
+  });
+}

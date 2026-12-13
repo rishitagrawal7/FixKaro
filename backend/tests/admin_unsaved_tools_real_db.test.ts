@@ -52,8 +52,8 @@ describe('Memory-only features in the pilot', () => {
   it('refuses them by default and opens them only when the flag is switched on', async () => {
     const tries = () => Promise.all([
       call('POST', '/api/v1/admin/tasks', admin, { title: 'x' }),
-      call('GET', '/api/v1/admin/governance/approvals', admin),
-      call('GET', '/api/v1/admin/compensation/policies', admin),
+      call('POST', '/api/v1/admin/governance/approvals', admin, {}),
+      call('POST', '/api/v1/admin/compensation/policies', admin, {}),
       call('POST', '/api/v1/admin/communications/test-send', admin, {}),
     ]);
     for (const response of await tries()) {
@@ -67,7 +67,13 @@ describe('Memory-only features in the pilot', () => {
     for (const response of await tries()) expect(response.json().error?.code).not.toBe('FEATURE_NOT_ENABLED');
   });
 
-  it('every admin route whose data lives only in memory is on the list', () => {
+  it('asks for sign-in first, and reads stay open', async () => {
+    const anonymous = await app.inject({ method: 'POST', url: '/api/v1/admin/tasks', payload: {} });
+    expect(anonymous.statusCode).toBe(401);
+    expect((await call('GET', '/api/v1/admin/tasks', admin)).statusCode).toBe(200);
+  });
+
+  it('every admin write whose data lives only in memory is on the list', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'admin.routes.ts'), 'utf8');
     const stores = [...source.matchAll(/^(?:export )?(?:const|let) ((?:_|memory|mem[A-Z])\w+)\b/gm)].map((m) => m[1]);
     const starts = [...source.matchAll(/^\s*fastify\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/gm)];
@@ -76,7 +82,7 @@ describe('Memory-only features in the pilot', () => {
       const memory = stores.some((s) => new RegExp(`\\b${s}\\b`).test(body));
       const database = /prisma(?: as any\))?\??\.\$?\w+\??\.?(findMany|findFirst|findUnique|create|update|upsert|delete|count|aggregate|groupBy)/.test(body);
       const route = `${match[1].toUpperCase()} ${match[2]}`;
-      return memory && !database && !MEMORY_ONLY_ADMIN_ROUTES.has(route) ? [route] : [];
+      return memory && !database && match[1] !== 'get' && !MEMORY_ONLY_ADMIN_ROUTES.has(route) ? [route] : [];
     });
     expect(missing).toEqual([]);
   });

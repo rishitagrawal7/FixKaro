@@ -156,6 +156,7 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
       updateMany: async () => ({ count: 1 })
     },
     // No complaint, claim or alert is open for these accounts
+    workerSupportTicket: { count: async () => 0 },
     supportDispute: { count: async () => 0 },
     customerSosIncident: { count: async () => 0 },
     deviceFcmToken: {
