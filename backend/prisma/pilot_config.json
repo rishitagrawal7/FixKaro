@@ -1,11 +1,10 @@
 {
-  "_comment": "PILOT PLACEHOLDERS: Override Gwalior pilot city, pincodes, express fee, categories, services, and coupon without editing seed code.",
+  "_comment": "Single source for the Gwalior pilot seed. Confirm each value in docs/PILOT_CONFIRM_SHEET.md, edit here, then run the seed. Money is in paise (100 paise = Rs 1).",
   "city": {
     "name": "Gwalior",
     "state": "Madhya Pradesh",
     "isEnabled": true
   },
-  "expressFeePaise": 10000,
   "pincodes": [
     { "pincode": "474001", "areaName": "Lashkar / Phool Bagh", "isExpressSupported": true },
     { "pincode": "474002", "areaName": "City Centre / Patel Nagar", "isExpressSupported": true },
@@ -42,5 +41,20 @@
     "minOrderPaise": 29900,
     "perUserLimit": 1,
     "firstOrderOnly": true
+  },
+  "platformControls": {
+    "commissionPercent": 20,
+    "platformFeePaise": 4900,
+    "expressFeePaise": 10000,
+    "cancellationFeePaise": 9900,
+    "cashInHandRiskLimitPaise": 500000,
+    "refundApprovalLimitPaise": 200000
+  },
+  "businessRules": {
+    "arrivalRadiusMeters": 300,
+    "poorGpsAccuracyThresholdMeters": 150,
+    "travelAllowancePerKmPaise": 800,
+    "minimumPayoutPaise": 50000,
+    "maxDailyPayoutsPerWorker": 3
   }
 }

@@ -713,7 +713,7 @@ export async function getWorkerProfileHandler(request: FastifyRequest, reply: Fa
   const cashInHandPaise = hasCashTables
     ? await getCashInHandPaise(prisma, workerProfile)
     : Number(workerProfile.cashInHandPaise ?? 0n);
-  const cashLimitPaise = 500000;
+  const cashLimitPaise = await workerCashLimitPaise(prisma);
   const monthEarnings = Number(monthCredits?._sum?.amountPaise ?? 0n) / 100;
   const serviceAreaCount = typeof (prisma as any).workerServiceAreaRecord?.count === 'function'
     ? await prisma.workerServiceAreaRecord.count({ where: { workerId: workerProfile.userId, isActive: true } })
@@ -925,6 +925,13 @@ function firstNameOf(fullName?: string | null): string | null {
   return String(fullName ?? '').trim().split(/\s+/)[0] || null;
 }
 
+/** The cash a worker may hold before new jobs are blocked: the admin-set limit (Rs 5,000 if unset). */
+async function workerCashLimitPaise(prisma: any): Promise<number> {
+  const controls = await getPlatformControls(prisma);
+  const limit = Number(controls.cashInHandRiskLimitPaise ?? 500000);
+  return Number.isFinite(limit) && limit > 0 ? limit : 500000;
+}
+
 /** The commission and travel rule that decides what a worker earns for a job. */
 async function workerEarningRule(prisma: any) {
   const [controls, business] = await Promise.all([getPlatformControls(prisma), getBusinessConfig()]);
@@ -1082,7 +1089,7 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
   if (prisma.cashCollection && prisma.cashSettlement) {
     const totalCashPaise =
       (await getCashInHandPaise(prisma, workerProfile)) + (await getPendingCashPaise(prisma, workerProfile));
-    const cashLimitPaise = 500000;
+    const cashLimitPaise = await workerCashLimitPaise(prisma);
     if (totalCashPaise >= cashLimitPaise) {
       return reply.status(403).send({
         success: false,
