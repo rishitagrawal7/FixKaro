@@ -12,6 +12,13 @@ function getPrisma(): PrismaClient {
   return prismaInstance;
 }
 
+/** Office staff's own notes on a complaint they logged are not shown to the person. */
+function forCustomer<T extends { loggedById?: string | null }>(ticket: T) {
+  if (!ticket.loggedById) return ticket;
+  const { loggedById: _staff, agentNotes: _notes, ...visible } = ticket as T & { agentNotes?: string | null };
+  return visible;
+}
+
 const VALID_CATEGORIES = [
   'BILLING', 'TECHNICAL', 'GENERAL', 'QUALITY', 'SCHEDULING', 'PAYMENT', 'OTHER',
   'Booking & Scheduling', 'Technician Delay / No Show', 'Payment, Refunds & Invoices',
@@ -55,7 +62,10 @@ export async function createTicketHandler(request: FastifyRequest, reply: Fastif
       where: { idempotencyKey: String(idempotencyKey) }
     });
     if (existing) {
-      return reply.status(200).send({ success: true, data: { ticket: existing } });
+      if (existing.customerId !== userId) {
+        return reply.status(409).send({ success: false, error: { code: 'IDEMPOTENCY_CONFLICT', message: 'Please send the request again.' } });
+      }
+      return reply.status(200).send({ success: true, data: { ticket: forCustomer(existing) } });
     }
   }
 
@@ -116,7 +126,7 @@ export async function getMyTicketsHandler(request: FastifyRequest, reply: Fastif
 
   return reply.status(200).send({
     success: true,
-    data: { tickets, total, page, limit, totalPages: Math.ceil(total / limit) }
+    data: { tickets: tickets.map(forCustomer), total, page, limit, totalPages: Math.ceil(total / limit) }
   });
 }
 
@@ -137,5 +147,5 @@ export async function getTicketByIdHandler(request: FastifyRequest, reply: Fasti
     return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Access denied' } });
   }
 
-  return reply.status(200).send({ success: true, data: { ticket } });
+  return reply.status(200).send({ success: true, data: { ticket: forCustomer(ticket) } });
 }

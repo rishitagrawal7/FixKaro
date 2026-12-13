@@ -28,6 +28,7 @@ import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
 import '../../../../core/services/localization_service.dart';
 import '../../../../core/l10n/status_labels.dart';
+import 'package:fixkaro_app/features/booking/presentation/late_fee_notice.dart';
 class CustomerWebBookingView extends StatefulWidget {
   final PopularService service;
   final List<CartItem>? cartItems;
@@ -1215,7 +1216,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           children: [
             const Divider(color: FixKaroDesignSystem.cardBorder, height: 12),
             _rateRow(tr('web.booking.service_price'), '₹${base.toStringAsFixed(0)}'),
-            _rateRow(tr('web.booking.gst_18'), '₹${estimate.tax.toStringAsFixed(2)}'),
+            _rateRow(tr('web.booking.gst_18', {'gst': PricingEngine.gstPercentLabel}), '₹${estimate.tax.toStringAsFixed(2)}'),
             _rateRow(tr('web.booking.express_if_chosen'), '+₹${AppConfigService.instance.expressSurcharge.toStringAsFixed(0)}'),
             const SizedBox(height: 6),
             Container(
@@ -2411,6 +2412,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     ],
                   ),
                 // Grand total card
+                const LateFeeNotice(),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(

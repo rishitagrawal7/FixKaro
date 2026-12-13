@@ -15,6 +15,8 @@ import 'review_order_screen.dart';
 import '../../customer_web/presentation/views/customer_web_offers_modal.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/l10n/status_labels.dart';
+import 'package:fixkaro_app/features/booking/domain/pricing_engine.dart';
+import 'package:fixkaro_app/features/booking/presentation/late_fee_notice.dart';
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
   @override
@@ -1155,7 +1157,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           children: [
                                             Expanded(
                                               child: Text(
-                                                tr('checkout.taxes_gst_18'),
+                                                tr('checkout.taxes_gst_18', {'gst': PricingEngine.gstPercentLabel}),
                                                 style: Theme.of(context).textTheme.bodyMedium,
                                               ),
                                             ),
@@ -1194,6 +1196,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           ),
                                         ],
                                         const Divider(height: 24),
+                                        const LateFeeNotice(),
                                         Row(
                                           children: [
                                             Expanded(

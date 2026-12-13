@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/save_text_file.dart';
 import '../data/admin_money_hub_repository.dart';
 import '../data/admin_repository.dart';
+import 'admin_cash_refunds_dialog.dart';
 
 enum MoneyHubTab {
   overview,
@@ -711,6 +712,11 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                 ),
               ),
               const SizedBox(width: 8),
+              TextButton(
+                key: const Key('cash_refunds_btn'),
+                onPressed: () => showDialog<void>(context: context, builder: (_) => AdminCashRefundsDialog(repository: _hubRepo)),
+                child: const Text('Cash refunds'),
+              ),
               ElevatedButton.icon(
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('Request Refund'),

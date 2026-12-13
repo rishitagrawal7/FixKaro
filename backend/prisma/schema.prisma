@@ -438,6 +438,11 @@ model Booking {
   endOtpAttempts     Int                     @default(0) @map("end_otp_attempts")
   endOtpVerified     Boolean                 @default(false) @map("end_otp_verified")
   idempotencyKey     String?                 @unique @map("idempotency_key") @db.VarChar(255)
+  // Late fee from an earlier booking, included in totalPaise
+  carriedFeePaise    BigInt                  @default(0) @map("carried_fee_paise")
+  // Stamped by database triggers
+  completedAt        DateTime?               @map("completed_at") @db.Timestamptz
+  cancelledAt        DateTime?               @map("cancelled_at") @db.Timestamptz
 
   @@index([customerId])
   @@index([status])
@@ -828,6 +833,10 @@ model CustomerSupportTicket {
   resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  // APP, PHONE, WHATSAPP or IN_PERSON. customerId is the person who raised it, who may be a worker
+  source         String    @default("APP") @db.VarChar(20)
+  loggedById     String?   @map("logged_by_id") @db.Uuid
+  raisedByRole   String    @default("CUSTOMER") @map("raised_by_role") @db.VarChar(10)
 
   customer User     @relation("CustomerSupportTickets", fields: [customerId], references: [id], onDelete: Cascade)
   booking  Booking? @relation("CustomerSupportTickets", fields: [bookingId], references: [id], onDelete: SetNull)
@@ -3652,4 +3661,35 @@ model IncidentBanner {
   createdAt   DateTime  @default(now()) @map("created_at")
 
   @@map("incident_banners")
+}
+
+model CashRefund {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId       String    @map("booking_id") @db.Uuid
+  amountPaise     BigInt    @map("amount_paise")
+  reason          String    @db.Text
+  status          String    @default("OWED") @db.VarChar(10) // OWED, PAID
+  recordedById    String    @map("recorded_by_id") @db.Uuid
+  paidByType      String?   @map("paid_by_type") @db.VarChar(10) // ADMIN, WORKER
+  paidAt          DateTime? @map("paid_at") @db.Timestamptz
+  proofNote       String?   @map("proof_note") @db.Text
+  markedById      String?   @map("marked_by_id") @db.Uuid
+  reimburseWorker Boolean   @default(false) @map("reimburse_worker")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([bookingId])
+  @@index([status])
+  @@map("cash_refunds")
+}
+
+model CustomerFeeDue {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId       String   @map("customer_id") @db.Uuid
+  sourceBookingId  String   @unique @map("source_booking_id") @db.Uuid
+  amountPaise      BigInt   @map("amount_paise")
+  appliedBookingId String?  @map("applied_booking_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([customerId])
+  @@map("customer_fee_dues")
 }

@@ -1,3 +1,4 @@
+import { gstBasisPoints } from '../config/pilot-settings.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
@@ -888,7 +889,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     const subtotalWithSurge = subtotalPaise + totalSurgePaise;
 
     // 5. GST Tax Calculation (R1 integer paise)
-    const taxRateBasisPoints = service.taxRateBasisPoints || 1800; // 18%
+    const taxRateBasisPoints = gstBasisPoints();
     const taxPaise = (subtotalWithSurge * BigInt(taxRateBasisPoints)) / BigInt(10000);
     const grandTotalPaise = subtotalWithSurge + taxPaise;
 

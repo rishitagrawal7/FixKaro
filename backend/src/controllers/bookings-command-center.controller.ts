@@ -1,3 +1,6 @@
+import { refundView } from './pilot-ops.controller.js';
+import { gstBasisPoints } from '../config/pilot-settings.js';
+import { recordCashLateFee } from '../services/late-fee.service.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
@@ -273,10 +276,13 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       const discountPaise = Number(booking.discountPaise);
       const taxPaise = Number(booking.taxPaise);
 
+      const cashRefunds = (await (prisma as any).cashRefund?.findMany({ where: { bookingId: id }, orderBy: { createdAt: 'desc' } })) ?? [];
+
       return reply.send({
         success: true,
         data: {
           ...booking,
+          cashRefunds: cashRefunds.map(refundView),
           assignedWorker,
           moneyBreakdown: {
             subtotalPaise,
@@ -329,7 +335,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
     try {
       const service = await prisma.service.findUnique({ where: { id: serviceId } });
       const basePricePaise = service ? service.basePricePaise : BigInt(50000);
-      const taxRate = service ? service.taxRateBasisPoints : 1800;
+      const taxRate = gstBasisPoints();
       const taxPaise = (basePricePaise * BigInt(taxRate)) / BigInt(10000);
       const totalPaise = basePricePaise + taxPaise;
 
@@ -744,6 +750,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         refund: refundChoice !== 'NONE',
         inTransaction: async (tx) => {
           await tx.booking.update({ where: { id }, data: { cancellationFeePaise: feePaise as any } });
+          await recordCashLateFee(tx, booking, feePaise);
         },
       });
       const refundAmountPaise = Number(refundedPaise);

@@ -57,6 +57,10 @@ export async function deletionBlocker(db: any, userId: string): Promise<Blocker 
         OR: [{ workerId: { in: parties } }, { messages: { some: { senderId: subject.userId } } }],
       },
     })) ||
+    // A complaint the office logged by phone or in person is still open
+    (await db.customerSupportTicket.count({
+      where: { customerId: subject.userId, loggedById: { not: null }, status: { notIn: ['RESOLVED', 'CLOSED'] } },
+    })) ||
     (await db.customerSosIncident.count({ where: { AND: [involved, { status: { in: ['ACTIVE', 'ACKNOWLEDGED', 'DISPATCHED_RESPONDER'] } }] } }))
   ) {
     return { code: 'OPEN_COMPLAINT', message: 'A complaint, warranty claim or safety alert involving you is still open. Delete your account after it is closed.' };

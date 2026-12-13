@@ -88,7 +88,10 @@ class PricingEngine {
 
   static const double defaultServiceFee = 0;
   static const double defaultCommissionRate = 0.15; // 15% Platform Commission
-  static const double standardGstRate = 0.18; // 18% Statutory GST for professional services
+  /// GST in basis points, as the server is configured (see PricingConfigService).
+  static int gstBasisPoints = 1800;
+  static double get standardGstRate => gstBasisPoints / 10000;
+  static String get gstPercentLabel => (gstBasisPoints / 100).toStringAsFixed(gstBasisPoints % 100 == 0 ? 0 : 1);
 
   static int toPaise(double rupees) => (rupees * 100).round();
   static double fromPaise(int paise) => paise / 100.0;
@@ -131,8 +134,9 @@ class PricingEngine {
     int quantity = 1,
     double discountRupees = 0.0,
     double serviceFeeRupees = 0.0,
-    int taxRateBasisPoints = 1800, // 18%
+    int? taxRateBasisPoints,
   }) {
+    final rate = taxRateBasisPoints ?? gstBasisPoints;
     final safeQty = quantity < 1 ? 1 : quantity;
     final unitPricePaise = toPaise(basePrice);
     final serviceSubtotalPaise = unitPricePaise * safeQty;
@@ -141,7 +145,7 @@ class PricingEngine {
 
     final discountPaise = toPaise(discountRupees).clamp(0, subtotalPaise);
     final taxablePaise = subtotalPaise - discountPaise;
-    final taxPaise = ((taxablePaise * taxRateBasisPoints) ~/ 10000);
+    final taxPaise = ((taxablePaise * rate) ~/ 10000);
     final totalPaise = taxablePaise + taxPaise;
 
     final totalRupees = fromPaise(totalPaise);
@@ -155,7 +159,7 @@ class PricingEngine {
       'subtotalRupees': fromPaise(subtotalPaise),
       'discountPaise': discountPaise,
       'discountRupees': fromPaise(discountPaise),
-      'taxBasisPoints': taxRateBasisPoints,
+      'taxBasisPoints': rate,
       'taxPaise': taxPaise,
       'taxRupees': fromPaise(taxPaise),
       'totalPaise': totalPaise,

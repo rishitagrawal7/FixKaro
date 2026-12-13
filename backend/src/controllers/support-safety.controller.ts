@@ -97,27 +97,6 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         tickets = Array.from(memoryTickets.values());
       }
 
-      if (tickets.length === 0 && memoryTickets.size === 0) {
-        // Fallback sample ticket
-        const sample = {
-          id: 'tkt_sample_1',
-          customerId: '00000000-0000-4000-b000-000000000001',
-          bookingId: 'bk_sample_1',
-          subject: 'Technician arrived 30 mins late',
-          description: 'The technician arrived late without prior notice.',
-          category: 'DELAY',
-          status: 'OPEN',
-          priority: 'HIGH',
-          assignedTo: null,
-          assignedToName: null,
-          isEscalated: false,
-          slaDeadline: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),
-          createdAt: new Date().toISOString(),
-        };
-        memoryTickets.set(sample.id, sample);
-        tickets = [sample];
-      }
-
       return reply.send({
         success: true,
         data: tickets,

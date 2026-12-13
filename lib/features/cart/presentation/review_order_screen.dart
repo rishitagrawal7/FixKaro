@@ -20,6 +20,7 @@ import '../data/cart_repository.dart';
 import '../domain/cart_item.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/l10n/status_labels.dart';
+import 'package:fixkaro_app/features/booking/presentation/late_fee_notice.dart';
 
 class ReviewOrderScreen extends StatefulWidget {
   const ReviewOrderScreen({
@@ -774,6 +775,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                 ),
                               ],
                               const Divider(height: 24),
+                              const LateFeeNotice(),
                               Row(
                                 children: [
                                   Expanded(

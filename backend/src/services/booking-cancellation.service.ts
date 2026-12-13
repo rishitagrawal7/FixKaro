@@ -1,3 +1,4 @@
+import { recordCashLateFee } from './late-fee.service.js';
 import { BookingStatus, Prisma, PrismaClient } from '@prisma/client';
 import { isYoupiPayment } from './youpi.service.js';
 import { reverseCouponForBooking } from '../controllers/coupon.controller.js';
@@ -220,6 +221,7 @@ export async function resolveNoShow(prisma: PrismaClient, booking: any, workerUs
     reason: 'Customer no-show',
     feePaise: BigInt(booking.cancellationFeePaise ?? 0),
     inTransaction: async (tx) => {
+      await recordCashLateFee(tx, booking, BigInt(booking.cancellationFeePaise ?? 0));
       await tx.financialLedger.create({
         data: {
           id: ledgerId,

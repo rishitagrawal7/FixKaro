@@ -49,6 +49,7 @@ export const deterministicServiceSlugMap: Record<string, string> = {
   'music-instrument-coaching': '20000000-0000-0000-0000-000000000033',
 };
 
+import { gstPercent } from '../config/pilot-settings.js';
 import crypto from 'node:crypto';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
@@ -228,7 +229,7 @@ export async function getServicesHandler(request: FastifyRequest, reply: Fastify
       description: s.description,
       basePricePaise: effectivePricePaise,
       basePriceRupees: Number((effectivePricePaise / 100).toFixed(2)),
-      taxRatePercent: Number((s.taxRateBasisPoints / 100).toFixed(2)),
+      taxRatePercent: gstPercent(),
       durationMinutes: s.durationMinutes,
       imageUrl: s.imageUrl || null,
       ...serviceContent(s)
@@ -350,7 +351,7 @@ export async function getServiceByIdHandler(request: FastifyRequest, reply: Fast
       description: service.description,
       basePricePaise: basePricePaiseNum,
       basePriceRupees: Number((basePricePaiseNum / 100).toFixed(2)),
-      taxRatePercent: Number((service.taxRateBasisPoints / 100).toFixed(2)),
+      taxRatePercent: gstPercent(),
       durationMinutes: service.durationMinutes,
       ...serviceContent(service),
       reviews: []
