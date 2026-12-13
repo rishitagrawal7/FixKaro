@@ -1,3 +1,4 @@
+import { mockTable } from './helpers/mock-table.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
@@ -10,6 +11,7 @@ class MockPrisma {
   serviceWaitlistRecords: any[] = [];
   intelligentDispatchRecommendations: any[] = [];
   customerSosIncidents: any[] = [];
+  customerSosIncident = mockTable(() => this.customerSosIncidents);
   omnichannelMessageRecords: any[] = [];
   communicationProviderConfigs: any[] = [];
   financialLedgerEntries: any[] = [];

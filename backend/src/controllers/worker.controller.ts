@@ -6200,6 +6200,22 @@ export async function triggerWorkerSosHandler(request: FastifyRequest, reply: Fa
     }
   });
 
+  // Also on the admin SOS screen, next to customers' alerts
+  const sosWorker = await prisma.workerProfile.findUnique({ where: { userId: workerUserId }, select: { fullName: true } });
+  await prisma.customerSosIncident.create({
+    data: {
+      incidentId: `SOS-W-${randomBytes(5).toString('hex').toUpperCase()}`,
+      bookingId: bookingId || null,
+      customerId: 'WORKER',
+      customerName: `Worker: ${sosWorker?.fullName ?? workerUserId}`,
+      workerId: workerUserId,
+      escalationLevel: 'CRITICAL_SOS',
+      latitude: latitude ?? null,
+      longitude: longitude ?? null,
+      timelineNotes: reason || null
+    }
+  });
+
   const opsPhone = process.env.OPS_EMERGENCY_PHONE || '+9118003495276';
   const maxRetries = Math.max(1, parseInt(process.env.SOS_MAX_RETRIES || '3', 10) || 3);
   const whatsappEnabled = process.env.SOS_WHATSAPP_ENABLED !== 'false';

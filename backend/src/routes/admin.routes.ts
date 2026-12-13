@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
 import { adminConfirmYoupiPaymentHandler } from '../controllers/youpi.controller.js';
 import { registerAnalyticsRoutes } from '../controllers/analytics.controller.js';
@@ -2745,7 +2746,6 @@ const _waitlistStore: any[] = [];
 const _dispatchRecsStore: any[] = [
   { id: 'rec_001', workerRecommendation: 'wrk_top_01', bookingId: 'bk_open_01', score: 0.95, status: 'PENDING' },
 ];
-const _sosIncidentsStore: Map<string, any> = new Map();
 const _commMessagesStore: any[] = [];
 const _settlementCyclesStore: any[] = [
   { id: 'cycle_001', status: 'PENDING', totalAmountPaise: 5000000, workerCount: 42 },
@@ -3296,22 +3296,83 @@ fastify.post('/api/v1/admin/dispatch/recommendations/:id/process', { preHandler:
   return reply.send({ success: true, data: { id, action: b.action, processedAt: new Date() } });
 });
 
-// Step 82: Safety & SOS
+// Step 82: Safety & SOS. The screen's words for the statuses the database keeps
+const SOS_TO_SCREEN: Record<string, string> = { ACTIVE: 'TRIGGERED', DISPATCHED_RESPONDER: 'POLICE_DISPATCHED' };
+const SOS_TO_DB: Record<string, string> = { TRIGGERED: 'ACTIVE', POLICE_DISPATCHED: 'DISPATCHED_RESPONDER' };
+const sosView = (i: any) => ({
+  id: i.id,
+  incidentId: i.incidentId,
+  bookingId: i.bookingId,
+  customerId: i.customerId,
+  customerName: i.customerName,
+  workerId: i.workerId,
+  triggerType: i.customerId === 'WORKER' ? 'WORKER_PANIC_BUTTON' : 'PANIC_BUTTON',
+  severity: i.escalationLevel === 'CRITICAL_SOS' ? 'CRITICAL' : i.escalationLevel,
+  status: SOS_TO_SCREEN[i.status] ?? i.status,
+  details: i.timelineNotes ?? (i.latitude != null ? `Location ${i.latitude}, ${i.longitude}` : null),
+  latitude: i.latitude,
+  longitude: i.longitude,
+  assignedAgentId: i.assignedResponder,
+  resolutionNotes: i.timelineNotes,
+  createdAt: i.createdAt
+});
+
+fastify.get('/api/v1/admin/safety/sos-incidents', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (fastify as any).prisma;
+  const { status, severity } = (request.query as any) || {};
+  const incidents = await prisma.customerSosIncident.findMany({
+    where: {
+      ...(status ? { status: SOS_TO_DB[status] ?? status } : {}),
+      ...(severity ? { escalationLevel: severity === 'CRITICAL' ? { in: ['CRITICAL', 'CRITICAL_SOS'] } : severity } : {})
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 200
+  });
+  return reply.send({ success: true, data: incidents.map(sosView) });
+});
+
 fastify.post('/api/v1/admin/safety/sos-incidents', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (fastify as any).prisma;
   const b = (request.body as any) || {};
-  const incident = { id: `sos_${Date.now()}`, ...b, status: 'OPEN', createdAt: new Date() };
-  _sosIncidentsStore.set(incident.id, incident);
-  return reply.status(201).send({ success: true, data: incident });
+  if (!b.customerId) {
+    return reply.status(400).send({ success: false, error: { code: 'INVALID_INPUT', message: 'customerId is required.', requestId: request.id } });
+  }
+  const incident = await prisma.customerSosIncident.create({
+    data: {
+      incidentId: `SOS-A-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
+      bookingId: b.bookingId || null,
+      customerId: String(b.customerId),
+      customerName: String(b.customerName || 'Reported by phone'),
+      workerId: b.workerId || null,
+      escalationLevel: b.severity || b.escalationLevel || 'CRITICAL',
+      timelineNotes: b.details || b.timelineNotes || null
+    }
+  });
+  return reply.status(201).send({ success: true, data: sosView(incident) });
 });
 
 fastify.patch('/api/v1/admin/safety/sos-incidents/:id/status', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
+  const prisma = (fastify as any).prisma;
   const { id } = request.params as any;
   const b = (request.body as any) || {};
-  const incident = _sosIncidentsStore.get(id) || { id };
-  incident.status = b.status;
-  incident.notes = b.notes;
-  _sosIncidentsStore.set(id, incident);
-  return reply.send({ success: true, data: incident });
+  const status = SOS_TO_DB[b.status] ?? b.status;
+  if (!['ACTIVE', 'ACKNOWLEDGED', 'DISPATCHED_RESPONDER', 'RESOLVED', 'FALSE_ALARM'].includes(status)) {
+    return reply.status(400).send({ success: false, error: { code: 'INVALID_STATUS', message: 'Unknown SOS status.', requestId: request.id } });
+  }
+  const existing = await prisma.customerSosIncident.findFirst({ where: { id } });
+  if (!existing) {
+    return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'SOS incident not found.', requestId: request.id } });
+  }
+  const incident = await prisma.customerSosIncident.update({
+    where: { id },
+    data: {
+      status,
+      ...(b.resolutionNotes || b.notes ? { timelineNotes: b.resolutionNotes || b.notes } : {}),
+      ...(b.assignedAgentId ? { assignedResponder: b.assignedAgentId } : {}),
+      ...(status === 'RESOLVED' || status === 'FALSE_ALARM' ? { resolvedAt: new Date() } : {})
+    }
+  });
+  return reply.send({ success: true, data: sosView(incident) });
 });
 
 // Step 83: Omnichannel Communication

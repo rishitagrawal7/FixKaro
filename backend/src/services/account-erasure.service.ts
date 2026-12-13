@@ -162,6 +162,7 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
     ['customerSupportTicket', by('customerId', customerIds), { subject: DELETED_TEXT, description: DELETED_TEXT, agentNotes: null }],
     ['supportDispute', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { reason: DELETED_TEXT, resolutionNotes: null }],
     ['customerSosIncident', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { latitude: null, longitude: null, timelineNotes: null }],
+    ['customerSosIncident', { OR: [by('customerId', customerIds), { customerId: 'WORKER', workerId: { in: workerIds } }] }, { customerName: DELETED_TEXT }],
     ['warrantyClaim', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { description: DELETED_TEXT, evidenceUrls: null, resolutionNotes: null }],
     ['bookingTimeline', { bookingId: { in: bookingIds } }, { notes: null }],
     ['bookingInternalNote', { bookingId: { in: bookingIds } }, { note: DELETED_TEXT }],
