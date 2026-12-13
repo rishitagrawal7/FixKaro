@@ -12,6 +12,7 @@
       "discountPaise": 0,
       "expressFeePaise": 10000,
       "taxPaise": 21564,
+      "carriedFeePaise": 0,
       "totalPaise": 151364,
       "totalRupees": 1513.64,
       "amountDuePaise": 151364,

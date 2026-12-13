@@ -12,6 +12,7 @@
       "grossTotal": 706.82,
       "discountApplied": 0,
       "taxes": 107.82,
+      "lateFee": 0,
       "platformFee": 70.2,
       "partnerShare": 528.8
     }
