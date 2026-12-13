@@ -1,3 +1,5 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -44,7 +46,7 @@ const memorySlots: Map<string, any> = new Map();
 const memoryBlackoutDates: Map<string, any> = new Map();
 
 function getPrisma(req: FastifyRequest): PrismaClient {
-  return (req as any).server?.prisma || (req as any).prisma || new PrismaClient();
+  return (req as any).server?.prisma || (req as any).prisma || watchDatabase(new PrismaClient());
 }
 
 // ----------------------------------------------------
@@ -187,7 +189,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
           taxRatePercent: Number((s.taxRateBasisPoints / 100).toFixed(2)),
         })),
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       let list = Array.from(memoryServices.values());
       if (categoryId) list = list.filter(s => s.categoryId === categoryId);
       if (search) list = list.filter(s => s.title.toLowerCase().includes(search.toLowerCase()));
@@ -248,7 +250,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
         success: true,
         data: { ...created, basePricePaise: Number(created.basePricePaise) },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const id = `svc_${Date.now()}`;
       const record = { id, ...data, basePricePaise: Number(data.basePricePaise), createdAt: new Date(), updatedAt: new Date() };
       memoryServices.set(id, record);
@@ -328,7 +330,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
       }).catch(() => {});
 
       return reply.send({ success: true, data: { ...updated, basePricePaise: Number(updated.basePricePaise) } });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memoryServices.get(id);
       if (!existing) {
         return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Service not found' } });
@@ -368,7 +370,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
         },
       }).catch(() => {});
       return reply.send({ success: true, message: 'Service deactivated', data: updated });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memoryServices.get(id);
       if (existing) {
         existing.isActive = false;
@@ -397,7 +399,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
           newPriceRupees: Number((Number(h.newPricePaise) / 100).toFixed(2)),
         })),
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const filtered = memoryPriceHistories.filter(h => h.serviceId === id);
       return reply.send({ success: true, data: filtered });
     }
@@ -424,7 +426,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
           priceRupees: Number((Number(a.pricePaise) / 100).toFixed(2)),
         })),
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       let list = Array.from(memoryAddons.values());
       if (serviceId) list = list.filter(a => a.serviceId === serviceId);
       return reply.send({ success: true, data: list });
@@ -458,7 +460,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
         success: true,
         data: { ...created, pricePaise: Number(created.pricePaise) },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const id = `addon_${Date.now()}`;
       const record = { id, ...data, pricePaise: Number(data.pricePaise), createdAt: new Date(), updatedAt: new Date() };
       memoryAddons.set(id, record);
@@ -482,7 +484,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
         data: parse.data,
       });
       return reply.send({ success: true, data: { ...updated, pricePaise: Number(updated.pricePaise) } });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memoryAddons.get(id);
       if (!existing) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Addon not found' } });
       const updated = { ...existing, ...parse.data, updatedAt: new Date() };
@@ -497,7 +499,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     try {
       await (prisma as any).serviceAddon.update({ where: { id }, data: { isActive: false } });
       return reply.send({ success: true, message: 'Addon deactivated' });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memoryAddons.get(id);
       if (existing) { existing.isActive = false; memoryAddons.set(id, existing); }
       return reply.send({ success: true, message: 'Addon deactivated' });
@@ -526,7 +528,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
           customPriceRupees: item.customPricePaise ? Number((Number(item.customPricePaise) / 100).toFixed(2)) : null,
         })),
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       let list = Array.from(memoryAreaPrices.values());
       if (serviceId) list = list.filter(p => p.serviceId === serviceId);
       if (pincode) list = list.filter(p => p.pincode === pincode);
@@ -579,7 +581,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
           customPricePaise: upserted.customPricePaise ? Number(upserted.customPricePaise) : null,
         },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const key = `${data.serviceId}_${data.pincode}`;
       const record = {
         id: `ap_${Date.now()}`,
@@ -612,7 +614,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
           flatSurgeRupees: Number((Number(r.flatSurgePaise) / 100).toFixed(2)),
         })),
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       return reply.send({
         success: true,
         data: Array.from(memorySurgeRules.values()).map(r => ({
@@ -670,7 +672,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
           multiplier: Number((created.multiplierBasisPoints / 10000).toFixed(2)),
         },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const id = `sr_${Date.now()}`;
       const record = { id, ...data, flatSurgePaise: Number(data.flatSurgePaise), createdAt: new Date(), updatedAt: new Date() };
       memorySurgeRules.set(id, record);
@@ -697,7 +699,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
         success: true,
         data: { ...updated, flatSurgePaise: Number(updated.flatSurgePaise) },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memorySurgeRules.get(id);
       if (!existing) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Rule not found' } });
       const updated = { ...existing, ...parse.data, updatedAt: new Date() };
@@ -712,7 +714,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     try {
       await (prisma as any).pricingSurgeRule.update({ where: { id }, data: { isActive: false } });
       return reply.send({ success: true, message: 'Surge rule deactivated' });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memorySurgeRules.get(id);
       if (existing) { existing.isActive = false; memorySurgeRules.set(id, existing); }
       return reply.send({ success: true, message: 'Surge rule deactivated' });
@@ -804,7 +806,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
         areaPrice = await (prisma as any).areaServicePrice.findUnique({
           where: { serviceId_pincode: { serviceId, pincode } },
         });
-      } catch {
+      } catch (dbError) { rethrowIfDatabaseError(dbError);
         areaPrice = memoryAreaPrices.get(`${serviceId}_${pincode}`);
       }
 
@@ -827,7 +829,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
       let addon: any = null;
       try {
         addon = await (prisma as any).serviceAddon.findUnique({ where: { id: addonId } });
-      } catch {
+      } catch (dbError) { rethrowIfDatabaseError(dbError);
         addon = memoryAddons.get(addonId);
       }
       if (addon && addon.isActive) {
@@ -852,7 +854,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     let activeSurgeRules: any[] = [];
     try {
       activeSurgeRules = await (prisma as any).pricingSurgeRule.findMany({ where: { isActive: true } });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       activeSurgeRules = Array.from(memorySurgeRules.values()).filter(r => r.isActive);
     }
 
@@ -953,7 +955,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     let services: any[] = [];
     try {
       services = await prisma.service.findMany({ include: { category: true } });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       services = Array.from(memoryServices.values());
     }
 
@@ -1020,7 +1022,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
             },
           });
         } catch {}
-      } catch {
+      } catch (dbError) { rethrowIfDatabaseError(dbError);
         const id = `svc_import_${Date.now()}_${importedCount}`;
         memoryServices.set(id, { id, ...row, isActive: true });
         importedCount++;

@@ -1,3 +1,5 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -34,7 +36,7 @@ if (memoryCannedReplies.size === 0) {
 }
 
 function getPrisma(req: FastifyRequest): PrismaClient {
-  return (req as any).server?.prisma || (req as any).prisma || new PrismaClient();
+  return (req as any).server?.prisma || (req as any).prisma || watchDatabase(new PrismaClient());
 }
 
 function getActorName(req: FastifyRequest): string {
@@ -91,7 +93,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
           skip: (pageNum - 1) * limitNum,
           take: limitNum,
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         tickets = Array.from(memoryTickets.values());
       }
 
@@ -120,7 +122,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         success: true,
         data: tickets,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -133,7 +135,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
       let ticket: any = null;
       try {
         ticket = await prisma.customerSupportTicket.findUnique({ where: { id } });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         ticket = memoryTickets.get(id);
       }
 
@@ -145,7 +147,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         success: true,
         data: ticket,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -181,7 +183,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
             status: 'IN_PROGRESS',
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryTickets.get(id) || { id, subject: 'Support Ticket' };
         updated = {
           ...existing,
@@ -204,7 +206,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: updated,
         message: 'Ticket assigned successfully',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -237,7 +239,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
             priority: 'URGENT',
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryTickets.get(id) || { id };
         updated = {
           ...existing,
@@ -255,7 +257,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: updated,
         message: 'Ticket escalated to priority queue',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -290,7 +292,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
             resolvedAt: new Date(),
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryTickets.get(id) || { id };
         updated = {
           ...existing,
@@ -308,7 +310,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: updated,
         message: 'Ticket resolved successfully',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -329,7 +331,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
           where,
           orderBy: { createdAt: 'desc' },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         replies = Array.from(memoryCannedReplies.values());
         if (category) {
           replies = replies.filter((r) => r.category === category);
@@ -340,7 +342,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         success: true,
         data: replies,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -377,7 +379,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
             isActive: true,
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         record = {
           id: `canned_${Date.now()}`,
           title,
@@ -395,7 +397,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: record,
         message: 'Canned reply created successfully',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -425,7 +427,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
           where: { id },
           data: parsed.data,
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryCannedReplies.get(id);
         if (!existing) {
           return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Canned reply not found' } });
@@ -439,7 +441,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: updated,
         message: 'Canned reply updated',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -459,7 +461,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
           ...d,
           compensationPaise: Number(d.compensationPaise),
         }));
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         disputes = Array.from(memoryDisputes.values());
       }
 
@@ -467,7 +469,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         success: true,
         data: disputes,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -508,7 +510,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
           },
         });
         record = { ...created, compensationPaise: Number(created.compensationPaise) };
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         record = {
           id: `dsp_${Date.now()}`,
           disputeNumber,
@@ -534,7 +536,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: record,
         message: 'Dispute filed successfully',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -577,7 +579,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
           },
         });
         updated = { ...rec, compensationPaise: Number(rec.compensationPaise) };
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryDisputes.get(id);
         if (!existing) {
           return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Dispute not found' } });
@@ -605,7 +607,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: updated,
         message: `Dispute resolved with status ${status}`,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -621,7 +623,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         incidents = await prisma.customerSosIncident.findMany({
           orderBy: { createdAt: 'desc' },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         incidents = Array.from(memorySosIncidents.values());
       }
 
@@ -648,7 +650,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         success: true,
         data: incidents,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -686,7 +688,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
             resolvedAt: status === 'RESOLVED' || status === 'FALSE_ALARM' ? new Date() : undefined,
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memorySosIncidents.get(id) || { id, incidentId: 'SOS-001' };
         updated = {
           ...existing,
@@ -709,7 +711,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: updated,
         message: `SOS incident status updated to ${status}`,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -725,7 +727,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         cases = await prisma.fraudAbuseCase.findMany({
           orderBy: { createdAt: 'desc' },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         cases = Array.from(memoryFraudCases.values());
       }
 
@@ -751,7 +753,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         success: true,
         data: cases,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -788,7 +790,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
             internalNotes: internalNotes || null,
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryFraudCases.get(id) || { id, caseId: 'FRD-1001' };
         updated = {
           ...existing,
@@ -811,7 +813,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: updated,
         message: `Fraud case updated to ${status}`,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -835,7 +837,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
           orderBy: { createdAt: 'desc' },
           take: 50,
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         messages = Array.from(memoryChatMessages.values());
       }
 
@@ -858,7 +860,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         success: true,
         data: messages,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -899,7 +901,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
           where: { id },
           data,
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryChatMessages.get(id) || { id, messageText: 'Sample chat' };
         updated = {
           ...existing,
@@ -922,7 +924,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: updated,
         message: 'Chat message moderation action recorded',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -943,7 +945,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
           where,
           orderBy: { createdAt: 'desc' },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         reviews = Array.from(memoryReviews.values());
       }
 
@@ -966,7 +968,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         success: true,
         data: reviews,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -1003,7 +1005,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
             adminNotes: adminNotes || null,
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryReviews.get(id) || { id, reviewId: 'REV-1' };
         updated = {
           ...existing,
@@ -1026,7 +1028,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
         data: updated,
         message: `Review moderation status updated to ${moderationStatus}`,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -1053,7 +1055,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
       reply.header('Content-Type', 'text/csv');
       reply.header('Content-Disposition', `attachment; filename="support-safety-${type}-${Date.now()}.csv"`);
       return reply.send(csv);
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -1079,7 +1081,7 @@ export function registerSupportSafetyRoutes(fastify: FastifyInstance) {
       }
       await writeAuditLog(prisma, req, `SUPPORT_TICKETS_BULK_${action}`, 'SupportTicket', 'BULK', { count: ticketIds.length, reason });
       return reply.send({ success: true, message: `Bulk ${action} applied to ${ticketIds.length} tickets` });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });

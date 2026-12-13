@@ -1,3 +1,4 @@
+import { setBusinessRulesPrismaClient } from './config/businessRules.config.js';
 import fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import { PrismaClient } from '@prisma/client';
@@ -38,6 +39,7 @@ import { logUnexpectedError } from './services/observability.service.js';
 import { devOtpRoutes, devUploadRoutes } from './routes/dev.routes.js';
 import { checkOperationalGate, isFeatureEnabled } from './services/feature-flag.service.js';
 import { matchAdminModuleFlag } from './config/admin-module-flags.js';
+import { isDatabaseUnavailable, watchDatabase, registerOutageGuard } from './utils/db-outage-guard.js';
 
 // Global BigInt JSON serialization support for Prisma BigInt fields
 if (typeof (BigInt.prototype as any).toJSON !== 'function') {
@@ -46,21 +48,10 @@ if (typeof (BigInt.prototype as any).toJSON !== 'function') {
   };
 }
 
-/**
- * The database is down, unreachable, out of connections or dropped ours: a 503 the client may retry.
- * Prisma reports this in more than one shape: an initialization error with no code when it cannot
- * connect at all, and P2010 wrapping the Postgres code when a raw query loses its connection.
- */
-export function isDatabaseUnavailable(error: any): boolean {
-  const code = error?.code ?? error?.errorCode;
-  if (['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2028'].includes(code)) return true;
-  if (error?.constructor?.name === 'PrismaClientInitializationError') return true;
-  // 08xxx connection exceptions, 57P01-57P03 server shutting down, 53300 too many connections
-  const pgCode = String(error?.meta?.code ?? '');
-  return code === 'P2010' && (/^08/.test(pgCode) || /^57P0[123]$/.test(pgCode) || pgCode === '53300');
-}
+export { isDatabaseUnavailable };
 
-export function buildApp(prisma?: PrismaClient): FastifyInstance {
+export function buildApp(client?: PrismaClient): FastifyInstance {
+  const prisma = client ? watchDatabase(client) : undefined;
   const env = getEnv();
   if (env.NODE_ENV === 'production') {
     const hasDbRateLimitStore = Boolean(prisma && typeof (prisma as any).rateLimitRecord?.findUnique === 'function');
@@ -114,6 +105,10 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
         'body.accountNumber',
         'body.ifscCode',
         'body.bankAccountNumber',
+        'body.bankAccount',
+        'body.details',
+        'body.upiId',
+        'body.items[*].bankAccount',
         // KYC identifiers
         'body.documentNumber',
         'body.panNumber',
@@ -123,6 +118,8 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
     },
     requestIdHeader: 'x-request-id'
   });
+
+  registerOutageGuard(app);
 
   // Preserve Raw Body string for Webhook HMAC Signature Verification
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
@@ -216,6 +213,7 @@ export function buildApp(prisma?: PrismaClient): FastifyInstance {
   if (prisma) {
     app.decorate('prisma', prisma);
     setHealthPrismaClient(prisma);
+    setBusinessRulesPrismaClient(prisma);
     setAuthPrismaClient(prisma);
     setCatalogPrismaClient(prisma);
     setBookingPrismaClient(prisma);

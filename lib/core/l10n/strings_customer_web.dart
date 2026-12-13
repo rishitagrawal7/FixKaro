@@ -701,7 +701,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.profile.customer_profile_settings': 'Customer Profile & Settings',
     'web.profile.delete_account': 'Delete account',
     'web.profile.delete_account_warning':
-        'This deletes your account and personal details, and cannot be undone. You cannot delete an account that has active bookings.',
+        'This deletes your account at once and removes your name, phone, email, addresses, photos and chats. Payment records are kept without your details. It cannot be undone, and is refused while a booking is active or a payment or refund is pending.',
     'web.profile.delete_my_account': 'Delete my account',
     'web.profile.delete_your_account': 'Delete your account?',
     'web.profile.edit_address': 'Edit address',
@@ -1634,7 +1634,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.profile.customer_profile_settings': 'कस्टमर प्रोफाइल और सेटिंग',
     'web.profile.delete_account': 'खाता हटाएं',
     'web.profile.delete_account_warning':
-        'इससे आपका खाता और निजी जानकारी हट जाएगी, और इसे वापस नहीं किया जा सकता। जिस खाते में चालू बुकिंग हों, उसे हटाया नहीं जा सकता।',
+        'इससे आपका खाता तुरंत हट जाएगा और नाम, फ़ोन, ईमेल, पते, फ़ोटो और चैट मिटा दिए जाएंगे। भुगतान का रिकॉर्ड आपकी जानकारी के बिना रखा जाता है। यह वापस नहीं हो सकता, और चालू बुकिंग या बाकी भुगतान/रिफ़ंड होने पर नहीं हटेगा।',
     'web.profile.delete_my_account': 'मेरा खाता हटाएं',
     'web.profile.delete_your_account': 'अपना खाता हटाएं?',
     'web.profile.edit_address': 'पता बदलें',

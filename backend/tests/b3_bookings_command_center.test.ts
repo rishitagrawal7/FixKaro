@@ -54,6 +54,33 @@ beforeAll(async () => {
     },
   });
 
+  // Real rows behind the stub ids: the command centre no longer "succeeds" for records that do not exist
+  await prisma.user.upsert({
+    where: { id: '00000000-0000-4000-a000-000000000011' },
+    update: { role: 'CUSTOMER' },
+    create: { id: '00000000-0000-4000-a000-000000000011', phone: '+919999900011', role: 'CUSTOMER' },
+  });
+  await prisma.customerProfile.upsert({
+    where: { id: stubCustomerId },
+    update: {},
+    create: { id: stubCustomerId, userId: '00000000-0000-4000-a000-000000000011', fullName: 'Stub Customer', referralCode: 'B3STUBCUST' },
+  });
+  await prisma.address.upsert({
+    where: { id: stubAddressId },
+    update: {},
+    create: { id: stubAddressId, customerId: stubCustomerId, houseFlat: '1', streetArea: 'Stub Road', city: 'Delhi', pincode: '110001' },
+  });
+  const category = await prisma.serviceCategory.upsert({
+    where: { slug: 'b3-stub-category' },
+    update: {},
+    create: { name: 'B3 Stub Category', slug: 'b3-stub-category' },
+  });
+  await prisma.service.upsert({
+    where: { id: stubServiceId },
+    update: { basePricePaise: 50000n, isActive: true },
+    create: { id: stubServiceId, categoryId: category.id, title: 'B3 Stub Service', basePricePaise: 50000n },
+  });
+
   app = await buildApp(prisma);
 
   adminToken = signJwt({ userId: '00000000-0000-4000-a000-000000000001', role: 'ADMIN' }, env.JWT_SECRET, 3600);

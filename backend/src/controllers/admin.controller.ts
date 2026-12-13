@@ -1,3 +1,4 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import { sendFcmNotificationToWorker } from './worker.controller.js';
 import { isYoupiPayment } from '../services/youpi.service.js';
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
@@ -52,7 +53,7 @@ export function setAdminPrismaClient(client: PrismaClient) {
 function getPrisma(): PrismaClient {
   if (prismaClient) return prismaClient;
   if (!fallbackPrisma) {
-    fallbackPrisma = new PrismaClient();
+    fallbackPrisma = watchDatabase(new PrismaClient());
   }
   return fallbackPrisma;
 }

@@ -990,14 +990,14 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
             onPressed: () async {
               Navigator.of(dialogCtx).pop();
-              final res = await repository.requestAccountDeletion(reason: reasonController.text.trim());
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
+              final messenger = ScaffoldMessenger.of(context);
+              final problem = await repository.requestAccountDeletion(reason: reasonController.text.trim());
+              messenger.showSnackBar(
                 SnackBar(
                   content: Text(
-                    res != null
+                    problem == null
                         ? tr('worker.profile.account_deletion_request_submitted')
-                        : tr('worker.profile.could_not_submit_deletion'),
+                        : (problem.isEmpty ? tr('worker.profile.could_not_submit_deletion') : problem),
                   ),
                 ),
               );

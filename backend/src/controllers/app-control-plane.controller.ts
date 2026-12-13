@@ -1,3 +1,4 @@
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import crypto from 'node:crypto';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
@@ -491,7 +492,7 @@ export function registerAppControlPlaneRoutes(fastify: FastifyInstance) {
       } catch (_) {}
 
       return reply.status(200).send({ success: true, data: current });
-    } catch (_) {
+    } catch (_) { rethrowIfDatabaseError(_);
       // In-memory fallback
       const current = memAppConfigs.get(cleanApp) || {
         id: `mem_${cleanApp}`,
@@ -577,7 +578,7 @@ export function registerAppControlPlaneRoutes(fastify: FastifyInstance) {
       } catch (_) {}
 
       return reply.status(200).send({ success: true, data: updated });
-    } catch (_) {
+    } catch (_) { rethrowIfDatabaseError(_);
       // In-memory fallback
       const current = memAppConfigs.get(cleanApp) || {
         id: `mem_${cleanApp}`,
@@ -674,7 +675,7 @@ export function registerAppControlPlaneRoutes(fastify: FastifyInstance) {
       } catch (_) {}
 
       return reply.status(200).send({ success: true, data: updated });
-    } catch (_) {
+    } catch (_) { rethrowIfDatabaseError(_);
       // In-memory fallback
       const current = memAppConfigs.get(cleanApp) || {
         id: `mem_${cleanApp}`,
@@ -762,7 +763,7 @@ export function registerAppControlPlaneRoutes(fastify: FastifyInstance) {
           });
         }
         results.push(updated);
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const current = {
           id: `mem_${appKey}`,
           app: appKey,

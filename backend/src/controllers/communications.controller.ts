@@ -1,3 +1,5 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -51,7 +53,7 @@ if (memoryProviders.size === 0) {
 }
 
 function getPrisma(req: FastifyRequest): PrismaClient {
-  return (req as any).server?.prisma || (req as any).prisma || new PrismaClient();
+  return (req as any).server?.prisma || (req as any).prisma || watchDatabase(new PrismaClient());
 }
 
 function getActorName(req: FastifyRequest): string {
@@ -116,7 +118,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
           skip: (pageNum - 1) * limitNum,
           take: limitNum,
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         campaigns = Array.from(memoryCampaigns.values());
       }
 
@@ -147,7 +149,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         success: true,
         data: campaigns,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -160,7 +162,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
       let campaign: any = null;
       try {
         campaign = await prisma.broadcastCampaign.findUnique({ where: { id } });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         campaign = memoryCampaigns.get(id);
       }
 
@@ -172,7 +174,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         success: true,
         data: campaign,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -223,7 +225,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
             createdByName: actorName,
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         record = {
           id: `camp_${Date.now()}`,
           name,
@@ -259,7 +261,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         data: record,
         message: 'Broadcast campaign created successfully',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -295,7 +297,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
             optOutCount: 15,
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryCampaigns.get(id) || { id, name: 'Broadcast Campaign' };
         updated = {
           ...existing,
@@ -333,7 +335,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         data: updated,
         message: 'Campaign broadcast completed with opt-out suppression respected',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -384,7 +386,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         data: deliveryAttempt,
         message: `Test ${channel} dispatched successfully to ${maskRecipient(recipient)}`,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -417,7 +419,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
           ...l,
           recipientMasked: maskRecipient(l.recipient),
         }));
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         logs = Array.from(memoryDeliveryLogs.values()).map((l: any) => ({
           ...l,
           recipientMasked: l.recipientMasked || maskRecipient(l.recipient),
@@ -451,7 +453,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         success: true,
         data: logs,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -467,7 +469,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         providers = await prisma.communicationProviderConfig.findMany({
           orderBy: { priorityRank: 'asc' },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         providers = Array.from(memoryProviders.values());
       }
 
@@ -479,7 +481,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         success: true,
         data: providers,
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -531,7 +533,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
             isPrimary,
           },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         record = {
           id: `prov_${Date.now()}`,
           providerName,
@@ -558,7 +560,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         data: record,
         message: 'Provider configuration updated with masked secrets',
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -585,7 +587,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
       reply.header('Content-Type', 'text/csv');
       reply.header('Content-Disposition', `attachment; filename="communications-${type}-${Date.now()}.csv"`);
       return reply.send(csv);
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -634,7 +636,7 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
         oldState: { subject: existing.subject, pushEnabled: existing.pushEnabled, smsEnabled: existing.smsEnabled },
         newState: { subject: updated.subject, pushEnabled: updated.pushEnabled, smsEnabled: updated.smsEnabled, reason, actorName },
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
     return reply.send({ success: true, data: updated });
@@ -669,11 +671,11 @@ export function registerCommunicationsRoutes(fastify: FastifyInstance) {
     try {
       const updated = await (prisma as any).notificationDeliveryAttempt?.update?.({
         where: { id },
-        data: { status: 'SENT', errorMessage: null },
+        data: { errorReason: null, attemptCount: { increment: 1 } },
       });
       await writeAuditLog(prisma, req, 'DELIVERY_LOG_RETRIED', 'NotificationDeliveryAttempt', id, { status: 'SENT' });
       return reply.send({ success: true, data: updated || { id, status: 'SENT' } });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const mem = memoryDeliveryLogs.get(id);
       if (mem) {
         mem.status = 'SENT';

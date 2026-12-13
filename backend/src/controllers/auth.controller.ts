@@ -4,8 +4,6 @@ import { z } from 'zod';
 import { getEnv } from '../config/env.js';
 import { hashValue, generateOtp, generateRandomToken, signJwt, verifyJwt, constantTimeCompare } from '../utils/crypto.js';
 import { getSmsProvider, DevTestSmsProvider } from '../services/sms.service.js';
-import { customerFcmTokenStore } from './customer-profile.controller.js';
-import { workerFcmTokenStore } from './worker.controller.js';
 import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
 import { shouldSkipOtpForDemoPhone } from '../utils/dev-skip-otp.util.js';
 
@@ -628,8 +626,6 @@ export async function logoutHandler(request: FastifyRequest, reply: FastifyReply
   }
 
   if (userId) {
-    customerFcmTokenStore.delete(userId);
-    workerFcmTokenStore.delete(userId);
     if ((prisma as any).deviceFcmToken) {
       await (prisma as any).deviceFcmToken.deleteMany({ where: { userId } }).catch(() => {});
     }

@@ -31,6 +31,7 @@
  *   GET    /api/v1/admin/governance/export                  - CSV export of approval/pii/login logs
  */
 
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 import crypto from 'crypto';
@@ -274,7 +275,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
     try {
       const rows = await prisma.adminIpAllowlist.findMany({ where: { isActive: true }, orderBy: { createdAt: 'asc' } });
       return reply.send({ success: true, data: rows });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       return reply.send({ success: true, data: [...memIpAllowlistFallback.values()] });
     }
   });
@@ -295,7 +296,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
       // Build proposed list
       const prisma = (fastify as any).prisma;
       let existingList: any[] = [];
-      try { existingList = await prisma.adminIpAllowlist.findMany({ where: { isActive: true } }); } catch { existingList = [...memIpAllowlistFallback.values()]; }
+      try { existingList = await prisma.adminIpAllowlist.findMany({ where: { isActive: true } }); } catch (dbError) { rethrowIfDatabaseError(dbError); existingList = [...memIpAllowlistFallback.values()]; }
       const proposed = [...existingList.map((e: any) => e.cidr), b.cidr];
       const requestorAllowed = proposed.some((cidr: string) => ipMatchesCidr(requestIp, cidr));
       if (!requestorAllowed) {
@@ -314,7 +315,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
       // Audit log
       await prisma.auditLog.create({ data: { actorId: req.user?.userId ?? 'system', action: 'IP_ALLOWLIST_ADDED', entityType: 'AdminIpAllowlist', entityId: entry.id, newState: { cidr: b.cidr, label: b.label }, reason: b.label } }).catch(() => {});
       return reply.status(201).send({ success: true, data: entry });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       // Fallback
       const entry = { id: generateId('ip'), cidr: b.cidr, label: b.label, isActive: true, createdById: req.user?.userId ?? null, createdAt: new Date().toISOString() };
       memIpAllowlistFallback.set(entry.id, entry);
@@ -332,7 +333,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
       await prisma.adminIpAllowlist.update({ where: { id }, data: { isActive: false } });
       await prisma.auditLog.create({ data: { actorId: req.user?.userId ?? 'system', action: 'IP_ALLOWLIST_REMOVED', entityType: 'AdminIpAllowlist', entityId: id } }).catch(() => {});
       return reply.send({ success: true, message: 'IP entry removed' });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       if (!memIpAllowlistFallback.has(id)) {
         return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'IP entry not found' } });
       }
@@ -526,7 +527,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
         success: true,
         data: { adminUserId, isEnabled: record?.isEnabled ?? false, verifiedAt: record?.verifiedAt ?? null },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const record = memTotp.get(adminUserId);
       return reply.send({ success: true, data: { adminUserId, isEnabled: record?.isEnabled ?? false, verifiedAt: record?.verifiedAt ?? null } });
     }
@@ -561,7 +562,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
         update: { secret: encryptedSecret, isEnabled: false, verifiedAt: null },
         create: { adminUserId, secret: encryptedSecret, isEnabled: false },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       memTotp.set(adminUserId, { adminUserId, secret: plainSecret, isEnabled: false, verifiedAt: null, recoveryCodes: recoveryHashes });
     }
 
@@ -603,7 +604,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
       }
       encryptedSecret = dbRecord.secret;
       lastUsedCounter = dbRecord.lastUsedCounter ?? null;
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const mem = memTotp.get(adminUserId);
       if (!mem) return reply.status(400).send({ success: false, error: { code: 'NOT_FOUND', message: 'TOTP setup not initiated. Call /totp/setup first.' } });
       encryptedSecret = mem.secret;
@@ -629,7 +630,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
       // Sessions opened without 2FA must sign in again
       await prisma.refreshToken?.updateMany?.({ where: { userId: adminUserId, isRevoked: false }, data: { isRevoked: true } });
       await prisma.auditLog.create({ data: { actorId: adminUserId, action: 'TOTP_ENABLED', entityType: 'AdminUser', entityId: adminUserId } }).catch(() => {});
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const mem = memTotp.get(adminUserId) || {};
       mem.isEnabled = true; mem.verifiedAt = verifiedAt.toISOString(); mem.lastUsedCounter = result.counter;
       memTotp.set(adminUserId, mem);
@@ -662,7 +663,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
     try {
       await prisma.adminTotp.update({ where: { adminUserId }, data: { isEnabled: false, verifiedAt: null } });
       await prisma.auditLog.create({ data: { actorId: adminUserId, action: 'TOTP_DISABLED', entityType: 'AdminUser', entityId: adminUserId } }).catch(() => {});
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       memTotp.delete(adminUserId);
     }
     return reply.send({ success: true, message: 'TOTP 2FA disabled' });
@@ -679,7 +680,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
 
     // Count active IP allowlist entries from DB
     let ipAllowlistCount = 0;
-    try { ipAllowlistCount = await (fastify as any).prisma.adminIpAllowlist.count({ where: { isActive: true } }); } catch { ipAllowlistCount = memIpAllowlistFallback.size; }
+    try { ipAllowlistCount = await (fastify as any).prisma.adminIpAllowlist.count({ where: { isActive: true } }); } catch (dbError) { rethrowIfDatabaseError(dbError); ipAllowlistCount = memIpAllowlistFallback.size; }
 
     const checklist = [
       { check: 'NODE_ENV is production', status: !isDev ? 'PASS' : 'WARN', detail: env.NODE_ENV },
@@ -777,7 +778,7 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
           newState: { resetBy: req.user?.userId, isEnabled: false },
         },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       memTotp.delete(userId);
     }
     return reply.send({ success: true, message: 'Admin 2FA reset' });

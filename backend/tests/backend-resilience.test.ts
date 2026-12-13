@@ -1,3 +1,4 @@
+import { mockTable } from './helpers/mock-table.js';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
@@ -6,11 +7,7 @@ import { signJwt, deterministicUuid } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 import { createGracefulShutdown } from '../src/server.js';
 import {
-  extraWorkQuotesStore,
-  materialRequestsStore,
-  noShowTrackingStore,
   activeFinancialLocks,
-  workerLedgerStore
 } from '../src/controllers/worker.controller.js';
 
 function uuid(prefix: string): string {
@@ -19,6 +16,11 @@ function uuid(prefix: string): string {
 }
 
 class ResilienceMockPrisma {
+  workerExtraWorkQuotes: any[] = [];
+  workerExtraWorkQuote = mockTable(() => this.workerExtraWorkQuotes);
+  workerMaterialRequests: any[] = [];
+  workerMaterialRequest = mockTable(() => this.workerMaterialRequests);
+  $transaction = async (fn: any) => fn(this);
   users: any[] = [];
   workerProfiles: any[] = [];
   bookings: any[] = [];
@@ -159,7 +161,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
     });
     expect(createRes.statusCode).toBe(201);
     const quoteId = JSON.parse(createRes.payload).quote.id;
-    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
+    mockPrisma.workerExtraWorkQuotes.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     // Simulate pre-existing database record inserted by another instance with the exact deterministic UUID
     const deterministicId = deterministicUuid('extra_work', quoteId);
@@ -197,7 +199,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'Fault Simulation Quote', description: 'Testing atomic rollback', laborCostPaise: 8000, partsCostPaise: 2000 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
-    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
+    mockPrisma.workerExtraWorkQuotes.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     // Simulate database failure during execution
     mockPrisma.simulateDbFailure = true;
@@ -210,9 +212,8 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
     });
     expect(failRes.statusCode).toBe(500);
 
-    // Verify quote in-memory status was NOT marked EXECUTED
-    const quoteList = extraWorkQuotesStore.get(bookingId) || [];
-    const quote = quoteList.find((q) => q.id === quoteId);
+    // The stored quote was NOT marked EXECUTED
+    const quote = mockPrisma.workerExtraWorkQuotes.find((q) => q.id === quoteId);
     expect(quote?.status).not.toBe('EXECUTED');
 
     // Restore DB and verify successful retry
@@ -228,7 +229,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
     expect(JSON.parse(retryRes.payload).quote.status).toBe('EXECUTED');
   });
 
-  it('3. In-Memory Store Wipe & Recovery: Non-executed draft quote returns 404 after process restart', async () => {
+  it('3. Restart recovery: an approved quote is in the database, so it survives a restart and can be executed', async () => {
     // Create quote
     const createRes = await app.inject({
       method: 'POST',
@@ -237,11 +238,9 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'Draft Quote to be Wiped', description: 'Draft description', laborCostPaise: 5000, partsCostPaise: 0 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
-    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
+    mockPrisma.workerExtraWorkQuotes.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
-    // Simulate process restart by clearing in-memory store
-    extraWorkQuotesStore.clear();
-
+    // Nothing is held in process memory, so there is nothing to lose in a restart
     // Query status after restart
     const postRestartRes = await app.inject({
       method: 'PATCH',
@@ -250,8 +249,8 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { status: 'EXECUTED' },
     });
 
-    expect(postRestartRes.statusCode).toBe(404);
-    expect(JSON.parse(postRestartRes.payload).error.code).toBe('NOT_FOUND');
+    expect(postRestartRes.statusCode).toBe(200);
+    expect(JSON.parse(postRestartRes.payload).quote.status).toBe('EXECUTED');
   });
 
   it('4. In-Memory Recovery: Already-executed quote returns 409 ALREADY_EXECUTED after process restart via DB ledger lookup', async () => {
@@ -263,7 +262,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'Durable Executed Quote', description: 'Durable description', laborCostPaise: 12000, partsCostPaise: 4000 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
-    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
+    mockPrisma.workerExtraWorkQuotes.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     const execRes = await app.inject({
       method: 'PATCH',
@@ -274,8 +273,6 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
     expect(execRes.statusCode).toBe(200);
 
     // 2. Simulate server restart: Wipe in-memory stores completely
-    extraWorkQuotesStore.clear();
-    workerLedgerStore?.clear();
 
     // 3. Retry execution of the same quote after restart
     const retryAfterRestart = await app.inject({
@@ -309,7 +306,6 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
     expect(purchaseRes.statusCode).toBe(200);
 
     // 2. Simulate server restart: Wipe in-memory stores completely
-    materialRequestsStore.clear();
 
     // 3. Retry purchase of same material request after restart
     const retryAfterRestart = await app.inject({
@@ -338,7 +334,6 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
 
     // Credited before the restart
     mockPrisma.financialLedgers.push({ id: deterministicUuid('noshow', noShowBookingId), amountPaise: 15000n });
-    noShowTrackingStore.clear();
 
     const retryAfterRestart = await app.inject({
       method: 'POST',
@@ -366,7 +361,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'P2002 Target Test Quote', description: 'Testing constraint target check', laborCostPaise: 7000, partsCostPaise: 1000 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
-    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
+    mockPrisma.workerExtraWorkQuotes.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
 
     // Simulate P2002 on an unrelated constraint (e.g. unique booking reference or cycle number)
     mockPrisma.simulateUnrelatedP2002 = true;
@@ -392,7 +387,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
       payload: { title: 'Post-Commit Partial Failure', description: 'Testing retry after partial failure', laborCostPaise: 9000, partsCostPaise: 3000 },
     });
     const quoteId = JSON.parse(createRes.payload).quote.id;
-    extraWorkQuotesStore.get(bookingId)!.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
+    mockPrisma.workerExtraWorkQuotes.find((q) => q.id === quoteId)!.status = 'APPROVED'; // customer approval
     const ledgerId = deterministicUuid('extra_work', quoteId);
 
     // Simulate scenario: DB ledger row was successfully committed
@@ -408,7 +403,7 @@ describe('Backend Resilience, Data Integrity & Recovery Verification', () => {
     });
 
     // In-memory quote was NOT yet updated to EXECUTED (simulating crash immediately following DB commit)
-    const quoteList = extraWorkQuotesStore.get(bookingId) || [];
+    const quoteList = mockPrisma.workerExtraWorkQuotes;
     const quote = quoteList.find(q => q.id === quoteId);
     if (quote) quote.status = 'PENDING';
 

@@ -1,7 +1,8 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
+import { rethrowIfPrismaError, rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 
 // In-memory fallback stores for test isolation and unmigrated test DBs
 const memoryWorkers: Map<string, any> = new Map();
@@ -17,7 +18,7 @@ let memoryAppControls = {
 };
 
 function getPrisma(req: FastifyRequest): PrismaClient {
-  return (req as any).server?.prisma || (req as any).prisma || new PrismaClient();
+  return (req as any).server?.prisma || (req as any).prisma || watchDatabase(new PrismaClient());
 }
 
 function getActorName(req: FastifyRequest): string {
@@ -102,7 +103,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         data: formatted,
         pagination: { total: totalCount, page: pageNum, limit: limitNum, totalPages: Math.ceil(totalCount / limitNum) },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       let list = Array.from(memoryWorkers.values());
       if (accountStatus) list = list.filter(w => w.accountStatus === accountStatus);
       if (tier) list = list.filter(w => w.tier === tier);
@@ -168,7 +169,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         where: { workerId: id },
         orderBy: { createdAt: 'desc' },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       penaltiesBonuses = memoryPenaltiesBonuses.get(id) || [];
     }
 
@@ -177,7 +178,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
       payoutMethods = await (prisma as any).workerPaymentMethod.findMany({
         where: { workerId: worker.userId },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       payoutMethods = memoryPayoutMethods.get(id) || [];
     }
 
@@ -245,7 +246,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
       }).catch(() => {});
 
       return reply.send({ success: true, message: 'Worker profile updated successfully', data: updated });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memoryWorkers.get(id);
       if (existing) {
         Object.assign(existing, data);
@@ -302,7 +303,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         message: `Worker account status set to ${accountStatus}`,
         data: updated,
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memoryWorkers.get(id);
       if (existing) {
         existing.accountStatus = accountStatus;
@@ -367,7 +368,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
       }).catch(() => {});
 
       return reply.send({ success: true, message: `Document marked as ${status}`, data: updatedDoc });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const docs = memoryKycDocs.get(workerId) || [];
       const doc = docs.find(d => d.id === documentId);
       if (doc) {
@@ -397,7 +398,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
           amountRupees: Number(item.amountPaise) / 100,
         })),
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       return reply.send({ success: true, data: memoryPenaltiesBonuses.get(workerId) || [] });
     }
   });
@@ -450,7 +451,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         message: `${type} of Rs ${amountPaise / 100} issued successfully`,
         data: { ...record, amountPaise: Number(record.amountPaise) },
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const record = {
         id: `pb_${Date.now()}`,
         workerId,
@@ -507,7 +508,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
       }).catch(() => {});
 
       return reply.send({ success: true, message: `Payout method verification set to ${isVerified}`, data: updated });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       const list = memoryPayoutMethods.get(workerId) || [];
       const item = list.find(m => m.id === methodId);
       if (item) item.isVerified = isVerified;
@@ -572,7 +573,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         include: { user: true },
         take: 1000,
       });
-    } catch {
+    } catch (dbError) { rethrowIfDatabaseError(dbError);
       workers = Array.from(memoryWorkers.values());
     }
 
@@ -671,7 +672,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
           stuckOver48h: stuckList.map((w: any) => ({ id: w.id, fullName: w.fullName, createdAt: w.createdAt, city: w.city })),
         },
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -706,7 +707,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
           lowPerformers: scored.filter(s => s.isLowPerformer),
         },
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -728,7 +729,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         data: { actorId: (req as any).user?.userId, action: hold ? 'WORKER_PAYOUT_HOLD' : 'WORKER_PAYOUT_RELEASED', entityType: 'WorkerProfile', entityId: id, reason, newState: { isPayoutHold: Boolean(hold) } },
       }).catch(() => {});
       return reply.send({ success: true, data: updated, message: hold ? 'Payout hold placed' : 'Payout hold released' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -745,7 +746,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         data: { actorId: (req as any).user?.userId, action: 'WORKER_FORCE_LOGOUT', entityType: 'WorkerProfile', entityId: id, reason },
       }).catch(() => {});
       return reply.send({ success: true, message: 'Worker sessions revoked' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
@@ -763,7 +764,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         data: { actorId: (req as any).user?.userId, action: 'WORKER_DEVICE_RESET', entityType: 'WorkerProfile', entityId: id, reason },
       }).catch(() => {});
       return reply.send({ success: true, message: 'Worker device tokens reset' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
@@ -778,7 +779,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         data: { channel: 'PUSH', recipient: id, templateKey: 'ONBOARDING_NUDGE', status: 'DELIVERED', payload: { message } },
       }).catch(() => {});
       return reply.send({ success: true, message: 'Onboarding nudge sent' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });

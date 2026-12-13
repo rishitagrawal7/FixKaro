@@ -1,3 +1,5 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
+import { decryptField, batchAccountFields, publicBatchItem } from '../utils/data-encryption.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -57,19 +59,21 @@ async function batchWaitingPayouts(tx: Prisma.TransactionClient, req: FastifyReq
   ]);
 
   const skipped: { payoutId: string; reason: string }[] = [];
-  const items: { payoutId: string; workerId: string; workerName: string; amountPaise: bigint; bankAccount: string; ifscCode: string | null; status: string }[] = [];
+  const items: { payoutId: string; workerId: string; workerName: string; amountPaise: bigint; bankAccount: string | null; bankAccountEnc: string | null; bankLast4: string | null; ifscCode: string | null; status: string }[] = [];
   for (const request of requests) {
     const profile = profiles.find((p) => p.userId === request.workerId);
     const method = methods.find((m) => m.id === request.payoutMethodId && m.workerId === request.workerId);
+    // Held encrypted; decrypted only to check it and to store the batch item's copy
+    const account = method ? decryptField(method.details) : '';
     const problem = !profile ? 'WORKER_NOT_FOUND'
       : profile.verificationStatus !== 'VERIFIED' || profile.accountStatus !== 'ACTIVE' ? 'WORKER_NOT_ACTIVE'
       : profile.isPayoutHold || paused.some((t) => t.workerId === request.workerId) ? 'PAYOUT_ON_HOLD'
-      : !method || method.details.length > 50 || (!method.details.includes('@') && !method.ifsc) ? 'NO_BANK_DETAILS'
+      : !method || account.length > 50 || (!account.includes('@') && !method.ifsc) ? 'NO_BANK_DETAILS'
       : null;
     if (problem) skipped.push({ payoutId: request.id, reason: problem });
     else items.push({
       payoutId: request.id, workerId: profile!.id, workerName: method!.accountHolderName || profile!.fullName,
-      amountPaise: request.amountPaise, bankAccount: method!.details, ifscCode: method!.ifsc?.slice(0, 20) ?? null, status: 'PENDING',
+      amountPaise: request.amountPaise, ...batchAccountFields(account), ifscCode: method!.ifsc?.slice(0, 20) ?? null, status: 'PENDING',
     });
   }
   if (items.length === 0) {
@@ -109,7 +113,7 @@ async function reservedRefundPaise(tx: Prisma.TransactionClient, paymentId: stri
 }
 
 function getPrisma(req: FastifyRequest): PrismaClient {
-  return (req as any).server?.prisma || (req as any).prisma || new PrismaClient();
+  return (req as any).server?.prisma || (req as any).prisma || watchDatabase(new PrismaClient());
 }
 
 function getActorId(req: FastifyRequest): string | null {
@@ -524,7 +528,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       const data = list.map((b: any) => ({
         ...b,
         totalAmountPaise: Number(b.totalAmountPaise),
-        items: b.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise) })),
+        items: b.items.map((i: any) => ({ ...publicBatchItem(i), amountPaise: Number(i.amountPaise) })),
       }));
       return reply.send({ success: true, data });
     } catch (err: any) {
@@ -557,7 +561,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         const { batch, skipped } = await prisma.$transaction((tx) => batchWaitingPayouts(tx, req, batchNumber, reason));
         return reply.status(201).send({
           success: true,
-          data: { ...batch, totalAmountPaise: Number(batch.totalAmountPaise), items: batch.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise) })), skipped },
+          data: { ...batch, totalAmountPaise: Number(batch.totalAmountPaise), items: batch.items.map((i: any) => ({ ...publicBatchItem(i), amountPaise: Number(i.amountPaise) })), skipped },
           message: 'Payout batch created and submitted for approval',
         });
       } catch (err: any) {
@@ -590,7 +594,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
                 workerId: it.workerId,
                 workerName: it.workerName,
                 amountPaise: BigInt(it.amountPaise),
-                bankAccount: it.bankAccount || null,
+                ...batchAccountFields(it.bankAccount),
                 ifscCode: it.ifscCode || null,
                 status: 'PENDING',
               })),
@@ -604,7 +608,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       const batch = {
         ...created,
         totalAmountPaise: Number(created.totalAmountPaise),
-        items: created.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise) })),
+        items: created.items.map((i: any) => ({ ...publicBatchItem(i), amountPaise: Number(i.amountPaise) })),
       };
       return reply.status(201).send({ success: true, data: batch, message: 'Payout batch created and submitted for approval' });
     } catch (err: any) {
@@ -666,7 +670,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       });
       return reply.send({
         success: true,
-        data: { ...batch, totalAmountPaise: Number(batch.totalAmountPaise), items: batch.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise) })) },
+        data: { ...batch, totalAmountPaise: Number(batch.totalAmountPaise), items: batch.items.map((i: any) => ({ ...publicBatchItem(i), amountPaise: Number(i.amountPaise) })) },
         message: 'Payout batch approved',
       });
     } catch (err: any) {
@@ -776,7 +780,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       for (const it of batch.items) {
         if (it.status === 'FAILED') continue; // the bank refused it: its money is back with the worker
         const rs = (Number(it.amountPaise) / 100).toFixed(2);
-        const account = it.bankAccount || 'N/A';
+        // The transfer file for the bank is the one place the full account number leaves the database
+        const account = it.bankAccountEnc ? decryptField(it.bankAccountEnc) : it.bankAccount || 'N/A';
         csv += [it.workerId, it.workerName || '', account, it.ifscCode || 'N/A', rs, account.includes('@') ? 'UPI' : 'NEFT'].map(csvCell).join(',') + '\n';
       }
       reply.header('Content-Type', 'text/csv');
@@ -823,7 +828,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       });
       return reply.send({
         success: true,
-        data: { ...updated, totalAmountPaise: Number(updated.totalAmountPaise), items: updated.items.map((i: any) => ({ ...i, amountPaise: Number(i.amountPaise), status: i.status === 'FAILED' ? 'FAILED' : 'PAID' })) },
+        data: { ...updated, totalAmountPaise: Number(updated.totalAmountPaise), items: updated.items.map((i: any) => ({ ...publicBatchItem(i), amountPaise: Number(i.amountPaise), status: i.status === 'FAILED' ? 'FAILED' : 'PAID' })) },
         message: 'Payout marked paid with UTR reference',
       });
     } catch (err: any) {

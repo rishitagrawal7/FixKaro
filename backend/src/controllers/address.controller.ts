@@ -1,3 +1,4 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -18,7 +19,7 @@ function getPrisma(request?: FastifyRequest): PrismaClient {
   if (prismaClient) {
     return prismaClient;
   }
-  return new PrismaClient();
+  return watchDatabase(new PrismaClient());
 }
 
 const createAddressSchema = z.object({

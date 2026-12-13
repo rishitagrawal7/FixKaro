@@ -1,3 +1,4 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import { PrismaClient } from '@prisma/client';
 import pino from 'pino';
 
@@ -24,7 +25,7 @@ export class WalletService {
   private walletLedger: Map<string, WalletTransactionRecord[]> = new Map();
 
   private constructor() {
-    this.prisma = new PrismaClient();
+    this.prisma = watchDatabase(new PrismaClient());
   }
 
   public static getInstance(): WalletService {

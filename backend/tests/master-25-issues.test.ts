@@ -3,8 +3,6 @@ import { buildApp } from '../src/app.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 import { FastifyInstance } from 'fastify';
-import { customerFcmTokenStore } from '../src/controllers/customer-profile.controller.js';
-import { workerFcmTokenStore } from '../src/controllers/worker.controller.js';
 
 describe('FixKaro Master 25 Production Issues Verification Suite', () => {
   let app: FastifyInstance;
@@ -357,19 +355,22 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
   });
 
   // Issue 23: FCM Device Token Eviction on Logout
-  it('Issue 23: evicts FCM device token from in-memory store and DB on logout', async () => {
-    customerFcmTokenStore.set('cust-user-1', 'fcm-cust-token-abc');
-    expect(customerFcmTokenStore.get('cust-user-1')).toBe('fcm-cust-token-abc');
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/logout',
-      headers: { authorization: `Bearer ${customerToken1}` },
-      payload: {}
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(customerFcmTokenStore.get('cust-user-1')).toBeUndefined();
+  it('Issue 23: evicts the FCM device token from the database on logout', async () => {
+    const evicted: any[] = [];
+    const original = mockPrisma.deviceFcmToken.deleteMany;
+    mockPrisma.deviceFcmToken.deleteMany = async (args: any) => { evicted.push(args.where); return { count: 1 }; };
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/logout',
+        headers: { authorization: `Bearer ${customerToken1}` },
+        payload: {}
+      });
+      expect(res.statusCode).toBe(200);
+      expect(evicted).toContainEqual({ userId: 'cust-user-1' });
+    } finally {
+      mockPrisma.deviceFcmToken.deleteMany = original;
+    }
   });
 
   // Issue 24: Customer Account Deletion Guard

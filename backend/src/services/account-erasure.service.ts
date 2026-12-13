@@ -1,0 +1,219 @@
+/**
+ * Account deletion for customers and workers.
+ *
+ * Refused while anything is still owed either way (open jobs, refunds, cash, payouts, unpaid earnings).
+ * Otherwise, in one transaction: sessions and device tokens go; name, phone, email, addresses, photos,
+ * documents, bank details and chat are removed; bookings, payments, ledger and payout rows stay as
+ * anonymous records for the accounts. Uploaded files are deleted from storage first.
+ */
+import { Prisma, PrismaClient, BookingStatus } from '@prisma/client';
+import { getAmountDuePaise, getCashInHandPaise, getPendingCashPaise } from './worker-balance.service.js';
+import { getWorkerBalance } from './worker-balance.service.js';
+import { deleteStoredFile } from './file-storage.service.js';
+
+export const DELETED_TEXT = '[deleted]';
+
+export interface Blocker { code: string; message: string }
+
+const OPEN_BOOKING: BookingStatus[] = ['CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as BookingStatus[];
+
+interface Subject {
+  userId: string;
+  phone: string;
+  email: string | null;
+  customerId: string | null;
+  workerProfileId: string | null;
+}
+
+async function findSubject(db: any, userId: string): Promise<Subject | null> {
+  const user = await db.user.findUnique({ where: { id: userId }, include: { customerProfile: true, workerProfile: true } });
+  if (!user) return null;
+  return {
+    userId: user.id,
+    phone: user.phone,
+    email: user.email,
+    customerId: user.customerProfile?.id ?? null,
+    workerProfileId: user.workerProfile?.id ?? null,
+  };
+}
+
+/** Why this account cannot be deleted yet, or null. */
+export async function deletionBlocker(db: any, userId: string): Promise<Blocker | null> {
+  const subject = await findSubject(db, userId);
+  if (!subject) return { code: 'ACCOUNT_NOT_FOUND', message: 'Account not found.' };
+
+  if (subject.customerId) {
+    if (await db.booking.count({ where: { customerId: subject.customerId, status: { in: OPEN_BOOKING } } })) {
+      return { code: 'ACTIVE_BOOKINGS_EXIST', message: 'You have an active booking. Wait until it is finished or cancel it, then delete your account.' };
+    }
+    const bookings = await db.booking.findMany({ where: { customerId: subject.customerId }, select: { id: true, totalPaise: true, status: true } });
+    const ids = bookings.map((b: any) => b.id);
+    if (await db.paymentRefund.count({ where: { payment: { bookingId: { in: ids } }, status: 'PENDING' } })) {
+      return { code: 'REFUND_PENDING', message: 'A refund to you is still being processed. Delete your account after it arrives.' };
+    }
+    for (const booking of bookings.filter((b: any) => b.status === 'COMPLETED')) {
+      const cash = await db.cashCollection.findMany({ where: { bookingId: booking.id, status: { in: ['CONFIRMED', 'PENDING_CONFIRMATION'] } } });
+      if (cash.some((c: any) => c.status === 'PENDING_CONFIRMATION')) {
+        return { code: 'CASH_DUE', message: 'A cash payment for one of your bookings is not confirmed yet. Please settle it first.' };
+      }
+      const paidCash = cash.reduce((sum: number, c: any) => sum + Number(c.amountPaise), 0);
+      // A booking with no cash record at all predates cash tracking; only a part payment is still owed
+      if (cash.length && (await getAmountDuePaise(db, booking)) > paidCash) {
+        return { code: 'CASH_DUE', message: 'An amount is still due on one of your bookings. Please pay it first.' };
+      }
+    }
+  }
+
+  if (subject.workerProfileId) {
+    const workerIds = [subject.userId, subject.workerProfileId];
+    if (await db.booking.count({ where: { workerId: subject.workerProfileId, status: { in: OPEN_BOOKING } } })) {
+      return { code: 'ACTIVE_JOBS_EXIST', message: 'You have an active job. Finish it, then delete your account.' };
+    }
+    if (await db.workerPayout.count({ where: { workerId: { in: workerIds }, status: { in: ['REQUESTED', 'PROCESSING'] } } })) {
+      return { code: 'PENDING_PAYOUT_EXISTS', message: 'A payout to you is still pending. Delete your account after it is paid.' };
+    }
+    const worker = { id: subject.workerProfileId, userId: subject.userId };
+    if ((await getCashInHandPaise(db, worker)) + (await getPendingCashPaise(db, worker)) > 0) {
+      return { code: 'CASH_DUE', message: 'You are holding cash that must be handed to FixKaro. Settle it, then delete your account.' };
+    }
+    if ((await getWorkerBalance(db, subject.userId)).availableBalancePaise > 0) {
+      return { code: 'UNPAID_EARNINGS', message: 'You have earnings you have not withdrawn. Request a payout, then delete your account.' };
+    }
+  }
+  return null;
+}
+
+async function uploadedFiles(db: any, subject: Subject, bookingIds: string[]): Promise<string[]> {
+  const ids = [subject.userId, subject.workerProfileId].filter(Boolean) as string[];
+  const urls: (string | null)[] = [];
+  const chat = await db.bookingChatMessage.findMany({ where: { OR: [{ senderId: subject.userId }, { bookingId: { in: bookingIds } }] }, select: { attachmentUrl: true } });
+  urls.push(...chat.map((m: any) => m.attachmentUrl));
+  if (subject.workerProfileId) {
+    const profile = await db.workerProfile.findUnique({ where: { id: subject.workerProfileId }, select: { avatarUrl: true } });
+    urls.push(profile?.avatarUrl ?? null);
+    for (const [model, field] of [['workerKycDocument', 'documentUrl'], ['workerCertificate', 'documentUrl'], ['workerJobProof', 'fileUrl']]) {
+      const rows = await db[model].findMany({ where: { workerId: { in: ids } }, select: { [field]: true } });
+      urls.push(...rows.map((r: any) => r[field]));
+    }
+  }
+  const ratings = await db.workerRating.findMany({ where: { customerId: subject.userId }, select: { photoUrls: true } });
+  for (const r of ratings) urls.push(...((r.photoUrls as string[] | null) ?? []));
+  return [...new Set(urls.filter((u): u is string => !!u))];
+}
+
+/** Removes the phone number and email from every text column, wherever a record copied them. */
+async function sweepContactDetails(tx: any, subject: Subject): Promise<void> {
+  const needles = [subject.phone, subject.phone.replace(/^\+91/, ''), subject.email].filter((n): n is string => !!n && n.length >= 10);
+  const columns: { table_name: string; column_name: string; data_type: string }[] = await tx.$queryRaw(
+    Prisma.sql`SELECT c.table_name, c.column_name, c.data_type FROM information_schema.columns c
+     JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+     WHERE c.table_schema = 'public' AND c.data_type IN ('text', 'character varying', 'json', 'jsonb') AND c.table_name <> '_prisma_migrations'`,
+  );
+  const byTable = new Map<string, typeof columns>();
+  for (const column of columns) byTable.set(column.table_name, [...(byTable.get(column.table_name) ?? []), column]);
+
+  // Table and column names come from the database's own catalogue; the values are bound parameters
+  const id = (name: string) => Prisma.raw(`"${name.replace(/"/g, '""')}"`);
+  const like = needles.map((n) => `%${n.replace(/[\\%_]/g, '\\$&')}%`);
+  const holds = (column: string) => Prisma.join(like.map((pattern) => Prisma.sql`${id(column)}::text LIKE ${pattern}`), ' OR ');
+  for (const [table, cols] of byTable) {
+    // One probe per table: most tables never held this person's details
+    const [probe] = await tx.$queryRaw(
+      Prisma.sql`SELECT EXISTS (SELECT 1 FROM ${id(table)} WHERE ${Prisma.join(cols.map((c) => holds(c.column_name)), ' OR ')}) AS found`,
+    );
+    if (!probe.found) continue;
+    for (const { column_name: column, data_type: type } of cols) {
+      // The longest form first, so "+91..." is not left as "+91[deleted]"
+      let expression = Prisma.sql`${id(column)}::text`;
+      for (const needle of needles) expression = Prisma.sql`replace(${expression}, ${needle}, ${DELETED_TEXT})`;
+      const cast = Prisma.raw(type === 'jsonb' ? '::jsonb' : type === 'json' ? '::json' : '');
+      await tx.$executeRaw(Prisma.sql`UPDATE ${id(table)} SET ${id(column)} = (${expression})${cast} WHERE ${holds(column)}`);
+    }
+  }
+}
+
+async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promise<void> {
+  const { userId, customerId, workerProfileId } = subject;
+  const who = [userId, customerId, workerProfileId].filter(Boolean) as string[];
+  const workerIds = [userId, workerProfileId].filter(Boolean) as string[];
+  const customerIds = [userId, customerId].filter(Boolean) as string[];
+  const by = (field: string, ids: string[]) => ({ [field]: { in: ids } });
+
+  // Sign-ins, devices, payment destinations, documents and photos: deleted outright
+  await tx.refreshToken.deleteMany({ where: { userId } });
+  await tx.deviceFcmToken.deleteMany({ where: { userId } });
+  await tx.idempotencyRecord.deleteMany({ where: { userId } });
+  await tx.otpVerification.deleteMany({ where: { phone: subject.phone } });
+  await tx.customerPaymentMethod.deleteMany({ where: by('customerId', customerIds) });
+  if (workerProfileId) {
+    for (const model of ['workerDevice', 'workerPaymentMethod', 'workerKycDocument', 'workerCertificate', 'workerJobProof']) {
+      await tx[model].deleteMany({ where: by('workerId', workerIds) });
+    }
+  }
+
+  // Free text and locations: blanked, the row stays for history
+  const blank: [string, object, object][] = [
+    ['address', by('customerId', customerIds), { houseFlat: DELETED_TEXT, streetArea: DELETED_TEXT, landmark: null, latitude: null, longitude: null }],
+    ['booking', { id: { in: bookingIds } }, { cancellationReason: null }],
+    ['workerRating', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { reviewText: null, tags: Prisma.DbNull, photoUrls: Prisma.DbNull }],
+    ['bookingChatMessage', { OR: [{ senderId: userId }, { bookingId: { in: bookingIds } }] }, { messageText: DELETED_TEXT, attachmentUrl: null }],
+    ['workerSupportTicket', by('workerId', workerIds), { subject: DELETED_TEXT, description: DELETED_TEXT }],
+    ['workerSupportMessage', { senderId: userId }, { messageText: DELETED_TEXT }],
+    ['customerSupportTicket', by('customerId', customerIds), { subject: DELETED_TEXT, description: DELETED_TEXT, agentNotes: null }],
+    ['supportDispute', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { reason: DELETED_TEXT, resolutionNotes: null }],
+    ['customerSosIncident', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { latitude: null, longitude: null, timelineNotes: null }],
+    ['warrantyClaim', { OR: [by('customerId', customerIds), by('workerId', workerIds)] }, { description: DELETED_TEXT, evidenceUrls: null, resolutionNotes: null }],
+    ['bookingTimeline', { bookingId: { in: bookingIds } }, { notes: null }],
+    ['bookingInternalNote', { bookingId: { in: bookingIds } }, { note: DELETED_TEXT }],
+    ['customerInternalNote', by('customerId', customerIds), { note: DELETED_TEXT }],
+    ['workerAttendance', by('workerId', workerIds), { notes: null }],
+    ['workerBlockedDate', by('workerId', workerIds), { reason: null }],
+    ['invoiceTaxDocument', by('customerId', customerIds), { documentUrl: null }],
+    ['payoutBatchItem', by('workerId', workerIds), { workerName: 'Deleted Professional', bankAccount: null, bankAccountEnc: null, bankLast4: null, ifscCode: null }],
+    ['workerDeletionRequest', { workerId: userId }, { reason: null }],
+    ['auditLog', { OR: [{ actorId: userId }, { entityId: { in: [...who, ...bookingIds] } }] }, { oldState: Prisma.DbNull, newState: Prisma.DbNull, ipAddress: null }],
+  ];
+  for (const [model, where, data] of blank) await tx[model].updateMany({ where, data });
+
+  if (customerId) {
+    await tx.customerProfile.update({ where: { id: customerId }, data: { fullName: 'Deleted Customer', defaultAddressId: null, blockReason: null } });
+  }
+  if (workerProfileId) {
+    await tx.workerProfile.update({
+      where: { id: workerProfileId },
+      data: { fullName: 'Deleted Professional', avatarUrl: null, address: null, serviceDescription: null, statusReason: null, payoutHoldReason: null, isOnline: false, accountStatus: 'DEACTIVATED' },
+    });
+  }
+  // 15 characters, unique, and not a phone number: the number is free for a new sign-up
+  await tx.user.update({ where: { id: userId }, data: { phone: `x${userId.replace(/-/g, '').slice(0, 14)}`, email: null, isActive: false } });
+}
+
+export type ErasureResult = { ok: true } | { ok: false; blocker: Blocker };
+
+export async function eraseAccount(prisma: PrismaClient, userId: string): Promise<ErasureResult> {
+  const blocker = await deletionBlocker(prisma, userId);
+  if (blocker) return { ok: false, blocker };
+  const subject = (await findSubject(prisma, userId))!;
+  const bookings = await prisma.booking.findMany({
+    where: { OR: [
+      ...(subject.customerId ? [{ customerId: subject.customerId }] : []),
+      ...(subject.workerProfileId ? [{ workerId: subject.workerProfileId }] : []),
+      { id: '00000000-0000-0000-0000-000000000000' },
+    ] },
+    select: { id: true, customerId: true },
+  });
+  // Chat, notes and history are removed for the customer's own bookings, and for the worker's own words
+  const ownBookingIds = bookings.filter((b) => b.customerId === subject.customerId).map((b) => b.id);
+
+  // Files first: if storage refuses, nothing has changed and the person can try again
+  for (const url of await uploadedFiles(prisma, subject, ownBookingIds)) await deleteStoredFile(url);
+
+  await prisma.$transaction(async (tx) => {
+    await anonymise(tx, subject, ownBookingIds);
+    await sweepContactDetails(tx, subject);
+    await tx.auditLog.create({
+      data: { actorId: subject.userId, action: 'ACCOUNT_ERASED', entityType: 'User', entityId: subject.userId },
+    });
+  }, { maxWait: 15000, timeout: 120000 });
+  return { ok: true };
+}

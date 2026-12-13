@@ -30,6 +30,10 @@ beforeAll(async () => {
     create: { id: '00000000-0000-4000-a000-000000000003', phone: '+919999900003', role: 'STAFF' },
   });
 
+  // A real customer behind the stub id
+  await prisma.user.upsert({ where: { id: '00000000-0000-4000-b000-000000000002' }, update: {}, create: { id: '00000000-0000-4000-b000-000000000002', phone: '+919999900052', role: 'CUSTOMER' } });
+  await prisma.customerProfile.upsert({ where: { id: testCustomerId }, update: {}, create: { id: testCustomerId, userId: '00000000-0000-4000-b000-000000000002', fullName: 'B5 Customer', referralCode: 'B5STUBCUST' } });
+
   app = await buildApp(prisma);
 
   adminToken = signJwt({ userId: '00000000-0000-4000-a000-000000000001', role: 'ADMIN' }, env.JWT_SECRET, 3600);

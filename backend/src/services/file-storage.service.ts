@@ -64,3 +64,27 @@ export async function storeFile(objectPath: string, bytes: Buffer, contentType: 
 
   return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(objectPath)}?alt=media&token=${downloadToken}`;
 }
+
+/**
+ * Deletes a file storeFile() wrote, given the URL it returned. URLs that are not ours are ignored.
+ * Throws when storage cannot delete it, so a caller never reports a file as removed when it is not.
+ */
+export async function deleteStoredFile(url: string): Promise<void> {
+  const env = getEnv();
+  const local = url.match(/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/dev\/uploads\/(.+)$/);
+  if (local) {
+    const target = path.resolve(DEV_UPLOADS_DIR, local[1]);
+    if (target.startsWith(DEV_UPLOADS_DIR + path.sep)) await fs.rm(target, { force: true });
+    return;
+  }
+  const remote = url.match(/^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/([^/]+)\/o\/([^?]+)/);
+  if (!remote || remote[1] !== env.FIREBASE_STORAGE_BUCKET) return;
+  const account = getServiceAccount();
+  if (!account) throw new StorageNotConfiguredError('Firebase Storage is not configured');
+  const response = await fetch(`https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(remote[1])}/o/${remote[2]}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${await getGoogleAccessToken(account)}` },
+    signal: AbortSignal.timeout(30_000)
+  });
+  if (!response.ok && response.status !== 404) throw new Error(`Storage delete failed (${response.status})`);
+}

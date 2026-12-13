@@ -1,3 +1,4 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import { PrismaClient } from '@prisma/client';
 import { checkIsSuperAdmin } from '../utils/rbac.helper.js';
 
@@ -107,7 +108,7 @@ export async function getPlatformControls(prisma?: PrismaClient): Promise<Platfo
 let fallbackPrisma: PrismaClient | null = null;
 function getPrismaClient(prisma?: any): any {
   if (prisma) return prisma;
-  if (!fallbackPrisma) fallbackPrisma = new PrismaClient();
+  if (!fallbackPrisma) fallbackPrisma = watchDatabase(new PrismaClient());
   return fallbackPrisma;
 }
 

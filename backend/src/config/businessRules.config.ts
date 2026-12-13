@@ -1,3 +1,4 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import { PrismaClient } from '@prisma/client';
 
 let prismaClient: PrismaClient | null = null;
@@ -8,7 +9,7 @@ export function setBusinessRulesPrismaClient(client: PrismaClient) {
 
 function getPrisma(): PrismaClient {
   if (!prismaClient) {
-    prismaClient = new PrismaClient();
+    prismaClient = watchDatabase(new PrismaClient());
   }
   return prismaClient;
 }
@@ -87,18 +88,15 @@ export function validateBusinessConfig(config: Partial<BusinessConfig>): { valid
 export async function getBusinessConfig(): Promise<BusinessConfig> {
   const prisma = getPrisma();
   if ((prisma as any).featureFlag?.findUnique) {
-    try {
-      const dbConfig = await (prisma as any).featureFlag.findUnique({
-        where: { key: 'business_config_settings' },
-      });
-      if (dbConfig?.metadata) {
-        return {
-          ...DEFAULT_BUSINESS_CONFIG,
-          ...(dbConfig.metadata as Record<string, any>),
-        };
-      }
-    } catch {
-      // Fallback to in-memory on db offline
+    // A database failure is reported, not replaced by defaults
+    const dbConfig = await (prisma as any).featureFlag.findUnique({
+      where: { key: 'business_config_settings' },
+    });
+    if (dbConfig?.metadata) {
+      return {
+        ...DEFAULT_BUSINESS_CONFIG,
+        ...(dbConfig.metadata as Record<string, any>),
+      };
     }
   }
   return { ...inMemoryConfig };
@@ -115,7 +113,6 @@ export async function updateBusinessConfig(
 
   const currentConfig = await getBusinessConfig();
   const merged = { ...currentConfig, ...newConfig };
-  inMemoryConfig = merged;
 
   const isValidUuid = (val?: string) =>
     typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
@@ -123,40 +120,37 @@ export async function updateBusinessConfig(
 
   const prisma = getPrisma();
   if ((prisma as any).featureFlag?.upsert) {
-    try {
-      await (prisma as any).featureFlag.upsert({
-        where: { key: 'business_config_settings' },
-        update: {
-          metadata: merged as any,
-          updatedBy: safeUpdatedBy,
-        },
-        create: {
-          key: 'business_config_settings',
-          label: 'Platform Business Rules Configuration',
-          category: 'BUSINESS_CONFIG',
-          description: 'Configurable commission, travel allowances, and payout thresholds',
-          enabled: true,
-          metadata: merged as any,
-          updatedBy: safeUpdatedBy,
-        },
-      });
+    await (prisma as any).featureFlag.upsert({
+      where: { key: 'business_config_settings' },
+      update: {
+        metadata: merged as any,
+        updatedBy: safeUpdatedBy,
+      },
+      create: {
+        key: 'business_config_settings',
+        label: 'Platform Business Rules Configuration',
+        category: 'BUSINESS_CONFIG',
+        description: 'Configurable commission, travel allowances, and payout thresholds',
+        enabled: true,
+        metadata: merged as any,
+        updatedBy: safeUpdatedBy,
+      },
+    });
 
-      if (prisma.auditLog?.create) {
-        await prisma.auditLog.create({
-          data: {
-            actorId: safeUpdatedBy,
-            action: 'BUSINESS_CONFIG_UPDATED',
-            entityType: 'BusinessConfig',
-            entityId: 'business_config_settings',
-            oldState: currentConfig as any,
-            newState: merged as any,
-          },
-        }).catch(() => {});
-      }
-    } catch {
-      // Memory store already holds the validated updated values
+    if (prisma.auditLog?.create) {
+      await prisma.auditLog.create({
+        data: {
+          actorId: safeUpdatedBy,
+          action: 'BUSINESS_CONFIG_UPDATED',
+          entityType: 'BusinessConfig',
+          entityId: 'business_config_settings',
+          oldState: currentConfig as any,
+          newState: merged as any,
+        },
+      }).catch(() => {});
     }
   }
 
+  inMemoryConfig = merged;
   return { success: true, config: merged };
 }

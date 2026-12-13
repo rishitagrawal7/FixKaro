@@ -4428,7 +4428,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
 
     const oldState = {
       status: booking.status,
-      assignedWorkerId: booking.assignedWorkerId,
+      assignedWorkerId: booking.workerId,
       totalPaise: Number(booking.totalPaise || 0),
       paymentStatus: booking.payments?.[0]?.status
     };
@@ -4448,7 +4448,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       }
       await prisma.booking.update({
         where: { id: bookingId },
-        data: { assignedWorkerId: newWorkerId }
+        data: { workerId: newWorkerId }
       });
       newState.assignedWorkerId = newWorkerId;
     } else if (action === 'ADJUST_PRICE') {

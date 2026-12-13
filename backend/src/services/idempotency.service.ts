@@ -1,3 +1,4 @@
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { PrismaClient } from '@prisma/client';
 import { FastifyRequest } from 'fastify';
 
@@ -31,7 +32,7 @@ export async function getIdempotencyRecord(
       };
     }
     return null;
-  } catch {
+  } catch (dbError) { rethrowIfDatabaseError(dbError);
     const mem = memoryIdempotency.get(key);
     if (mem && mem.expireAt > now) {
       return {
@@ -72,7 +73,7 @@ export async function saveIdempotencyRecord(
         expireAt
       }
     });
-  } catch {
+  } catch (dbError) { rethrowIfDatabaseError(dbError);
     memoryIdempotency.set(key, {
       statusCode,
       responseBody: serialized,

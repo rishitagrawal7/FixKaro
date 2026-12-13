@@ -1,3 +1,4 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { UserRole, PrismaClient } from '@prisma/client';
 import { getEnv } from '../config/env.js';
@@ -7,7 +8,7 @@ import { getEffectivePermissions, hasPermission, ALL_ROLES, checkIsSuperAdmin } 
 let fallbackPrisma: PrismaClient | null = null;
 function getFallbackPrisma(): PrismaClient {
   if (!fallbackPrisma) {
-    fallbackPrisma = new PrismaClient();
+    fallbackPrisma = watchDatabase(new PrismaClient());
   }
   return fallbackPrisma;
 }

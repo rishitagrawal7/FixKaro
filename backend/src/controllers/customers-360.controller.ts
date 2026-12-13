@@ -1,3 +1,5 @@
+import { watchDatabase } from '../utils/db-outage-guard.js';
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -10,7 +12,7 @@ const memoryConsentPrefs: Map<string, any> = new Map();
 const memoryPrivacyRequests: Map<string, any[]> = new Map();
 
 function getPrisma(req: FastifyRequest): PrismaClient {
-  return (req as any).server?.prisma || (req as any).prisma || new PrismaClient();
+  return (req as any).server?.prisma || (req as any).prisma || watchDatabase(new PrismaClient());
 }
 
 function getActorName(req: FastifyRequest): string {
@@ -87,7 +89,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
           }),
           prisma.customerProfile.count({ where }),
         ]);
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         customers = Array.from(memoryCustomers.values());
         total = customers.length;
       }
@@ -112,7 +114,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
         data: sanitized,
         pagination: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum) || 1 },
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -153,19 +155,19 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
 
       let notes: any[] = [];
       try { notes = await prisma.customerInternalNote.findMany({ where: { customerId: id }, orderBy: { createdAt: 'desc' } }); }
-      catch (_) { notes = memoryNotes.get(id) || []; }
+      catch (_) { rethrowIfDatabaseError(_); notes = memoryNotes.get(id) || []; }
 
       let walletAdjustments: any[] = [];
       try { walletAdjustments = await prisma.customerWalletAdjustment.findMany({ where: { customerId: id }, orderBy: { createdAt: 'desc' }, take: 20 }); }
-      catch (_) { walletAdjustments = memoryWalletAdjustments.get(id) || []; }
+      catch (_) { rethrowIfDatabaseError(_); walletAdjustments = memoryWalletAdjustments.get(id) || []; }
 
       let consent: any = null;
       try { consent = await prisma.customerConsentPreference.findUnique({ where: { customerId: id } }); }
-      catch (_) { consent = memoryConsentPrefs.get(id); }
+      catch (_) { rethrowIfDatabaseError(_); consent = memoryConsentPrefs.get(id); }
 
       let privacyRequests: any[] = [];
       try { privacyRequests = await prisma.dataSubjectPrivacyRequest.findMany({ where: { customerId: id }, orderBy: { createdAt: 'desc' } }); }
-      catch (_) { privacyRequests = memoryPrivacyRequests.get(id) || []; }
+      catch (_) { rethrowIfDatabaseError(_); privacyRequests = memoryPrivacyRequests.get(id) || []; }
 
       return reply.send({
         success: true,
@@ -190,7 +192,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
           createdAt: customer.createdAt,
         },
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -224,7 +226,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
           addresses: customer.addresses || [],
         },
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -251,14 +253,14 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
     try {
       let updated: any = null;
       try { updated = await prisma.customerProfile.update({ where: { id }, data: updates, include: { user: true } }); }
-      catch (_) {
+      catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryCustomers.get(id) || { id };
         updated = { ...existing, ...updates, updatedAt: new Date() };
         memoryCustomers.set(id, updated);
       }
       await writeAuditLog(prisma, req, 'CUSTOMER_PROFILE_UPDATED', 'CUSTOMER', id, { ...updates, reason });
       return reply.send({ success: true, data: updated, message: 'Profile updated' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -287,7 +289,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
           where: { id },
           data: { isBlocked, blockReason: isBlocked ? reason : null },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryCustomers.get(id) || { id };
         updated = { ...existing, isBlocked, blockReason: isBlocked ? reason : null };
         memoryCustomers.set(id, updated);
@@ -295,7 +297,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
 
       await writeAuditLog(prisma, req, isBlocked ? 'CUSTOMER_BLOCKED' : 'CUSTOMER_UNBLOCKED', 'CUSTOMER', id, { isBlocked, reason });
       return reply.send({ success: true, data: updated, message: `Customer ${isBlocked ? 'blocked' : 'unblocked'} successfully` });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -357,7 +359,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
           ]);
           adjustmentRecord = { ...adj, amountPaise: Number(adj.amountPaise) };
         }
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         const existing = memoryCustomers.get(id) || { id, walletBalancePaise: 0 };
         const currentBal = Number(existing.walletBalancePaise || 0);
         newBalancePaise = type === 'CREDIT' ? currentBal + amountPaise : currentBal - amountPaise;
@@ -372,7 +374,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
 
       await writeAuditLog(prisma, req, 'CUSTOMER_WALLET_ADJUSTED', 'CUSTOMER', id, { type, amountPaise, newBalancePaise, reason });
       return reply.status(201).send({ success: true, data: adjustmentRecord, newBalancePaise, message: `Wallet ${type === 'CREDIT' ? 'credited' : 'debited'} Rs ${(amountPaise / 100).toFixed(2)}` });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -384,9 +386,9 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
     try {
       let notes: any[] = [];
       try { notes = await prisma.customerInternalNote.findMany({ where: { customerId: id }, orderBy: { createdAt: 'desc' } }); }
-      catch (_) { notes = memoryNotes.get(id) || []; }
+      catch (_) { rethrowIfDatabaseError(_); notes = memoryNotes.get(id) || []; }
       return reply.send({ success: true, data: notes });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -410,14 +412,14 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
       let noteRecord: any = null;
       try {
         noteRecord = await prisma.customerInternalNote.create({ data: { customerId: id, note, actorId, actorName } });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         noteRecord = { id: `note_${Date.now()}`, customerId: id, note, actorId, actorName, createdAt: new Date().toISOString() };
         const list = memoryNotes.get(id) || [];
         list.unshift(noteRecord);
         memoryNotes.set(id, list);
       }
       return reply.status(201).send({ success: true, data: noteRecord, message: 'Note added' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -434,7 +436,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
           prisma.customerConsentPreference.findUnique({ where: { customerId: id } }),
           prisma.dataSubjectPrivacyRequest.findMany({ where: { customerId: id }, orderBy: { createdAt: 'desc' } }),
         ]);
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         consent = memoryConsentPrefs.get(id);
         privacyRequests = memoryPrivacyRequests.get(id) || [];
       }
@@ -445,7 +447,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
           privacyRequests: privacyRequests || [],
         },
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -473,7 +475,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
           bookingsSummary: customer.bookings || [],
         },
       });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -504,7 +506,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
         requestRecord = await prisma.dataSubjectPrivacyRequest.create({
           data: { requestId, customerId: id, customerName: 'Customer', requestType, status: 'RECEIVED', legalHold: false, deadlineDate, auditNotes: auditNotes || reason },
         });
-      } catch (_) {
+      } catch (_) { rethrowIfDatabaseError(_);
         requestRecord = { id: `dsr_${Date.now()}`, requestId, customerId: id, requestType, status: 'RECEIVED', deadlineDate, createdAt: new Date().toISOString() };
         const list = memoryPrivacyRequests.get(id) || [];
         list.unshift(requestRecord);
@@ -513,7 +515,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
 
       await writeAuditLog(prisma, req, 'CUSTOMER_DPDP_REQUEST_INITIATED', 'CUSTOMER', id, { requestId, requestType, reason });
       return reply.status(201).send({ success: true, data: requestRecord, message: 'DPDP request registered with 30-day SLA' });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -524,7 +526,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
     try {
       let customers: any[] = [];
       try { customers = await prisma.customerProfile.findMany({ take: 1000, include: { user: true }, orderBy: { createdAt: 'desc' } }); }
-      catch (_) { customers = Array.from(memoryCustomers.values()); }
+      catch (_) { rethrowIfDatabaseError(_); customers = Array.from(memoryCustomers.values()); }
 
       let csv = 'ID,FullName,Phone,Email,Segment,WalletBalanceRs,IsBlocked,CreatedAt\n';
       for (const c of customers) {
@@ -537,7 +539,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
       reply.header('Content-Type', 'text/csv');
       reply.header('Content-Disposition', `attachment; filename="customers-360-${Date.now()}.csv"`);
       return reply.send(csv);
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -571,7 +573,7 @@ export function registerCustomers360Routes(fastify: FastifyInstance) {
         },
       });
       return reply.status(201).send({ success: true, data: created });
-    } catch (err: any) {
+    } catch (err: any) { rethrowIfDatabaseError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });

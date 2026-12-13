@@ -738,6 +738,8 @@ model WorkerRating {
   customerId String   @map("customer_id") @db.Uuid
   score      Int
   reviewText String?  @map("review_text") @db.Text
+  tags       Json?    @db.JsonB
+  photoUrls  Json?    @map("photo_urls") @db.JsonB
   status     String   @default("APPROVED") @db.VarChar(20)
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -2213,6 +2215,7 @@ model WorkerPaymentMethod {
   type              String   @db.VarChar(50) // UPI, BANK_ACCOUNT
   details           String   @db.VarChar(255)
   maskedDetails     String   @map("masked_details") @db.VarChar(255)
+  accountLast4      String?  @map("account_last4") @db.VarChar(4)
   accountHolderName String?  @map("account_holder_name") @db.VarChar(255)
   ifsc              String?  @db.VarChar(50)
   isDefault         Boolean  @default(false) @map("is_default")
@@ -2759,7 +2762,9 @@ model PayoutBatchItem {
   workerId    String      @map("worker_id") @db.Uuid
   workerName  String      @map("worker_name") @db.VarChar(150)
   amountPaise BigInt      @map("amount_paise")
-  bankAccount String?     @map("bank_account") @db.VarChar(50)
+  bankAccount String?     @map("bank_account") @db.VarChar(50) // masked for bank accounts; UPI id as is
+  bankAccountEnc String?  @map("bank_account_enc") @db.Text
+  bankLast4   String?     @map("bank_last4") @db.VarChar(4)
   ifscCode    String?     @map("ifsc_code") @db.VarChar(20)
   status      String      @default("PENDING") @db.VarChar(30) // PENDING, PAID, FAILED
   utrNumber   String?     @map("utr_number") @db.VarChar(100)

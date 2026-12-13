@@ -1,3 +1,6 @@
+import { eraseAccount } from '../services/account-erasure.service.js';
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
+import { encryptField, decryptField, last4, maskAccount } from '../utils/data-encryption.js';
 import { checkWorkerFitsBooking } from '../services/worker-dispatch.service.js';
 import { hidePhoneNumbers } from '../utils/hide-phone-numbers.js';
 import { randomBytes } from 'node:crypto';
@@ -26,7 +29,6 @@ import { loadWorkerAreaContext } from '../services/location-distance.service.js'
 
 let prismaClient: PrismaClient | null = null;
 export const claimedJobIds = new Set<string>();
-export const workerFcmTokenStore = new Map<string, string>();
 
 export async function sendFcmNotificationToWorker(
   workerUserId: string,
@@ -1647,19 +1649,6 @@ export async function updateWorkerJobStatusHandler(request: FastifyRequest, repl
       } : undefined
     );
 
-    if (isJobCompletion && netWorkerEarningPaise > 0) {
-      const inMemLedger = workerLedgerStore.get(workerUserId) || [];
-      inMemLedger.push({
-        id: `ledger_job_${bookingId}_${Date.now()}`,
-        workerId: workerUserId,
-        bookingId: bookingId,
-        type: 'JOB_COMPLETION',
-        amountPaise: netWorkerEarningPaise,
-        createdAt: new Date().toISOString()
-      });
-      workerLedgerStore.set(workerUserId, inMemLedger);
-    }
-
     return reply.status(200).send({
       success: true,
       data: {
@@ -2442,27 +2431,22 @@ export async function registerWorkerFcmTokenHandler(request: FastifyRequest, rep
 
   const workerUserId = request.user.userId;
   const cleanToken = token.trim();
-  workerFcmTokenStore.set(workerUserId, cleanToken);
 
   const prisma = getPrisma();
-  try {
-    // A phone belongs to whoever signed in last: stop sending the previous user's alerts to it
-    await (prisma as any).deviceFcmToken.deleteMany?.({ where: { token: cleanToken, userId: { not: workerUserId } } });
-    await (prisma as any).deviceFcmToken.upsert({
-      where: { userId: workerUserId },
-      update: {
-        token: cleanToken,
-        userType: 'WORKER'
-      },
-      create: {
-        userId: workerUserId,
-        userType: 'WORKER',
-        token: cleanToken
-      }
-    });
-  } catch (err) {
-    request.log.warn({ err }, 'Failed to persist worker FCM token to DB, cached in-memory');
-  }
+  // A phone belongs to whoever signed in last: stop sending the previous user's alerts to it
+  await (prisma as any).deviceFcmToken.deleteMany?.({ where: { token: cleanToken, userId: { not: workerUserId } } });
+  await (prisma as any).deviceFcmToken.upsert({
+    where: { userId: workerUserId },
+    update: {
+      token: cleanToken,
+      userType: 'WORKER'
+    },
+    create: {
+      userId: workerUserId,
+      userType: 'WORKER',
+      token: cleanToken
+    }
+  });
 
   return reply.status(200).send({
     success: true,
@@ -2699,9 +2683,6 @@ export async function updateWorkerProfessionalProfileHandler(request: FastifyReq
 }
 
 // In-memory persistent stores for Payments & Financial System
-const workerPayoutStore = new Map<string, any[]>();
-const workerPayoutMethodStore = new Map<string, any[]>();
-export const workerLedgerStore = new Map<string, any[]>();
 
 // A — WORKER PAYMENT ACCOUNT
 export async function getWorkerPaymentAccountHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -2721,7 +2702,7 @@ export async function getWorkerPaymentAccountHandler(request: FastifyRequest, re
     pendingPayoutPaise,
     cashHeldPaise,
     availableBalancePaise
-  } = await getWorkerBalance(prisma, workerUserId, workerPayoutStore.get(workerUserId));
+  } = await getWorkerBalance(prisma, workerUserId);
 
   return reply.status(200).send({
     success: true,
@@ -2749,33 +2730,30 @@ export async function getWorkerPaymentMethodsHandler(request: FastifyRequest, re
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  let dbMethods: any[] = [];
-  if ((prisma as any)?.workerPaymentMethod?.findMany) {
-    try {
-      const records = await prisma.workerPaymentMethod.findMany({
-        where: { workerId: workerUserId },
-        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }]
-      });
-      dbMethods = records.map((m: any) => ({
-        id: m.id,
-        type: m.type,
-        details: m.details,
-        maskedDetails: m.maskedDetails,
-        accountHolderName: m.accountHolderName,
-        ifsc: m.ifsc,
-        isDefault: m.isDefault,
-        verificationStatus: 'APPROVED',
-        createdAt: m.createdAt.toISOString()
-      }));
-    } catch {}
-  }
-
-  const methods = dbMethods.length > 0 ? dbMethods : (workerPayoutMethodStore.get(workerUserId) || []);
+  const records = await prisma.workerPaymentMethod.findMany({
+    where: { workerId: workerUserId },
+    orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }]
+  });
 
   return reply.status(200).send({
     success: true,
-    data: methods
+    data: records.map(publicPaymentMethod)
   });
+}
+
+/** A payout destination as the API shows it: a bank account number never leaves whole. */
+function publicPaymentMethod(m: any) {
+  return {
+    id: m.id,
+    type: m.type,
+    details: m.type === 'BANK_ACCOUNT' ? maskAccount(m.accountLast4 ?? last4(decryptField(m.details))) : m.details,
+    maskedDetails: m.maskedDetails,
+    accountHolderName: m.accountHolderName,
+    ifsc: m.ifsc,
+    isDefault: m.isDefault,
+    verificationStatus: 'APPROVED',
+    createdAt: m.createdAt.toISOString()
+  };
 }
 
 export async function addWorkerPaymentMethodHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -2836,20 +2814,10 @@ export async function addWorkerPaymentMethodHandler(request: FastifyRequest, rep
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  // Check database for existing methods
-  let existingDbMethods: any[] = [];
-  if ((prisma as any)?.workerPaymentMethod?.findMany) {
-    try {
-      existingDbMethods = await prisma.workerPaymentMethod.findMany({
-        where: { workerId: workerUserId }
-      });
-    } catch {}
-  }
+  const existing = await prisma.workerPaymentMethod.findMany({ where: { workerId: workerUserId } });
 
-  const currentMethods = existingDbMethods.length > 0 ? existingDbMethods : (workerPayoutMethodStore.get(workerUserId) || []);
-
-  // Prevent duplicate destination
-  const isDuplicate = currentMethods.some((m: any) => m.type === methodType && (m.details === finalDetails || m.maskedDetails === maskedDetails));
+  // Prevent duplicate destination (bank numbers are compared decrypted: every ciphertext is different)
+  const isDuplicate = existing.some((m: any) => m.type === methodType && decryptField(m.details) === finalDetails);
   if (isDuplicate) {
     return reply.status(409).send({
       success: false,
@@ -2857,75 +2825,32 @@ export async function addWorkerPaymentMethodHandler(request: FastifyRequest, rep
     });
   }
 
-  const shouldBeDefault = isDefault ?? currentMethods.length === 0;
+  const shouldBeDefault = isDefault ?? existing.length === 0;
+  const isBank = methodType === 'BANK_ACCOUNT';
 
-  let newMethod: any = {
-    id: `pm_${Date.now()}`,
-    workerId: workerUserId,
-    type: methodType,
-    details: finalDetails,
-    maskedDetails,
-    ifsc: validatedIfsc,
-    accountHolderName: accountHolderName?.trim() || null,
-    isDefault: shouldBeDefault,
-    verificationStatus: 'PENDING',
-    createdAt: new Date().toISOString()
-  };
-
-  if ((prisma as any)?.workerPaymentMethod?.create) {
-    try {
-      if (shouldBeDefault && (prisma as any)?.workerPaymentMethod?.updateMany) {
-        await prisma.workerPaymentMethod.updateMany({
-          where: { workerId: workerUserId },
-          data: { isDefault: false }
-        });
+  const created = await prisma.$transaction(async (tx: any) => {
+    if (shouldBeDefault) {
+      await tx.workerPaymentMethod.updateMany({ where: { workerId: workerUserId }, data: { isDefault: false } });
+    }
+    return tx.workerPaymentMethod.create({
+      data: {
+        workerId: workerUserId,
+        type: methodType,
+        details: isBank ? encryptField(finalDetails) : finalDetails,
+        accountLast4: isBank ? last4(finalDetails) : null,
+        maskedDetails,
+        accountHolderName: accountHolderName?.trim() || null,
+        ifsc: validatedIfsc,
+        isDefault: shouldBeDefault
       }
+    });
+  });
 
-      const created = await prisma.workerPaymentMethod.create({
-        data: {
-          workerId: workerUserId,
-          type: methodType,
-          details: finalDetails,
-          maskedDetails,
-          accountHolderName: accountHolderName?.trim() || null,
-          ifsc: validatedIfsc,
-          isDefault: shouldBeDefault
-        }
-      });
-
-      newMethod = {
-        id: created.id,
-        workerId: created.workerId,
-        type: created.type,
-        details: created.details,
-        maskedDetails: created.maskedDetails,
-        ifsc: created.ifsc,
-        accountHolderName: created.accountHolderName,
-        isDefault: created.isDefault,
-        verificationStatus: 'APPROVED',
-        createdAt: created.createdAt.toISOString()
-      };
-    } catch {}
-  }
-
-  const inMemMethods = workerPayoutMethodStore.get(workerUserId) || [];
-  const updatedInMem = (shouldBeDefault ? inMemMethods.map(m => ({ ...m, isDefault: false })) : [...inMemMethods]);
-  updatedInMem.push(newMethod);
-  workerPayoutMethodStore.set(workerUserId, updatedInMem);
-
+  const { details: _details, ...data } = publicPaymentMethod(created);
   return reply.status(201).send({
     success: true,
     message: 'Payout destination added successfully.',
-    data: {
-      id: newMethod.id,
-      type: newMethod.type,
-      maskedDetails: newMethod.maskedDetails,
-      ifsc: newMethod.ifsc,
-      accountHolderName: newMethod.accountHolderName,
-      isDefault: newMethod.isDefault,
-      verificationStatus: newMethod.verificationStatus,
-      createdAt: newMethod.createdAt
-    }
+    data
   });
 }
 
@@ -2942,45 +2867,24 @@ export async function updateWorkerPaymentMethodHandler(request: FastifyRequest, 
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  let target: any = null;
-  if ((prisma as any)?.workerPaymentMethod?.findFirst) {
-    try {
-      target = await prisma.workerPaymentMethod.findFirst({
-        where: { id: methodId, workerId: workerUserId }
-      });
-      if (target && isDefault) {
-        await prisma.workerPaymentMethod.updateMany({
-          where: { workerId: workerUserId },
-          data: { isDefault: false }
-        });
-        target = await prisma.workerPaymentMethod.update({
-          where: { id: methodId },
-          data: { isDefault: true }
-        });
-      }
-    } catch {}
-  }
-
-  const currentMethods = workerPayoutMethodStore.get(workerUserId) || [];
-  const targetIndex = currentMethods.findIndex(m => m.id === methodId);
-
-  if (!target && targetIndex === -1) {
+  let target = await prisma.workerPaymentMethod.findFirst({ where: { id: methodId, workerId: workerUserId } });
+  if (!target) {
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Payout destination not found.', requestId: request.id }
     });
   }
-
-  let updatedMethods = [...currentMethods];
   if (isDefault) {
-    updatedMethods = updatedMethods.map(m => ({ ...m, isDefault: m.id === methodId }));
+    target = await prisma.$transaction(async (tx: any) => {
+      await tx.workerPaymentMethod.updateMany({ where: { workerId: workerUserId }, data: { isDefault: false } });
+      return tx.workerPaymentMethod.update({ where: { id: methodId }, data: { isDefault: true } });
+    });
   }
-  workerPayoutMethodStore.set(workerUserId, updatedMethods);
 
   return reply.status(200).send({
     success: true,
     message: 'Payout destination updated.',
-    data: target ? { ...target, createdAt: target.createdAt?.toISOString?.() || target.createdAt } : updatedMethods.find(m => m.id === methodId)
+    data: publicPaymentMethod(target)
   });
 }
 
@@ -2996,17 +2900,7 @@ export async function deleteWorkerPaymentMethodHandler(request: FastifyRequest, 
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  let dbMethod: any = null;
-  if ((prisma as any)?.workerPaymentMethod?.findFirst) {
-    try {
-      dbMethod = await prisma.workerPaymentMethod.findFirst({
-        where: { id: methodId, workerId: workerUserId }
-      });
-    } catch {}
-  }
-
-  const currentMethods = workerPayoutMethodStore.get(workerUserId) || [];
-  const target = dbMethod || currentMethods.find(m => m.id === methodId);
+  const target = await prisma.workerPaymentMethod.findFirst({ where: { id: methodId, workerId: workerUserId } });
   if (!target) {
     return reply.status(404).send({
       success: false,
@@ -3014,28 +2908,10 @@ export async function deleteWorkerPaymentMethodHandler(request: FastifyRequest, 
     });
   }
 
-  // Check if a pending/processing payout depends on this destination in DB or memory
-  let pendingPayoutUsingMethod: any = null;
-  if ((prisma as any)?.workerPayout?.findFirst) {
-    try {
-      pendingPayoutUsingMethod = await prisma.workerPayout.findFirst({
-        where: {
-          workerId: workerUserId,
-          payoutMethodId: methodId,
-          status: { in: ['REQUESTED', 'PROCESSING'] }
-        }
-      });
-    } catch {}
-  }
-
-  if (!pendingPayoutUsingMethod) {
-    const payouts = workerPayoutStore.get(workerUserId) || [];
-    pendingPayoutUsingMethod = payouts.find(
-      p => (p.status === 'REQUESTED' || p.status === 'PROCESSING') && p.payoutMethodId === methodId
-    );
-  }
-
-  if (pendingPayoutUsingMethod) {
+  const pending = await prisma.workerPayout.findFirst({
+    where: { workerId: workerUserId, payoutMethodId: methodId, status: { in: ['REQUESTED', 'PROCESSING'] } }
+  });
+  if (pending) {
     return reply.status(400).send({
       success: false,
       error: {
@@ -3046,24 +2922,19 @@ export async function deleteWorkerPaymentMethodHandler(request: FastifyRequest, 
     });
   }
 
-  if ((prisma as any)?.workerPaymentMethod?.delete) {
-    try {
-      await prisma.workerPaymentMethod.delete({
-        where: { id: methodId }
-      });
-    } catch {}
-  }
-
-  const updatedMethods = currentMethods.filter(m => m.id !== methodId);
-  if (target.isDefault && updatedMethods.length > 0) {
-    updatedMethods[0].isDefault = true;
-  }
-  workerPayoutMethodStore.set(workerUserId, updatedMethods);
+  const remaining = await prisma.$transaction(async (tx: any) => {
+    await tx.workerPaymentMethod.delete({ where: { id: methodId } });
+    const rest = await tx.workerPaymentMethod.findMany({ where: { workerId: workerUserId }, orderBy: { createdAt: 'asc' } });
+    if (target.isDefault && rest.length > 0) {
+      rest[0] = await tx.workerPaymentMethod.update({ where: { id: rest[0].id }, data: { isDefault: true } });
+    }
+    return rest;
+  });
 
   return reply.status(200).send({
     success: true,
     message: 'Payout destination removed.',
-    data: updatedMethods
+    data: remaining.map(publicPaymentMethod)
   });
 }
 
@@ -3079,33 +2950,24 @@ export async function getWorkerPayoutsHandler(request: FastifyRequest, reply: Fa
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  let dbPayouts: any[] = [];
-  if ((prisma as any)?.workerPayout?.findMany) {
-    try {
-      const records = await prisma.workerPayout.findMany({
-        where: { workerId: workerUserId },
-        orderBy: { createdAt: 'desc' }
-      });
-      dbPayouts = records.map((r: any) => ({
-        id: r.id,
-        workerId: r.workerId,
-        amountPaise: Number(r.amountPaise),
-        payoutMethodId: r.payoutMethodId,
-        status: r.status,
-        providerReference: r.providerReference,
-        failureReason: r.failureReason,
-        createdAt: r.createdAt.toISOString()
-      }));
-    } catch {}
-  }
-
-  const payouts = dbPayouts.length > 0 ? dbPayouts : (workerPayoutStore.get(workerUserId) || []);
+  const records = await prisma.workerPayout.findMany({ where: { workerId: workerUserId }, orderBy: { createdAt: 'desc' } });
 
   return reply.status(200).send({
     success: true,
-    data: payouts
+    data: records.map(payoutView)
   });
 }
+
+const payoutView = (p: any) => ({
+  id: p.id,
+  workerId: p.workerId,
+  amountPaise: Number(p.amountPaise),
+  payoutMethodId: p.payoutMethodId,
+  status: p.status,
+  providerReference: p.providerReference ?? null,
+  failureReason: p.failureReason ?? null,
+  createdAt: new Date(p.createdAt).toISOString()
+});
 
 export async function getWorkerPayoutByIdHandler(request: FastifyRequest, reply: FastifyReply) {
   if (request.user?.role !== 'WORKER') {
@@ -3119,33 +2981,8 @@ export async function getWorkerPayoutByIdHandler(request: FastifyRequest, reply:
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  if ((prisma as any)?.workerPayout?.findFirst) {
-    try {
-      const record = await prisma.workerPayout.findFirst({
-        where: { id: payoutId, workerId: workerUserId }
-      });
-      if (record) {
-        return reply.status(200).send({
-          success: true,
-          data: {
-            id: record.id,
-            workerId: record.workerId,
-            amountPaise: Number(record.amountPaise),
-            payoutMethodId: record.payoutMethodId,
-            status: record.status,
-            providerReference: record.providerReference,
-            failureReason: record.failureReason,
-            createdAt: record.createdAt.toISOString()
-          }
-        });
-      }
-    } catch {}
-  }
-
-  const payouts = workerPayoutStore.get(workerUserId) || [];
-  const payout = payouts.find(p => p.id === payoutId);
-
-  if (!payout) {
+  const record = await prisma.workerPayout.findFirst({ where: { id: payoutId, workerId: workerUserId } });
+  if (!record) {
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Payout request not found.', requestId: request.id }
@@ -3154,7 +2991,7 @@ export async function getWorkerPayoutByIdHandler(request: FastifyRequest, reply:
 
   return reply.status(200).send({
     success: true,
-    data: payout
+    data: payoutView(record)
   });
 }
 
@@ -3183,11 +3020,7 @@ export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: st
       if (count > 0) {
         hasMethod = true;
       }
-    } catch {}
-  }
-
-  if (!hasMethod) {
-    hasMethod = (workerPayoutMethodStore.get(workerUserId) ?? []).length > 0;
+    } catch (dbError) { rethrowIfDatabaseError(dbError); }
   }
 
   if (!hasMethod) {
@@ -3216,7 +3049,7 @@ export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: st
           holdTicket: { id: activeDispute.id, subject: activeDispute.subject }
         };
       }
-    } catch {}
+    } catch (dbError) { rethrowIfDatabaseError(dbError); }
   }
 
   return { eligible: true };
@@ -3270,42 +3103,9 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
 
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  // Find payout in database first
-  let targetPayout: any = null;
-  let foundWorkerId: string | null = null;
-
-  if ((prisma as any)?.workerPayout?.findUnique) {
-    try {
-      const dbRec = await prisma.workerPayout.findUnique({
-        where: { id: payoutId }
-      });
-      if (dbRec) {
-        targetPayout = {
-          id: dbRec.id,
-          workerId: dbRec.workerId,
-          amountPaise: Number(dbRec.amountPaise),
-          payoutMethodId: dbRec.payoutMethodId,
-          status: dbRec.status,
-          providerReference: dbRec.providerReference,
-          failureReason: dbRec.failureReason,
-          createdAt: dbRec.createdAt.toISOString()
-        };
-        foundWorkerId = dbRec.workerId;
-      }
-    } catch {}
-  }
-
-  // Fallback to store
-  if (!targetPayout) {
-    for (const [wId, list] of workerPayoutStore.entries()) {
-      const p = list.find(item => item.id === payoutId);
-      if (p) {
-        foundWorkerId = wId;
-        targetPayout = p;
-        break;
-      }
-    }
-  }
+  const dbRec = await prisma.workerPayout.findUnique({ where: { id: payoutId } });
+  const targetPayout: any = dbRec ? payoutView(dbRec) : null;
+  const foundWorkerId: string | null = dbRec?.workerId ?? null;
 
   if (!targetPayout || !foundWorkerId) {
     return reply.status(404).send({
@@ -3363,24 +3163,19 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
   if (status === 'PAID') targetPayout.completedAt = now;
   if (status === 'FAILED') targetPayout.failedAt = now;
 
-  // Update in DB
-  if ((prisma as any)?.workerPayout?.update) {
-    try {
-      await prisma.workerPayout.update({
-        where: { id: payoutId },
-        data: {
-          status,
-          ...(providerReference ? { providerReference } : {}),
-          ...(failureReason ? { failureReason } : {})
-        }
-      });
-    } catch {}
-  }
-
-  // If payout fails or is cancelled, reverse the DEBIT in FinancialLedger so funds are released back
-  if (status === 'FAILED' || status === 'CANCELLED') {
-    if ((prisma as any).financialLedger) {
-      await prisma.financialLedger.create({
+  // The status and the money it releases are saved together, or not at all
+  await prisma.$transaction(async (tx: any) => {
+    await tx.workerPayout.update({
+      where: { id: payoutId },
+      data: {
+        status,
+        ...(providerReference ? { providerReference } : {}),
+        ...(failureReason ? { failureReason } : {})
+      }
+    });
+    // A failed or cancelled payout reverses its DEBIT so the funds are released back
+    if (status === 'FAILED' || status === 'CANCELLED') {
+      await tx.financialLedger.create({
         data: {
           actorId: foundWorkerId,
           entryType: 'CREDIT',
@@ -3390,20 +3185,9 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
           referenceType: 'PAYOUT_REVERSAL',
           description: `Reversal for ${status} payout request ${targetPayout.id}`
         }
-      }).catch(() => {});
+      });
     }
-
-    const ledger = workerLedgerStore.get(foundWorkerId) || [];
-    ledger.push({
-      id: `ledger_rev_${Date.now()}`,
-      workerId: foundWorkerId,
-      type: 'PAYOUT_REVERSAL',
-      amountPaise: targetPayout.amountPaise,
-      referenceId: targetPayout.id,
-      createdAt: now
-    });
-    workerLedgerStore.set(foundWorkerId, ledger);
-  }
+  });
 
   return reply.status(200).send({
     success: true,
@@ -3446,22 +3230,10 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
 
   // ── IDOR Protection: Validate payoutMethodId ownership if specified ────────
   if (payoutMethodId && !(getEnv().NODE_ENV === 'test' && payoutMethodId === 'pm_test_upi')) {
-    let methodExists = false;
-    if ((prisma as any)?.workerPaymentMethod?.findFirst) {
-      try {
-        const dbMethod = await prisma.workerPaymentMethod.findFirst({
-          where: { id: payoutMethodId, workerId: workerUserId }
-        });
-        if (dbMethod) methodExists = true;
-      } catch {}
-    }
-    if (!methodExists) {
-      const memMethods = workerPayoutMethodStore.get(workerUserId) || [];
-      if (memMethods.some(m => m.id === payoutMethodId)) {
-        methodExists = true;
-      }
-    }
-    if (!methodExists) {
+    const owned = await prisma.workerPaymentMethod.findFirst({
+      where: { id: payoutMethodId, workerId: workerUserId }
+    });
+    if (!owned) {
       return reply.status(404).send({
         success: false,
         error: {
@@ -3501,7 +3273,6 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
     }
   }
 
-  const hasPayoutTable = typeof (prisma as any).workerPayout?.create === 'function';
   const toPayoutView = (p: any) => ({
     id: p.id,
     workerId: p.workerId,
@@ -3517,9 +3288,7 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
   const requestPayout = async (tx: Prisma.TransactionClient) => {
     await lockWorker(tx, workerUserId);
 
-    const payouts: any[] = hasPayoutTable
-      ? (await tx.workerPayout.findMany({ where: { workerId: workerUserId }, orderBy: { createdAt: 'desc' } })).map(toPayoutView)
-      : workerPayoutStore.get(workerUserId) || [];
+    const payouts: any[] = (await tx.workerPayout.findMany({ where: { workerId: workerUserId }, orderBy: { createdAt: 'desc' } })).map(toPayoutView);
 
     const now = Date.now();
     const duplicate = payouts.find(p => p.amountPaise === amountPaise && now - new Date(p.createdAt).getTime() < 5000);
@@ -3539,29 +3308,16 @@ export async function requestWorkerPayoutHandler(request: FastifyRequest, reply:
       });
       destinationId = method?.id;
     }
-    destinationId ??= (workerPayoutMethodStore.get(workerUserId) ?? []).find(m => m.isDefault)?.id;
 
-    if (hasPayoutTable) {
-      const created = await tx.workerPayout.create({
-        data: {
-          workerId: workerUserId,
-          amountPaise: BigInt(amountPaise),
-          payoutMethodId: destinationId ?? null,
-          status: 'REQUESTED'
-        }
-      });
-      return { kind: 'created' as const, payout: toPayoutView(created) };
-    }
-    const payout = toPayoutView({
-      id: `payout_${now}`,
-      workerId: workerUserId,
-      amountPaise,
-      payoutMethodId: destinationId ?? null,
-      status: 'REQUESTED',
-      createdAt: now
+    const created = await tx.workerPayout.create({
+      data: {
+        workerId: workerUserId,
+        amountPaise: BigInt(amountPaise),
+        payoutMethodId: destinationId ?? null,
+        status: 'REQUESTED'
+      }
     });
-    workerPayoutStore.set(workerUserId, [payout, ...payouts]);
-    return { kind: 'created' as const, payout };
+    return { kind: 'created' as const, payout: toPayoutView(created) };
   };
 
   const result = typeof prisma.$transaction === 'function'
@@ -3688,20 +3444,6 @@ export async function getWorkerEarningsHistoryHandler(request: FastifyRequest, r
     }
   } catch {}
 
-  // Fallback to in-memory store
-  if (ledgerEntries.length === 0) {
-    const inMem = workerLedgerStore.get(workerUserId) || [];
-    ledgerEntries = inMem.map(l => ({
-      id: l.id,
-      amountPaise: BigInt(Math.abs(l.amountPaise)),
-      entryType: l.amountPaise >= 0 ? 'CREDIT' : 'DEBIT',
-      accountType: 'PAYOUT',
-      description: l.type,
-      referenceId: l.referenceId,
-      createdAt: new Date(l.createdAt),
-      booking: null
-    }));
-  }
 
   let totalGrossEarnedPaise = 0;
   let totalPlatformCommissionPaise = 0;
@@ -3727,10 +3469,10 @@ export async function getWorkerEarningsHistoryHandler(request: FastifyRequest, r
         amountPaise: Number(r.amountPaise),
         status: r.status
       }));
-    } catch {}
+    } catch (dbError) { rethrowIfDatabaseError(dbError); }
   }
 
-  const payouts = dbPayouts.length > 0 ? dbPayouts : (workerPayoutStore.get(workerUserId) || []);
+  const payouts = dbPayouts;
   totalWithdrawnPaise = payouts.filter(p => p.status === 'PAID').reduce((sum, p) => sum + p.amountPaise, 0);
   const pendingPayoutPaise = payouts.filter(p => p.status === 'REQUESTED' || p.status === 'PROCESSING').reduce((sum, p) => sum + p.amountPaise, 0);
 
@@ -4689,8 +4431,8 @@ export async function getWorkerPerformanceDashboardHandler(request: FastifyReque
   const uniqueAssignedIds = Array.from(new Set(assignedBookingIds));
 
   const workerFilter = uniqueAssignedIds.length > 0
-    ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorkerId: workerUserId }] }
-    : { assignedWorkerId: workerUserId };
+    ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorker: { userId: workerUserId } }] }
+    : { assignedWorker: { userId: workerUserId } };
 
   const totalCompletedJobs = await prisma.booking.count({
     where: { ...workerFilter, status: 'COMPLETED', ...dateFilter }
@@ -4767,7 +4509,7 @@ export async function getWorkerPerformanceDashboardHandler(request: FastifyReque
           reason: String(g.cancellationReason),
           count: Number(g._count?.cancellationReason ?? 0)
         }));
-    } catch {}
+    } catch (dbError) { rethrowIfDatabaseError(dbError); }
   }
 
   return reply.status(200).send({
@@ -4874,7 +4616,7 @@ export async function applyWorkerReferralCodeHandler(request: FastifyRequest, re
       activeOrCompletedJobs = await (prisma.booking as any).count({
         where: { assignedWorkerId: referredWorkerId }
       }).catch(() => 0);
-    } catch {}
+    } catch (dbError) { rethrowIfDatabaseError(dbError); }
   }
 
   if (activeOrCompletedJobs === 0 && typeof (prisma as any).auditLog?.findMany === 'function') {
@@ -4895,7 +4637,7 @@ export async function applyWorkerReferralCodeHandler(request: FastifyRequest, re
           }
         }).catch(() => 0);
       }
-    } catch {}
+    } catch (dbError) { rethrowIfDatabaseError(dbError); }
   }
 
   if (activeOrCompletedJobs > 0) {
@@ -5011,8 +4753,8 @@ export async function getWorkerIncentivesHandler(request: FastifyRequest, reply:
   const campaignList = await Promise.all(
     campaigns.map(async (c: any) => {
       const workerFilter = uniqueAssignedIds.length > 0
-        ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorkerId: workerUserId }] }
-        : { assignedWorkerId: workerUserId };
+        ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorker: { userId: workerUserId } }] }
+        : { assignedWorker: { userId: workerUserId } };
 
       const completedCount = await prisma.booking.count({
         where: {
@@ -5087,8 +4829,8 @@ export async function getWorkerIncentiveByIdHandler(request: FastifyRequest, rep
   const uniqueAssignedIds = Array.from(new Set(assignedBookingIds));
 
   const workerFilter = uniqueAssignedIds.length > 0
-    ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorkerId: workerUserId }] }
-    : { assignedWorkerId: workerUserId };
+    ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorker: { userId: workerUserId } }] }
+    : { assignedWorker: { userId: workerUserId } };
 
   const completedCount = await prisma.booking.count({
     where: {
@@ -5284,8 +5026,8 @@ export async function deactivateWorkerAccountHandler(request: FastifyRequest, re
   if (prisma.booking && typeof prisma.booking.count === 'function') {
     const activeJobs = await prisma.booking.count({
       where: {
-        assignedWorkerId: workerUserId,
-        status: { in: ['ASSIGNED', 'WORKER_ACCEPTED', 'WORKER_EN_ROUTE', 'WORKER_ARRIVED', 'IN_PROGRESS', 'WORK_IN_PROGRESS', 'PAYMENT_PENDING'] }
+        assignedWorker: { userId: workerUserId },
+        status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] }
       }
     }).catch(() => 0);
 
@@ -5325,84 +5067,25 @@ export async function requestWorkerAccountDeletionHandler(request: FastifyReques
     });
   }
 
-  const { reason } = request.body as { reason?: string };
+  const { reason } = (request.body as { reason?: string }) || {};
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  // Prevent account deletion request if worker has active or in-progress jobs
-  const wp = prisma.workerProfile && typeof prisma.workerProfile.findUnique === 'function'
-    ? await prisma.workerProfile.findUnique({ where: { userId: workerUserId } }).catch(() => null)
-    : null;
-
-  if (prisma.booking && typeof prisma.booking.count === 'function') {
-    const activeJobs = await prisma.booking.count({
-      where: {
-        ...(wp ? { workerId: wp.id } : { assignedWorkerId: workerUserId } as any),
-        status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] }
-      }
-    }).catch(() => 0);
-
-    if (activeJobs > 0) {
-      return reply.status(400).send({
-        success: false,
-        error: {
-          code: 'ACTIVE_JOBS_EXIST',
-          message: 'Cannot request account deletion while you have active or in-progress jobs.',
-          requestId: request.id
-        }
-      });
-    }
+  const result = await eraseAccount(prisma, workerUserId);
+  if (!result.ok) {
+    return reply.status(400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
   }
 
-  // Prevent account deletion if worker has pending payouts
-  if (prisma.workerPayout && typeof prisma.workerPayout.count === 'function') {
-    const pendingPayouts = await prisma.workerPayout.count({
-      where: {
-        workerId: workerUserId,
-        status: { in: ['REQUESTED', 'PROCESSING'] }
-      }
-    }).catch(() => 0);
-
-    if (pendingPayouts > 0) {
-      return reply.status(400).send({
-        success: false,
-        error: {
-          code: 'PENDING_PAYOUT_EXISTS',
-          message: 'Cannot request account deletion while you have a pending or processing payout.',
-          requestId: request.id
-        }
-      });
-    }
-  }
-
-  // Prevent duplicate pending deletion requests
-  const existingPending = await prisma.workerDeletionRequest.findFirst({
-    where: { workerId: workerUserId, status: 'PENDING' }
-  }).catch(() => null);
-
-  if (existingPending) {
-    return reply.status(409).send({
-      success: false,
-      error: {
-        code: 'DELETION_ALREADY_PENDING',
-        message: 'You already have an active account deletion request pending review.',
-        requestId: request.id
-      }
-    });
-  }
-
-  const reqRec = await prisma.workerDeletionRequest.create({
-    data: {
-      workerId: workerUserId,
-      reason: reason || null,
-      status: 'PENDING'
-    }
+  // The record that the deletion happened; it holds no personal data
+  const record = await prisma.workerDeletionRequest.create({
+    data: { workerId: workerUserId, reason: null, status: 'COMPLETED' }
   });
+  request.log.info({ hadReason: Boolean(reason) }, 'Worker account deleted');
 
   return reply.status(201).send({
     success: true,
-    message: 'Account deletion request submitted.',
-    data: reqRec
+    message: 'Your account has been deleted. Your name, phone number, documents, bank details and chats were removed. Job and payout records are kept without your details, as accounting law requires.',
+    data: record
   });
 }
 
@@ -6696,8 +6379,8 @@ export async function getWorkerAnalyticsDashboardHandler(request: FastifyRequest
   }
   const uniqueAssignedIds = Array.from(new Set(assignedBookingIds));
   const workerFilter = uniqueAssignedIds.length > 0
-    ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorkerId: workerUserId }] }
-    : { assignedWorkerId: workerUserId };
+    ? { OR: [{ id: { in: uniqueAssignedIds } }, { assignedWorker: { userId: workerUserId } }] }
+    : { assignedWorker: { userId: workerUserId } };
 
   // Core stats
   const [totalJobs, completedJobs, cancelledJobs, noShowJobs, earningsLedger, payouts, expenses, ratings] = await Promise.all([
@@ -7125,7 +6808,7 @@ export async function getWorkerServiceEligibilityHandler(request: FastifyRequest
 
   // Completed jobs by category
   const completedBookings = await prisma.booking.findMany({
-    where: { assignedWorkerId: workerUserId, status: 'COMPLETED' },
+    where: { assignedWorker: { userId: workerUserId }, status: 'COMPLETED' },
     include: { bookingItems: { include: { service: { include: { category: true } } } } }
   }).catch(() => []);
 
@@ -7204,7 +6887,7 @@ export async function getAdminWorkerDetailEnhancedHandler(request: FastifyReques
           }
         }
       }
-    } catch {}
+    } catch (dbError) { rethrowIfDatabaseError(dbError); }
   }
 
   // Payout info
@@ -7874,12 +7557,7 @@ export async function getWorkerTaxDocumentsHandler(request: FastifyRequest, repl
         }
       });
       totalLedgerCredits = records.reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
-    } catch (_) {}
-  }
-
-  if (totalLedgerCredits === 0) {
-    const memLedger = workerLedgerStore.get(workerUserId) || [];
-    totalLedgerCredits = memLedger.reduce((sum, l) => sum + (l.amountPaise > 0 ? l.amountPaise : 0), 0);
+    } catch (_) { rethrowIfDatabaseError(_); }
   }
 
   const currentYearGross = totalLedgerCredits;
@@ -8544,7 +8222,30 @@ export interface ExtraWorkQuote {
   createdAt: string;
 }
 
-export const extraWorkQuotesStore = new Map<string, ExtraWorkQuote[]>();
+/** A unique collision on the record's own id (derived from the source record), not some other constraint. */
+function isDuplicateId(dbErr: any): boolean {
+  const target = dbErr?.meta?.target;
+  if (!target) return true;
+  return Array.isArray(target) ? target.includes('id') : String(target).includes('id');
+}
+
+function quoteView(r: any): ExtraWorkQuote {
+  return {
+    id: r.id,
+    bookingId: r.bookingId,
+    workerUserId: r.workerUserId,
+    title: r.title,
+    description: r.description,
+    partsCostPaise: Number(r.partsCostPaise),
+    laborCostPaise: Number(r.laborCostPaise),
+    totalAmountPaise: Number(r.totalAmountPaise),
+    status: r.status as ExtraWorkQuote['status'],
+    customerApprovedAt: r.customerApprovedAt ? r.customerApprovedAt.toISOString() : undefined,
+    executedAt: r.executedAt ? r.executedAt.toISOString() : undefined,
+    ledgerTransactionId: r.ledgerTransactionId || undefined,
+    createdAt: r.createdAt.toISOString()
+  };
+}
 
 export async function createExtraWorkQuoteHandler(request: FastifyRequest, reply: FastifyReply) {
   const user = (request as any).user;
@@ -8567,46 +8268,20 @@ export async function createExtraWorkQuoteHandler(request: FastifyRequest, reply
   }
 
   const quoteId = `EQ-${randomBytes(5).toString('hex').toUpperCase()}`;
-  let quoteRecord: any = null;
-  if (prisma?.workerExtraWorkQuote?.create) {
-    try {
-      quoteRecord = await prisma.workerExtraWorkQuote.create({
-        data: {
-          id: quoteId,
-          bookingId: authCheck.booking.id,
-          workerUserId,
-          title,
-          description,
-          partsCostPaise: BigInt(partsCostPaise),
-          laborCostPaise: BigInt(laborCostPaise),
-          totalAmountPaise: BigInt(partsCostPaise + laborCostPaise),
-          status: 'PENDING_CUSTOMER_APPROVAL'
-        }
-      });
-    } catch (err: any) {
-      request.log?.warn?.({ err }, 'Could not persist extra work quote to database; falling back to in-memory');
+  const quoteRecord = await prisma.workerExtraWorkQuote.create({
+    data: {
+      id: quoteId,
+      bookingId: authCheck.booking.id,
+      workerUserId,
+      title,
+      description,
+      partsCostPaise: BigInt(partsCostPaise),
+      laborCostPaise: BigInt(laborCostPaise),
+      totalAmountPaise: BigInt(partsCostPaise + laborCostPaise),
+      status: 'PENDING_CUSTOMER_APPROVAL'
     }
-  }
-
-  const quote: ExtraWorkQuote = {
-    id: quoteRecord ? quoteRecord.id : quoteId,
-    bookingId: authCheck.booking.id,
-    workerUserId,
-    title,
-    description,
-    partsCostPaise,
-    laborCostPaise,
-    totalAmountPaise: partsCostPaise + laborCostPaise,
-    status: (quoteRecord?.status as any) || 'PENDING_CUSTOMER_APPROVAL',
-    createdAt: quoteRecord?.createdAt ? quoteRecord.createdAt.toISOString() : new Date().toISOString()
-  };
-
-  const list = extraWorkQuotesStore.get(bookingId) || extraWorkQuotesStore.get(authCheck.booking.id) || [];
-  list.push(quote);
-  extraWorkQuotesStore.set(bookingId, list);
-  if (bookingId !== authCheck.booking.id) {
-    extraWorkQuotesStore.set(authCheck.booking.id, list);
-  }
+  });
+  const quote = quoteView(quoteRecord);
 
   if (typeof prisma?.customerProfile?.findUnique === 'function') {
     const customer = await prisma.customerProfile.findUnique({ where: { id: authCheck.booking.customerId } }).catch(() => null);
@@ -8636,38 +8311,11 @@ export async function getExtraWorkQuotesHandler(request: FastifyRequest, reply: 
     return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
   }
 
-  let quotes: ExtraWorkQuote[] = [];
-  if (prisma?.workerExtraWorkQuote?.findMany) {
-    try {
-      const records = await prisma.workerExtraWorkQuote.findMany({
-        where: {
-          bookingId: { in: [bookingId, authCheck.booking.id] }
-        },
-        orderBy: { createdAt: 'asc' }
-      });
-      if (records && records.length > 0) {
-        quotes = records.map((r: any) => ({
-          id: r.id,
-          bookingId: r.bookingId,
-          workerUserId: r.workerUserId,
-          title: r.title,
-          description: r.description,
-          partsCostPaise: Number(r.partsCostPaise),
-          laborCostPaise: Number(r.laborCostPaise),
-          totalAmountPaise: Number(r.totalAmountPaise),
-          status: r.status as any,
-          customerApprovedAt: r.customerApprovedAt ? r.customerApprovedAt.toISOString() : undefined,
-          executedAt: r.executedAt ? r.executedAt.toISOString() : undefined,
-          ledgerTransactionId: r.ledgerTransactionId || undefined,
-          createdAt: r.createdAt ? r.createdAt.toISOString() : new Date().toISOString()
-        }));
-      }
-    } catch {}
-  }
-
-  if (quotes.length === 0) {
-    quotes = extraWorkQuotesStore.get(bookingId) || extraWorkQuotesStore.get(authCheck.booking.id) || [];
-  }
+  const records = await prisma.workerExtraWorkQuote.findMany({
+    where: { bookingId: { in: [bookingId, authCheck.booking.id] } },
+    orderBy: { createdAt: 'asc' }
+  });
+  const quotes = records.map(quoteView);
 
   return reply.send({ success: true, quotes });
 }
@@ -8686,61 +8334,16 @@ export async function updateExtraWorkQuoteStatusHandler(request: FastifyRequest,
     return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
   }
 
-  const list = extraWorkQuotesStore.get(bookingId) || extraWorkQuotesStore.get(authCheck.booking.id) || [];
-  let quote = list.find(q => q.id === quoteId);
-
-  // If not in memory store, query PostgreSQL database
-  if (!quote && prisma?.workerExtraWorkQuote?.findFirst) {
-    try {
-      const dbRecord = await prisma.workerExtraWorkQuote.findFirst({
-        where: {
-          id: quoteId,
-          bookingId: { in: [bookingId, authCheck.booking.id] }
-        }
-      });
-      if (dbRecord) {
-        quote = {
-          id: dbRecord.id,
-          bookingId: dbRecord.bookingId,
-          workerUserId: dbRecord.workerUserId,
-          title: dbRecord.title,
-          description: dbRecord.description,
-          partsCostPaise: Number(dbRecord.partsCostPaise),
-          laborCostPaise: Number(dbRecord.laborCostPaise),
-          totalAmountPaise: Number(dbRecord.totalAmountPaise),
-          status: dbRecord.status as any,
-          customerApprovedAt: dbRecord.customerApprovedAt ? dbRecord.customerApprovedAt.toISOString() : undefined,
-          executedAt: dbRecord.executedAt ? dbRecord.executedAt.toISOString() : undefined,
-          ledgerTransactionId: dbRecord.ledgerTransactionId || undefined,
-          createdAt: dbRecord.createdAt ? dbRecord.createdAt.toISOString() : new Date().toISOString()
-        };
-        list.push(quote);
-        extraWorkQuotesStore.set(bookingId, list);
-      }
-    } catch {}
-  }
-
-  if (!quote) {
-    // Check if this quote was already executed and recorded in the database ledger (in-memory wipe / restart recovery)
-    const candidateLedgerId = deterministicUuid('extra_work', quoteId);
-    if (prisma?.financialLedger?.findUnique) {
-      try {
-        const existingLedger = await prisma.financialLedger.findUnique({
-          where: { id: candidateLedgerId }
-        });
-        if (existingLedger) {
-          return reply.status(409).send({
-            success: false,
-            error: { code: 'ALREADY_EXECUTED', message: 'This extra work quote has already been executed and credited.' }
-          });
-        }
-      } catch {}
-    }
+  const stored = await prisma.workerExtraWorkQuote.findFirst({
+    where: { id: quoteId, bookingId: { in: [bookingId, authCheck.booking.id] } }
+  });
+  if (!stored) {
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Extra work quote not found.' }
     });
   }
+  const quote = quoteView(stored);
 
   // Prevent cross-job quote tampering
   if (quote.bookingId && quote.bookingId !== authCheck.booking.id && quote.bookingId !== bookingId) {
@@ -8800,11 +8403,8 @@ export async function updateExtraWorkQuoteStatusHandler(request: FastifyRequest,
         }
       }
 
-      // Pay out only what the customer approved; the database is authoritative when present
-      const approval = typeof prisma?.workerExtraWorkQuote?.findFirst === 'function'
-        ? await prisma.workerExtraWorkQuote.findFirst({ where: { id: quote.id, bookingId: { in: [bookingId, authCheck.booking.id] } } })
-        : quote;
-      if (approval?.status !== 'APPROVED') {
+      // Pay out only what the customer approved
+      if (quote.status !== 'APPROVED') {
         return reply.status(409).send({
           success: false,
           error: { code: 'CUSTOMER_APPROVAL_REQUIRED', message: 'The customer has not approved this quote.' }
@@ -8813,10 +8413,10 @@ export async function updateExtraWorkQuoteStatusHandler(request: FastifyRequest,
 
       const partnerEarningsPaise = Math.round(quote.laborCostPaise * 0.8) + quote.partsCostPaise;
 
-      // 1. Perform database mutation FIRST to guarantee atomicity and cross-instance uniqueness
-      if (prisma?.financialLedger?.create) {
-        try {
-          await prisma.financialLedger.create({
+      // The credit and the quote's new state are saved together, or not at all
+      try {
+        await prisma.$transaction(async (tx: any) => {
+          await tx.financialLedger.create({
             data: {
               id: ledgerId,
               bookingId: authCheck.booking.id,
@@ -8826,51 +8426,24 @@ export async function updateExtraWorkQuoteStatusHandler(request: FastifyRequest,
               description: `Extra work executed: ${quote.title} on job #${bookingId} [quote:${quote.id}]`
             }
           });
-        } catch (dbErr: any) {
-          const isP2002 = dbErr?.code === 'P2002' || dbErr?.message?.includes('unique') || dbErr?.message?.includes('duplicate');
-          const target = dbErr?.meta?.target;
-          const isExpectedTarget = !target || (Array.isArray(target) ? target.includes('id') : String(target).includes('id')) || dbErr?.message?.includes('id');
-          if (isP2002 && isExpectedTarget) {
-            quote.status = 'EXECUTED';
-            quote.ledgerTransactionId = ledgerId;
-            return reply.status(409).send({
-              success: false,
-              error: { code: 'ALREADY_EXECUTED', message: 'This extra work quote has already been executed and credited.' }
-            });
-          }
-          throw dbErr;
+          await tx.workerExtraWorkQuote.update({
+            where: { id: quote.id },
+            data: { status: 'EXECUTED', executedAt: new Date(), ledgerTransactionId: ledgerId }
+          });
+        });
+      } catch (dbErr: any) {
+        // The ledger id is derived from the quote, so a second execution collides here
+        if (dbErr?.code === 'P2002' && isDuplicateId(dbErr)) {
+          return reply.status(409).send({
+            success: false,
+            error: { code: 'ALREADY_EXECUTED', message: 'This extra work quote has already been executed and credited.' }
+          });
         }
+        throw dbErr;
       }
-
-      // 2. Persist quote status update in PostgreSQL
-      if (prisma?.workerExtraWorkQuote?.update) {
-        await prisma.workerExtraWorkQuote.update({
-          where: { id: quote.id },
-          data: {
-            status: 'EXECUTED',
-            executedAt: new Date(),
-            ledgerTransactionId: ledgerId
-          }
-        }).catch(() => null);
-      }
-
-      // 3. State transition in memory
       quote.status = status;
       quote.executedAt = new Date().toISOString();
       quote.ledgerTransactionId = ledgerId;
-
-      const memLedger = workerLedgerStore.get(workerUserId) || [];
-      if (!memLedger.some(e => e.id === ledgerId)) {
-        memLedger.push({
-          id: ledgerId,
-          bookingId: authCheck.booking.id,
-          amountPaise: partnerEarningsPaise,
-          type: 'CREDIT',
-          description: `Extra work payout: ${quote.title}`,
-          createdAt: new Date().toISOString()
-        });
-        workerLedgerStore.set(workerUserId, memLedger);
-      }
     } finally {
       activeFinancialLocks.delete(lockKey);
     }
@@ -8897,7 +8470,24 @@ export interface MaterialRequest {
   createdAt: string;
 }
 
-export const materialRequestsStore = new Map<string, MaterialRequest[]>();
+function materialView(r: any): MaterialRequest {
+  return {
+    id: r.id,
+    bookingId: r.bookingId,
+    workerUserId: r.workerUserId,
+    itemName: r.itemName,
+    quantity: r.quantity,
+    unit: r.unit,
+    estimatedCostPaise: Number(r.estimatedCostPaise),
+    justification: r.justification,
+    catalogItemId: r.catalogItemId || undefined,
+    status: r.status as MaterialRequest['status'],
+    receiptUrl: r.receiptUrl || undefined,
+    actualCostPaise: r.actualCostPaise ? Number(r.actualCostPaise) : undefined,
+    linkedExpenseId: r.linkedExpenseId || undefined,
+    createdAt: r.createdAt.toISOString()
+  };
+}
 
 export async function createMaterialRequestHandler(request: FastifyRequest, reply: FastifyReply) {
   const user = (request as any).user;
@@ -8919,48 +8509,21 @@ export async function createMaterialRequestHandler(request: FastifyRequest, repl
   }
 
   const reqId = `MAT-${Date.now().toString().slice(-6)}`;
-  let reqRecord: any = null;
-  if (prisma?.workerMaterialRequest?.create) {
-    try {
-      reqRecord = await prisma.workerMaterialRequest.create({
-        data: {
-          id: reqId,
-          bookingId: authCheck.booking.id,
-          workerUserId,
-          itemName,
-          quantity: Number(quantity),
-          unit: unit || 'units',
-          estimatedCostPaise: BigInt(estimatedCostPaise),
-          justification: justification || 'Required for appliance repair replacement',
-          catalogItemId: catalogItemId || null,
-          status: 'REQUESTED'
-        }
-      });
-    } catch (err: any) {
-      request.log?.warn?.({ err }, 'Could not persist material request to database; falling back to in-memory');
+  const reqRecord = await prisma.workerMaterialRequest.create({
+    data: {
+      id: reqId,
+      bookingId: authCheck.booking.id,
+      workerUserId,
+      itemName,
+      quantity: Number(quantity),
+      unit: unit || 'units',
+      estimatedCostPaise: BigInt(estimatedCostPaise),
+      justification: justification || 'Required for appliance repair replacement',
+      catalogItemId: catalogItemId || null,
+      status: 'REQUESTED'
     }
-  }
-
-  const matReq: MaterialRequest = {
-    id: reqRecord ? reqRecord.id : reqId,
-    bookingId: authCheck.booking.id,
-    workerUserId,
-    itemName,
-    quantity,
-    unit: unit || 'units',
-    estimatedCostPaise,
-    justification: justification || 'Required for appliance repair replacement',
-    catalogItemId: catalogItemId || null,
-    status: (reqRecord?.status as any) || 'REQUESTED',
-    createdAt: reqRecord?.createdAt ? reqRecord.createdAt.toISOString() : new Date().toISOString()
-  };
-
-  const list = materialRequestsStore.get(bookingId) || materialRequestsStore.get(authCheck.booking.id) || [];
-  list.push(matReq);
-  materialRequestsStore.set(bookingId, list);
-  if (bookingId !== authCheck.booking.id) {
-    materialRequestsStore.set(authCheck.booking.id, list);
-  }
+  });
+  const matReq = materialView(reqRecord);
 
   return reply.status(201).send({ success: true, materialRequest: matReq });
 }
@@ -8976,39 +8539,11 @@ export async function getMaterialRequestsHandler(request: FastifyRequest, reply:
     return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
   }
 
-  let requests: MaterialRequest[] = [];
-  if (prisma?.workerMaterialRequest?.findMany) {
-    try {
-      const records = await prisma.workerMaterialRequest.findMany({
-        where: {
-          bookingId: { in: [bookingId, authCheck.booking.id] }
-        },
-        orderBy: { createdAt: 'asc' }
-      });
-      if (records && records.length > 0) {
-        requests = records.map((r: any) => ({
-          id: r.id,
-          bookingId: r.bookingId,
-          workerUserId: r.workerUserId,
-          itemName: r.itemName,
-          quantity: r.quantity,
-          unit: r.unit,
-          estimatedCostPaise: Number(r.estimatedCostPaise),
-          justification: r.justification,
-          catalogItemId: r.catalogItemId || undefined,
-          status: r.status as any,
-          receiptUrl: r.receiptUrl || undefined,
-          actualCostPaise: r.actualCostPaise ? Number(r.actualCostPaise) : undefined,
-          linkedExpenseId: r.linkedExpenseId || undefined,
-          createdAt: r.createdAt ? r.createdAt.toISOString() : new Date().toISOString()
-        }));
-      }
-    } catch {}
-  }
-
-  if (requests.length === 0) {
-    requests = materialRequestsStore.get(bookingId) || materialRequestsStore.get(authCheck.booking.id) || [];
-  }
+  const records = await prisma.workerMaterialRequest.findMany({
+    where: { bookingId: { in: [bookingId, authCheck.booking.id] } },
+    orderBy: { createdAt: 'asc' }
+  });
+  const requests = records.map(materialView);
 
   return reply.send({ success: true, requests });
 }
@@ -9025,62 +8560,16 @@ export async function updateMaterialRequestStatusHandler(request: FastifyRequest
     return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
   }
 
-  const list = materialRequestsStore.get(bookingId) || materialRequestsStore.get(authCheck.booking.id) || [];
-  let matReq = list.find(r => r.id === requestId);
-
-  // If not found in memory, query PostgreSQL database
-  if (!matReq && prisma?.workerMaterialRequest?.findFirst) {
-    try {
-      const dbRecord = await prisma.workerMaterialRequest.findFirst({
-        where: {
-          id: requestId,
-          bookingId: { in: [bookingId, authCheck.booking.id] }
-        }
-      });
-      if (dbRecord) {
-        matReq = {
-          id: dbRecord.id,
-          bookingId: dbRecord.bookingId,
-          workerUserId: dbRecord.workerUserId,
-          itemName: dbRecord.itemName,
-          quantity: dbRecord.quantity,
-          unit: dbRecord.unit,
-          estimatedCostPaise: Number(dbRecord.estimatedCostPaise),
-          justification: dbRecord.justification,
-          catalogItemId: dbRecord.catalogItemId || undefined,
-          status: dbRecord.status as any,
-          receiptUrl: dbRecord.receiptUrl || undefined,
-          actualCostPaise: dbRecord.actualCostPaise ? Number(dbRecord.actualCostPaise) : undefined,
-          linkedExpenseId: dbRecord.linkedExpenseId || undefined,
-          createdAt: dbRecord.createdAt ? dbRecord.createdAt.toISOString() : new Date().toISOString()
-        };
-        list.push(matReq);
-        materialRequestsStore.set(bookingId, list);
-      }
-    } catch {}
-  }
-
-  if (!matReq) {
-    // Check if this material request was already claimed and recorded in database (in-memory wipe / restart recovery)
-    const candidateExpenseId = deterministicUuid('mat_req', requestId);
-    if (prisma?.workerJobExpense?.findUnique) {
-      try {
-        const existingExpense = await prisma.workerJobExpense.findUnique({
-          where: { id: candidateExpenseId }
-        });
-        if (existingExpense) {
-          return reply.status(409).send({
-            success: false,
-            error: { code: 'ALREADY_PURCHASED', message: 'This material request has already been marked as purchased and claimed.' }
-          });
-        }
-      } catch {}
-    }
+  const stored = await prisma.workerMaterialRequest.findFirst({
+    where: { id: requestId, bookingId: { in: [bookingId, authCheck.booking.id] } }
+  });
+  if (!stored) {
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Material request not found.' }
     });
   }
+  const matReq = materialView(stored);
 
   // Prevent cross-job material request tampering
   if (matReq.bookingId && matReq.bookingId !== authCheck.booking.id && matReq.bookingId !== bookingId) {
@@ -9111,27 +8600,12 @@ export async function updateMaterialRequestStatusHandler(request: FastifyRequest
 
     activeFinancialLocks.add(lockKey);
     try {
-      const expenseModel = prisma?.workerJobExpense || (prisma as any)?.jobExpense;
-      if (expenseModel?.findUnique) {
-        const existing = await expenseModel.findUnique({
-          where: { id: expenseId }
-        }).catch(() => null);
-        if (existing) {
-          matReq.status = 'PURCHASED';
-          matReq.linkedExpenseId = existing.id;
-          return reply.status(409).send({
-            success: false,
-            error: { code: 'ALREADY_PURCHASED', message: 'This material request has already been marked as purchased and claimed.' }
-          });
-        }
-      }
-
       const finalCost = actualCostPaise || matReq.estimatedCostPaise;
 
-      // 1. Perform database mutation FIRST to guarantee atomicity and cross-instance uniqueness
-      if (expenseModel?.create) {
-        try {
-          await expenseModel.create({
+      // The expense claim and the request's new state are saved together, or not at all
+      try {
+        await prisma.$transaction(async (tx: any) => {
+          await tx.workerJobExpense.create({
             data: {
               id: expenseId,
               bookingId: authCheck.booking.id,
@@ -9142,36 +8616,21 @@ export async function updateMaterialRequestStatusHandler(request: FastifyRequest
               status: 'APPROVED'
             }
           });
-        } catch (dbErr: any) {
-          const isP2002 = dbErr?.code === 'P2002' || dbErr?.message?.includes('unique') || dbErr?.message?.includes('duplicate');
-          const target = dbErr?.meta?.target;
-          const isExpectedTarget = !target || (Array.isArray(target) ? target.includes('id') : String(target).includes('id')) || dbErr?.message?.includes('id');
-          if (isP2002 && isExpectedTarget) {
-            matReq.status = 'PURCHASED';
-            matReq.linkedExpenseId = expenseId;
-            return reply.status(409).send({
-              success: false,
-              error: { code: 'ALREADY_PURCHASED', message: 'This material request has already been marked as purchased and claimed.' }
-            });
-          }
-          throw dbErr;
+          await tx.workerMaterialRequest.update({
+            where: { id: matReq.id },
+            data: { status: 'PURCHASED', receiptUrl: receiptUrl || null, actualCostPaise: BigInt(finalCost), linkedExpenseId: expenseId }
+          });
+        });
+      } catch (dbErr: any) {
+        if (dbErr?.code === 'P2002' && isDuplicateId(dbErr)) {
+          return reply.status(409).send({
+            success: false,
+            error: { code: 'ALREADY_PURCHASED', message: 'This material request has already been marked as purchased and claimed.' }
+          });
         }
+        throw dbErr;
       }
 
-      // 2. Persist material request update in PostgreSQL
-      if (prisma?.workerMaterialRequest?.update) {
-        await prisma.workerMaterialRequest.update({
-          where: { id: matReq.id },
-          data: {
-            status: 'PURCHASED',
-            receiptUrl: receiptUrl || null,
-            actualCostPaise: BigInt(finalCost),
-            linkedExpenseId: expenseId
-          }
-        }).catch(() => null);
-      }
-
-      // 3. State transition in memory
       matReq.status = status;
       if (receiptUrl) matReq.receiptUrl = receiptUrl;
       if (actualCostPaise) matReq.actualCostPaise = actualCostPaise;
@@ -9180,19 +8639,17 @@ export async function updateMaterialRequestStatusHandler(request: FastifyRequest
       activeFinancialLocks.delete(lockKey);
     }
   } else {
+    await prisma.workerMaterialRequest.update({
+      where: { id: matReq.id },
+      data: {
+        status,
+        receiptUrl: receiptUrl || null,
+        actualCostPaise: actualCostPaise ? BigInt(actualCostPaise) : undefined
+      }
+    });
     matReq.status = status;
     if (receiptUrl) matReq.receiptUrl = receiptUrl;
     if (actualCostPaise) matReq.actualCostPaise = actualCostPaise;
-    if (prisma?.workerMaterialRequest?.update) {
-      await prisma.workerMaterialRequest.update({
-        where: { id: matReq.id },
-        data: {
-          status,
-          receiptUrl: receiptUrl || null,
-          actualCostPaise: actualCostPaise ? BigInt(actualCostPaise) : undefined
-        }
-      }).catch(() => null);
-    }
   }
 
   return reply.send({ success: true, materialRequest: matReq });
@@ -9242,7 +8699,24 @@ export interface NoShowTracking {
   compensationPaise: number;
 }
 
-export const noShowTrackingStore = new Map<string, NoShowTracking>();
+/** The no-show record of a job, rebuilt from the audit log so a restart or a second server loses nothing. */
+async function noShowRecord(prisma: any, bookingId: string): Promise<NoShowTracking> {
+  const rows = await prisma.auditLog.findMany({
+    where: { entityId: bookingId, action: 'NO_SHOW_CONTACT_ATTEMPT' },
+    orderBy: { createdAt: 'asc' }
+  });
+  return {
+    bookingId,
+    arrivalTime: (rows[0]?.createdAt ?? new Date()).toISOString(),
+    contactAttempts: rows.map((r: any) => ({
+      channel: r.newState?.channel === 'CHAT' ? 'CHAT' as const : 'CALL' as const,
+      timestamp: r.createdAt.toISOString(),
+      note: r.newState?.note || 'Called customer registered phone number - no response.'
+    })),
+    isResolved: false,
+    compensationPaise: 15000
+  };
+}
 
 export async function recordNoShowContactAttemptHandler(request: FastifyRequest, reply: FastifyReply) {
   const user = (request as any).user;
@@ -9256,37 +8730,16 @@ export async function recordNoShowContactAttemptHandler(request: FastifyRequest,
     return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
   }
 
-  let record = noShowTrackingStore.get(bookingId) || noShowTrackingStore.get(authCheck.booking.id);
-  if (!record) {
-    record = {
-      bookingId: authCheck.booking.id,
-      arrivalTime: new Date().toISOString(),
-      contactAttempts: [],
-      isResolved: false,
-      compensationPaise: 15000
-    };
-    noShowTrackingStore.set(bookingId, record);
-    if (bookingId !== authCheck.booking.id) {
-      noShowTrackingStore.set(authCheck.booking.id, record);
+  await prisma.auditLog.create({
+    data: {
+      actorId: workerUserId,
+      action: 'NO_SHOW_CONTACT_ATTEMPT',
+      entityType: 'Booking',
+      entityId: authCheck.booking.id,
+      newState: { channel: channel === 'CHAT' ? 'CHAT' : 'CALL', note: note ?? null }
     }
-  }
-
-  record.contactAttempts.push({
-    channel: channel === 'CHAT' ? 'CHAT' : 'CALL',
-    timestamp: new Date().toISOString(),
-    note: note || 'Called customer registered phone number - no response.'
   });
-  if (typeof prisma?.auditLog?.create === 'function') {
-    await prisma.auditLog.create({
-      data: {
-        actorId: workerUserId,
-        action: 'NO_SHOW_CONTACT_ATTEMPT',
-        entityType: 'Booking',
-        entityId: authCheck.booking.id,
-        newState: { channel: channel === 'CHAT' ? 'CHAT' : 'CALL', note: note ?? null }
-      }
-    });
-  }
+  const record = await noShowRecord(prisma, authCheck.booking.id);
 
   return reply.send({
     success: true,
@@ -9306,20 +8759,7 @@ export async function getNoShowStatusHandler(request: FastifyRequest, reply: Fas
     return reply.status(authCheck.statusCode!).send({ success: false, error: authCheck.error });
   }
 
-  let record = noShowTrackingStore.get(bookingId) || noShowTrackingStore.get(authCheck.booking.id);
-  if (!record) {
-    record = {
-      bookingId: authCheck.booking.id,
-      arrivalTime: new Date().toISOString(),
-      contactAttempts: [],
-      isResolved: false,
-      compensationPaise: 15000
-    };
-    noShowTrackingStore.set(bookingId, record);
-    if (bookingId !== authCheck.booking.id) {
-      noShowTrackingStore.set(authCheck.booking.id, record);
-    }
-  }
+  const record = await noShowRecord(prisma, authCheck.booking.id);
 
   const evidence = typeof prisma?.auditLog?.findFirst === 'function'
     ? await getNoShowEvidence(prisma, authCheck.booking, workerUserId)

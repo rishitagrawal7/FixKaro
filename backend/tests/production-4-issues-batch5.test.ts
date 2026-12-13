@@ -13,7 +13,7 @@ describe('Production 4 Issues Batch 5 Verification Suite', () => {
   const mockPrisma: any = {
     booking: {
       count: async ({ where }: any) => {
-        if (where?.assignedWorkerId === 'worker-busy-1') {
+        if (where?.assignedWorker?.userId === 'worker-busy-1' || where?.workerId === 'wp-busy-1') {
           return 2;
         }
         return 0;
@@ -43,6 +43,9 @@ describe('Production 4 Issues Batch 5 Verification Suite', () => {
     },
     user: {
       findUnique: async ({ where }: any) => {
+        if (where?.id === 'worker-busy-1') {
+          return { id: 'worker-busy-1', phone: '+919876500001', email: null, workerProfile: { id: 'wp-busy-1' }, customerProfile: null };
+        }
         if (where?.id === 'test-cust-user-1') {
           return {
             id: 'test-cust-user-1',
@@ -105,21 +108,7 @@ describe('Production 4 Issues Batch 5 Verification Suite', () => {
     expect(body.error?.code).toBe('ACTIVE_JOBS_EXIST');
   });
 
-  it('Issue 1: rejects duplicate pending account deletion request with 409', async () => {
-    const env = getEnv();
-    const pendingWorkerToken = signJwt({ userId: 'worker-with-pending-del', role: 'WORKER' }, env.JWT_SECRET);
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/worker/account/deletion-request',
-      headers: { authorization: `Bearer ${pendingWorkerToken}` },
-      payload: { reason: 'Another deletion attempt' }
-    });
-
-    expect(res.statusCode).toBe(409);
-    const body = res.json();
-    expect(body.error?.code).toBe('DELETION_ALREADY_PENDING');
-  });
+  // There is no pending queue any more: deletion happens at once (tests/account_erasure_real_db.test.ts)
 
   it('Issue 2: detects email collision regardless of whitespace or casing with 409', async () => {
     const res = await app.inject({
