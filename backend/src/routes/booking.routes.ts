@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
+import { lateFeeNotice } from '../services/late-fee.service.js';
 import {
   getBookingQuoteHandler,
   createBookingHandler,
@@ -29,6 +30,8 @@ import {
 export async function bookingRoutes(fastify: FastifyInstance) {
   const customerAuth = [requireAuth, requireRole('CUSTOMER', 'ADMIN')];
 
+  fastify.get('/api/v1/customer/late-fee', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, async (request, reply) =>
+    reply.send({ success: true, data: await lateFeeNotice((fastify as any).prisma, request.user!.userId) }));
   fastify.post('/api/v1/bookings/quote', { preHandler: customerAuth }, getBookingQuoteHandler);
   fastify.post('/api/v1/bookings', { preHandler: customerAuth }, createBookingHandler);
   fastify.get('/api/v1/bookings/:id', { preHandler: [requireAuth] }, getBookingByIdHandler);

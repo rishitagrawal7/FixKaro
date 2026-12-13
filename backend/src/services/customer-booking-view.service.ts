@@ -61,6 +61,7 @@ export function toCustomerBooking(
     discountPaise: Number(booking.discountPaise),
     expressFeePaise: Number(booking.expressFeePaise ?? 0),
     taxPaise: Number(booking.taxPaise),
+    carriedFeePaise: Number(booking.carriedFeePaise ?? 0),
     totalPaise,
     totalRupees: Number((totalPaise / 100).toFixed(2)),
     amountDuePaise,

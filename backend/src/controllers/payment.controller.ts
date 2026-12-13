@@ -1314,6 +1314,7 @@ export async function generatePaymentReceiptHandler(request: FastifyRequest, rep
       baseAmountPaise: Number(booking.subtotalPaise || payment.amountPaise),
       discountPaise: Number(booking.discountPaise || 0),
       taxPaise: Number(booking.taxPaise || 0),
+      lateFeePaise: Number(booking.carriedFeePaise || 0),
       capturedAmountPaise: Number(payment.amountPaise),
       refundAmountPaise: totalRefunded,
       finalPaidAmountPaise: totalPaidPaise,

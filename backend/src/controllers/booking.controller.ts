@@ -1,5 +1,5 @@
 let _supportsPlatformFeeCols: boolean | null = null;
-import { pendingFeeDues, recordCashLateFee } from '../services/late-fee.service.js';
+import { pendingFeeDues, pendingLateFeePaise, recordCashLateFee } from '../services/late-fee.service.js';
 import { YOUPI_ORDER_PREFIX } from '../services/youpi.service.js';
 async function checkPlatformFeeColumnsSupport(prisma: any): Promise<boolean> {
   if (_supportsPlatformFeeCols !== null) return _supportsPlatformFeeCols;
@@ -455,7 +455,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       const codRule = await enforcePaymentRules(prisma, {
         appId: 'CUSTOMER_APP',
         paymentMethod: 'COD',
-        amountRupees: Number(quote.totalPaise) / 100
+        amountRupees: (Number(quote.totalPaise) + (await pendingLateFeePaise(prisma, request.user!.userId))) / 100
       });
       if (!codRule.allowed) {
         return reply.status(400).send({
@@ -512,7 +512,8 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
 
     const supportsNewCols = await checkPlatformFeeColumnsSupport(prisma);
     // A late fee still owed from an earlier cash booking is collected with this one
-    const feeDues = await pendingFeeDues(prisma, customerProfile.id);
+    // Not onto an online order: an abandoned payment would hold the fee forever
+    const feeDues = isPayAfterService ? await pendingFeeDues(prisma, customerProfile.id) : [];
     const carriedFeePaise = feeDues.reduce((sum, due) => sum + due.amountPaise, 0n);
 
     const bookingData: any = {

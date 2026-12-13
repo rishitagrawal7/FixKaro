@@ -561,6 +561,7 @@ class BookingModel {
     this.refundAmountPaise,
     this.bookingReference,
     this.expressFee = 0,
+    this.lateFee = 0,
     this.amountDue,
     this.cancellationFee = 0,
     this.beforePhotos = const [],
@@ -595,6 +596,8 @@ class BookingModel {
   final int? refundAmountPaise;
   final String? bookingReference;
   final double expressFee;
+  /// Late-cancellation fee from an earlier booking, collected with this one.
+  final double lateFee;
 
   /// What is still to be paid, when the server has said.
   final double? amountDue;
@@ -607,7 +610,7 @@ class BookingModel {
 
   /// Approved after booking, so not part of the original price.
   double get extraWork {
-    final extra = totalPrice - (basePrice + serviceFee + expressFee + tax - discountAmount);
+    final extra = totalPrice - (basePrice + serviceFee + expressFee + lateFee + tax - discountAmount);
     return extra >= 0.5 ? double.parse(extra.toStringAsFixed(2)) : 0;
   }
 
@@ -746,6 +749,7 @@ class BookingModel {
       refundAmountPaise: refundAmountPaise ?? this.refundAmountPaise,
       bookingReference: bookingReference ?? this.bookingReference,
       expressFee: expressFee ?? this.expressFee,
+      lateFee: lateFee,
       amountDue: amountDue ?? this.amountDue,
       cancellationFee: cancellationFee ?? this.cancellationFee,
       beforePhotos: beforePhotos,
@@ -783,6 +787,7 @@ class BookingModel {
       'refundAmountPaise': refundAmountPaise,
       'bookingReference': bookingReference,
       'expressFee': expressFee,
+      'lateFee': lateFee,
       'amountDue': amountDue,
       'cancellationFee': cancellationFee,
     };
@@ -875,6 +880,7 @@ class BookingModel {
           : null,
       bookingReference: json['bookingReference'] as String?,
       expressFee: rupees('expressFeePaise') ?? (json['expressFee'] as num?)?.toDouble() ?? 0,
+      lateFee: rupees('carriedFeePaise') ?? (json['lateFee'] as num?)?.toDouble() ?? 0,
       amountDue: rupees('amountDuePaise') ?? (json['amountDue'] as num?)?.toDouble(),
       beforePhotos: _urls(json['photos'], 'before'),
       afterPhotos: _urls(json['photos'], 'after'),

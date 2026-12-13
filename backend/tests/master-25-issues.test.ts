@@ -159,6 +159,7 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
     workerSupportTicket: { count: async () => 0 },
     supportDispute: { count: async () => 0 },
     customerSosIncident: { count: async () => 0 },
+    customerSupportTicket: { count: async () => 0 },
     deviceFcmToken: {
       deleteMany: async () => ({ count: 1 }),
       upsert: async () => ({})

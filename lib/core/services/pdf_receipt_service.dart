@@ -74,6 +74,7 @@ class PdfReceiptService {
 
     for (final (label, amount) in [
       ('Express fee', booking.expressFee),
+      ('Earlier late-cancellation fee', booking.lateFee),
       ('Discount', -booking.discountAmount),
       ('Taxes & GST', booking.tax),
       ('Extra work', booking.extraWork),

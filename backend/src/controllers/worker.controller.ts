@@ -7783,7 +7783,8 @@ export async function getWorkerJobReceiptHandler(request: FastifyRequest, reply:
         grossTotal: rupees(totalPaise),
         discountApplied: rupees(Number(booking.discountPaise)),
         taxes: rupees(taxPaise),
-        platformFee: rupees(Math.max(0, totalPaise - taxPaise - partnerSharePaise)),
+        lateFee: rupees(Number(booking.carriedFeePaise ?? 0)),
+        platformFee: rupees(Math.max(0, totalPaise - taxPaise - partnerSharePaise - Number(booking.carriedFeePaise ?? 0))),
         partnerShare: rupees(partnerSharePaise)
       }
     }

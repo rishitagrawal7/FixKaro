@@ -139,6 +139,10 @@ class BookingReceiptDialog extends StatelessWidget {
                 value: '₹${booking.basePrice.toStringAsFixed(0)}',
               ),
               const SizedBox(height: 4),
+              if (booking.lateFee > 0) ...[
+                _ReceiptRow(label: tr('receipt_label_late_fee'), value: '₹${booking.lateFee.toStringAsFixed(2)}'),
+                const SizedBox(height: 4),
+              ],
               if (booking.expressFee > 0) ...[
                 _ReceiptRow(label: tr('booking_receipt.express_fee'), value: '₹${booking.expressFee.toStringAsFixed(2)}'),
                 const SizedBox(height: 4),

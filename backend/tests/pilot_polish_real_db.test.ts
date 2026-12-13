@@ -21,7 +21,8 @@ describe('Pilot office tools', () => {
   let app: FastifyInstance;
   let admin = ''; let support = ''; let finance = ''; let customer = ''; let worker = '';
   let customerUserId = ''; let customerId = ''; let workerUserId = ''; let workerProfileId = '';
-  let addressId = ''; let serviceId = ''; let categoryId = ''; let areaCreated = false;
+  let addressId = ''; let serviceId = ''; let categoryId = '';
+  const pincode = `4${tag.slice(-5)}`;
   const savedConfig = process.env.PILOT_CONFIG_PATH;
   const tempFiles: string[] = [];
 
@@ -87,11 +88,8 @@ describe('Pilot office tools', () => {
     workerUserId = await user('02', 'WORKER');
     worker = token(workerUserId, 'WORKER');
     workerProfileId = (await prisma.workerProfile.create({ data: { userId: workerUserId, fullName: 'Polish Worker', verificationStatus: 'VERIFIED', accountStatus: 'ACTIVE' } })).id;
-    addressId = (await prisma.address.create({ data: { customerId, houseFlat: '1', streetArea: 'Road', city: 'Gwalior', pincode: '474001' } })).id;
-    if (!(await prisma.serviceArea.findUnique({ where: { pincode: '474001' } }))) {
-      await prisma.serviceArea.create({ data: { pincode: '474001', city: 'Gwalior', areaName: 'Lashkar', isServiceable: true } as any });
-      areaCreated = true;
-    }
+    addressId = (await prisma.address.create({ data: { customerId, houseFlat: '1', streetArea: 'Road', city: 'Gwalior', pincode } })).id;
+    await prisma.serviceArea.upsert({ where: { pincode }, update: {}, create: { pincode, cityName: 'Gwalior', areaName: 'Test area' } });
     categoryId = (await prisma.serviceCategory.create({ data: { name: `Polish ${tag}`, slug: `polish-${tag}` } as any })).id;
     serviceId = (await prisma.service.create({ data: { categoryId, title: `Polish service ${tag}`, basePricePaise: 50000n, durationMinutes: 60 } as any })).id;
   }, 60000);
@@ -114,7 +112,7 @@ describe('Pilot office tools', () => {
     await prisma.address.deleteMany({ where: { id: addressId } });
     await prisma.service.deleteMany({ where: { id: serviceId } });
     await prisma.serviceCategory.deleteMany({ where: { id: categoryId } });
-    if (areaCreated) await prisma.serviceArea.deleteMany({ where: { pincode: '474001' } });
+    await prisma.serviceArea.deleteMany({ where: { pincode } });
     await prisma.customerProfile.deleteMany({ where: { id: customerId } });
     await prisma.workerProfile.deleteMany({ where: { id: workerProfileId } });
     await prisma.user.deleteMany({ where: { id: { in: users } } }).catch(() => {});
@@ -129,7 +127,7 @@ describe('Pilot office tools', () => {
     });
     const kpis = async () => ({
       complaints: (await call('GET', '/api/v1/admin/analytics/dashboard-kpis', admin)).json().data.openComplaints as number,
-      sos: (await call('GET', '/api/v1/admin/operations/command-center', admin)).json().data.openSos as number
+      sos: (await call('GET', '/api/v1/admin/today', admin)).json().data.openSos as number
     });
 
     it('logs a ticket that shows in the list and the counts, without showing the office notes to the person', async () => {
@@ -172,7 +170,9 @@ describe('Pilot office tools', () => {
     it('is owed up to the cash taken, paid once, and shown on the booking and in Money Hub', async () => {
       const booking = await newBooking({});
       expect((await owed(booking.id, 100)).json().error.code).toBe('NO_CASH_ON_BOOKING');
-      await prisma.cashCollection.create({ data: { bookingId: booking.id, workerId: workerProfileId, amountPaise: 59000, status: 'CONFIRMED' } });
+      const cash = await prisma.cashCollection.create({ data: { bookingId: booking.id, workerId: workerProfileId, amountPaise: 59000, status: 'PENDING_CONFIRMATION' } });
+      expect((await owed(booking.id, 100)).json().error.code).toBe('NO_CASH_ON_BOOKING');
+      await prisma.cashCollection.update({ where: { id: cash.id }, data: { status: 'CONFIRMED' } });
 
       const both = await Promise.all([owed(booking.id, 40000), owed(booking.id, 40000)]);
       expect(both.map((r) => r.statusCode).sort()).toEqual([201, 400]);
@@ -189,6 +189,21 @@ describe('Pilot office tools', () => {
       expect(detail.auditLogs.map((a: any) => a.action)).toEqual(expect.arrayContaining(['CASH_REFUND_OWED', 'CASH_REFUND_PAID']));
       const hub = (await call('GET', '/api/v1/admin/money-hub/cash-refunds?status=PAID', finance)).json().data;
       expect(hub.find((r: any) => r.id === id)).toMatchObject({ bookingReference: booking.bookingReference });
+    });
+
+    it('keeps the account while a refund is still owed', async () => {
+      // A customer of their own, so nothing from the other tests can be the reason
+      const user = await prisma.user.create({ data: { phone: phone('03'), role: 'CUSTOMER' } });
+      users.push(user.id);
+      const profile = await prisma.customerProfile.create({ data: { userId: user.id, fullName: 'Owed Customer', referralCode: `OW${tag}` } });
+      const booking = await newBooking({ customerId: profile.id });
+      await prisma.cashRefund.create({ data: { bookingId: booking.id, amountPaise: 100n, reason: 'Half done', recordedById: user.id } });
+      expect((await deletionBlocker(prisma, user.id))?.code).toBe('REFUND_PENDING');
+      await prisma.cashRefund.updateMany({ where: { bookingId: booking.id }, data: { status: 'PAID' } });
+      expect((await deletionBlocker(prisma, user.id))?.code).not.toBe('REFUND_PENDING');
+      await prisma.cashRefund.deleteMany({ where: { bookingId: booking.id } });
+      await prisma.booking.delete({ where: { id: booking.id } });
+      await prisma.customerProfile.delete({ where: { id: profile.id } });
     });
 
     it('is not open to support staff', async () => {
@@ -220,6 +235,8 @@ describe('Pilot office tools', () => {
       const next = await book();
       expect(Number(next.carriedFeePaise)).toBe(fee);
       expect(next.totalPaise).toBe(first.totalPaise + BigInt(fee));
+      const view = (await call('GET', `/api/v1/bookings/${next.id}`, customer)).json().data;
+      expect(view.carriedFeePaise).toBe(fee);
       expect((await book()).carriedFeePaise).toBe(0n);
 
       await call('POST', `/api/v1/bookings/${next.id}/cancel`, customer, { reason: 'Plans changed' });
@@ -231,6 +248,8 @@ describe('Pilot office tools', () => {
   describe('GST from pilot_config.json', () => {
     it.each([[0, 0n, 50000n], [18, 9000n, 59000n]])('at %i%% charges the configured tax', async (percent, tax, total) => {
       useGst(percent);
+      // No late fee left over from the tests above may join this bill
+      await flag(false);
       const booking = await book();
       expect([booking.taxPaise, booking.totalPaise]).toEqual([tax, total]);
       const config = await app.inject({ method: 'GET', url: '/api/v1/public/pricing-config' });

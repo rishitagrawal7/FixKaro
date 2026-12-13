@@ -6,9 +6,6 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { gstPercent } from '../config/pilot-settings.js';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
-import { pendingFeeDues, LATE_FEE_CASH_FLAG } from '../services/late-fee.service.js';
-import { isFeatureEnabled } from '../services/feature-flag.service.js';
-import { getPlatformControls } from '../services/platform-control.service.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -130,7 +127,8 @@ async function recordRefundOwed(prisma: any, request: FastifyRequest, reply: Fas
     // One change per booking at a time, so two requests cannot both fit under the cash taken
     await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
     const cash = await tx.cashCollection.findUnique({ where: { bookingId: booking.id } });
-    if (!cash) return { error: ['NO_CASH_ON_BOOKING', 'No cash was taken on this booking. Use online Refunds.'] };
+    // Cash that was only expected, or written off on cancellation, was never taken
+    if (cash?.status !== 'CONFIRMED') return { error: ['NO_CASH_ON_BOOKING', 'No confirmed cash on this booking. Confirm the collection first, or use online Refunds.'] };
     const earlier = await tx.cashRefund.aggregate({ where: { bookingId: booking.id }, _sum: { amountPaise: true } });
     if (Number(earlier._sum.amountPaise ?? 0) + amountPaise > cash.amountPaise) {
       return { error: ['OVER_REFUND', 'Refunds on this booking would be more than the cash taken.'] };
@@ -166,6 +164,16 @@ async function markRefundPaid(prisma: any, request: FastifyRequest, reply: Fasti
     return fail(reply, 400, 'VALIDATION_ERROR', 'Only money the worker paid can be returned to the worker.');
   }
   if (!UUID_RE.test(id)) return fail(reply, 404, 'NOT_FOUND', 'Refund not found.');
+
+  if (reimburseWorker) {
+    const refund = await prisma.cashRefund.findUnique({ where: { id } });
+    const booking = refund && await prisma.booking.findUnique({ where: { id: refund.bookingId } });
+    const cash = refund && await prisma.cashCollection.findUnique({ where: { bookingId: refund.bookingId } });
+    // Earnings are credited by booking, so a job that moved to someone else would pay the wrong person
+    if (refund && booking?.workerId !== cash?.workerId) {
+      return fail(reply, 400, 'WORKER_CHANGED', 'This booking is no longer with the professional who took the cash. Settle with them directly.');
+    }
+  }
 
   const result = await prisma.$transaction(async (tx: any) => {
     // Claimed on the OWED status, so a second request changes nothing
@@ -315,18 +323,4 @@ export function registerPilotOpsRoutes(fastify: FastifyInstance, prisma: () => a
   fastify.get('/api/v1/public/pricing-config', async (_request, reply) =>
     reply.send({ success: true, data: { gstPercent: gstPercent() } }));
 
-  fastify.get('/api/v1/customer/late-fee', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, run(async (db, request, reply) => {
-    const enabled = await isFeatureEnabled(db, LATE_FEE_CASH_FLAG);
-    const profile = await db.customerProfile.findUnique({ where: { userId: request.user!.userId } });
-    const dues = profile ? await pendingFeeDues(db, profile.id) : [];
-    const controls = await getPlatformControls(db);
-    return reply.send({
-      success: true,
-      data: {
-        enabled,
-        duePaise: dues.reduce((sum, due) => sum + Number(due.amountPaise), 0),
-        feePaise: Number(controls.cancellationFeePaise ?? 0)
-      }
-    });
-  }));
 }

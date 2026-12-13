@@ -32,6 +32,7 @@ class CustomerInvoiceView extends StatelessWidget {
           _item(tr('receipt_label_service'), booking.service.name),
           _item(tr('receipt_label_date'), booking.date.toIso8601String().split('T').first),
           _item(tr('receipt_label_price'), '₹${booking.basePrice.toStringAsFixed(2)}'),
+          if (booking.lateFee > 0) _item(tr('receipt_label_late_fee'), '₹${booking.lateFee.toStringAsFixed(2)}'),
           if (booking.expressFee > 0) _item(tr('receipt_label_express'), '₹${booking.expressFee.toStringAsFixed(2)}'),
           if (booking.discountAmount > 0) _item(tr('receipt_label_discount'), '-₹${booking.discountAmount.toStringAsFixed(2)}'),
           _item(tr('receipt_label_taxes'), '₹${booking.tax.toStringAsFixed(2)}'),
