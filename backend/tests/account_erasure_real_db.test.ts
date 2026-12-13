@@ -145,8 +145,12 @@ describe('Account deletion removes personal data from every table', () => {
   }, 120000);
 
   it('worker: name, phone, documents, bank account and chat are gone; the job and cash rows stay', async () => {
-    const response = await post('/api/v1/worker/account/deletion-request', workToken, { reason: 'leaving' });
+    // Two requests at once: one deletes, the other changes nothing, and one record is kept
+    const both = await Promise.all([0, 1].map(() => post('/api/v1/worker/account/deletion-request', workToken, { reason: 'leaving' })));
+    const [response, second] = both[0].statusCode === 201 ? both : [both[1], both[0]];
     expect(response.statusCode, response.body).toBe(201);
+    expect([400, 401], second.body).toContain(second.statusCode);
+    expect(await prisma.workerDeletionRequest.count({ where: { workerId: workId } })).toBe(1);
     expect(response.json().data.status).toBe('COMPLETED');
     // The account is gone, so the same token can ask for nothing more
     expect((await post('/api/v1/worker/account/deletion-request', workToken)).statusCode).toBe(401);

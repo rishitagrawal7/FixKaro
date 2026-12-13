@@ -49,11 +49,20 @@ export function uploaderOf(url: string): string | null {
   return path ? decodeURIComponent(path).split('/')[1] ?? '' : null;
 }
 
+/** Our bucket's URLs found anywhere in a text, including ones glued to other characters. */
+function ownUrlsIn(text: string): string[] {
+  const own = ownUrls();
+  return own ? text.match(own.pattern) ?? [] : [];
+}
+
 /** True when a request body names a stored file that someone else uploaded. */
 function namesAnothersFile(node: unknown, userId: string): boolean {
   if (typeof node === 'string') {
-    const owner = uploaderOf(node);
-    return owner !== null && owner !== userId;
+    // Every URL anywhere in the string, exactly as the response signer would find it
+    return (node.match(/https:\/\/firebasestorage\.googleapis\.com\/[^\s"\\]+|https?:\/\/[^\s"\\]+/g) ?? []).some((url) => {
+      const owner = uploaderOf(url);
+      return owner !== null && owner !== userId;
+    }) || ownUrlsIn(node).some((url) => uploaderOf(url) !== userId);
   }
   if (node && typeof node === 'object' && !Buffer.isBuffer(node)) return Object.values(node).some((v) => namesAnothersFile(v, userId));
   return false;

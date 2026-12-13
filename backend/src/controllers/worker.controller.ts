@@ -3155,6 +3155,15 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
     });
   }
 
+  // FAILED is final: its money is already back in the worker's balance. Cancelling it would credit it a
+  // second time, and reviving it could pay it on top of the request that replaced it.
+  if (currentStatus === 'FAILED') {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'INVALID_STATUS_TRANSITION', message: 'Cannot change status of a FAILED payout. Request a new one.', requestId: request.id }
+    });
+  }
+
   const now = new Date().toISOString();
   targetPayout.status = status;
   if (providerReference) targetPayout.providerReference = providerReference;
@@ -3175,20 +3184,7 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
       }
     });
     if (changed.count !== 1) return false;
-    // A failed or cancelled payout reverses its DEBIT so the funds are released back
-    if (status === 'FAILED' || status === 'CANCELLED') {
-      await tx.financialLedger.create({
-        data: {
-          actorId: foundWorkerId,
-          entryType: 'CREDIT',
-          accountType: 'PAYOUT',
-          amountPaise: BigInt(targetPayout.amountPaise),
-          referenceId: targetPayout.id,
-          referenceType: 'PAYOUT_REVERSAL',
-          description: `Reversal for ${status} payout request ${targetPayout.id}`
-        }
-      });
-    }
+    // Nothing else to write: the balance counts only PAID and waiting payouts, so this releases the money
     return true;
   });
   if (!claimed) {

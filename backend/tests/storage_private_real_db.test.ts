@@ -147,13 +147,16 @@ describe('Uploads are private and opened only by signed URLs', () => {
   it('a worker cannot attach a file someone else uploaded, so cannot get it signed', async () => {
     const mine: string = (await upload(jpeg())).json().data.url;
     const other = mine.split('?')[0].replace(workerId, '00000000-0000-4000-8000-00000000abcd');
-    const response = await app.inject({
-      method: 'POST', url: '/api/v1/worker/kyc/submit', headers: { authorization: `Bearer ${worker}` },
-      payload: { documentType: 'PAN', documentNumber: 'ABCDE1234F', documentUrl: other },
-    });
-    expect(response.statusCode).toBe(403);
-    expect(response.json().error.code).toBe('FILE_NOT_YOURS');
-    expect(response.body).not.toContain('X-Goog-Signature');
+    // Alone, padded, or buried inside other text: all are refused
+    for (const sent of [other, ` ${other}`, `see ${other} please`, `x${other}`]) {
+      const response = await app.inject({
+        method: 'POST', url: '/api/v1/worker/kyc/submit', headers: { authorization: `Bearer ${worker}` },
+        payload: { documentType: 'PAN', documentNumber: 'ABCDE1234F', documentUrl: sent },
+      });
+      expect(response.statusCode, sent).toBe(403);
+      expect(response.json().error.code).toBe('FILE_NOT_YOURS');
+      expect(response.body).not.toContain('X-Goog-Signature');
+    }
   });
 
   it('refuses files that are too large or not the allowed type', async () => {

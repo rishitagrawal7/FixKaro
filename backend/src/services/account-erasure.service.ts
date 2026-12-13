@@ -16,7 +16,7 @@ export const DELETED_TEXT = '[deleted]';
 
 export interface Blocker { code: string; message: string }
 
-const OPEN_BOOKING: BookingStatus[] = ['DISPUTED', 'CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as BookingStatus[];
+const OPEN_BOOKING: BookingStatus[] = ['CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] as BookingStatus[];
 
 interface Subject {
   userId: string;
@@ -48,7 +48,15 @@ export async function deletionBlocker(db: any, userId: string): Promise<Blocker 
   const involved = { OR: [{ customerId: { in: parties } }, { workerId: { in: parties } }] };
   if (
     (await db.supportDispute.count({ where: { AND: [involved, { status: { in: ['OPEN', 'UNDER_REVIEW'] } }] } })) ||
-    (await db.warrantyClaim.count({ where: { AND: [involved, { status: { notIn: ['RESOLVED', 'REJECTED', 'CLOSED'] } }] } })) ||
+    (await db.warrantyClaim.count({ where: { AND: [involved, { status: { in: ['SUBMITTED', 'IN_REVIEW', 'APPROVED', 'ASSIGNED', 'REWORK_IN_PROGRESS'] } }] } })) ||
+    // A customer's complaint is stored as a ticket on the professional
+    (await db.workerSupportTicket.count({
+      where: {
+        status: { notIn: ['RESOLVED', 'CLOSED'] },
+        messages: { some: { senderRole: 'CUSTOMER' } },
+        OR: [{ workerId: { in: parties } }, { messages: { some: { senderId: subject.userId } } }],
+      },
+    })) ||
     (await db.customerSosIncident.count({ where: { AND: [involved, { status: { in: ['ACTIVE', 'ACKNOWLEDGED', 'DISPATCHED_RESPONDER'] } }] } }))
   ) {
     return { code: 'OPEN_COMPLAINT', message: 'A complaint, warranty claim or safety alert involving you is still open. Delete your account after it is closed.' };
@@ -177,7 +185,11 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
     ['booking', { id: { in: bookingIds } }, { cancellationReason: null }],
     ['workerRating', by('customerId', customerIds), { reviewText: null, tags: Prisma.DbNull, photoUrls: Prisma.DbNull }],
     ['bookingChatMessage', { OR: [{ senderId: userId }, { bookingId: { in: bookingIds } }] }, { messageText: DELETED_TEXT, attachmentUrl: null }],
-    ['workerSupportTicket', by('workerId', workerIds), { subject: DELETED_TEXT, description: DELETED_TEXT }],
+    // A customer's complaint on a professional is the customer's text: it goes only when the customer does
+    ['workerSupportTicket', { OR: [
+      { AND: [by('workerId', workerIds), { messages: { none: { senderRole: 'CUSTOMER' } } }] },
+      { messages: { some: { senderId: userId } } },
+    ] }, { subject: DELETED_TEXT, description: DELETED_TEXT }],
     ['workerSupportMessage', { senderId: userId }, { messageText: DELETED_TEXT }],
     ['customerSupportTicket', by('customerId', customerIds), { subject: DELETED_TEXT, description: DELETED_TEXT, agentNotes: null }],
     ['supportDispute', by('customerId', customerIds), { reason: DELETED_TEXT, resolutionNotes: null }],
@@ -243,6 +255,12 @@ export async function eraseAccount(prisma: PrismaClient, userId: string): Promis
 
   let late: Blocker | null = null;
   await prisma.$transaction(async (tx) => {
+    // One deletion at a time: a second, simultaneous request waits here and then finds nothing to do
+    const [row] = await tx.$queryRaw<{ is_active: boolean }[]>`SELECT is_active FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+    if (!row?.is_active) {
+      late = { code: 'ALREADY_DELETED', message: 'This account has already been deleted.' };
+      return;
+    }
     // Again, inside: a payout or booking may have been made a moment ago
     late = await deletionBlocker(tx, userId);
     if (late) return;
