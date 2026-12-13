@@ -7555,7 +7555,21 @@ const bookingServiceNotesStore = new Map<string, Array<{ id: string; authorId: s
 // 38. WORKER TAX / GST DOCUMENT CENTER (FEATURE 1)
 // ============================================================================
 
+/**
+ * These documents state tax was deducted and filed; neither is true. They are not served in production
+ * until the figures come from real deductions (docs/CA_QUESTIONS.md).
+ */
+function taxDocumentsOff(request: FastifyRequest, reply: FastifyReply): boolean {
+  if (getEnv().NODE_ENV !== 'production') return false;
+  reply.status(404).send({
+    success: false,
+    error: { code: 'FEATURE_NOT_ENABLED', message: 'Tax documents are not available yet.', requestId: request.id }
+  });
+  return true;
+}
+
 export async function getWorkerTaxDocumentsHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (taxDocumentsOff(request, reply)) return reply;
   const workerUserId = request.user!.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
@@ -7638,6 +7652,7 @@ export async function getWorkerTaxDocumentsHandler(request: FastifyRequest, repl
 }
 
 export async function getWorkerTaxDocumentByYearHandler(request: FastifyRequest, reply: FastifyReply) {
+  if (taxDocumentsOff(request, reply)) return reply;
   const workerUserId = request.user!.userId;
   const { year } = request.params as { year: string };
   const prisma = (request as any).server?.prisma || getPrisma();

@@ -2,6 +2,8 @@
 // previous key. Safe to run again: rows already in the current form are left alone.
 //   npx tsx scripts/encrypt_bank_accounts.ts            (dry run: counts only, writes nothing)
 //   npx tsx scripts/encrypt_bank_accounts.ts --apply
+//   npx tsx scripts/encrypt_bank_accounts.ts --revert   (rollback only: puts plain account numbers back so
+//                                                        the previous release can read them)
 // Take a database backup first. On production, run it only after that backup and with approval.
 import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
@@ -48,6 +50,21 @@ export async function backfillBankAccounts(prisma: PrismaClient, apply: boolean)
   return result;
 }
 
+/** Rollback: the previous release does not decrypt, so it needs the numbers back in plain text. */
+export async function revertBankAccounts(prisma: PrismaClient): Promise<{ methods: number; batchItems: number }> {
+  const result = { methods: 0, batchItems: 0 };
+  for (const method of await prisma.workerPaymentMethod.findMany({ where: { type: 'BANK_ACCOUNT' } })) {
+    if (!isEncrypted(method.details)) continue;
+    await prisma.workerPaymentMethod.update({ where: { id: method.id }, data: { details: decryptField(method.details) } });
+    result.methods++;
+  }
+  for (const item of await prisma.payoutBatchItem.findMany({ where: { bankAccountEnc: { not: null } } })) {
+    await prisma.payoutBatchItem.update({ where: { id: item.id }, data: { bankAccount: decryptField(item.bankAccountEnc!), bankAccountEnc: null, bankLast4: null } });
+    result.batchItems++;
+  }
+  return result;
+}
+
 async function main(): Promise<void> {
   dotenv.config();
   const apply = process.argv.includes('--apply');
@@ -56,6 +73,10 @@ async function main(): Promise<void> {
   }
   const prisma = new PrismaClient();
   try {
+    if (process.argv.includes('--revert')) {
+      console.log('Reverted to plain text:', JSON.stringify(await revertBankAccounts(prisma)));
+      return;
+    }
     const result = await backfillBankAccounts(prisma, apply);
     console.log(apply ? 'Applied:' : 'Dry run (nothing written):', JSON.stringify(result));
   } finally {

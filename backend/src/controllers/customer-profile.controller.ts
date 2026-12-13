@@ -579,7 +579,6 @@ export async function updateCustomerPreferenceProfileHandler(request: FastifyReq
 // ============================================================================
 // 5. TRUST & SERVICE VERIFICATION CENTER (Public/Customer verification of worker)
 // ============================================================================
-const suspiciousReportsStore: any[] = [];
 
 export async function verifyAssignedWorkerHandler(request: FastifyRequest, reply: FastifyReply) {
   const { workerId } = request.params as { workerId: string };
@@ -627,17 +626,27 @@ export async function reportSuspiciousWorkerHandler(request: FastifyRequest, rep
     });
   }
 
+  // A safety report: saved where the support team reads it
+  const prisma = getPrisma(request);
+  const ticket = await prisma.customerSupportTicket.create({
+    data: {
+      customerId: customerUserId,
+      category: 'SAFETY_REPORT',
+      subject: `Suspicious professional reported: ${reason}`.slice(0, 200),
+      description: `${description.trim()}\nReported professional: ${workerId}`,
+      priority: 'HIGH',
+      status: 'OPEN'
+    }
+  });
   const report = {
-    id: `SUSP-${Date.now()}`,
+    id: ticket.id,
     reportedWorkerId: workerId,
     reportedByCustomerUserId: customerUserId,
     reason,
     description: description.trim(),
     status: 'FLAGGED_FOR_AUDIT',
-    reportedAt: new Date().toISOString()
+    reportedAt: ticket.createdAt.toISOString()
   };
-
-  suspiciousReportsStore.push(report);
 
   return reply.status(201).send({
     success: true,

@@ -58,6 +58,8 @@ const envSchema = z.object({
   FIREBASE_CLIENT_EMAIL: z.string().optional(),
   FIREBASE_PRIVATE_KEY: z.string().optional(),
   FIREBASE_STORAGE_BUCKET: z.string().optional(),
+  // Opens the memory-only admin tools without the database flag; refused on a production server
+  ADMIN_UNSAVED_TOOLS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   // Tests only: a local stand-in for the Cloud Storage API
   STORAGE_API_BASE: z.string().url().optional(),
 

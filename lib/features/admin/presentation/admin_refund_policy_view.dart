@@ -4,6 +4,7 @@ import '../../../core/design_system/admin_editorial_theme.dart';
 import '../../../core/widgets/admin_editorial_widgets.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'unsaved_tool_gate.dart';
 
 class AdminRefundPolicyView extends StatefulWidget {
   const AdminRefundPolicyView({super.key});
@@ -49,14 +50,14 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
     try {
       final results = await Future.wait([
         _repository.fetchFinancialAdjustments(),
-        _repository.fetchCompensationPolicies(),
+        if (unsavedToolsEnabled()) _repository.fetchCompensationPolicies(),
       ]);
 
       if (!mounted) return;
       setState(() {
         _isLoading = false;
         _adjustments = results[0];
-        _policies = results[1];
+        _policies = results.length > 1 ? results[1] : [];
       });
     } catch (_) {
       if (mounted) {
@@ -396,7 +397,7 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
                               ),
 
                         // Tab 2: Policy Simulation
-                        Padding(
+                        UnsavedToolGate(child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -429,7 +430,7 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
                               ],
                             ],
                           ),
-                        ),
+                        )),
                       ],
                     ),
         ),

@@ -1,3 +1,4 @@
+import { MEMORY_ONLY_ADMIN_ROUTES, UNSAVED_TOOLS_FLAG } from './config/memory-only-routes.js';
 import { registerStorageUrls } from './utils/storage-urls.js';
 import { setBusinessRulesPrismaClient } from './config/businessRules.config.js';
 import fastify, { FastifyInstance } from 'fastify';
@@ -242,7 +243,9 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
     if (!url.startsWith('/api/v1/admin')) {
       return;
     }
-    const rule = matchAdminModuleFlag(url);
+    // Memory-only tools are one more module that is OFF unless switched on
+    const unsaved = MEMORY_ONLY_ADMIN_ROUTES.has(`${request.method} ${request.routeOptions?.url}`) && !env.ADMIN_UNSAVED_TOOLS;
+    const rule = matchAdminModuleFlag(url) ?? (unsaved ? { prefix: url, flagKey: UNSAVED_TOOLS_FLAG } : null);
     if (!rule) {
       return;
     }

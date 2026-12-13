@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_communications_repository.dart';
+import 'unsaved_tool_gate.dart';
 
 class AdminCommunicationsView extends StatefulWidget {
   final AdminCommunicationsRepository? repository;
@@ -288,7 +289,7 @@ class _AdminCommunicationsViewState extends State<AdminCommunicationsView>
             onPressed: _loadAll,
             tooltip: 'Refresh',
           ),
-          IconButton(
+          if (unsavedToolsEnabled()) IconButton(
             key: const Key('btn_test_send'),
             icon: const Icon(Icons.send),
             onPressed: _showTestSendDialog,

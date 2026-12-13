@@ -1,5 +1,9 @@
 /// Compile-time fallback override for postponed/advanced admin modules.
 /// Toggled at compile time via `--dart-define=ADVANCED_MODULES=true`.
+/// The worker tax document screen shows figures that are not real tax records (no TDS is actually
+/// deducted), so it is not offered until a CA has agreed what it should say.
+const bool kWorkerTaxDocuments = bool.fromEnvironment('WORKER_TAX_DOCUMENTS');
+
 const bool kAdvancedModules = bool.fromEnvironment(
   'ADVANCED_MODULES',
   defaultValue: false,
@@ -15,6 +19,7 @@ class AdminFeatureFlags {
 
   /// Non-critical module flag keys — all default OFF (`false`).
   static const Map<String, bool> defaultNonCriticalFlags = {
+    'admin_module_unsaved_tools': false,
     'admin_module_loyalty': false,
     'admin_module_referrals_growth': false,
     'admin_module_inventory': false,

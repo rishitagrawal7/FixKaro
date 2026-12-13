@@ -20,11 +20,13 @@
 param(
   [string]$ApiBaseUrl = $env:FIXKARO_API_BASE_URL,
   [string]$ServerEnvFile,
-  [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
+  [string]$RepoRoot,
   [switch]$SkipNetwork
 )
 
 $ErrorActionPreference = 'Stop'
+# Not as a parameter default: Windows PowerShell 5.1 leaves $PSScriptRoot empty there
+if (-not $RepoRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
 $script:failed = 0
 $script:skipped = 0
 
