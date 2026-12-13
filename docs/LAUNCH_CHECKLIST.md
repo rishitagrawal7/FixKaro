@@ -98,6 +98,8 @@ This document covers environment provisioning, third-party integrations, Android
 
 ## 3. Android Signing & Release Build Steps
 
+> Use `scripts/release/make_keystore.ps1` and `docs/RELEASE_KEYSTORE.md` (backups, template). Steps 1-2 below are the manual equivalent.
+
 1. **Generate Upload Keystore (once, store securely offline):**
    ```bash
    keytool -genkey -v -keystore fixkaro-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias fixkaro

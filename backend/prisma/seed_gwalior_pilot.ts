@@ -1,90 +1,28 @@
 import { PrismaClient, UserRole, CouponType, CouponStatus } from '@prisma/client';
 import dotenv from 'dotenv';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../src/utils/crypto.js';
 import { assertSafeLocalDevEnvironment } from '../src/utils/dev-db-guard.js';
+import { setBusinessRulesPrismaClient, updateBusinessConfig, getBusinessConfig } from '../src/config/businessRules.config.js';
+import { loadPilotConfig } from './pilot_config.js';
 
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDryRun = process.argv.includes('--dry-run');
 
-// PILOT PLACEHOLDERS — overridable via backend/prisma/pilot_config.json without editing code
-const DEFAULT_PILOT_CONFIG = {
-  city: { name: 'Gwalior', state: 'Madhya Pradesh', isEnabled: true },
-  expressFeePaise: 10000,
-  pincodes: [
-    { pincode: '474001', areaName: 'Lashkar / Phool Bagh', isExpressSupported: true },
-    { pincode: '474002', areaName: 'City Centre / Patel Nagar', isExpressSupported: true },
-    { pincode: '474003', areaName: 'Morar', isExpressSupported: true },
-    { pincode: '474004', areaName: 'Thatipur', isExpressSupported: true },
-    { pincode: '474005', areaName: 'Hazira / Birla Nagar', isExpressSupported: false },
-    { pincode: '474006', areaName: 'DD Nagar / Maharajpura', isExpressSupported: false },
-    { pincode: '474009', areaName: 'Bahodapur', isExpressSupported: false },
-    { pincode: '474011', areaName: 'Jhansi Road / University Road', isExpressSupported: true },
-  ],
-  categories: [
-    { name: 'AC Service & Repair', slug: 'ac', description: 'Split & window AC service, jet wash, and gas refill.', sortOrder: 1 },
-    { name: 'Plumbing Services', slug: 'plumbing', description: 'Tap, pipe, flush tank, and drainage repairs.', sortOrder: 2 },
-    { name: 'Electrical Services', slug: 'electrical', description: 'Fan, switchboard, MCB, and wiring repairs.', sortOrder: 3 },
-    { name: 'Appliance Repair', slug: 'appliance', description: 'Washing machine, fridge, and RO purifier repair.', sortOrder: 4 },
-  ],
-  services: [
-    { categorySlug: 'ac', title: 'AC Foam-Jet Service', basePricePaise: 59900, durationMinutes: 60 },
-    { categorySlug: 'ac', title: 'AC Gas Refill & Leak Check', basePricePaise: 249900, durationMinutes: 90 },
-    { categorySlug: 'plumbing', title: 'Tap & Mixer Repair', basePricePaise: 19900, durationMinutes: 45 },
-    { categorySlug: 'plumbing', title: 'Washbasin & Sink Unblocking', basePricePaise: 29900, durationMinutes: 45 },
-    { categorySlug: 'electrical', title: 'Ceiling Fan Installation / Repair', basePricePaise: 24900, durationMinutes: 45 },
-    { categorySlug: 'electrical', title: 'MCB & Switchboard Repair', basePricePaise: 19900, durationMinutes: 45 },
-    { categorySlug: 'appliance', title: 'RO Water Purifier Service', basePricePaise: 44900, durationMinutes: 60 },
-    { categorySlug: 'appliance', title: 'Washing Machine Checkup', basePricePaise: 34900, durationMinutes: 60 },
-  ],
-  coupon: {
-    code: 'GWALIOR50',
-    title: 'Gwalior Launch ₹50 Off',
-    description: 'Flat ₹50 off on first Gwalior pilot booking above ₹299',
-    type: 'FLAT',
-    valuePaise: 5000,
-    maxDiscountPaise: 5000,
-    minOrderPaise: 29900,
-    perUserLimit: 1,
-    firstOrderOnly: true,
-  },
-};
-
-function loadPilotConfig() {
-  const configPath = process.env.PILOT_CONFIG_PATH || path.join(__dirname, 'pilot_config.json');
-  if (fs.existsSync(configPath)) {
-    const raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    return {
-      city: raw.city ?? DEFAULT_PILOT_CONFIG.city,
-      expressFeePaise: BigInt(raw.expressFeePaise ?? DEFAULT_PILOT_CONFIG.expressFeePaise),
-      pincodes: raw.pincodes ?? DEFAULT_PILOT_CONFIG.pincodes,
-      categories: raw.categories ?? DEFAULT_PILOT_CONFIG.categories,
-      services: (raw.services ?? DEFAULT_PILOT_CONFIG.services).map((s: any) => ({
-        ...s,
-        basePricePaise: BigInt(s.basePricePaise),
-      })),
-      coupon: raw.coupon ?? DEFAULT_PILOT_CONFIG.coupon,
-      configSource: configPath,
-    };
-  }
-  return {
-    ...DEFAULT_PILOT_CONFIG,
-    expressFeePaise: BigInt(DEFAULT_PILOT_CONFIG.expressFeePaise),
-    services: DEFAULT_PILOT_CONFIG.services.map(s => ({ ...s, basePricePaise: BigInt(s.basePricePaise) })),
-    configSource: 'built-in defaults',
-  };
-}
-
-const cfg = loadPilotConfig();
+// Every pilot value comes from one file: prisma/pilot_config.json (PILOT_CONFIG_PATH overrides the path).
+// Confirm values in docs/PILOT_CONFIRM_SHEET.md before seeding.
+const configPath = process.env.PILOT_CONFIG_PATH || path.join(__dirname, 'pilot_config.json');
+const cfg = loadPilotConfig(configPath);
 const GWALIOR_CITY = cfg.city;
 const GWALIOR_PINCODES = cfg.pincodes;
 const PILOT_CATEGORIES = cfg.categories;
 const PILOT_SERVICES = cfg.services;
-const PILOT_EXPRESS_FEE_PAISE = cfg.expressFeePaise;
+const PILOT_CONTROLS = cfg.platformControls;
+const PILOT_EXPRESS_FEE_PAISE = PILOT_CONTROLS.expressFeePaise;
+const PILOT_RULES = cfg.businessRules;
 const PILOT_COUPON = {
   ...cfg.coupon,
   type: cfg.coupon.type === 'PERCENT' ? CouponType.PERCENT : CouponType.FLAT,
@@ -110,7 +48,10 @@ async function main() {
   console.log(`=== FixKaro Gwalior Pilot Seed (${isDryRun ? 'DRY RUN — NO DB WRITES' : 'LIVE LOCAL WRITE'}) ===`);
   console.log(`City: ${GWALIOR_CITY.name}, ${GWALIOR_CITY.state}`);
   console.log(`Pincodes (${GWALIOR_PINCODES.length}): ${GWALIOR_PINCODES.map(p => `${p.pincode}${p.isExpressSupported ? '[express]' : ''}`).join(', ')}`);
+  console.log(`Config: ${configPath}`);
   console.log(`Express Fee: ${Number(PILOT_EXPRESS_FEE_PAISE) / 100} INR (${PILOT_EXPRESS_FEE_PAISE} paise)`);
+  console.log(`Commission ${PILOT_CONTROLS.commissionPercent}% (worker share ${100 - PILOT_CONTROLS.commissionPercent}%), platform fee ₹${Number(PILOT_CONTROLS.platformFeePaise) / 100}, cancellation fee ₹${Number(PILOT_CONTROLS.cancellationFeePaise) / 100}, cash-in-hand limit ₹${Number(PILOT_CONTROLS.cashInHandRiskLimitPaise) / 100}`);
+  console.log(`Arrival radius ${PILOT_RULES.arrivalRadiusMeters} m, minimum payout ₹${PILOT_RULES.minimumPayoutPaise / 100}`);
   console.log(`Categories (${PILOT_CATEGORIES.length}): ${PILOT_CATEGORIES.map(c => c.slug).join(', ')}`);
   console.log(`Services (${PILOT_SERVICES.length}, unique on categoryId+title):`);
   for (const s of PILOT_SERVICES) {
@@ -156,18 +97,36 @@ async function main() {
       });
     }
 
-    // 2. Express Fee in PlatformControlConfig
+    // 2. Fees, commission and cash limit in PlatformControlConfig
+    const controlData = {
+      commissionPercent: PILOT_CONTROLS.commissionPercent,
+      platformFeePaise: PILOT_CONTROLS.platformFeePaise,
+      expressFeePaise: PILOT_CONTROLS.expressFeePaise,
+      cancellationFeePaise: PILOT_CONTROLS.cancellationFeePaise,
+      cashInHandRiskLimitPaise: PILOT_CONTROLS.cashInHandRiskLimitPaise,
+      refundApprovalLimitPaise: PILOT_CONTROLS.refundApprovalLimitPaise,
+    };
     const existingConfig = await prisma.platformControlConfig.findFirst({ orderBy: { version: 'desc' } });
     if (existingConfig) {
       await prisma.platformControlConfig.update({
         where: { id: existingConfig.id },
-        data: { expressFeeEnabled: true, expressFeePaise: PILOT_EXPRESS_FEE_PAISE },
+        data: { expressFeeEnabled: true, ...controlData, updatedBy: 'seed_gwalior_pilot' },
       });
     } else {
       await prisma.platformControlConfig.create({
-        data: { expressFeeEnabled: true, expressFeePaise: PILOT_EXPRESS_FEE_PAISE, updatedBy: 'seed_gwalior_pilot' },
+        data: { expressFeeEnabled: true, ...controlData, updatedBy: 'seed_gwalior_pilot' },
       });
     }
+
+    // 2b. Business rules (arrival radius, payouts, worker commission shown in the worker app)
+    setBusinessRulesPrismaClient(prisma);
+    const rules = await updateBusinessConfig(
+      { ...PILOT_RULES, workerCommissionPercent: PILOT_CONTROLS.commissionPercent },
+      'seed_gwalior_pilot',
+    );
+    if (!rules.success) throw new Error(`Business rules rejected: ${(rules.errors ?? []).join('; ')}`);
+    const saved = await getBusinessConfig();
+    if (saved.arrivalRadiusMeters !== PILOT_RULES.arrivalRadiusMeters) throw new Error('Business rules were not saved');
 
     // 3. Categories & Services (idempotent via unique categoryId+title)
     const categoryIdBySlug = new Map<string, string>();

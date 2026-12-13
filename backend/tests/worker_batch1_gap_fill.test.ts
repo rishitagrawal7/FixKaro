@@ -217,6 +217,42 @@ describe('Worker Batch 1 Gap-Fill: KYC Acceptance Gate, Cash Hold Limit, Custome
     expect(body.error.code).toBe('CASH_HOLD_LIMIT_EXCEEDED');
   });
 
+  it('uses the admin-set cash-in-hand limit, not a fixed Rs 5,000', async () => {
+    const { invalidateControlConfigCache, getPlatformControls } = await import('../src/services/platform-control.service.js');
+    await getPlatformControls(prisma as any);
+    const row = await prisma.platformControlConfig.findFirst({ orderBy: { version: 'desc' } });
+    const original = row!.cashInHandRiskLimitPaise;
+    await prisma.cashCollection.deleteMany({ where: { bookingId: booking1.id } });
+    await prisma.cashCollection.create({
+      data: { bookingId: booking1.id, workerId: workerProfile.id, amountPaise: 200000, status: 'CONFIRMED' }
+    });
+    const accept = () => app.inject({
+      method: 'POST',
+      url: `/api/v1/worker/jobs/${booking2.id}/accept`,
+      headers: { authorization: `Bearer ${workerToken}` }
+    });
+    try {
+      // Rs 2,000 held, limit lowered to Rs 1,000: blocked, and the message names the real limit
+      await prisma.platformControlConfig.update({ where: { id: row!.id }, data: { cashInHandRiskLimitPaise: BigInt(100000) } });
+      invalidateControlConfigCache();
+      const blocked = await accept();
+      expect(blocked.statusCode).toBe(403);
+      expect(blocked.json().error.code).toBe('CASH_HOLD_LIMIT_EXCEEDED');
+      expect(blocked.json().error.message).toContain('1000.00');
+
+      // Same Rs 2,000 with the limit back at Rs 5,000: not blocked for cash
+      await prisma.platformControlConfig.update({ where: { id: row!.id }, data: { cashInHandRiskLimitPaise: BigInt(500000) } });
+      invalidateControlConfigCache();
+      const allowed = await accept();
+      // This worker already has an active job (409 WORKER_ALREADY_BUSY); what matters is no cash 403
+      expect(allowed.statusCode, allowed.body).not.toBe(403);
+      expect(allowed.json()?.error?.code).not.toBe('CASH_HOLD_LIMIT_EXCEEDED');
+    } finally {
+      await prisma.platformControlConfig.update({ where: { id: row!.id }, data: { cashInHandRiskLimitPaise: original } });
+      invalidateControlConfigCache();
+    }
+  });
+
   it('allows customer to retrieve and approve worker extra work quotes with bill increment', async () => {
     // The bill closes once cash is confirmed, so clear the previous test's collection
     await prisma.cashCollection.deleteMany({ where: { bookingId: booking1.id } });
