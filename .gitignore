@@ -126,3 +126,6 @@ deploy/staging/backups/
 deploy/staging/web/
 deploy/staging/staging.env
 deploy/staging/backup.env
+
+# Load-test profiler output
+scripts/load/.perf_profile.json

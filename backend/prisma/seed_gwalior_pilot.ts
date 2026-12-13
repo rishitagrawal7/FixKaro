@@ -94,7 +94,7 @@ const PILOT_COUPON = {
 async function main() {
   if (!isDryRun) {
     assertSafeLocalDevEnvironment({
-      allowedDbNames: ['fixkaro_test_b', 'fixkaro_test', 'fixkaro_ci', 'fixkaro_test_admin'],
+      allowedDbNames: ['fixkaro_test_b', 'fixkaro_test', 'fixkaro_ci', 'fixkaro_test_admin', 'fixkaro_test_load'],
     });
   }
   const adminPhone = process.env.PILOT_ADMIN_PHONE?.trim();

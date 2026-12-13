@@ -1,5 +1,5 @@
 export const EXPECTED_LOCAL_DEV_DB = 'fixkaro_test_b';
-export const ALLOWED_LOCAL_DEV_DBS = ['fixkaro_test_b', 'fixkaro_test_admin'];
+export const ALLOWED_LOCAL_DEV_DBS = ['fixkaro_test_b', 'fixkaro_test_admin', 'fixkaro_test_load'];
 
 export interface SafeDevEnvOptions {
   allowedDbNames?: string[];

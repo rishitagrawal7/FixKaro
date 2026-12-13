@@ -2,7 +2,7 @@ import { isPushConfigured } from './push.service.js';
 import { CLEARED_JOB_CODES } from './service-otp.service.js';
 import { Prisma, PrismaClient, BookingStatus, VerificationStatus } from '@prisma/client';
 import { applyBookingTransition, notifyBookingStatus, transitionBookingStatus } from './booking-state.service.js';
-import { checkWorkerLocationEligibility } from './location-distance.service.js';
+import { checkWorkerLocationEligibility, WorkerAreaContext } from './location-distance.service.js';
 import { claimedJobIds, sendFcmNotificationToWorker } from '../controllers/worker.controller.js';
 
 export interface MatchedWorkerCandidate {
@@ -59,7 +59,8 @@ const sharesWords = (a: string, b: string) => a !== '' && b !== '' && (` ${a} `.
 export async function checkWorkerFitsBooking(
   prisma: PrismaClient,
   worker: { userId: string; selectedServices?: string[] | null },
-  booking: MatchableBooking
+  booking: MatchableBooking,
+  preloaded?: WorkerAreaContext
 ): Promise<{ fits: boolean; distanceKm: number | null; reason?: 'SKILL_MISMATCH' | 'OUT_OF_AREA' }> {
   const requiredCategories: string[] = [];
   const requiredTitles: string[] = [];
@@ -88,7 +89,7 @@ export async function checkWorkerFitsBooking(
   }
 
   if (!booking.address) return { fits: true, distanceKm: null };
-  const location = await checkWorkerLocationEligibility(prisma, worker.userId, booking.address as any);
+  const location = await checkWorkerLocationEligibility(prisma, worker.userId, booking.address as any, preloaded);
   return location.eligible
     ? { fits: true, distanceKm: location.distanceKm }
     : { fits: false, distanceKm: null, reason: 'OUT_OF_AREA' };

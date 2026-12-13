@@ -1,4 +1,23 @@
 import { PrismaClient } from '@prisma/client';
+import { assertAllowedTestDatabase } from '../utils/test-db-guard.js';
+
+/**
+ * TEST_RATE_LIMIT_MULTIPLIER and TEST_DISABLE_OTP_COOLDOWN loosen login protection, so they work
+ * only in a test run (never NODE_ENV=production) against a test database on this machine (or CI's).
+ * Anything else ignores them, so a stray variable on a server changes nothing.
+ */
+export function isTestOverrideAllowed(): boolean {
+  if (process.env.NODE_ENV !== 'test') return false;
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return false;
+  try {
+    assertAllowedTestDatabase(dbUrl);
+    const host = new URL(dbUrl).hostname;
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
+  } catch {
+    return false;
+  }
+}
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -14,6 +33,11 @@ export async function consumeDbRateLimit(
   maxRequests: number,
   windowMs: number
 ): Promise<RateLimitResult> {
+  const testMult =
+    isTestOverrideAllowed() && Number(process.env.TEST_RATE_LIMIT_MULTIPLIER) > 1
+      ? Math.floor(Number(process.env.TEST_RATE_LIMIT_MULTIPLIER))
+      : 1;
+  const effectiveMax = maxRequests * testMult;
   const now = Date.now();
   try {
     const existing = await prisma.rateLimitRecord.findUnique({
@@ -21,7 +45,7 @@ export async function consumeDbRateLimit(
     });
 
     if (existing && existing.expireAt.getTime() > now) {
-      if (existing.points >= maxRequests) {
+      if (existing.points >= effectiveMax) {
         const retryAfter = Math.max(1, Math.ceil((existing.expireAt.getTime() - now) / 1000));
         return { allowed: false, remaining: 0, retryAfter };
       }
@@ -33,7 +57,7 @@ export async function consumeDbRateLimit(
 
       return {
         allowed: true,
-        remaining: Math.max(0, maxRequests - updated.points),
+        remaining: Math.max(0, effectiveMax - updated.points),
         retryAfter: Math.max(1, Math.ceil((existing.expireAt.getTime() - now) / 1000))
       };
     }
@@ -47,7 +71,7 @@ export async function consumeDbRateLimit(
 
     return {
       allowed: true,
-      remaining: maxRequests - 1,
+      remaining: effectiveMax - 1,
       retryAfter: Math.ceil(windowMs / 1000)
     };
   } catch (err) {
@@ -56,14 +80,14 @@ export async function consumeDbRateLimit(
     }
     const item = memoryRateLimit.get(key);
     if (item && item.expireAt > now) {
-      if (item.points >= maxRequests) {
+      if (item.points >= effectiveMax) {
         const retryAfter = Math.max(1, Math.ceil((item.expireAt - now) / 1000));
         return { allowed: false, remaining: 0, retryAfter };
       }
       item.points += 1;
       return {
         allowed: true,
-        remaining: Math.max(0, maxRequests - item.points),
+        remaining: Math.max(0, effectiveMax - item.points),
         retryAfter: Math.max(1, Math.ceil((item.expireAt - now) / 1000))
       };
     }
@@ -72,7 +96,7 @@ export async function consumeDbRateLimit(
     memoryRateLimit.set(key, { points: 1, expireAt });
     return {
       allowed: true,
-      remaining: maxRequests - 1,
+      remaining: effectiveMax - 1,
       retryAfter: Math.ceil(windowMs / 1000)
     };
   }
@@ -83,6 +107,9 @@ export async function checkOtpResendCooldown(
   phone: string,
   cooldownSeconds = 60
 ): Promise<{ allowed: boolean; retryAfter: number }> {
+  if (isTestOverrideAllowed() && process.env.TEST_DISABLE_OTP_COOLDOWN === 'true') {
+    return { allowed: true, retryAfter: 0 };
+  }
   try {
     const latestOtp = await prisma.otpVerification.findFirst({
       where: { phone },
