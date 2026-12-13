@@ -191,6 +191,27 @@ describe('Pilot office tools', () => {
       expect(hub.find((r: any) => r.id === id)).toMatchObject({ bookingReference: booking.bookingReference });
     });
 
+    it('is left out of the worker\'s share on the job receipt', async () => {
+      const booking = await newBooking({});
+      await prisma.cashCollection.create({ data: { bookingId: booking.id, workerId: workerProfileId, amountPaise: 59000, status: 'CONFIRMED' } });
+      await prisma.financialLedger.create({ data: { bookingId: booking.id, accountType: 'WORKER_EARNING', entryType: 'CREDIT', amountPaise: 30000n, description: 'Job earning' } });
+      const id = (await owed(booking.id, 10000)).json().data.id;
+      expect((await paid(id)).statusCode).toBe(200);
+      const receipt = await call('GET', `/api/v1/worker/jobs/${booking.id}/receipt`, worker);
+      expect(receipt.statusCode, receipt.body).toBe(200);
+      expect(receipt.json().data.itemizedBreakdown.partnerShare).toBe(300);
+    });
+
+    it('does not return money to whoever holds the job now if someone else took the cash', async () => {
+      const booking = await newBooking({});
+      await prisma.cashCollection.create({ data: { bookingId: booking.id, workerId: workerProfileId, amountPaise: 59000, status: 'CONFIRMED' } });
+      const id = (await owed(booking.id, 10000)).json().data.id;
+      await prisma.booking.update({ where: { id: booking.id }, data: { workerId: null } });
+      expect((await paid(id)).json().error?.code).toBe('WORKER_CHANGED');
+      expect((await prisma.cashRefund.findUniqueOrThrow({ where: { id } })).status).toBe('OWED');
+      expect(await prisma.financialLedger.count({ where: { bookingId: booking.id, description: { contains: id } } })).toBe(0);
+    });
+
     it('keeps the account while a refund is still owed', async () => {
       // A customer of their own, so nothing from the other tests can be the reason
       const user = await prisma.user.create({ data: { phone: phone('03'), role: 'CUSTOMER' } });
@@ -241,6 +262,19 @@ describe('Pilot office tools', () => {
 
       await call('POST', `/api/v1/bookings/${next.id}/cancel`, customer, { reason: 'Plans changed' });
       expect(await due()).toMatchObject({ duePaise: fee });
+      await flag(false);
+    });
+
+    it('stays settled when the office cancels and keeps the online payment', async () => {
+      await flag(true);
+      const booking = await newBooking({ status: 'CONFIRMED', carriedFeePaise: 9900n });
+      const source = await newBooking({ status: 'CANCELLED' });
+      const owedFee = await prisma.customerFeeDue.create({ data: { customerId, sourceBookingId: source.id, appliedBookingId: booking.id, amountPaise: 9900n } });
+      await prisma.payment.create({ data: { bookingId: booking.id, gatewayOrderId: `order_pp_keep_${tag}`, amountPaise: booking.totalPaise, status: 'CAPTURED' } });
+
+      const response = await call('POST', `/api/v1/admin/bookings-center/${booking.id}/cancel`, admin, { applyCancellationFee: false, refundChoice: 'NONE', reason: 'Customer not at home' });
+      expect(response.statusCode, response.body).toBe(200);
+      expect((await prisma.customerFeeDue.findUniqueOrThrow({ where: { id: owedFee.id } })).appliedBookingId).toBe(booking.id);
       await flag(false);
     });
   });
