@@ -3,7 +3,7 @@
  * A credit matches a payment when the UTR and the amount are the same and the dates are close.
  */
 import { PaymentStatus, PrismaClient } from '@prisma/client';
-import { YOUPI_ORDER_PREFIX } from './youpi.service.js';
+import { normaliseUtr, YOUPI_ORDER_PREFIX } from './youpi.service.js';
 
 /** Banks post a UPI credit on the day or shortly after. */
 const DATE_SLACK_DAYS = 2;
@@ -25,7 +25,9 @@ function splitCsv(text: string): string[][] {
   let row: string[] = [];
   let cell = '';
   let quoted = false;
-  const source = text.replace(/^﻿/, '');
+  // Drop the byte-order mark, and the control characters a damaged or binary file is full of: the
+  // database cannot store them
+  const source = text.replace(/^\uFEFF/, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
   for (let i = 0; i < source.length; i++) {
     const c = source[i];
     if (quoted) {
@@ -63,7 +65,8 @@ export function statementDate(value: string): string | null {
 /** Rupees as printed ("1,234.50", "₹ 50 Cr") to paise, or null when it is not a credit. */
 export function statementAmountPaise(value: string): bigint | null {
   const text = value.replace(/[₹,\s]|inr|rs\.?|cr$/gi, '');
-  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text);
+  // Twelve digits of rupees is far past any real credit, and keeps the value inside the database's range
+  const m = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(text);
   if (!m) return null;
   const paise = BigInt(m[1]) * 100n + BigInt((m[2] ?? '').padEnd(2, '0'));
   return paise > 0n ? paise : null;
@@ -93,9 +96,8 @@ export function parseStatement(csv: string): ParsedStatement {
     if (amountPaise === null || /^d/i.test(directionAt >= 0 ? r[directionAt] ?? '' : '')) return;
     const txnDate = statementDate(r[dateAt] ?? '');
     const description = textAt >= 0 ? r[textAt] ?? '' : '';
-    let utr = (utrAt >= 0 ? r[utrAt] ?? '' : '').toUpperCase().replace(/\s/g, '');
     // Many banks only put the 12-digit reference inside the narration
-    if (!/^[A-Z0-9-]{6,35}$/.test(utr)) utr = /(?<!\d)\d{12}(?!\d)/.exec(description)?.[0] ?? '';
+    const utr = normaliseUtr(utrAt >= 0 ? r[utrAt] : '') ?? /(?<!\d)\d{12}(?!\d)/.exec(description)?.[0] ?? '';
     if (!txnDate) parsed.skipped.push({ line, reason: 'Unreadable date' });
     else if (!utr) parsed.skipped.push({ line, reason: 'No UTR' });
     else parsed.rows.push({ utr, amountPaise, txnDate, description: description.slice(0, 500) });
@@ -158,7 +160,7 @@ export async function dailyReport(prisma: PrismaClient, date: string) {
 
   const start = new Date(`${date}T00:00:00+05:30`);
   const onDay = { gte: start, lt: new Date(start.getTime() + 86400000) };
-  const review = await prisma.auditLog.count({ where: { action: { in: ['YOUPI_LATE_PAYMENT_REVIEW', 'YOUPI_AMOUNT_MISMATCH', 'YOUPI_REPLAYED_UTR_REJECTED'] }, createdAt: onDay } });
+  const review = await prisma.auditLog.count({ where: { action: { in: ['YOUPI_LATE_PAYMENT_REVIEW', 'YOUPI_AMOUNT_MISMATCH', 'YOUPI_REPLAYED_UTR_REJECTED', 'YOUPI_DUPLICATE_PAYMENT'] }, createdAt: onDay } });
   const refunds = await prisma.cashRefund.findMany({
     where: { status: 'OWED', bookingId: { in: payments.map((p) => p.bookingId) } }, select: { amountPaise: true }
   });

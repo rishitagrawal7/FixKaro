@@ -4591,6 +4591,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       });
       newState.totalPaise = Number(newTotalPaise);
     } else if (action === 'MARK_PAID') {
+      if (booking.payments?.[0]?.gatewayOrderId?.startsWith('youpi_')) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
       if (booking.payments?.[0]?.status === 'CAPTURED') {
         return reply.status(400).send({
           success: false,
@@ -4612,6 +4613,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       }
       newState.paymentStatus = 'CAPTURED';
     } else if (action === 'MARK_UNPAID') {
+      if (booking.payments?.[0]?.gatewayOrderId?.startsWith('youpi_')) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
       if (booking.payments?.[0]?.status === 'FAILED') {
         return reply.status(400).send({
           success: false,

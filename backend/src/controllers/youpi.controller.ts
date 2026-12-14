@@ -4,7 +4,7 @@ import { Prisma, PrismaClient, BookingStatus, PaymentStatus, LedgerAccountType, 
 import { z } from 'zod';
 import { getEnv } from '../config/env.js';
 import { confirmPaidBooking, getPrisma, isPaidInCash } from './payment.controller.js';
-import { transitionBookingStatus } from '../services/booking-state.service.js';
+import { notifyBookingStatus, transitionBookingStatus } from '../services/booking-state.service.js';
 import { notifyEligibleWorkers } from '../services/worker-dispatch.service.js';
 import { PAID_ONLINE_STATUSES } from '../services/worker-balance.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
@@ -73,6 +73,8 @@ async function capture(
     const live = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
     if (live.status === PaymentStatus.CAPTURED || live.status === PaymentStatus.REFUNDED) {
       outcome = 'ALREADY_CAPTURED';
+      // A second credit on one session is money to send back, so someone has to see it
+      if (live.gatewayPaymentId !== utr) await audit(tx, 'YOUPI_DUPLICATE_PAYMENT', paymentId, actorId, { utr, paidWith: live.gatewayPaymentId, ...evidence });
       return;
     }
     if (!opts.allowClosed && live.status !== PaymentStatus.CREATED) {
@@ -177,7 +179,9 @@ export async function createYoupiOrderHandler(request: FastifyRequest, reply: Fa
     return reply.status(200).send({ success: true, data: payload(open.id, BigInt(open.amountPaise), due, created?.payload) });
   }
   if (open) {
-    await prisma.payment.update({ where: { id: open.id }, data: { status: PaymentStatus.FAILED } });
+    // Only while still unpaid: a confirmation landing right now must not be overwritten
+    const retired = await prisma.payment.updateMany({ where: { id: open.id, status: PaymentStatus.CREATED }, data: { status: PaymentStatus.FAILED } });
+    if (retired.count === 0) return fail(reply, 409, 'TRY_AGAIN', 'Your payment has just changed. Please check the booking.', request.id);
     await audit(prisma, 'YOUPI_SESSION_TIMED_OUT', open.id, request.user!.userId, { createdAt: open.createdAt.toISOString() });
   }
 
@@ -210,7 +214,7 @@ export async function createYoupiOrderHandler(request: FastifyRequest, reply: Fa
   try {
     session = await createYoupiSession(paymentId, amount, `FixKaro booking ${booking.bookingReference}`);
   } catch (err) {
-    await prisma.payment.update({ where: { id: paymentId }, data: { status: PaymentStatus.FAILED } });
+    await prisma.payment.updateMany({ where: { id: paymentId, status: PaymentStatus.CREATED }, data: { status: PaymentStatus.FAILED } });
     await audit(prisma, 'YOUPI_SESSION_FAILED', paymentId, request.user!.userId, { reason: err instanceof Error ? err.message : 'unknown' });
     return fail(reply, 502, 'GATEWAY_ERROR', 'UPI payment could not be started.', request.id);
   }
@@ -272,9 +276,8 @@ export async function youpiWebhookHandler(request: FastifyRequest, reply: Fastif
   };
 
   if (YOUPI_FAILED_EVENTS.has(event)) {
-    if (payment.status === PaymentStatus.CREATED) {
-      await prisma.payment.update({ where: { id: payment.id }, data: { status: PaymentStatus.FAILED } });
-    }
+    // The status is checked by the write itself: a success being recorded at this moment wins
+    await prisma.payment.updateMany({ where: { id: payment.id, status: PaymentStatus.CREATED }, data: { status: PaymentStatus.FAILED } });
     return answer('PAYMENT_FAILED');
   }
   if (!YOUPI_SUCCESS_EVENTS.has(event)) return answer('RECORDED'); // e.g. MANUAL_REVIEW: an admin enters the UTR
@@ -405,25 +408,29 @@ export async function switchToCashHandler(request: FastifyRequest, reply: Fastif
     if (!rule.allowed) return fail(reply, 400, rule.code ?? 'PAYMENT_RULE_VIOLATION', rule.message ?? 'Cash is not available for this booking.', request.id);
   }
 
-  const retire = async (tx: Prisma.TransactionClient) => {
-    // A payment confirmed while this was being asked for wins
-    if (await tx.payment.count({ where: { bookingId: booking.id, status: PaymentStatus.CAPTURED } })) throw new Error('ALREADY_PAID');
+  // Everything is decided again under the booking's lock: a payment confirmed while this was being
+  // asked for wins, even though it leaves the booking already CONFIRMED
+  let outcome: 'SWITCHED' | 'ALREADY_PAID' | 'ALREADY_CASH' | 'INVALID';
+  let dispatched: Awaited<ReturnType<typeof transitionBookingStatus>> | null = null;
+  outcome = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
+    if (await tx.payment.count({ where: { bookingId: booking.id, status: PaymentStatus.CAPTURED } })) return 'ALREADY_PAID' as const;
+    const live = await tx.booking.findUniqueOrThrow({ where: { id: booking.id } });
+    if (live.status !== BookingStatus.CONFIRMED && !unpaid.includes(live.status)) return 'INVALID' as const;
     await tx.payment.updateMany({
       where: { bookingId: booking.id, status: PaymentStatus.CREATED, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } },
       data: { status: PaymentStatus.FAILED }
     });
     await tx.auditLog.create({ data: { actorId: userId, action: 'PAYMENT_SWITCHED_TO_CASH', entityType: 'Booking', entityId: booking.id } });
-  };
-  try {
-    if (waiting) await transitionBookingStatus(prisma, booking.id, BookingStatus.CONFIRMED, userId, 'Customer chose to pay cash', retire);
-    else await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
-      await retire(tx);
-    });
-  } catch (err) {
-    if (err instanceof Error && err.message === 'ALREADY_PAID') return fail(reply, 409, 'ALREADY_PAID', 'This booking has already been paid.', request.id);
-    throw err;
+    if (live.status === BookingStatus.CONFIRMED) return 'ALREADY_CASH' as const;
+    dispatched = await transitionBookingStatus(tx, booking.id, BookingStatus.CONFIRMED, userId, 'Customer chose to pay cash');
+    return 'SWITCHED' as const;
+  });
+  if (outcome === 'ALREADY_PAID') return fail(reply, 409, 'ALREADY_PAID', 'This booking has already been paid.', request.id);
+  if (outcome === 'INVALID') return fail(reply, 400, 'INVALID_BOOKING_STATE', 'This booking can no longer be changed.', request.id);
+  if (outcome === 'SWITCHED') {
+    if (dispatched) void notifyBookingStatus(prisma, dispatched, booking.id, BookingStatus.CONFIRMED);
+    void notifyEligibleWorkers(prisma, booking.id);
   }
-  if (waiting) void notifyEligibleWorkers(prisma, booking.id);
   return reply.send({ success: true, data: { bookingId: booking.id, paymentMethod: 'COD' } });
 }

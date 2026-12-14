@@ -2,10 +2,11 @@
  * Office work for the pilot: complaints taken by phone, cash refunds and the daily numbers.
  * Registered inside the admin routes, so the admin sign-in and role checks apply.
  */
+import crypto from 'node:crypto';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { gstPercent } from '../config/pilot-settings.js';
-import { statementRefundIds, YOUPI_ORDER_PREFIX } from '../services/youpi.service.js';
+import { normaliseUtr, statementRefundIds, YOUPI_ORDER_PREFIX } from '../services/youpi.service.js';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -126,24 +127,32 @@ async function recordRefundOwed(prisma: any, request: FastifyRequest, reply: Fas
   const booking = await findBooking(prisma, parsed.data.booking);
   if (!booking) return fail(reply, 404, 'BOOKING_NOT_FOUND', 'Booking not found.');
 
+  const utr = statementUtr ? normaliseUtr(statementUtr) : null;
+  if (statementUtr && !utr) return fail(reply, 400, 'VALIDATION_ERROR', 'That is not a UTR.');
+  const refundId = crypto.randomUUID();
+
   const result = await prisma.$transaction(async (tx: any) => {
+    // The same lock a confirmation takes, so one credit cannot be refunded and used to pay at once
+    if (utr) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'youpi_utr_' + utr}))`;
     // One change per booking at a time, so two requests cannot both fit under the cash taken
     await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
-    if (statementUtr) {
-      const line = await tx.youpiStatementLine.findUnique({ where: { utr: statementUtr.toUpperCase() } });
-      const session = await tx.payment.findFirst({
-        where: { bookingId: booking.id, status: { in: ['CREATED', 'FAILED'] }, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } },
+    if (utr) {
+      const line = await tx.youpiStatementLine.findUnique({ where: { utr } });
+      // The credit has to be from around a time this booking was being paid by UPI
+      const near = line && { gte: new Date(line.txnDate.getTime() - 3 * 86400000), lt: new Date(line.txnDate.getTime() + 3 * 86400000) };
+      const session = line && await tx.payment.findFirst({
+        where: { bookingId: booking.id, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX }, createdAt: near },
         orderBy: { createdAt: 'desc' }
       });
       if (!line || line.paymentId || !session) {
-        return { error: ['NO_UNMATCHED_CREDIT', 'That UTR is not an unmatched credit on the statement, or this booking had no unpaid UPI session.'] };
+        return { error: ['NO_UNMATCHED_CREDIT', 'That UTR is not an unmatched credit on the statement, or this booking was not being paid by UPI around then.'] };
       }
       // A credit that already paid some booking is not spare money, whatever the report says about it
       if (await tx.payment.findFirst({ where: { gatewayPaymentId: line.utr } })) {
         return { error: ['NO_UNMATCHED_CREDIT', 'That UTR has already paid a booking.'] };
       }
       if (BigInt(amountPaise) > line.amountPaise) return { error: ['OVER_REFUND', 'That is more than the bank credit.'] };
-      await tx.payment.update({ where: { id: session.id }, data: { status: 'FAILED' } });
+      await tx.payment.updateMany({ where: { id: session.id, status: 'CREATED' }, data: { status: 'FAILED' } });
     }
     const cash = await tx.cashCollection.findUnique({ where: { bookingId: booking.id } });
     const upi = await tx.payment.aggregate({
@@ -158,13 +167,11 @@ async function recordRefundOwed(prisma: any, request: FastifyRequest, reply: Fas
       return { error: ['OVER_REFUND', 'Refunds on this booking would be more than the money taken.'] };
     }
     const refund = await tx.cashRefund.create({
-      data: { bookingId: booking.id, amountPaise: BigInt(amountPaise), reason, recordedById: request.user!.userId }
+      data: { id: refundId, bookingId: booking.id, amountPaise: BigInt(amountPaise), reason, recordedById: request.user!.userId }
     });
-    if (statementUtr) {
-      // The line now points at the refund that accounts for it, so it is never used twice
-      const claimed = await tx.youpiStatementLine.updateMany({ where: { utr: statementUtr.toUpperCase(), paymentId: null }, data: { paymentId: refund.id } });
-      if (claimed.count === 0) throw new Error('CREDIT_TAKEN');
-    }
+    // The line now points at the refund that accounts for it, so it is never used twice (the UTR lock
+    // above means nobody else can have taken it since it was read)
+    if (utr) await tx.youpiStatementLine.update({ where: { utr }, data: { paymentId: refundId } });
     await tx.auditLog.create({
       data: {
         actorId: request.user!.userId,

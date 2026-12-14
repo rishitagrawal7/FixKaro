@@ -1282,6 +1282,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     if (!reason || reason.length < 5) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Mandatory reason required' } });
     }
+    const target = await prisma.payment.findUnique({ where: { id }, select: { gatewayOrderId: true } }).catch(() => null);
+    if (target && isYoupiPayment(target)) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
     try {
       const result = await prisma.$transaction(async (tx) => {
         const replay = await checkIdempotency(tx, idempotencyKey, 'PAYMENT_MARK_PAID');
@@ -1329,6 +1331,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     if (!reason || reason.length < 5) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Mandatory reason required' } });
     }
+    const target = await prisma.payment.findUnique({ where: { id }, select: { gatewayOrderId: true } }).catch(() => null);
+    if (target && isYoupiPayment(target)) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
     try {
       const result = await prisma.$transaction(async (tx) => {
         const replay = await checkIdempotency(tx, idempotencyKey, 'PAYMENT_MARK_FAILED');
@@ -1366,6 +1370,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
   fastify.post('/api/v1/admin/money-hub/payments/:id/verify-gateway', async (req: FastifyRequest, reply: FastifyReply) => {
     const prisma = getPrisma(req);
     const { id } = req.params as { id: string };
+    const target = await prisma.payment.findUnique({ where: { id }, select: { gatewayOrderId: true } }).catch(() => null);
+    if (target && isYoupiPayment(target)) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
     try {
       const updated = await prisma.$transaction(async (tx) => {
         const payment = await tx.payment.update({ where: { id }, data: { status: 'CAPTURED' } });

@@ -199,10 +199,13 @@ export function verifyYoupiWebhook(rawBody: string, timestamp: string | undefine
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-/** A UPI transaction reference: 12 digits for NPCI UTRs; YouPI's manual flow allows 6-35 letters/digits. */
+/**
+ * A UPI transaction reference: 12 digits for NPCI UTRs; YouPI's manual flow allows 6-35 letters/digits.
+ * Spaces and hyphens are dropped, so one bank credit cannot be written two ways and used twice.
+ */
 export function normaliseUtr(value: unknown): string | null {
-  const utr = String(value ?? '').trim().toUpperCase();
-  return /^[A-Z0-9-]{6,35}$/.test(utr) ? utr : null;
+  const utr = String(value ?? '').replace(/[\s-]/g, '').toUpperCase();
+  return /^[A-Z0-9]{6,35}$/.test(utr) ? utr : null;
 }
 
 /** A UPI ID such as name@bank. */
