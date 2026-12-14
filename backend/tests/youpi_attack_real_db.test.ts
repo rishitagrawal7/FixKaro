@@ -176,25 +176,33 @@ describe('YouPI attacks', () => {
     expect(await captured(b.bookingId)).toBe(0);
   });
 
-  it('never lets a late failure, or a new order, overwrite a captured payment', async () => {
-    for (let i = 0; i < 6; i++) {
-      const p = await openPayment();
-      await Promise.all([webhook(p), signed(HOOK, { deliveryId: crypto.randomUUID(), event: 'EXPIRED', orderId: p.paymentId })]);
-      // Either it expired first (and the money waits for review) or it was captured and stays so
-      const row = await prisma.payment.findUniqueOrThrow({ where: { id: p.paymentId } });
-      const ledger = await prisma.financialLedger.count({ where: { bookingId: p.bookingId, accountType: 'CUSTOMER_PAYMENT' } });
-      expect([row.status, ledger], `run ${i}`).toEqual(ledger ? ['CAPTURED', 1] : ['FAILED', 0]);
-    }
-    for (let i = 0; i < 6; i++) {
-      const p = await openPayment();
-      // Extra work changes the bill, so the next order retires this session as the money lands
-      await prisma.booking.update({ where: { id: p.bookingId }, data: { totalPaise: { increment: 5000n } } });
-      await Promise.all([order(p.bookingId), webhook(p)]);
-      const row = await prisma.payment.findUniqueOrThrow({ where: { id: p.paymentId } });
-      const ledger = await prisma.financialLedger.count({ where: { bookingId: p.bookingId, accountType: 'CUSTOMER_PAYMENT' } });
-      expect(row.status === 'CAPTURED', `run ${i}: ${row.status}`).toBe(ledger === 1);
-    }
-  }, 90000);
+  // Holds a capture uncommitted while another request reads the row as unpaid and then tries to write
+  // it. That is the exact interleaving, made to happen every time
+  const duringCapture = async <T>(paymentId: string, other: () => Promise<T>) => {
+    let pending!: Promise<T>;
+    await prisma.$transaction(async (tx) => {
+      await tx.payment.update({ where: { id: paymentId }, data: { status: 'CAPTURED', gatewayPaymentId: newUtr() } });
+      pending = other();
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }, { timeout: 10000 });
+    return pending;
+  };
+  const statusOfPayment = async (id: string) => (await prisma.payment.findUniqueOrThrow({ where: { id } })).status;
+
+  it('never lets a late failure overwrite a payment being captured', async () => {
+    const p = await openPayment();
+    await duringCapture(p.paymentId, () => signed(HOOK, { deliveryId: crypto.randomUUID(), event: 'EXPIRED', orderId: p.paymentId }));
+    expect(await statusOfPayment(p.paymentId)).toBe('CAPTURED');
+  });
+
+  it('never lets a new order retire a payment being captured', async () => {
+    const p = await openPayment();
+    // Extra work changes the bill, so the next order wants to retire this session
+    await prisma.booking.update({ where: { id: p.bookingId }, data: { totalPaise: { increment: 5000n } } });
+    const next = await duringCapture(p.paymentId, () => order(p.bookingId));
+    expect(await statusOfPayment(p.paymentId)).toBe('CAPTURED');
+    expect(next.statusCode, next.body).toBe(409);
+  });
 
   it('keeps manual mark-paid and mark-failed tools away from UPI payments', async () => {
     const open = await openPayment();
