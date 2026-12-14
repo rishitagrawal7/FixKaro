@@ -150,6 +150,13 @@ export async function oweUpiAfterOverride(prisma: any, bookingId: string, newTot
   });
 }
 
+/** Whether any payment on this booking went through YouPI, so manual mark-paid tools must leave it alone. */
+export async function bookingUsedUpi(db: any, bookingId: string | undefined): Promise<boolean> {
+  if (!bookingId) return false;
+  const rows: { gatewayOrderId?: string | null }[] = (await db.payment?.findMany?.({ where: { bookingId }, select: { gatewayOrderId: true } })) ?? [];
+  return rows.some(isYoupiPayment);
+}
+
 /** Refunds of bank credits that never counted as money taken on a booking (a wrong amount). */
 export async function statementRefundIds(db: any): Promise<string[]> {
   if (!db.youpiStatementLine?.findMany) return [];
