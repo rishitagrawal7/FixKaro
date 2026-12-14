@@ -193,6 +193,7 @@ class _ConfirmFormState extends State<_ConfirmForm> {
   final _vpa = TextEditingController();
   final _amount = TextEditingController();
   bool _late = false;
+  bool _cashNotTaken = false;
   bool _saving = false;
   String? _error;
 
@@ -210,6 +211,7 @@ class _ConfirmFormState extends State<_ConfirmForm> {
         'payerVpa': _vpa.text.trim(),
         'amountPaise': (rupees * 100).round(),
         'acceptLate': _late,
+        'cashNotTaken': _cashNotTaken,
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -231,6 +233,13 @@ class _ConfirmFormState extends State<_ConfirmForm> {
                 value: _late,
                 title: const Text('Late payment: the money is in the bank'),
                 onChanged: (v) => setState(() => _late = v ?? false),
+              ),
+            if (widget.payment['switchedToCash'] == true)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _cashNotTaken,
+                title: const Text('The professional has not taken any cash'),
+                onChanged: (v) => setState(() => _cashNotTaken = v ?? false),
               ),
             if (_error != null) Text(_error!, style: const TextStyle(color: Colors.redAccent)),
           ]),

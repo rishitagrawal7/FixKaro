@@ -120,6 +120,13 @@ export async function pickUniqueAmountPaise(prisma: PrismaClient, duePaise: bigi
   return null;
 }
 
+/** Refunds of bank credits that never counted as money taken on a booking (a wrong amount). */
+export async function statementRefundIds(db: any): Promise<string[]> {
+  if (!db.youpiStatementLine?.findMany) return [];
+  const lines = await db.youpiStatementLine.findMany({ where: { paymentId: { not: null } }, select: { paymentId: true } });
+  return lines.map((l: { paymentId: string }) => l.paymentId);
+}
+
 /**
  * YouPI money sits in our bank account, so a refund is a transfer someone makes by hand. Records it
  * as owed in the same place as cash refunds, never more than was paid this way.
@@ -130,7 +137,7 @@ export async function oweUpiRefund(db: any, bookingId: string, amountPaise: bigi
     where: { bookingId, status: PaymentStatus.CAPTURED, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } },
     _sum: { amountPaise: true }
   });
-  const earlier = await db.cashRefund.aggregate({ where: { bookingId }, _sum: { amountPaise: true } });
+  const earlier = await db.cashRefund.aggregate({ where: { bookingId, id: { notIn: await statementRefundIds(db) } }, _sum: { amountPaise: true } });
   // All refunds on the booking count against all the money taken, so an earlier cash refund does not eat into this one
   const cash = await db.cashCollection?.findUnique?.({ where: { bookingId } });
   const taken = BigInt(paid._sum.amountPaise ?? 0) + BigInt(cash?.status === 'CONFIRMED' ? cash.amountPaise : 0);

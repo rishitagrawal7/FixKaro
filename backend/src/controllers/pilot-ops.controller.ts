@@ -5,7 +5,7 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { gstPercent } from '../config/pilot-settings.js';
-import { YOUPI_ORDER_PREFIX } from '../services/youpi.service.js';
+import { statementRefundIds, YOUPI_ORDER_PREFIX } from '../services/youpi.service.js';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,10 +138,11 @@ async function recordRefundOwed(prisma: any, request: FastifyRequest, reply: Fas
       if (!line || line.paymentId || !session) {
         return { error: ['NO_UNMATCHED_CREDIT', 'That UTR is not an unmatched credit on the statement, or this booking had no unpaid UPI session.'] };
       }
+      // A credit that already paid some booking is not spare money, whatever the report says about it
+      if (await tx.payment.findFirst({ where: { gatewayPaymentId: line.utr } })) {
+        return { error: ['NO_UNMATCHED_CREDIT', 'That UTR has already paid a booking.'] };
+      }
       if (BigInt(amountPaise) > line.amountPaise) return { error: ['OVER_REFUND', 'That is more than the bank credit.'] };
-      // Claiming the line stops the same credit being refunded twice
-      const claimed = await tx.youpiStatementLine.updateMany({ where: { id: line.id, paymentId: null }, data: { paymentId: session.id } });
-      if (claimed.count === 0) return { error: ['NO_UNMATCHED_CREDIT', 'That credit has just been used.'] };
       await tx.payment.update({ where: { id: session.id }, data: { status: 'FAILED' } });
     }
     const cash = await tx.cashCollection.findUnique({ where: { bookingId: booking.id } });
@@ -152,13 +153,18 @@ async function recordRefundOwed(prisma: any, request: FastifyRequest, reply: Fas
     // Cash that was only expected, or written off on cancellation, was never taken. YouPI money was
     const taken = (cash?.status === 'CONFIRMED' ? cash.amountPaise : 0) + Number(upi._sum.amountPaise ?? 0);
     if (!statementUtr && taken <= 0) return { error: ['NO_CASH_ON_BOOKING', 'No confirmed cash or UPI (YouPI) money on this booking. Confirm the collection first, or use online Refunds.'] };
-    const earlier = await tx.cashRefund.aggregate({ where: { bookingId: booking.id }, _sum: { amountPaise: true } });
+    const earlier = await tx.cashRefund.aggregate({ where: { bookingId: booking.id, id: { notIn: await statementRefundIds(tx) } }, _sum: { amountPaise: true } });
     if (!statementUtr && Number(earlier._sum.amountPaise ?? 0) + amountPaise > taken) {
       return { error: ['OVER_REFUND', 'Refunds on this booking would be more than the money taken.'] };
     }
     const refund = await tx.cashRefund.create({
       data: { bookingId: booking.id, amountPaise: BigInt(amountPaise), reason, recordedById: request.user!.userId }
     });
+    if (statementUtr) {
+      // The line now points at the refund that accounts for it, so it is never used twice
+      const claimed = await tx.youpiStatementLine.updateMany({ where: { utr: statementUtr.toUpperCase(), paymentId: null }, data: { paymentId: refund.id } });
+      if (claimed.count === 0) throw new Error('CREDIT_TAKEN');
+    }
     await tx.auditLog.create({
       data: {
         actorId: request.user!.userId,

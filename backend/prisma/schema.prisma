@@ -3711,6 +3711,7 @@ model YoupiStatementLine {
   amountPaise  BigInt   @map("amount_paise")
   txnDate      DateTime @map("txn_date") @db.Date
   description  String?  @db.Text
+  /// What accounts for this credit: the payment it matched, or the cash_refunds row that sends it back
   paymentId    String?  @unique @map("payment_id") @db.Uuid
   uploadedById String   @map("uploaded_by_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz

@@ -115,7 +115,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   }
 
   bool _youpiOffered(double amount) =>
-      YoupiPaymentRepository.instance.isAvailable && _youpiStatus.available && (amount * 100).round() <= _youpiStatus.perBookingCapPaise;
+      YoupiPaymentRepository.instance.isAvailable && _youpiStatus.available && (amount * 100).round() + 99 <= _youpiStatus.perBookingCapPaise;
 
   String get _youpiDisclosure => tr('web.booking.youpi_disclosure', {
         'vpa': _youpiStatus.merchantVpa ?? '',

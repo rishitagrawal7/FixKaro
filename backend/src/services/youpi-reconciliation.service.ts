@@ -14,8 +14,9 @@ export interface ParsedStatement { rows: StatementRow[]; skipped: { line: number
 const COLUMNS = {
   date: ['date', 'txndate', 'transactiondate', 'valuedate', 'postingdate'],
   amount: ['amount', 'credit', 'deposit', 'creditamount', 'depositamt', 'depositamount', 'cr'],
-  utr: ['utr', 'utrnumber', 'utrno', 'rrn', 'referencenumber', 'reference', 'refno', 'refnochequeno', 'upirefno', 'transactionid'],
-  description: ['description', 'narration', 'particulars', 'remarks', 'details']
+  utr: ['utr', 'utrnumber', 'utrno', 'rrn', 'referencenumber', 'reference', 'refno', 'refnochequeno', 'chqrefno', 'upirefno', 'transactionid'],
+  direction: ['drcr', 'crdr', 'type'],
+  description: ['description', 'narration', 'particulars', 'remarks', 'transactionremarks', 'details']
 };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -82,12 +83,14 @@ export function parseStatement(csv: string): ParsedStatement {
   const at = (aliases: string[]) => names.findIndex((n) => aliases.includes(n));
   const [dateAt, amountAt, utrAt, textAt] = [at(COLUMNS.date), at(COLUMNS.amount), at(COLUMNS.utr), at(COLUMNS.description)];
 
+  const directionAt = at(COLUMNS.direction);
   const parsed: ParsedStatement = { rows: [], skipped: [] };
   rows.slice(headerAt + 1).forEach((r, i) => {
     const line = headerAt + i + 2;
     if (r.every((v) => !v)) return;
     const amountPaise = statementAmountPaise(r[amountAt] ?? '');
-    if (amountPaise === null) return; // a debit, or a total line
+    // A debit, or a total line
+    if (amountPaise === null || /^d/i.test(directionAt >= 0 ? r[directionAt] ?? '' : '')) return;
     const txnDate = statementDate(r[dateAt] ?? '');
     const description = textAt >= 0 ? r[textAt] ?? '' : '';
     let utr = (utrAt >= 0 ? r[utrAt] ?? '' : '').toUpperCase().replace(/\s/g, '');

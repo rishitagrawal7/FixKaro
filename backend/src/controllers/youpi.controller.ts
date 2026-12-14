@@ -6,6 +6,7 @@ import { getEnv } from '../config/env.js';
 import { confirmPaidBooking, getPrisma, isPaidInCash } from './payment.controller.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { notifyEligibleWorkers } from '../services/worker-dispatch.service.js';
+import { PAID_ONLINE_STATUSES } from '../services/worker-balance.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { enforcePaymentRules } from './b17-app-control-extended.controller.js';
 import { deterministicUuid } from '../utils/crypto.js';
@@ -45,6 +46,8 @@ function amountDue(booking: { totalPaise: bigint; payments: { status: PaymentSta
   return BigInt(booking.totalPaise) - paid;
 }
 
+type CaptureOutcome = 'CAPTURED' | 'ALREADY_CAPTURED' | 'REPLAYED_UTR' | 'NOT_OPEN' | 'CASH_PENDING';
+
 /**
  * Marks a YouPI payment paid with its UTR and confirms the booking, exactly once. Returns how it
  * went so the caller can answer. A UTR may pay only one payment, ever. A closed session is only
@@ -56,9 +59,9 @@ async function capture(
   utr: string,
   evidence: Record<string, unknown>,
   actorId: string | null,
-  allowClosed = false
-): Promise<'CAPTURED' | 'ALREADY_CAPTURED' | 'REPLAYED_UTR' | 'NOT_OPEN'> {
-  let outcome: 'CAPTURED' | 'ALREADY_CAPTURED' | 'REPLAYED_UTR' | 'NOT_OPEN' = 'CAPTURED';
+  opts: { allowClosed?: boolean; cashNotTaken?: boolean } = {}
+): Promise<CaptureOutcome> {
+  let outcome: CaptureOutcome = 'CAPTURED';
   let bookingId = '';
   let confirmedNow = false;
   await prisma.$transaction(async (tx) => {
@@ -72,11 +75,26 @@ async function capture(
       outcome = 'ALREADY_CAPTURED';
       return;
     }
-    if (!allowClosed && live.status !== PaymentStatus.CREATED) {
+    if (!opts.allowClosed && live.status !== PaymentStatus.CREATED) {
       outcome = 'NOT_OPEN';
       return;
     }
     const used = await tx.payment.findFirst({ where: { gatewayPaymentId: utr, id: { not: paymentId } } });
+    // A UTR already refunded from the bank statement cannot pay a booking as well
+    const line = await tx.youpiStatementLine.findUnique({ where: { utr } });
+    const refunded = line?.paymentId ? await tx.cashRefund.findUnique({ where: { id: line.paymentId } }) : null;
+    if (refunded) {
+      outcome = 'REPLAYED_UTR';
+      await audit(tx, 'YOUPI_REPLAYED_UTR_REJECTED', paymentId, actorId, { utr, refundedAs: refunded.id, ...evidence });
+      return;
+    }
+    // Switched to cash and the job is done: only a person knows whether the cash has changed hands
+    const cash = await tx.cashCollection.findUnique({ where: { bookingId: payment.bookingId } });
+    if (cash?.status === 'PENDING_CONFIRMATION' && !opts.cashNotTaken
+      && (await tx.auditLog.count({ where: { entityId: payment.bookingId, action: 'PAYMENT_SWITCHED_TO_CASH' } }))) {
+      outcome = 'CASH_PENDING';
+      return;
+    }
     if (used) {
       outcome = 'REPLAYED_UTR';
       await audit(tx, 'YOUPI_REPLAYED_UTR_REJECTED', paymentId, actorId, { utr, alreadyUsedBy: used.id, ...evidence });
@@ -97,21 +115,21 @@ async function capture(
       }
     });
     await audit(tx, 'YOUPI_PAYMENT_CAPTURED', paymentId, actorId, { utr, ...evidence });
-    // Cash taken for this booking, or (for late money) already due from the professional who did the job
-    const cash = await tx.cashCollection.findUnique({ where: { bookingId: payment.bookingId } });
-    const paidTwice = cash?.status === 'CONFIRMED' || (live.status !== PaymentStatus.CREATED && cash?.status === 'PENDING_CONFIRMATION');
     confirmedNow = (await confirmPaidBooking(tx, payment.bookingId, paymentId, actorId ?? undefined, 'YouPI UPI payment')) !== null;
-    if (paidTwice) {
-      // The cash stays owed by the professional; the UPI money is what goes back
-      if (cash!.status === 'PENDING_CONFIRMATION') {
-        await tx.cashCollection.update({ where: { id: cash!.id }, data: { status: cash!.status, amountPaise: cash!.amountPaise } });
-      }
-      await oweUpiRefund(tx, payment.bookingId, payment.amountPaise, 'Paid by UPI as well as in cash', actorId);
-    }
     const booking = await tx.booking.findUniqueOrThrow({ where: { id: payment.bookingId } });
     if (booking.status === BookingStatus.CANCELLED) {
       confirmedNow = false;
       await oweUpiRefund(tx, booking.id, payment.amountPaise, 'UPI payment arrived after the booking was cancelled', actorId);
+    } else {
+      // Paid more than the bill, by another online payment or by cash. The unique paise (under Rs 1) do not count
+      const online = await tx.payment.aggregate({
+        where: { bookingId: booking.id, status: { in: PAID_ONLINE_STATUSES } }, _sum: { amountPaise: true }
+      });
+      const paidCash = await tx.cashCollection.findUnique({ where: { bookingId: booking.id } });
+      const over = BigInt(online._sum.amountPaise ?? 0) + BigInt(paidCash?.status === 'CONFIRMED' ? paidCash.amountPaise : 0) - booking.totalPaise;
+      if (over > 99n) {
+        await oweUpiRefund(tx, booking.id, over < payment.amountPaise ? over : payment.amountPaise, 'Paid more than the bill: UPI money to return', actorId);
+      }
     }
   });
   if (confirmedNow) void notifyEligibleWorkers(prisma, bookingId);
@@ -281,7 +299,7 @@ export async function youpiWebhookHandler(request: FastifyRequest, reply: Fastif
     return answer('MISSING_UTR');
   }
   const outcome = await capture(prisma, payment.id, utr, { source: 'OBSERVER', event, youpiPaymentId: body.paymentId ?? null }, null);
-  return answer(outcome === 'NOT_OPEN' ? 'LATE_PAYMENT_REVIEW' : outcome);
+  return answer(outcome === 'NOT_OPEN' || outcome === 'CASH_PENDING' ? 'LATE_PAYMENT_REVIEW' : outcome);
 }
 
 const confirmSchema = z.object({
@@ -289,7 +307,9 @@ const confirmSchema = z.object({
   payerVpa: z.string(),
   amountPaise: z.number().int().positive(),
   /** Money that arrived after the session closed; the admin has to say so. */
-  acceptLate: z.boolean().default(false)
+  acceptLate: z.boolean().default(false),
+  /** For a booking switched to cash whose job is done: the professional says no cash changed hands. */
+  cashNotTaken: z.boolean().default(false)
 });
 
 /** POST /api/v1/admin/payments/youpi/:paymentId/confirm: an admin saw the credit in the bank app. */
@@ -306,7 +326,7 @@ export async function adminConfirmYoupiPaymentHandler(request: FastifyRequest, r
 
   const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
   if (!payment || !isYoupiPayment(payment)) return fail(reply, 404, 'NOT_FOUND', 'Unknown UPI payment.', request.id);
-  const { amountPaise, acceptLate } = parsed.data;
+  const { amountPaise, acceptLate, cashNotTaken } = parsed.data;
   if (BigInt(amountPaise) !== payment.amountPaise) {
     await audit(prisma, 'YOUPI_AMOUNT_MISMATCH', payment.id, request.user!.userId, { expected: Number(payment.amountPaise), received: amountPaise });
     return fail(reply, 409, 'AMOUNT_MISMATCH', 'The amount received is not the amount this payment asked for.', request.id);
@@ -314,8 +334,11 @@ export async function adminConfirmYoupiPaymentHandler(request: FastifyRequest, r
   const late = payment.status === PaymentStatus.FAILED || (payment.status === PaymentStatus.CREATED && sessionExpired(payment.createdAt));
   const expired = () => fail(reply, 409, 'SESSION_EXPIRED', 'This payment session has expired. Tick "late payment" if the money is in the bank.', request.id);
   if (late && !acceptLate) return expired();
-  const outcome = await capture(prisma, payment.id, utr, { source: 'ADMIN', payerVpa, adminId: request.user!.userId, late }, request.user!.userId, acceptLate);
+  const outcome = await capture(prisma, payment.id, utr, { source: 'ADMIN', payerVpa, adminId: request.user!.userId, late }, request.user!.userId, { allowClosed: acceptLate, cashNotTaken });
   if (outcome === 'NOT_OPEN') return expired();
+  if (outcome === 'CASH_PENDING') {
+    return fail(reply, 409, 'CASH_PENDING', 'This booking was switched to cash. Ask the professional: if cash was taken, confirm the cash first; if not, say so.', request.id);
+  }
   if (outcome === 'REPLAYED_UTR') return fail(reply, 409, 'REPLAYED_UTR', 'This UTR has already paid another booking.', request.id);
   return reply.status(200).send({ success: true, data: { outcome } });
 }

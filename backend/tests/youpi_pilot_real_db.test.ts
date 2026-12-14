@@ -7,6 +7,7 @@ import { getEnv, resetEnvForTesting, setEnvForTesting } from '../src/config/env.
 import { signJwt } from '../src/utils/crypto.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 import { productionProblems } from '../src/utils/production-guard.js';
+import { youpiUsedTodayPaise } from '../src/services/youpi.service.js';
 
 /**
  * The capped YouPI pilot on the real schema: who may start it, how money is confirmed, the limits,
@@ -214,17 +215,53 @@ describe('YouPI controlled pilot', () => {
     const worker = await prisma.user.create({ data: { phone: phone('05'), role: 'WORKER' } });
     users.push(worker.id);
     const workerId = (await prisma.workerProfile.create({ data: { userId: worker.id, fullName: 'Pilot Worker' } })).id;
-    for (const cashStatus of ['CONFIRMED', 'PENDING_CONFIRMATION'] as const) {
+    const switched = async (cashStatus: 'CONFIRMED' | 'PENDING_CONFIRMATION') => {
       const p = await openPayment();
       await call('POST', '/api/v1/payments/youpi/switch-to-cash', customer, { bookingId: p.bookingId });
       await prisma.cashCollection.create({ data: { bookingId: p.bookingId, workerId, amountPaise: p.amountPaise, status: cashStatus } });
-      const res = await confirm(p.paymentId, { utr: newUtr(), amountPaise: p.amountPaise, acceptLate: true });
-      expect(res.json().data?.outcome, res.body).toBe('CAPTURED');
-      expect(await prisma.cashRefund.findMany({ where: { bookingId: p.bookingId } })).toMatchObject([{ status: 'OWED', amountPaise: BigInt(p.amountPaise) }]);
-      expect((await prisma.cashCollection.findUniqueOrThrow({ where: { bookingId: p.bookingId } })).status).toBe(cashStatus);
-      await prisma.cashCollection.delete({ where: { bookingId: p.bookingId } });
-    }
+      return p;
+    };
+    const owed = (bookingId: string) => prisma.cashRefund.findMany({ where: { bookingId } });
+    const cashOf = async (bookingId: string) => (await prisma.cashCollection.findUniqueOrThrow({ where: { bookingId } })).status;
+    const late = (p: { paymentId: string; amountPaise: number }, extra: object = {}) =>
+      confirm(p.paymentId, { utr: newUtr(), amountPaise: p.amountPaise, acceptLate: true, ...extra });
+
+    const both = await switched('CONFIRMED');
+    expect((await late(both)).json().data?.outcome).toBe('CAPTURED');
+    expect(await owed(both.bookingId)).toMatchObject([{ status: 'OWED', amountPaise: BigInt(both.amountPaise) }]);
+
+    // Job done, cash not yet confirmed: nothing is guessed
+    const unsure = await switched('PENDING_CONFIRMATION');
+    expect((await late(unsure)).json().error.code).toBe('CASH_PENDING');
+    await prisma.cashCollection.update({ where: { bookingId: unsure.bookingId }, data: { status: 'CONFIRMED' } });
+    expect((await late(unsure)).json().data?.outcome).toBe('CAPTURED');
+    expect(await owed(unsure.bookingId)).toHaveLength(1);
+
+    const notTaken = await switched('PENDING_CONFIRMATION');
+    expect((await late(notTaken, { cashNotTaken: true })).json().data?.outcome).toBe('CAPTURED');
+    expect(await owed(notTaken.bookingId)).toEqual([]);
+    expect(await cashOf(notTaken.bookingId)).toBe('PAID_ONLINE');
+
+    // A single late payment with cash pending (the session just timed out) is not a refund
+    const single = await openPayment();
+    await prisma.cashCollection.create({ data: { bookingId: single.bookingId, workerId, amountPaise: single.amountPaise, status: 'PENDING_CONFIRMATION' } });
+    await expire(single.paymentId);
+    expect((await late(single)).json().data?.outcome).toBe('CAPTURED');
+    expect(await owed(single.bookingId)).toEqual([]);
+    expect(await cashOf(single.bookingId)).toBe('PAID_ONLINE');
+
+    await prisma.cashCollection.deleteMany({ where: { workerId } });
     await prisma.workerProfile.delete({ where: { id: workerId } });
+  });
+
+  it('owes the second UPI payment back when both sessions of a booking were paid', async () => {
+    const first = await openPayment();
+    await expire(first.paymentId);
+    const second = (await order(first.bookingId)).json().data as { paymentId: string; amountPaise: number };
+    expect((await webhook(second)).json().data.outcome).toBe('CAPTURED');
+    const res = await confirm(first.paymentId, { utr: newUtr(), amountPaise: first.amountPaise, acceptLate: true });
+    expect(res.json().data?.outcome, res.body).toBe('CAPTURED');
+    expect(await prisma.cashRefund.findMany({ where: { bookingId: first.bookingId } })).toMatchObject([{ amountPaise: BigInt(first.amountPaise) }]);
   });
 
   it('can refund a wrong-amount credit found on the bank statement, once', async () => {
@@ -238,15 +275,23 @@ describe('YouPI controlled pilot', () => {
     expect(ok.statusCode, ok.body).toBe(201);
     expect((await owe(30000)).json().error.code).toBe('NO_UNMATCHED_CREDIT');
     expect(await bookingStatus(p.bookingId)).toBe('PENDING_PAYMENT');
+    expect((await confirm(p.paymentId, { utr, amountPaise: p.amountPaise, acceptLate: true })).json().error.code).toBe('REPLAYED_UTR');
+
+    // The customer then pays the right amount: later uploads still work, and cancelling owes all of it
+    const good = newUtr();
+    expect((await confirm(p.paymentId, { utr: good, amountPaise: p.amountPaise, acceptLate: true })).json().data?.outcome).toBe('CAPTURED');
+    const upload = await call('POST', '/api/v1/admin/money-hub/youpi/statement', finance, {
+      csv: `Value Date,Transaction Remarks,Amount,Dr/Cr\n${d}/${m}/${y},UPI/${good}/right amount,${(p.amountPaise / 100).toFixed(2)},CR\n${d}/${m}/${y},UPI/${newUtr()}/paid out,10.00,DR`
+    });
+    expect(upload.json().data, upload.body).toMatchObject({ added: 1, matched: 1 });
+    await call('POST', `/api/v1/bookings/${p.bookingId}/cancel`, customer, { reason: 'Plans changed' });
+    const amounts = (await prisma.cashRefund.findMany({ where: { bookingId: p.bookingId }, orderBy: { createdAt: 'asc' } })).map((r) => Number(r.amountPaise));
+    expect(amounts).toEqual([30000, p.amountPaise]);
   });
 
   it('stops at the daily cap, and hides above the per-booking cap', async () => {
-    const sum = await prisma.payment.aggregate({
-      where: { gatewayOrderId: { startsWith: 'youpi_' }, OR: [{ status: 'CAPTURED' }, { status: 'CREATED', createdAt: { gt: new Date(Date.now() - 15 * 60000) } }] },
-      _sum: { amountPaise: true }
-    });
     // Room for exactly one more booking of about Rs 353
-    setEnvForTesting({ YOUPI_DAILY_CAP_PAISE: Number(sum._sum.amountPaise ?? 0) + 40000 });
+    setEnvForTesting({ YOUPI_DAILY_CAP_PAISE: Number(await youpiUsedTodayPaise(prisma)) + 40000 });
     expect((await status('?amountPaise=35282')).available).toBe(true);
     expect((await status('?amountPaise=100001')).available).toBe(false);
     const [a, b] = [await book(), await book()];
