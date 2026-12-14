@@ -51,6 +51,8 @@ or has lost SMS/Gmail access. Test it once: switch the phone off and check that 
 - A cancelled paid booking appears under **Money Hub → Cash refunds** as "Owed". For any other refund, press
   **Record refund owed** with the booking number.
 - Send the money from the bank app to the payer's UPI ID, then **Mark paid** with the date and UTR. It cannot be marked twice.
+- An admin override that cancels or lowers the price lists only the **UPI** money to return. If cash was also
+  taken, record and return that yourself.
 - Pay within 2 working days and tell the customer.
 
 ## Stop triggers (kill switch first, then look)
