@@ -147,6 +147,12 @@ async function recordRefundOwed(prisma: any, request: FastifyRequest, reply: Fas
       if (!line || line.paymentId || !session) {
         return { error: ['NO_UNMATCHED_CREDIT', 'That UTR is not an unmatched credit on the statement, or this booking was not being paid by UPI around then.'] };
       }
+      // Another booking is still waiting for exactly this amount: the credit is far more likely theirs
+      if (await tx.payment.findFirst({
+        where: { bookingId: { not: booking.id }, amountPaise: line.amountPaise, status: { in: ['CREATED', 'FAILED'] }, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX }, createdAt: near }
+      })) {
+        return { error: ['NO_UNMATCHED_CREDIT', 'Another booking is waiting for exactly this amount. Confirm it under UPI pilot instead.'] };
+      }
       // A credit that already paid some booking is not spare money, whatever the report says about it
       if (await tx.payment.findFirst({ where: { gatewayPaymentId: line.utr } })) {
         return { error: ['NO_UNMATCHED_CREDIT', 'That UTR has already paid a booking.'] };

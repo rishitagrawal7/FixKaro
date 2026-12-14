@@ -120,6 +120,13 @@ export async function pickUniqueAmountPaise(prisma: PrismaClient, duePaise: bigi
   return null;
 }
 
+/** What a booking's loaded payments show as paid through YouPI. */
+export function capturedUpiPaise(booking: { payments?: { status: string; amountPaise: bigint; gatewayOrderId?: string | null }[] }): bigint {
+  return (booking.payments ?? [])
+    .filter((p) => p.status === 'CAPTURED' && isYoupiPayment(p))
+    .reduce((sum, p) => sum + BigInt(p.amountPaise), 0n);
+}
+
 /** Refunds of bank credits that never counted as money taken on a booking (a wrong amount). */
 export async function statementRefundIds(db: any): Promise<string[]> {
   if (!db.youpiStatementLine?.findMany) return [];

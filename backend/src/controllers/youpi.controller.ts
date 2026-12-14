@@ -171,6 +171,12 @@ export async function createYoupiOrderHandler(request: FastifyRequest, reply: Fa
     return fail(reply, 400, 'AMOUNT_ABOVE_SANDBOX_LIMIT', 'This amount is above the UPI limit per booking. Please pay cash.', request.id);
   }
 
+  // The job is done and the professional is waiting for cash: taking UPI too would charge twice
+  const cashRow = await prisma.cashCollection.findUnique({ where: { bookingId: booking.id } });
+  if (cashRow?.status === 'PENDING_CONFIRMATION') {
+    return fail(reply, 400, 'CASH_DUE', 'Please pay the professional in cash for this booking.', request.id);
+  }
+
   // One open YouPI payment per booking: reuse it while fresh, retire it once timed out
   const cutoff = new Date(Date.now() - YOUPI_SESSION_MINUTES * 60000);
   const open = booking.payments.find((p) => isYoupiPayment(p) && p.status === PaymentStatus.CREATED);

@@ -1,3 +1,4 @@
+import { capturedUpiPaise, oweUpiRefund } from '../services/youpi.service.js';
 import { registerPilotOpsRoutes } from '../controllers/pilot-ops.controller.js';
 import { registerYoupiAdminRoutes } from '../controllers/youpi-admin.controller.js';
 import crypto from 'node:crypto';
@@ -4505,6 +4506,8 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         where: { id: bookingId },
         data: { status: 'CANCELLED', cancellationReason: reason }
       });
+      // UPI money cannot go back through a gateway, so the override must leave it on the refunds list
+      await oweUpiRefund(prisma, bookingId, capturedUpiPaise(booking), `Booking cancelled by override: ${reason}`, request.user?.userId ?? null);
       newState.status = 'CANCELLED';
     } else if (action === 'REASSIGN_WORKER') {
       const newWorkerId = payload?.workerId;
@@ -4589,9 +4592,12 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         where: { id: bookingId },
         data: { totalPaise: BigInt(newTotalPaise) }
       });
+      // A lower price on a bill already paid by UPI leaves money to send back (unique paise aside)
+      const over = capturedUpiPaise(booking) - BigInt(newTotalPaise);
+      if (over > 99n) await oweUpiRefund(prisma, bookingId, over, `Price lowered after UPI payment: ${reason}`, request.user?.userId ?? null);
       newState.totalPaise = Number(newTotalPaise);
     } else if (action === 'MARK_PAID') {
-      if (booking.payments?.[0]?.gatewayOrderId?.startsWith('youpi_')) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
+      if (booking.payments?.some((p: any) => p.gatewayOrderId?.startsWith('youpi_'))) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
       if (booking.payments?.[0]?.status === 'CAPTURED') {
         return reply.status(400).send({
           success: false,
@@ -4613,7 +4619,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       }
       newState.paymentStatus = 'CAPTURED';
     } else if (action === 'MARK_UNPAID') {
-      if (booking.payments?.[0]?.gatewayOrderId?.startsWith('youpi_')) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
+      if (booking.payments?.some((p: any) => p.gatewayOrderId?.startsWith('youpi_'))) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
       if (booking.payments?.[0]?.status === 'FAILED') {
         return reply.status(400).send({
           success: false,

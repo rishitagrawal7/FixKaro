@@ -245,6 +245,45 @@ describe('YouPI attacks', () => {
     }
   }, 60000);
 
+  it('refuses mark-paid when any payment on the booking is UPI, whichever row is picked', async () => {
+    const p = await openPayment();
+    const other = await prisma.payment.create({ data: { bookingId: p.bookingId, gatewayOrderId: `order_rzp_${crypto.randomUUID().slice(0, 18)}`, amountPaise: 35282n, status: 'FAILED' } });
+    const reason = { reason: 'Customer says it is paid' };
+    expect((await call('POST', `/api/v1/admin/money-hub/payments/${other.id}/mark-paid`, admin, reason)).json().error?.code).toBe('USE_UPI_CONFIRM');
+    const override = await call('POST', `/api/v1/admin/bookings/${p.bookingId}/override`, admin, { action: 'MARK_PAID', reason: 'Customer says it is paid' });
+    expect(override.json().error?.code, override.body).toBe('USE_UPI_CONFIRM');
+    expect(await captured(p.bookingId)).toBe(0);
+  });
+
+  it('keeps UPI money on the refunds list when an override cancels or cheapens a paid booking', async () => {
+    const cheaper = await paidPayment();
+    const cut = await call('POST', `/api/v1/admin/bookings/${cheaper.bookingId}/override`, admin, { action: 'ADJUST_PRICE', reason: 'Part not needed', payload: { newTotalPaise: 30000 } });
+    expect(cut.statusCode, cut.body).toBe(200);
+    expect((await owed(cheaper.bookingId)).map((r) => Number(r.amountPaise))).toEqual([cheaper.amountPaise - 30000]);
+
+    const cancelled = await paidPayment();
+    const res = await call('POST', `/api/v1/admin/bookings/${cancelled.bookingId}/override`, admin, { action: 'CANCEL', reason: 'No professional' });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await owed(cancelled.bookingId)).map((r) => Number(r.amountPaise))).toEqual([cancelled.amountPaise]);
+  });
+
+  it('will not open UPI once the professional is waiting for cash', async () => {
+    const bookingId = await book();
+    await prisma.booking.update({ where: { id: bookingId }, data: { status: 'COMPLETED', workerId: workerProfileId } });
+    await prisma.cashCollection.create({ data: { bookingId, workerId: workerProfileId, amountPaise: 35282, status: 'PENDING_CONFIRMATION' } });
+    expect((await order(bookingId)).json().error?.code).toBe('CASH_DUE');
+  });
+
+  it('will not refund to one booking a credit another booking is waiting for', async () => {
+    const [waiting, unrelated] = [await openPayment(), await openPayment()];
+    const utr = newUtr();
+    const [y, m, d] = today().split('-');
+    await statement(`Date,Credit,UTR\n${d}/${m}/${y},${(waiting.amountPaise / 100).toFixed(2)},${utr}`);
+    const res = await call('POST', '/api/v1/admin/money-hub/cash-refunds', finance, { booking: unrelated.bookingId, amountPaise: waiting.amountPaise, reason: 'Wrong booking', statementUtr: utr });
+    expect(res.json().error?.code).toBe('NO_UNMATCHED_CREDIT');
+    expect((await webhook(waiting, utr)).json().data.outcome).toBe('CAPTURED');
+  });
+
   it('rejects forged, stale, future and cross-purpose signatures', async () => {
     const p = await openPayment();
     const body = JSON.stringify({ deliveryId: crypto.randomUUID(), event: 'OBSERVED_SUCCESS', orderId: p.paymentId, amountPaise: p.amountPaise, utr: newUtr() });

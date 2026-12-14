@@ -132,8 +132,9 @@ export async function importStatement(prisma: PrismaClient, csv: string, adminId
     const payment = byUtr.get(line.utr);
     if (!payment || payment.amountPaise !== line.amountPaise) continue;
     if (daysApart(payment.capturedOn, line.txnDate.toISOString().slice(0, 10)) > DATE_SLACK_DAYS) continue;
-    await prisma.youpiStatementLine.update({ where: { id: line.id }, data: { paymentId: payment.id } });
-    matched++;
+    // Only while still unused: a refund may have claimed the line since it was read
+    const claimed = await prisma.youpiStatementLine.updateMany({ where: { id: line.id, paymentId: null }, data: { paymentId: payment.id } });
+    matched += claimed.count;
   }
   return { added: added.count, alreadyUploaded: parsed.rows.length - added.count, matched, skipped: parsed.skipped };
 }
