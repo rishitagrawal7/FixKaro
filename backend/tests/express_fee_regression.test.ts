@@ -76,12 +76,16 @@ const createdBookingIds: string[] = [];
 const createdUserIds: string[] = [];
 const createdAddressIds: string[] = [];
 
+// Built from the clock, not at random: a number left behind by an earlier run can never come up again
+let phoneSeq = 0;
+const uniquePhone = () => `+${Date.now()}${phoneSeq++ % 10}`;
+
 beforeAll(async () => {
   app = buildApp(prisma);
   await app.ready();
 
   // Create test customer
-  const phone = `+91900000${Math.floor(Math.random() * 9000) + 1000}`;
+  const phone = uniquePhone();
   const cu = await prisma.user.create({
     data: { phone, role: 'CUSTOMER' }
   });
@@ -92,7 +96,7 @@ beforeAll(async () => {
     data: {
       userId: cu.id,
       fullName: 'Express Test Customer',
-      referralCode: `EXPR${Math.floor(Math.random() * 90000) + 10000}`
+      referralCode: `EXPR${Date.now().toString(36)}`
     }
   });
   customerProfileId = cp.id;
@@ -100,7 +104,7 @@ beforeAll(async () => {
   customerToken = makeJwt({ userId: cu.id, role: 'CUSTOMER', phone });
 
   // Create test worker
-  const wp = `+91911111${Math.floor(Math.random() * 9000) + 1000}`;
+  const wp = uniquePhone();
   const wu = await prisma.user.create({ data: { phone: wp, role: 'WORKER' } });
   workerId = wu.id;
   createdUserIds.push(wu.id);
@@ -177,6 +181,14 @@ afterAll(async () => {
 });
 
 // ─── Suite ───────────────────────────────────────────────────────────────────
+
+describe('Test fixtures', () => {
+  it('never repeat a phone number and fit the column', () => {
+    const phones = Array.from({ length: 5 }, uniquePhone);
+    expect(new Set(phones).size).toBe(phones.length);
+    for (const value of phones) expect(value).toMatch(/^\+\d{14}$/);
+  });
+});
 
 describe('Express Fee — Server-Authoritative Enforcement', () => {
 
