@@ -104,8 +104,24 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   int _quoteRequests = 0;
   String? _idempotencyKey;
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
-  /// UPI through the YouPI-PG sandbox (only offered while its admin flag is on).
+  /// UPI through YouPI: offered only while its admin flag is on and the server says so.
   bool _useYoupi = false;
+  YoupiStatus _youpiStatus = YoupiStatus.unavailable;
+
+  Future<void> _loadYoupiStatus() async {
+    if (!YoupiPaymentRepository.instance.isAvailable) return;
+    final status = await YoupiPaymentRepository.instance.status();
+    if (mounted) setState(() => _youpiStatus = status);
+  }
+
+  bool _youpiOffered(double amount) =>
+      YoupiPaymentRepository.instance.isAvailable && _youpiStatus.available && (amount * 100).round() <= _youpiStatus.perBookingCapPaise;
+
+  String get _youpiDisclosure => tr('web.booking.youpi_disclosure', {
+        'vpa': _youpiStatus.merchantVpa ?? '',
+        'minutes': _youpiStatus.sessionMinutes,
+        'cap': '₹${(_youpiStatus.perBookingCapPaise / 100).toStringAsFixed(0)}',
+      });
   bool _isSubmitting = false;
   String? _errorMessage;
   BookingModel? _createdBooking;
@@ -128,6 +144,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   @override
   void initState() {
     super.initState();
+    _loadYoupiStatus();
     _currentService = widget.service;
     _availableDates = _bookingRepository.getAvailableDates();
     _selectedDate = _availableDates.isNotEmpty
@@ -664,11 +681,31 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       }
       // createBookingFromApi() already emits BookingCreatedEvent internally — do not emit again.
       if (_useYoupi && payable > 0) {
-        // Sandbox UPI: the booking stays pending until the payment is seen or an admin confirms it
-        final order = await YoupiPaymentRepository.instance.createOrder(confirmedBooking.id);
+        // The booking stays pending until the payment is seen or an admin confirms it
+        YoupiPaymentOrder? order;
+        try {
+          order = await YoupiPaymentRepository.instance.createOrder(confirmedBooking.id);
+        } catch (_) {
+          order = null; // full for the day, switched off, or unreachable
+        }
         if (!mounted) return;
-        await _showYoupiPayment(order);
+        final payCash = await _showYoupiPayment(order);
         if (!mounted) return;
+        if (payCash) {
+          try {
+            await YoupiPaymentRepository.instance.switchToCash(confirmedBooking.id);
+            confirmedBooking = confirmedBooking.copyWith(paymentMethod: PaymentMethodType.payOnCompletion.displayName);
+          } catch (e) {
+            // The booking exists either way: hand it over, and say what did not change
+            final paid = e is ApiException && e.code == 'ALREADY_PAID';
+            if (mounted && !paid) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+                content: Text(tr('web.booking.youpi_cash_failed', {'reason': e is ApiException ? userMessage(e) : ''})),
+              ));
+            }
+          }
+          if (!mounted) return;
+        }
         setState(() => _isSubmitting = false);
         widget.onBookingConfirmed?.call(confirmedBooking.copyWith(paymentStatus: 'Pending'));
         return;
@@ -738,28 +775,44 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       });
     }
   }
-  /// Tells the customer the exact amount to pay by UPI for a sandbox payment.
-  Future<void> _showYoupiPayment(YoupiPaymentOrder order) {
-    return showDialog<void>(
+  /// Tells the customer the exact amount to pay by UPI, or that they have to pay cash after all.
+  /// True when they chose cash.
+  Future<bool> _showYoupiPayment(YoupiPaymentOrder? order) async {
+    final payCash = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('web.booking.youpi_pay_title', {'amount': order.amountText})),
-        content: Text(tr('web.booking.youpi_pay_body', {'amount': order.amountText})),
+        title: Text(order == null ? tr('web.booking.youpi_unavailable') : tr('web.booking.youpi_pay_title', {'amount': order.amountText})),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (order != null) ...[
+              Text(tr('web.booking.youpi_pay_body', {'amount': order.amountText})),
+              const SizedBox(height: 12),
+              Text(_youpiDisclosure, style: const TextStyle(fontSize: 12)),
+            ],
+          ]),
+        ),
         actions: [
-          if (order.checkoutUrl != null)
+          if (order?.checkoutUrl != null)
             TextButton(
-              onPressed: () => launchUrl(Uri.parse(order.checkoutUrl!), webOnlyWindowName: '_blank'),
+              onPressed: () => launchUrl(Uri.parse(order!.checkoutUrl!), webOnlyWindowName: '_blank'),
               child: Text(tr('web.booking.youpi_open_upi')),
             ),
-          FilledButton(
-            key: const Key('youpi_paid'),
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('web.booking.youpi_done')),
+          TextButton(
+            key: const Key('youpi_pay_cash'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tr('web.booking.youpi_pay_cash')),
           ),
+          if (order != null)
+            FilledButton(
+              key: const Key('youpi_paid'),
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(tr('web.booking.youpi_done')),
+            ),
         ],
       ),
     );
+    return payCash ?? false;
   }
 
   @override
@@ -2361,7 +2414,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       }),
                       selectedColor: FixKaroDesignSystem.brandGoldLight,
                     ),
-                    if (YoupiPaymentRepository.instance.isAvailable)
+                    if (_youpiOffered(breakdown.totalAmount))
                       ChoiceChip(
                         key: const Key('pay_youpi_sandbox'),
                         label: Text(tr('web.booking.upi_sandbox'), style: TextStyle(fontSize: 11)),
@@ -2383,6 +2436,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                     ),
                   ],
                 ),
+                if (_useYoupi && _youpiOffered(breakdown.totalAmount))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(_youpiDisclosure, key: const Key('youpi_disclosure'), style: const TextStyle(fontSize: 11)),
+                  ),
                 const Divider(color: FixKaroDesignSystem.cardBorder, height: 16),
                 // Price Breakdown
                 _buildSummaryRow(tr('web.booking.base_service_price'), '₹${breakdown.basePrice.toStringAsFixed(0)}'),

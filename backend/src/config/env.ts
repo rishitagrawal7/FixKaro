@@ -79,12 +79,19 @@ const envSchema = z.object({
   // Feature Flag for postponed/advanced admin modules (defaults to false for launch)
   ADVANCED_MODULES: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 
-  // YouPI-PG sandbox (observer-based UPI). Never in production; see services/youpi.service.ts
+  // YouPI-PG (observer-based UPI): a local sandbox, or a capped pilot; see services/youpi.service.ts
   YOUPI_BASE_URL: z.string().url().optional(),
   YOUPI_MERCHANT_ID: z.string().optional(),
   YOUPI_MERCHANT_KEY: z.string().optional(),
   YOUPI_WEBHOOK_SECRET: z.string().optional(),
   YOUPI_MAX_PAISE: z.coerce.number().int().min(100).default(100000), // ₹1,000 per booking
+  YOUPI_DAILY_CAP_PAISE: z.coerce.number().int().min(100).default(2000000), // ₹20,000 per day
+  // The UPI ID customers pay; shown to them on the payment screen
+  YOUPI_MERCHANT_VPA: z.string().optional(),
+  // The owner's explicit acceptance that real money goes through YouPI. Required outside the sandbox
+  YOUPI_PILOT_ACK: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  // YouPI is hidden when the observer has not reported for this long
+  YOUPI_HEARTBEAT_MINUTES: z.coerce.number().int().min(1).default(10),
 
   // Dev-only OTP skip for local demo phones (defaults to false; forbidden in production or non-fixkaro_test_b DBs)
   DEV_SKIP_OTP: z.enum(['true', 'false']).default('false').transform((v) => v === 'true')

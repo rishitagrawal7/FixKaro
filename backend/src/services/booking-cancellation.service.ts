@@ -1,6 +1,6 @@
 import { recordCashLateFee } from './late-fee.service.js';
 import { BookingStatus, Prisma, PrismaClient } from '@prisma/client';
-import { isYoupiPayment } from './youpi.service.js';
+import { isYoupiPayment, oweUpiRefund } from './youpi.service.js';
 import { reverseCouponForBooking } from '../controllers/coupon.controller.js';
 import { transitionBookingStatus } from './booking-state.service.js';
 import { getPaymentGateway } from './razorpay.service.js';
@@ -51,8 +51,9 @@ export async function reserveRefunds(
     const amountPaise = available - kept;
     if (amountPaise <= 0n) continue;
     if (isYoupiPayment(payment)) {
-      // Sandbox UPI paid straight into our bank account: no gateway to refund through
+      // YouPI money went straight into our bank account: no gateway to refund through
       await auditRefund(tx, ctx, 'BOOKING_CANCELLATION_REFUND_REQUIRED', payment.id, { amountPaise: Number(amountPaise), method: 'MANUAL_BANK_TRANSFER' });
+      await oweUpiRefund(tx, ctx.bookingId, amountPaise, `UPI payment to return by bank transfer: ${ctx.reason}`, ctx.actorUserId ?? null);
       continue;
     }
     if (!payment.gatewayPaymentId || active.some((r) => r.status === 'PENDING')) {

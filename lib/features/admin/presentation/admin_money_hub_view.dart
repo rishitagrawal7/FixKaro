@@ -4,6 +4,7 @@ import '../../../core/utils/save_text_file.dart';
 import '../data/admin_money_hub_repository.dart';
 import '../data/admin_repository.dart';
 import 'admin_cash_refunds_dialog.dart';
+import 'admin_youpi_dialog.dart';
 
 enum MoneyHubTab {
   overview,
@@ -699,6 +700,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
 
     return Column(
       children: [
+        YoupiObserverBanner(repository: _hubRepo),
         Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -716,6 +718,11 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                 key: const Key('cash_refunds_btn'),
                 onPressed: () => showDialog<void>(context: context, builder: (_) => AdminCashRefundsDialog(repository: _hubRepo)),
                 child: const Text('Cash refunds'),
+              ),
+              TextButton(
+                key: const Key('youpi_pilot_btn'),
+                onPressed: () => showDialog<void>(context: context, builder: (_) => AdminYoupiDialog(repository: _hubRepo)),
+                child: const Text('UPI pilot'),
               ),
               ElevatedButton.icon(
                 icon: const Icon(Icons.add, size: 16),

@@ -1,8 +1,28 @@
+import 'package:flutter/foundation.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/services/feature_flag_service.dart';
 
-/// What the customer must pay for a sandbox UPI payment: an exact amount, unique to this payment.
+/// Whether the server offers UPI through YouPI right now, and what to tell the customer about it.
+class YoupiStatus {
+  const YoupiStatus({required this.available, this.merchantVpa, this.perBookingCapPaise = 0, this.sessionMinutes = 15});
+
+  final bool available;
+  final String? merchantVpa;
+  final int perBookingCapPaise;
+  final int sessionMinutes;
+
+  static const unavailable = YoupiStatus(available: false);
+
+  factory YoupiStatus.fromJson(Map<String, dynamic> json) => YoupiStatus(
+        available: json['available'] == true,
+        merchantVpa: json['merchantVpa'] as String?,
+        perBookingCapPaise: (json['perBookingCapPaise'] as num?)?.toInt() ?? 0,
+        sessionMinutes: (json['sessionMinutes'] as num?)?.toInt() ?? 15,
+      );
+}
+
+/// What the customer must pay for a UPI payment: an exact amount, unique to this payment.
 class YoupiPaymentOrder {
   const YoupiPaymentOrder({required this.paymentId, required this.amountPaise, required this.checkoutUrl});
 
@@ -23,8 +43,8 @@ class YoupiPaymentOrder {
       );
 }
 
-/// YouPI-PG sandbox: the customer pays our UPI ID, and the booking is confirmed when YouPI sees the
-/// credit or an admin enters the UTR. The server refuses it unless the flag is on, on a test database.
+/// YouPI: the customer pays our UPI ID, and the booking is confirmed when YouPI sees the credit or
+/// an admin enters the UTR. The server decides whether it may be used at all.
 class YoupiPaymentRepository {
   YoupiPaymentRepository._();
   static final YoupiPaymentRepository instance = YoupiPaymentRepository._();
@@ -33,6 +53,25 @@ class YoupiPaymentRepository {
 
   /// Off unless an admin has switched it on; never assumed on.
   bool get isAvailable => FeatureFlagService.instance.isEnabled(flagKey, defaultValue: false);
+
+  @visibleForTesting
+  YoupiStatus? statusForTesting;
+
+  /// Asks the server; anything unclear means "not offered".
+  Future<YoupiStatus> status() async {
+    if (statusForTesting != null) return statusForTesting!;
+    try {
+      final res = await ApiClient().get(ApiConfig.youpiStatus());
+      final data = (res is Map<String, dynamic> && res['data'] is Map<String, dynamic>) ? res['data'] as Map<String, dynamic> : null;
+      return data == null ? YoupiStatus.unavailable : YoupiStatus.fromJson(data);
+    } catch (_) {
+      return YoupiStatus.unavailable;
+    }
+  }
+
+  Future<void> switchToCash(String bookingId) async {
+    await ApiClient().post(ApiConfig.youpiSwitchToCash, body: {'bookingId': bookingId});
+  }
 
   Future<YoupiPaymentOrder> createOrder(String bookingId) async {
     final res = await ApiClient().post(ApiConfig.youpiCreateOrder, body: {'bookingId': bookingId});

@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
 import { PrismaClient, PaymentStatus } from '@prisma/client';
 import { getEnv } from '../config/env.js';
+import { youpiPilotProblems } from '../utils/production-guard.js';
 import { isFeatureEnabled } from './feature-flag.service.js';
 
 /**
- * YouPI-PG sandbox: customers pay our UPI ID and YouPI's observers (bank SMS / e-mail) or an admin
- * entering the UTR confirm it. It is a research project, not a bank-approved gateway, so it only
- * ever runs against a local test database, never in production, and only behind its admin flag.
+ * YouPI-PG: customers pay our UPI ID and YouPI's observers (bank SMS / e-mail) or an admin entering
+ * the UTR confirm it. It is not a bank-approved gateway, so it runs only behind its admin flag, and
+ * either on a local test database (sandbox) or as a capped pilot the owner has explicitly accepted.
  */
 export const YOUPI_FLAG = 'payment_youpi_enabled';
 export const YOUPI_ORDER_PREFIX = 'youpi_';
@@ -14,6 +15,8 @@ export const YOUPI_SUCCESS_EVENTS = new Set(['OBSERVED_SUCCESS', 'RECONCILED', '
 export const YOUPI_FAILED_EVENTS = new Set(['FAILED', 'EXPIRED', 'CANCELLED']);
 /** Webhooks older than this are refused, so a captured webhook cannot be replayed later. */
 export const YOUPI_WEBHOOK_MAX_AGE_MS = 5 * 60 * 1000;
+/** An unpaid YouPI session is retired after this long (YouPI's own window is 5 minutes plus queueing). */
+export const YOUPI_SESSION_MINUTES = 15;
 
 export function isYoupiPayment(payment: { gatewayOrderId?: string | null }): boolean {
   return Boolean(payment.gatewayOrderId?.startsWith(YOUPI_ORDER_PREFIX));
@@ -32,13 +35,68 @@ export function isLocalTestDatabase(databaseUrl: string | undefined): boolean {
   }
 }
 
-/** Why YouPI is off right now, or null when it may be used. */
-export async function youpiUnavailableReason(prisma: PrismaClient): Promise<string | null> {
+/** Real customers' money: a production server, or the owner's explicit acknowledgement. */
+export function isYoupiPilot(): boolean {
   const env = getEnv();
-  if (env.NODE_ENV === 'production') return 'PRODUCTION';
-  if (!isLocalTestDatabase(env.DATABASE_URL)) return 'NOT_TEST_DATABASE';
-  if (!env.YOUPI_BASE_URL || !env.YOUPI_MERCHANT_ID || !env.YOUPI_MERCHANT_KEY || !env.YOUPI_WEBHOOK_SECRET) return 'NOT_CONFIGURED';
+  return env.NODE_ENV === 'production' || env.YOUPI_PILOT_ACK;
+}
+
+/**
+ * Why a YouPI result may not be acted on, or null. The environment and the kill switch only: money
+ * already sent must still be recorded when the observer has gone quiet or the day is full.
+ */
+export async function youpiBlockedReason(prisma: PrismaClient): Promise<string | null> {
+  const env = getEnv();
+  if (isYoupiPilot()) {
+    if (youpiPilotProblems(env).length) return env.YOUPI_PILOT_ACK ? 'NOT_CONFIGURED' : 'PRODUCTION';
+  } else {
+    if (!isLocalTestDatabase(env.DATABASE_URL)) return 'NOT_TEST_DATABASE';
+    if (!env.YOUPI_BASE_URL || !env.YOUPI_MERCHANT_ID || !env.YOUPI_MERCHANT_KEY || !env.YOUPI_WEBHOOK_SECRET) return 'NOT_CONFIGURED';
+  }
   if (!(await isFeatureEnabled(prisma, YOUPI_FLAG))) return 'FLAG_OFF';
+  return null;
+}
+
+const OBSERVER_ID = 'observer';
+
+export async function recordObserverHeartbeat(prisma: PrismaClient, seenAt: Date): Promise<void> {
+  await prisma.youpiObserverState.upsert({ where: { id: OBSERVER_ID }, create: { id: OBSERVER_ID, lastSeenAt: seenAt }, update: { lastSeenAt: seenAt } });
+}
+
+export async function observerState(prisma: PrismaClient): Promise<{ lastSeenAt: Date | null; silent: boolean }> {
+  const state = await prisma.youpiObserverState.findUnique({ where: { id: OBSERVER_ID } });
+  const silent = !state || Date.now() - state.lastSeenAt.getTime() > getEnv().YOUPI_HEARTBEAT_MINUTES * 60000;
+  return { lastSeenAt: state?.lastSeenAt ?? null, silent };
+}
+
+/** Midnight in India, when the daily cap starts again. */
+export function istDayStart(at = new Date()): Date {
+  const day = new Date(at.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return new Date(`${day}T00:00:00+05:30`);
+}
+
+/** Today's money through YouPI: paid, plus what open sessions may still bring in. */
+export async function youpiUsedTodayPaise(db: any): Promise<bigint> {
+  const openSince = new Date(Date.now() - YOUPI_SESSION_MINUTES * 60000);
+  const sum = await db.payment.aggregate({
+    where: {
+      gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX },
+      OR: [
+        { status: { in: [PaymentStatus.CAPTURED, PaymentStatus.REFUNDED] }, updatedAt: { gte: istDayStart() } },
+        { status: PaymentStatus.CREATED, createdAt: { gt: openSince } }
+      ]
+    },
+    _sum: { amountPaise: true }
+  });
+  return BigInt(sum._sum.amountPaise ?? 0);
+}
+
+/** Why YouPI is not offered for a new payment right now, or null when it may be. */
+export async function youpiUnavailableReason(prisma: PrismaClient): Promise<string | null> {
+  const blocked = await youpiBlockedReason(prisma);
+  if (blocked) return blocked;
+  if (isYoupiPilot() && (await observerState(prisma)).silent) return 'OBSERVER_SILENT';
+  if ((await youpiUsedTodayPaise(prisma)) >= BigInt(getEnv().YOUPI_DAILY_CAP_PAISE)) return 'DAILY_LIMIT';
   return null;
 }
 
@@ -47,8 +105,12 @@ export async function youpiUnavailableReason(prisma: PrismaClient): Promise<stri
  * the same amount. Adds 1-99 paise to the amount due, the smallest offset not already in use.
  */
 export async function pickUniqueAmountPaise(prisma: PrismaClient, duePaise: bigint): Promise<bigint | null> {
+  // Recently closed sessions keep their amount too, so a late credit cannot match a new one
   const open = await prisma.payment.findMany({
-    where: { status: PaymentStatus.CREATED, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } },
+    where: {
+      gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX },
+      OR: [{ status: PaymentStatus.CREATED }, { createdAt: { gt: new Date(Date.now() - 60 * 60000) } }]
+    },
     select: { amountPaise: true }
   });
   const taken = new Set(open.map((p) => BigInt(p.amountPaise)));
@@ -56,6 +118,31 @@ export async function pickUniqueAmountPaise(prisma: PrismaClient, duePaise: bigi
     if (!taken.has(duePaise + offset)) return duePaise + offset;
   }
   return null;
+}
+
+/**
+ * YouPI money sits in our bank account, so a refund is a transfer someone makes by hand. Records it
+ * as owed in the same place as cash refunds, never more than was paid this way.
+ */
+export async function oweUpiRefund(db: any, bookingId: string, amountPaise: bigint, reason: string, actorId: string | null): Promise<void> {
+  if (!db.cashRefund?.create || !db.cashRefund?.aggregate) return;
+  const paid = await db.payment.aggregate({
+    where: { bookingId, status: PaymentStatus.CAPTURED, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } },
+    _sum: { amountPaise: true }
+  });
+  const earlier = await db.cashRefund.aggregate({ where: { bookingId }, _sum: { amountPaise: true } });
+  // All refunds on the booking count against all the money taken, so an earlier cash refund does not eat into this one
+  const cash = await db.cashCollection?.findUnique?.({ where: { bookingId } });
+  const taken = BigInt(paid._sum.amountPaise ?? 0) + BigInt(cash?.status === 'CONFIRMED' ? cash.amountPaise : 0);
+  const room = taken - BigInt(earlier._sum.amountPaise ?? 0);
+  const owed = amountPaise < room ? amountPaise : room;
+  if (owed <= 0n) return;
+  // No signed-in person when the observer reports the payment
+  const recordedById = actorId ?? '00000000-0000-0000-0000-000000000000';
+  const refund = await db.cashRefund.create({ data: { bookingId, amountPaise: owed, reason, recordedById } });
+  await db.auditLog.create({
+    data: { actorId, action: 'CASH_REFUND_OWED', entityType: 'Booking', entityId: bookingId, newState: { cashRefundId: refund.id, amountPaise: Number(owed), method: 'MANUAL_BANK_TRANSFER' } }
+  });
 }
 
 export interface YoupiSession {

@@ -6,13 +6,21 @@ import { getEnv } from '../config/env.js';
 import { confirmPaidBooking, getPrisma, isPaidInCash } from './payment.controller.js';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { notifyEligibleWorkers } from '../services/worker-dispatch.service.js';
+import { checkOperationalGate } from '../services/feature-flag.service.js';
+import { enforcePaymentRules } from './b17-app-control-extended.controller.js';
 import { deterministicUuid } from '../utils/crypto.js';
 import {
   YOUPI_FAILED_EVENTS,
   YOUPI_ORDER_PREFIX,
   YOUPI_SUCCESS_EVENTS,
+  YOUPI_SESSION_MINUTES,
   createYoupiSession,
   isYoupiPayment,
+  isYoupiPilot,
+  oweUpiRefund,
+  recordObserverHeartbeat,
+  youpiBlockedReason,
+  youpiUsedTodayPaise,
   normaliseUtr,
   normaliseVpa,
   pickUniqueAmountPaise,
@@ -20,8 +28,7 @@ import {
   youpiUnavailableReason
 } from '../services/youpi.service.js';
 
-/** An unpaid YouPI session is retired after this long (YouPI's own window is 5 minutes plus queueing). */
-export const YOUPI_SESSION_MINUTES = 15;
+const sessionExpired = (createdAt: Date) => Date.now() - createdAt.getTime() > YOUPI_SESSION_MINUTES * 60000;
 
 const fail = (reply: FastifyReply, status: number, code: string, message: string, requestId: string) =>
   reply.status(status).send({ success: false, error: { code, message, requestId } });
@@ -40,25 +47,33 @@ function amountDue(booking: { totalPaise: bigint; payments: { status: PaymentSta
 
 /**
  * Marks a YouPI payment paid with its UTR and confirms the booking, exactly once. Returns how it
- * went so the caller can answer. A UTR may pay only one payment, ever.
+ * went so the caller can answer. A UTR may pay only one payment, ever. A closed session is only
+ * reopened when `allowClosed` (an admin who saw late money arrive).
  */
 async function capture(
   prisma: PrismaClient,
   paymentId: string,
   utr: string,
   evidence: Record<string, unknown>,
-  actorId: string | null
-): Promise<'CAPTURED' | 'ALREADY_CAPTURED' | 'REPLAYED_UTR'> {
-  let outcome: 'CAPTURED' | 'ALREADY_CAPTURED' | 'REPLAYED_UTR' = 'CAPTURED';
+  actorId: string | null,
+  allowClosed = false
+): Promise<'CAPTURED' | 'ALREADY_CAPTURED' | 'REPLAYED_UTR' | 'NOT_OPEN'> {
+  let outcome: 'CAPTURED' | 'ALREADY_CAPTURED' | 'REPLAYED_UTR' | 'NOT_OPEN' = 'CAPTURED';
   let bookingId = '';
   let confirmedNow = false;
   await prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
     bookingId = payment.bookingId;
+    // Two bookings are locked separately, so the UTR needs a lock of its own
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'youpi_utr_' + utr}))`;
     await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${payment.bookingId}::uuid FOR UPDATE`;
     const live = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
     if (live.status === PaymentStatus.CAPTURED || live.status === PaymentStatus.REFUNDED) {
       outcome = 'ALREADY_CAPTURED';
+      return;
+    }
+    if (!allowClosed && live.status !== PaymentStatus.CREATED) {
+      outcome = 'NOT_OPEN';
       return;
     }
     const used = await tx.payment.findFirst({ where: { gatewayPaymentId: utr, id: { not: paymentId } } });
@@ -78,11 +93,26 @@ async function capture(
         accountType: LedgerAccountType.CUSTOMER_PAYMENT,
         entryType: LedgerEntryType.CREDIT,
         amountPaise: payment.amountPaise,
-        description: `UPI payment (YouPI sandbox), UTR ${utr}`
+        description: `UPI payment (YouPI), UTR ${utr}`
       }
     });
     await audit(tx, 'YOUPI_PAYMENT_CAPTURED', paymentId, actorId, { utr, ...evidence });
+    // Cash taken for this booking, or (for late money) already due from the professional who did the job
+    const cash = await tx.cashCollection.findUnique({ where: { bookingId: payment.bookingId } });
+    const paidTwice = cash?.status === 'CONFIRMED' || (live.status !== PaymentStatus.CREATED && cash?.status === 'PENDING_CONFIRMATION');
     confirmedNow = (await confirmPaidBooking(tx, payment.bookingId, paymentId, actorId ?? undefined, 'YouPI UPI payment')) !== null;
+    if (paidTwice) {
+      // The cash stays owed by the professional; the UPI money is what goes back
+      if (cash!.status === 'PENDING_CONFIRMATION') {
+        await tx.cashCollection.update({ where: { id: cash!.id }, data: { status: cash!.status, amountPaise: cash!.amountPaise } });
+      }
+      await oweUpiRefund(tx, payment.bookingId, payment.amountPaise, 'Paid by UPI as well as in cash', actorId);
+    }
+    const booking = await tx.booking.findUniqueOrThrow({ where: { id: payment.bookingId } });
+    if (booking.status === BookingStatus.CANCELLED) {
+      confirmedNow = false;
+      await oweUpiRefund(tx, booking.id, payment.amountPaise, 'UPI payment arrived after the booking was cancelled', actorId);
+    }
   });
   if (confirmedNow) void notifyEligibleWorkers(prisma, bookingId);
   return outcome;
@@ -96,6 +126,9 @@ export async function createYoupiOrderHandler(request: FastifyRequest, reply: Fa
   // Off (flag, production, live database or no config) looks exactly like the method not existing
   const unavailable = await youpiUnavailableReason(prisma);
   if (unavailable) return fail(reply, 404, 'PAYMENT_METHOD_UNAVAILABLE', 'This payment method is not available.', request.id);
+
+  const gate = await checkOperationalGate(prisma, 'PAYMENTS');
+  if (!gate.allowed) return fail(reply, 503, gate.code ?? 'PAYMENTS_SUSPENDED', gate.reason ?? 'Online payments are paused.', request.id);
 
   const parsed = createSchema.safeParse(request.body);
   if (!parsed.success) return fail(reply, 400, 'INVALID_INPUT', 'bookingId is required.', request.id);
@@ -114,8 +147,8 @@ export async function createYoupiOrderHandler(request: FastifyRequest, reply: Fa
   if (due <= 0n || (await isPaidInCash(prisma, booking.id))) {
     return fail(reply, 400, 'ALREADY_PAID', 'This booking has already been paid.', request.id);
   }
-  if (due > BigInt(getEnv().YOUPI_MAX_PAISE)) {
-    return fail(reply, 400, 'AMOUNT_ABOVE_SANDBOX_LIMIT', 'This amount is above the sandbox limit.', request.id);
+  if (due + 99n > BigInt(getEnv().YOUPI_MAX_PAISE)) {
+    return fail(reply, 400, 'AMOUNT_ABOVE_SANDBOX_LIMIT', 'This amount is above the UPI limit per booking. Please pay cash.', request.id);
   }
 
   // One open YouPI payment per booking: reuse it while fresh, retire it once timed out
@@ -141,11 +174,14 @@ export async function createYoupiOrderHandler(request: FastifyRequest, reply: Fa
     if (raced) return { reuse: raced };
     const unique = await pickUniqueAmountPaise(tx as unknown as PrismaClient, due);
     if (unique === null) return null;
+    // Under the same lock, so two requests cannot both fit under the day's limit
+    if ((await youpiUsedTodayPaise(tx)) + unique > BigInt(getEnv().YOUPI_DAILY_CAP_PAISE)) return 'DAILY_LIMIT' as const;
     await tx.payment.create({
       data: { id: paymentId, bookingId: booking.id, gatewayOrderId: `${YOUPI_ORDER_PREFIX}${paymentId}`, amountPaise: unique, status: PaymentStatus.CREATED }
     });
     return unique;
   });
+  if (amount === 'DAILY_LIMIT') return fail(reply, 409, 'DAILY_LIMIT_REACHED', 'UPI is full for today. Please pay cash.', request.id);
   if (amount === null) return fail(reply, 409, 'TRY_AGAIN', 'Too many UPI payments are open. Please try again in a few minutes.', request.id);
   if (typeof amount === 'object') {
     const created = await prisma.paymentEvent.findFirst({ where: { paymentId: amount.reuse.id, eventType: 'YOUPI_SESSION_CREATED' } });
@@ -226,11 +262,11 @@ export async function youpiWebhookHandler(request: FastifyRequest, reply: Fastif
   if (!YOUPI_SUCCESS_EVENTS.has(event)) return answer('RECORDED'); // e.g. MANUAL_REVIEW: an admin enters the UTR
 
   // The kill switch also stops automatic confirmation; an admin can still confirm by UTR
-  if (await youpiUnavailableReason(prisma)) {
+  if (await youpiBlockedReason(prisma)) {
     await audit(prisma, 'YOUPI_WEBHOOK_IGNORED_DISABLED', payment.id, null, { event });
     return answer('IGNORED_DISABLED');
   }
-  if (payment.status === PaymentStatus.FAILED) {
+  if (payment.status === PaymentStatus.FAILED || (payment.status === PaymentStatus.CREATED && sessionExpired(payment.createdAt))) {
     // Paid after the session timed out: the money is in our account, so an admin decides
     await audit(prisma, 'YOUPI_LATE_PAYMENT_REVIEW', payment.id, null, { event, amountPaise: body.amountPaise ?? null, utr: body.utr ?? null });
     return answer('LATE_PAYMENT_REVIEW');
@@ -245,26 +281,126 @@ export async function youpiWebhookHandler(request: FastifyRequest, reply: Fastif
     return answer('MISSING_UTR');
   }
   const outcome = await capture(prisma, payment.id, utr, { source: 'OBSERVER', event, youpiPaymentId: body.paymentId ?? null }, null);
-  return answer(outcome);
+  return answer(outcome === 'NOT_OPEN' ? 'LATE_PAYMENT_REVIEW' : outcome);
 }
 
-const confirmSchema = z.object({ utr: z.string(), payerVpa: z.string() });
+const confirmSchema = z.object({
+  utr: z.string(),
+  payerVpa: z.string(),
+  amountPaise: z.number().int().positive(),
+  /** Money that arrived after the session closed; the admin has to say so. */
+  acceptLate: z.boolean().default(false)
+});
 
 /** POST /api/v1/admin/payments/youpi/:paymentId/confirm: an admin saw the credit in the bank app. */
 export async function adminConfirmYoupiPaymentHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = getPrisma(request);
-  const reason = await youpiUnavailableReason(prisma);
-  // Admin may confirm while the flag is off (money already arrived), never outside the sandbox
+  const reason = await youpiBlockedReason(prisma);
+  // Admin may confirm while the flag is off (money already arrived), never in an unapproved environment
   if (reason && reason !== 'FLAG_OFF') return fail(reply, 404, 'PAYMENT_METHOD_UNAVAILABLE', 'This payment method is not available.', request.id);
   const { paymentId } = request.params as { paymentId: string };
   const parsed = confirmSchema.safeParse(request.body);
   const utr = parsed.success ? normaliseUtr(parsed.data.utr) : null;
   const payerVpa = parsed.success ? normaliseVpa(parsed.data.payerVpa) : null;
-  if (!utr || !payerVpa) return fail(reply, 400, 'INVALID_INPUT', 'A valid UTR and payer UPI ID are required.', request.id);
+  if (!utr || !payerVpa || !parsed.success) return fail(reply, 400, 'INVALID_INPUT', 'A valid UTR, amount and payer UPI ID are required.', request.id);
 
   const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
   if (!payment || !isYoupiPayment(payment)) return fail(reply, 404, 'NOT_FOUND', 'Unknown UPI payment.', request.id);
-  const outcome = await capture(prisma, payment.id, utr, { source: 'ADMIN', payerVpa, adminId: request.user!.userId }, request.user!.userId);
+  const { amountPaise, acceptLate } = parsed.data;
+  if (BigInt(amountPaise) !== payment.amountPaise) {
+    await audit(prisma, 'YOUPI_AMOUNT_MISMATCH', payment.id, request.user!.userId, { expected: Number(payment.amountPaise), received: amountPaise });
+    return fail(reply, 409, 'AMOUNT_MISMATCH', 'The amount received is not the amount this payment asked for.', request.id);
+  }
+  const late = payment.status === PaymentStatus.FAILED || (payment.status === PaymentStatus.CREATED && sessionExpired(payment.createdAt));
+  const expired = () => fail(reply, 409, 'SESSION_EXPIRED', 'This payment session has expired. Tick "late payment" if the money is in the bank.', request.id);
+  if (late && !acceptLate) return expired();
+  const outcome = await capture(prisma, payment.id, utr, { source: 'ADMIN', payerVpa, adminId: request.user!.userId, late }, request.user!.userId, acceptLate);
+  if (outcome === 'NOT_OPEN') return expired();
   if (outcome === 'REPLAYED_UTR') return fail(reply, 409, 'REPLAYED_UTR', 'This UTR has already paid another booking.', request.id);
   return reply.status(200).send({ success: true, data: { outcome } });
+}
+
+/** POST /api/v1/payments/youpi/heartbeat: the observer host says it is watching the bank, signed like a webhook. */
+export async function youpiHeartbeatHandler(request: FastifyRequest, reply: FastifyReply) {
+  const rawBody: string = (request as any).rawBody || JSON.stringify(request.body ?? {});
+  const headers = request.headers as Record<string, string | undefined>;
+  const signed = verifyYoupiWebhook(rawBody, headers['x-gateway-timestamp'], headers['x-gateway-signature-v2']);
+  if (!signed || (request.body as { type?: string } | undefined)?.type !== 'HEARTBEAT') {
+    return fail(reply, 401, 'INVALID_SIGNATURE', 'Heartbeat signature is invalid or too old.', request.id);
+  }
+  // The signed time, not now, so a repeated request cannot keep a dead observer looking alive
+  await recordObserverHeartbeat(getPrisma(request), new Date(Math.min(Date.now(), Number(headers['x-gateway-timestamp']))));
+  return reply.status(200).send({ success: true });
+}
+
+/** GET /api/v1/public/youpi-status?amountPaise=: whether to offer YouPI, and what to tell the customer. */
+export async function youpiStatusHandler(request: FastifyRequest, reply: FastifyReply) {
+  const prisma = getPrisma(request);
+  const env = getEnv();
+  const amount = BigInt(Math.max(0, Math.floor(Number((request.query as { amountPaise?: string }).amountPaise) || 0)));
+  let available = !(await youpiUnavailableReason(prisma)) && (await checkOperationalGate(prisma, 'PAYMENTS')).allowed;
+  if (available && amount > 0n) {
+    available = amount + 99n <= BigInt(env.YOUPI_MAX_PAISE) && (await youpiUsedTodayPaise(prisma)) + amount <= BigInt(env.YOUPI_DAILY_CAP_PAISE);
+  }
+  reply.header('Cache-Control', 'no-store');
+  return reply.send({
+    success: true,
+    data: available
+      ? { available, pilot: isYoupiPilot(), merchantVpa: env.YOUPI_MERCHANT_VPA ?? null, perBookingCapPaise: env.YOUPI_MAX_PAISE, sessionMinutes: YOUPI_SESSION_MINUTES }
+      : { available }
+  });
+}
+
+/** POST /api/v1/payments/youpi/switch-to-cash: give up on UPI and pay the professional in cash. */
+export async function switchToCashHandler(request: FastifyRequest, reply: FastifyReply) {
+  const prisma = getPrisma(request);
+  const parsed = createSchema.safeParse(request.body);
+  if (!parsed.success) return fail(reply, 400, 'INVALID_INPUT', 'bookingId is required.', request.id);
+  const userId = request.user!.userId;
+  const booking = await prisma.booking.findUnique({
+    where: { id: parsed.data.bookingId },
+    include: { payments: true, customer: { select: { userId: true } } }
+  });
+  if (!booking || booking.customer.userId !== userId) return fail(reply, 404, 'NOT_FOUND', 'Booking not found.', request.id);
+  if (booking.payments.some((p) => p.status === PaymentStatus.CAPTURED)) {
+    return fail(reply, 409, 'ALREADY_PAID', 'This booking has already been paid.', request.id);
+  }
+  const unpaid: BookingStatus[] = [BookingStatus.CREATED, BookingStatus.PENDING_PAYMENT, BookingStatus.PAYMENT_FAILED];
+  const waiting = unpaid.includes(booking.status);
+  if (!waiting && booking.status !== BookingStatus.CONFIRMED) {
+    return fail(reply, 400, 'INVALID_BOOKING_STATE', 'This booking can no longer be changed.', request.id);
+  }
+  if (waiting) {
+    if (booking.scheduledStartTime.getTime() < Date.now()) return fail(reply, 400, 'PAST_DATE_NOT_ALLOWED', 'That time has passed. Please book again.', request.id);
+    // An expired payment gave the coupon back, so the discounted price is no longer on offer
+    if (booking.status === BookingStatus.PAYMENT_FAILED && booking.discountPaise > 0n) {
+      return fail(reply, 400, 'COUPON_RELEASED', 'The offer on this booking has lapsed. Please book again.', request.id);
+    }
+    const gate = await checkOperationalGate(prisma, 'COD');
+    if (!gate.allowed) return fail(reply, 503, gate.code ?? 'COD_SUSPENDED', gate.reason ?? 'Cash is not available.', request.id);
+    const rule = await enforcePaymentRules(prisma, { appId: 'CUSTOMER_APP', paymentMethod: 'COD', amountRupees: Number(booking.totalPaise) / 100 });
+    if (!rule.allowed) return fail(reply, 400, rule.code ?? 'PAYMENT_RULE_VIOLATION', rule.message ?? 'Cash is not available for this booking.', request.id);
+  }
+
+  const retire = async (tx: Prisma.TransactionClient) => {
+    // A payment confirmed while this was being asked for wins
+    if (await tx.payment.count({ where: { bookingId: booking.id, status: PaymentStatus.CAPTURED } })) throw new Error('ALREADY_PAID');
+    await tx.payment.updateMany({
+      where: { bookingId: booking.id, status: PaymentStatus.CREATED, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } },
+      data: { status: PaymentStatus.FAILED }
+    });
+    await tx.auditLog.create({ data: { actorId: userId, action: 'PAYMENT_SWITCHED_TO_CASH', entityType: 'Booking', entityId: booking.id } });
+  };
+  try {
+    if (waiting) await transitionBookingStatus(prisma, booking.id, BookingStatus.CONFIRMED, userId, 'Customer chose to pay cash', retire);
+    else await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
+      await retire(tx);
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === 'ALREADY_PAID') return fail(reply, 409, 'ALREADY_PAID', 'This booking has already been paid.', request.id);
+    throw err;
+  }
+  if (waiting) void notifyEligibleWorkers(prisma, booking.id);
+  return reply.send({ success: true, data: { bookingId: booking.id, paymentMethod: 'COD' } });
 }
