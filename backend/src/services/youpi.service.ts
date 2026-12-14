@@ -120,11 +120,34 @@ export async function pickUniqueAmountPaise(prisma: PrismaClient, duePaise: bigi
   return null;
 }
 
-/** What a booking's loaded payments show as paid through YouPI. */
-export function capturedUpiPaise(booking: { payments?: { status: string; amountPaise: bigint; gatewayOrderId?: string | null }[] }): bigint {
-  return (booking.payments ?? [])
-    .filter((p) => p.status === 'CAPTURED' && isYoupiPayment(p))
-    .reduce((sum, p) => sum + BigInt(p.amountPaise), 0n);
+/**
+ * After an admin cancels or re-prices a booking outside the normal flow: records what now has to go
+ * back and is not already on the refunds list. `newTotalPaise` is 0 for a cancellation. Under the
+ * booking's lock, so a retry or a second click owes nothing more.
+ */
+export async function oweUpiAfterOverride(prisma: any, bookingId: string, newTotalPaise: bigint, reason: string, actorId: string | null): Promise<void> {
+  if (!prisma.cashRefund?.create) return;
+  await prisma.$transaction(async (tx: any) => {
+    await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    const paid = await tx.payment.aggregate({
+      where: { bookingId, status: PaymentStatus.CAPTURED, gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } },
+      _sum: { amountPaise: true }
+    });
+    const upi = BigInt(paid._sum.amountPaise ?? 0);
+    if (upi === 0n) return;
+    const earlier = await tx.cashRefund.aggregate({ where: { bookingId, id: { notIn: await statementRefundIds(tx) } }, _sum: { amountPaise: true } });
+    const listed = BigInt(earlier._sum.amountPaise ?? 0);
+    const target = upi - newTotalPaise;
+    // The unique paise (under Rs 1) are not worth a transfer on a price change
+    if (target - listed > (newTotalPaise === 0n ? 0n : 99n)) {
+      await oweUpiRefund(tx, bookingId, target - listed, reason, actorId);
+    } else if (listed > (target > 0n ? target : 0n)) {
+      // The price went back up: what is listed as owed is now too much, and a person must correct it
+      await tx.auditLog.create({
+        data: { actorId, action: 'UPI_REFUND_NOW_TOO_HIGH', entityType: 'Booking', entityId: bookingId, newState: { listedPaise: Number(listed), dueBackPaise: Number(target > 0n ? target : 0n) } }
+      });
+    }
+  });
 }
 
 /** Refunds of bank credits that never counted as money taken on a booking (a wrong amount). */

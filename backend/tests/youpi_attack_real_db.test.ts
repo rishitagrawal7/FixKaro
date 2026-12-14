@@ -267,6 +267,23 @@ describe('YouPI attacks', () => {
     expect((await owed(cancelled.bookingId)).map((r) => Number(r.amountPaise))).toEqual([cancelled.amountPaise]);
   });
 
+  it('owes a price cut once, however many times the override is sent', async () => {
+    const p = await paidPayment();
+    const override = (action: string, payload?: object) =>
+      call('POST', `/api/v1/admin/bookings/${p.bookingId}/override`, admin, { action, reason: 'Part not needed', ...(payload ? { payload } : {}) });
+    const total = async () => (await owed(p.bookingId)).reduce((sum, r) => sum + Number(r.amountPaise), 0);
+    await times(10, () => override('ADJUST_PRICE', { newTotalPaise: 30000 }));
+    expect(await total()).toBe(p.amountPaise - 30000);
+    await override('ADJUST_PRICE', { newTotalPaise: 20000 });
+    expect(await total()).toBe(p.amountPaise - 20000);
+    // Put back up: nothing more is owed, and the office is told the list is now too high
+    await override('ADJUST_PRICE', { newTotalPaise: 30000 });
+    expect(await total()).toBe(p.amountPaise - 20000);
+    expect(await prisma.auditLog.count({ where: { entityId: p.bookingId, action: 'UPI_REFUND_NOW_TOO_HIGH' } })).toBe(1);
+    await times(10, () => override('CANCEL'));
+    expect(await total()).toBe(p.amountPaise);
+  }, 60000);
+
   it('will not open UPI once the professional is waiting for cash', async () => {
     const bookingId = await book();
     await prisma.booking.update({ where: { id: bookingId }, data: { status: 'COMPLETED', workerId: workerProfileId } });
