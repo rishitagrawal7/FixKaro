@@ -6,6 +6,9 @@ import { buildApp } from '../src/app.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { getEnv } from '../src/config/env.js';
 
+// Same references on every run: nothing here depends on a random draw
+let mockReferenceCounter = 100000;
+
 function uuid(prefix: string): string {
   const h = crypto.createHash('md5').update(prefix).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -130,7 +133,7 @@ class CrossAppMockPrisma {
       const id = data.id || uuid(`bk_${Date.now()}_${Math.random()}`);
       const newBk = {
         id,
-        bookingReference: data.bookingReference || `FXK-2026-${Math.floor(100000 + Math.random() * 900000)}`,
+        bookingReference: data.bookingReference || `FXK-2026-${String((mockReferenceCounter += 1)).padStart(6, '0')}`,
         customerId: data.customerId,
         addressId: data.addressId,
         status: data.status || BookingStatus.CREATED,

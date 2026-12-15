@@ -1,4 +1,5 @@
 import { bookingUsedUpi } from '../services/youpi.service.js';
+import { createWithUniqueReference } from '../services/booking-reference.service.js';
 import { refundView } from './pilot-ops.controller.js';
 import { gstBasisPoints } from '../config/pilot-settings.js';
 import { recordCashLateFee } from '../services/late-fee.service.js';
@@ -342,11 +343,11 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       const taxPaise = (basePricePaise * BigInt(taxRate)) / BigInt(10000);
       const totalPaise = basePricePaise + taxPaise;
 
-      const ref = `BK-${Date.now().toString().slice(-6)}`;
       const startTime = new Date(scheduledStartTime);
       const endTime = new Date(startTime.getTime() + (service?.durationMinutes || 60) * 60000);
 
-      const booking = await prisma.booking.create({
+      // The last digits of the clock repeat every 17 minutes; a drawn reference is retried if taken
+      const booking = await createWithUniqueReference((ref) => prisma.booking.create({
         data: {
           bookingReference: ref,
           customerId,
@@ -366,7 +367,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
             },
           },
         },
-      });
+      }), 'BK');
 
       // Initial timeline entry
       try {
@@ -389,7 +390,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           entityType: 'Booking',
           entityId: booking.id,
           reason,
-          newState: { bookingReference: ref, totalPaise: Number(totalPaise) },
+          newState: { bookingReference: booking.bookingReference, totalPaise: Number(totalPaise) },
         },
       }).catch(() => {});
 
