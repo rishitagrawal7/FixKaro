@@ -312,12 +312,14 @@ describe('FixKaro Step 3 Suite: Authoritative Booking, Pricing & Payments', () =
     DevPaymentGateway.clearMockOrders();
   });
 
+  // Same references on every run: nothing here depends on a random draw
+  let testReferenceCounter = 100000;
   // Helper to create a fresh booking with valid UUID for isolated test cases
   async function createTestBooking(initialStatus: BookingStatus = BookingStatus.CREATED) {
     const b = await mockPrisma.booking.create({
       data: {
         id: generateTestUuid('bkg'),
-        bookingReference: `FXK-2026-${Math.floor(100000 + Math.random() * 900000)}`,
+        bookingReference: `FXK-2026-${String((testReferenceCounter += 1)).padStart(6, '0')}`,
         customerId: customerProfile.id,
         addressId: validAddress.id,
         status: initialStatus,

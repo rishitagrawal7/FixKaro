@@ -1,4 +1,6 @@
 let _supportsPlatformFeeCols: boolean | null = null;
+import { istDate } from '../utils/ist.js';
+import { createWithUniqueReference } from '../services/booking-reference.service.js';
 import { pendingFeeDues, pendingLateFeePaise, recordCashLateFee } from '../services/late-fee.service.js';
 import { YOUPI_ORDER_PREFIX } from '../services/youpi.service.js';
 async function checkPlatformFeeColumnsSupport(prisma: any): Promise<boolean> {
@@ -137,11 +139,6 @@ export function parseSlotToDateTimes(dateStr: string, slotStr: string): { startT
   return { startTime, endTime };
 }
 
-function generateBookingReference(): string {
-  const year = new Date().getFullYear();
-  const randomSuffix = Math.floor(100000 + Math.random() * 900000);
-  return `FXK-${year}-${randomSuffix}`;
-}
 
 export async function getBookingQuoteHandler(request: FastifyRequest, reply: FastifyReply) {
   const parseResult = bookingQuoteSchema.safeParse(request.body);
@@ -510,8 +507,6 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     // Customers book two-hour arrival slots
     const scheduledEnd = new Date(scheduledStart.getTime() + 2 * 60 * 60 * 1000);
 
-    const bookingReference = generateBookingReference();
-
     const supportsNewCols = await checkPlatformFeeColumnsSupport(prisma);
     // A late fee still owed from an earlier cash booking is collected with this one
     // Not onto an online order: an abandoned payment would hold the fee forever
@@ -519,7 +514,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
     const carriedFeePaise = feeDues.reduce((sum, due) => sum + due.amountPaise, 0n);
 
     const bookingData: any = {
-      bookingReference,
+      bookingReference: '', // drawn when saving, again if that reference is already taken
       customerId: customerProfile.id,
       addressId: quote.address.id,
       // Pay-after-service needs no upfront payment, so it is dispatchable immediately
@@ -556,9 +551,9 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
 
     let newBooking: any;
     try {
-      newBooking = await prisma.$transaction(async (tx) => {
+      newBooking = await createWithUniqueReference((bookingReference) => prisma.$transaction(async (tx) => {
         const created = await tx.booking.create({
-          data: bookingData,
+          data: { ...bookingData, bookingReference },
           include: {
             bookingItems: true
           }
@@ -606,7 +601,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
         }
 
         return created;
-      });
+      }));
     } catch (createErr: any) {
       if (idempotencyKey && (createErr.code === 'P2002' || createErr.message?.includes('Unique constraint'))) {
         const existing = await prisma.booking.findUnique({
@@ -1172,13 +1167,9 @@ export async function getBookingAvailableSlotsHandler(request: FastifyRequest, r
     '06:00 PM - 08:00 PM',
   ];
 
-  const now = new Date();
+  // The next seven days by India's calendar, not the server's
   const dates: string[] = [];
-  for (let i = 1; i <= 7; i++) {
-    const d = new Date(now);
-    d.setDate(d.getDate() + i);
-    dates.push(d.toISOString().split('T')[0]);
-  }
+  for (let i = 1; i <= 7; i++) dates.push(istDate(new Date(), i));
 
   return reply.status(200).send({
     success: true,
@@ -1233,11 +1224,9 @@ export async function detectTechnicianScheduleConflict(
     '06:00 PM - 08:00 PM',
   ];
 
-  // 1. Validate date not in past
-  const now = new Date();
-  const targetDateObj = new Date(options.targetDate);
-  targetDateObj.setHours(23, 59, 59, 999);
-  if (targetDateObj < now) {
+  // 1. Validate date not in past: a calendar date, compared with today's date in India
+  const targetDay = String(options.targetDate).slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(targetDay) && targetDay < istDate()) {
     return {
       hasConflict: true,
       conflictReason: 'Selected date is in the past.',
@@ -1475,10 +1464,8 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
   }
 
   // Validate not in past
-  const targetDate = new Date(newScheduledDate);
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  if (!isNaN(targetDate.getTime()) && targetDate < now) {
+  const targetDay = String(newScheduledDate).slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(targetDay) && targetDay < istDate()) {
     return reply.status(400).send({
       success: false,
       error: {
