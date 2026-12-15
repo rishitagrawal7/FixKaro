@@ -32,6 +32,8 @@ class ApiConfig {
   // Auth endpoints
   static String get requestOtp => '$baseUrl/api/v1/auth/request-otp';
   static String get verifyOtp => '$baseUrl/api/v1/auth/verify-otp';
+  static String get truecallerState => '$baseUrl/api/v1/auth/truecaller/state';
+  static String get truecallerVerify => '$baseUrl/api/v1/auth/truecaller/verify';
   static String get refreshToken => '$baseUrl/api/v1/auth/refresh';
 
   /// Dev authentication bypass flag.
@@ -109,6 +111,8 @@ class ApiConfig {
   // Worker endpoints (session keys remain isolated in WorkerRepository)
   static String get workerRequestOtp => '$baseUrl/api/v1/worker/auth/request-otp';
   static String get workerVerifyOtp => '$baseUrl/api/v1/worker/auth/verify-otp';
+  static String get workerTruecallerState => '$baseUrl/api/v1/worker/auth/truecaller/state';
+  static String get workerTruecallerVerify => '$baseUrl/api/v1/worker/auth/truecaller/verify';
   static String get workerOnboarding => '$baseUrl/api/v1/worker/onboarding';
   static String get workerProfile => '$baseUrl/api/v1/worker/profile';
   static String get workerAvailability => '$baseUrl/api/v1/worker/availability';

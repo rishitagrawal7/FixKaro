@@ -384,25 +384,32 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
     DevTestSmsProvider.removeOtp(phone);
   }
 
+  const signedIn = await signInCustomerByPhone(prisma, env, phone, shouldSkipOtpForDemoPhone(env, phone));
+  if (!signedIn.ok) {
+    return reply.status(signedIn.status).send({
+      success: false,
+      error: { code: signedIn.code, message: signedIn.message, requestId: request.id }
+    });
+  }
+  return reply.status(200).send({ success: true, data: signedIn.data });
+}
+
+export type PhoneSignIn =
+  | { ok: true; data: { user: { id: string; phone: string; role: UserRole }; tokens: { accessToken: string; refreshToken: string; tokenType: string; expiresInSeconds: number } } }
+  | { ok: false; status: number; code: string; message: string };
+
+/**
+ * Signs in (or creates) the customer who owns an already-proven phone number and issues their tokens.
+ * Shared by the OTP and Truecaller logins, so both follow the same account rules.
+ * Admin and staff accounts never sign in by phone alone; only the guarded local demo login may.
+ */
+export async function signInCustomerByPhone(prisma: PrismaClient, env: ReturnType<typeof getEnv>, phone: string, allowStaff: boolean): Promise<PhoneSignIn> {
   let user = await prisma.user.findUnique({
     where: { phone }
   });
 
-  // Phone OTP alone must not grant admin access: that would skip the password and 2FA.
-  // The guarded local demo login is the only exception.
-  if (
-    user &&
-    (user.role === UserRole.ADMIN || user.role === UserRole.STAFF) &&
-    !shouldSkipOtpForDemoPhone(env, phone)
-  ) {
-    return reply.status(403).send({
-      success: false,
-      error: {
-        code: 'ADMIN_LOGIN_REQUIRED',
-        message: 'Administrative accounts must sign in to the admin console with a password.',
-        requestId: request.id
-      }
-    });
+  if (user && (user.role === UserRole.ADMIN || user.role === UserRole.STAFF) && !allowStaff) {
+    return { ok: false, status: 403, code: 'ADMIN_LOGIN_REQUIRED', message: 'Administrative accounts must sign in to the admin console with a password.' };
   }
 
   if (!user) {
@@ -433,8 +440,8 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
 
   await issueRefreshToken(prisma, { userId: user.id, tokenHash, expiresAt: refreshExpiresAt }, 5);
 
-  return reply.status(200).send({
-    success: true,
+  return {
+    ok: true,
     data: {
       user: {
         id: user.id,
@@ -448,7 +455,7 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
         expiresInSeconds: 900
       }
     }
-  });
+  };
 }
 
 export async function refreshTokenHandler(request: FastifyRequest, reply: FastifyReply) {

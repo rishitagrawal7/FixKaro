@@ -8,6 +8,7 @@ import { getEnv } from './config/env.js';
 import { healthRoutes, setHealthPrismaClient } from './routes/health.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { setAuthPrismaClient } from './controllers/auth.controller.js';
+import { setTruecallerAuthPrismaClient } from './controllers/truecaller-auth.controller.js';
 import { catalogRoutes } from './routes/catalog.routes.js';
 import { setCatalogPrismaClient } from './controllers/catalog.controller.js';
 import { bookingRoutes } from './routes/booking.routes.js';
@@ -84,6 +85,8 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
         'req.headers.authorization',
         'req.headers.cookie',
         'body.otp',
+        'body.authorizationCode',
+        'body.codeVerifier',
         'body.password',
         'body.passwordHash',
         'body.token',
@@ -219,6 +222,7 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
     setHealthPrismaClient(prisma);
     setBusinessRulesPrismaClient(prisma);
     setAuthPrismaClient(prisma);
+    setTruecallerAuthPrismaClient(prisma);
     setCatalogPrismaClient(prisma);
     setBookingPrismaClient(prisma);
     setPaymentPrismaClient(prisma);

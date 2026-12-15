@@ -3352,6 +3352,7 @@ export async function adminUpdateStaffPermissionsHandler(request: FastifyRequest
 // Add new keys here as features are built; the list is informational — the DB is authoritative.
 export const KNOWN_FLAG_KEYS = [
   // ── Feature Flags (Task 2) ──────────────────────────────────────────
+  { key: 'login_truecaller_enabled',   label: 'Login with Truecaller',    category: 'FEATURE',   description: 'Show "Continue with Truecaller" (1-tap) in the customer and worker Android apps. The phone-number OTP login always stays.', defaultEnabled: false },
   { key: 'new_bookings_enabled',       label: 'New Bookings',             category: 'BOOKING',   description: 'Allow customers to create new bookings.', defaultEnabled: true },
   { key: 'online_payments_enabled',    label: 'Online Payments',          category: 'PAYMENT',   description: 'Allow customers to pay online via Razorpay.', defaultEnabled: true },
   { key: 'payment_youpi_enabled',      label: 'YouPI UPI (pilot)',        category: 'PAYMENT',   description: 'Capped opt-in UPI pilot, confirmed by the YouPI observer or an admin UTR. Turning it off is the kill switch.', defaultEnabled: false },

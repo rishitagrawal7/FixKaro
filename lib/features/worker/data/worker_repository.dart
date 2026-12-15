@@ -199,6 +199,38 @@ class WorkerRepository {
     }
   }
 
+  Future<String> truecallerState() => _api.truecallerState();
+
+  /// Truecaller 1-tap sign-in. Sets up the session the same way [verifyOtp] does.
+  Future<bool> signInWithTruecaller({
+    required String authorizationCode,
+    required String state,
+    required String codeVerifier,
+  }) async {
+    try {
+      final data = await _api.truecallerVerify(authorizationCode: authorizationCode, state: state, codeVerifier: codeVerifier);
+      final tokensJson = data['tokens'] as Map<String, dynamic>;
+      final user = WorkerAuthUser.fromJson(data['user'] as Map<String, dynamic>);
+      await _api.saveAuthSession(
+        user: user,
+        accessToken: tokensJson['accessToken'] as String,
+        refreshToken: tokensJson['refreshToken'] as String,
+      );
+      isLoggedInNotifier.value = true;
+      unawaited(WorkerFcmService.instance.initialize());
+      if (user.role == 'WORKER') {
+        await refreshProfileFromBackend();
+      }
+      if (profileNotifier.value.phone.isEmpty) {
+        await _persistProfile(profileNotifier.value.copyWith(phone: user.phone));
+      }
+      return true;
+    } on ApiException catch (e) {
+      debugPrint('WorkerRepository: Truecaller sign-in failed: ${e.code}');
+      return false;
+    }
+  }
+
   Future<void> refreshProfileFromBackend() async {
     if (!isLoggedInNotifier.value) return;
 

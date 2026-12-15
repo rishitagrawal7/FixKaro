@@ -348,6 +348,25 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
     }
   }
 
+  const signedIn = await signInWorkerByPhone(prisma, env, phone);
+  if (!signedIn.ok) {
+    return reply.status(signedIn.status).send({
+      success: false,
+      error: { code: signedIn.code, message: signedIn.message, requestId: request.id }
+    });
+  }
+  return reply.status(200).send({ success: true, data: signedIn.data });
+}
+
+export type WorkerPhoneSignIn =
+  | { ok: true; data: { user: { id: string; phone: string; role: UserRole }; tokens: { accessToken: string; refreshToken: string; tokenType: string; expiresInSeconds: number }; isRegistered: boolean } }
+  | { ok: false; status: number; code: string; message: string };
+
+/**
+ * Signs in (or creates) the worker who owns an already-proven phone number and issues their tokens.
+ * Shared by the OTP and Truecaller logins, so both follow the same account rules.
+ */
+export async function signInWorkerByPhone(prisma: PrismaClient, env: ReturnType<typeof getEnv>, phone: string): Promise<WorkerPhoneSignIn> {
   let user = await prisma.user.findUnique({
     where: { phone },
     include: { workerProfile: true }
@@ -355,14 +374,7 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
 
   // A refresh token issued here would carry the admin role, skipping password and 2FA
   if (user && (user.role === UserRole.ADMIN || user.role === UserRole.STAFF)) {
-    return reply.status(403).send({
-      success: false,
-      error: {
-        code: 'ADMIN_LOGIN_REQUIRED',
-        message: 'Administrative accounts must sign in to the admin console with a password.',
-        requestId: request.id
-      }
-    });
+    return { ok: false, status: 403, code: 'ADMIN_LOGIN_REQUIRED', message: 'Administrative accounts must sign in to the admin console with a password.' };
   }
 
   if (!user) {
@@ -383,14 +395,7 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
 
   const wp = (user as any).workerProfile;
   if (wp && (wp.accountStatus === 'SUSPENDED' || wp.accountStatus === 'BANNED' || wp.verificationStatus === VerificationStatus.SUSPENDED)) {
-    return reply.status(403).send({
-      success: false,
-      error: {
-        code: 'WORKER_SUSPENDED',
-        message: wp.statusReason || `Worker account is ${wp.accountStatus || 'SUSPENDED'} and cannot log in.`,
-        requestId: request.id
-      }
-    });
+    return { ok: false, status: 403, code: 'WORKER_SUSPENDED', message: wp.statusReason || `Worker account is ${wp.accountStatus || 'SUSPENDED'} and cannot log in.` };
   }
 
   const accessToken = signJwt(
@@ -429,8 +434,8 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
 
   const isRegistered = Boolean(user.workerProfile);
 
-  return reply.status(200).send({
-    success: true,
+  return {
+    ok: true,
     data: {
       user: {
         id: user.id,
@@ -445,7 +450,7 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
       },
       isRegistered
     }
-  });
+  };
 }
 
 // ------------------------------------------------------

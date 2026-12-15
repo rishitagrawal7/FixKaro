@@ -1,3 +1,4 @@
+import { truecallerHandlers } from '../controllers/truecaller-auth.controller.js';
 import { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 import { createRateLimiter } from '../middleware/rate-limit.middleware.js';
@@ -153,6 +154,10 @@ export async function workerRoutes(fastify: FastifyInstance) {
   // 1. Worker Auth routes (Dedicated Server-side role assignment)
   fastify.post('/api/v1/worker/auth/request-otp', { preHandler: [otpRequestLimiter] }, requestWorkerOtpHandler);
   fastify.post('/api/v1/worker/auth/verify-otp', { preHandler: [otpVerifyLimiter] }, verifyWorkerOtpHandler);
+  // Truecaller 1-tap (off unless the admin flag is on)
+  const workerTruecaller = truecallerHandlers('WORKER');
+  fastify.post('/api/v1/worker/auth/truecaller/state', workerTruecaller.stateHandler);
+  fastify.post('/api/v1/worker/auth/truecaller/verify', workerTruecaller.verifyHandler);
 
   // 2. Worker Profile & Onboarding
   fastify.get('/api/v1/worker/profile', { preHandler: workerAuth }, getWorkerProfileHandler);
