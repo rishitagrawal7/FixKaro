@@ -372,25 +372,34 @@ export async function signInWorkerByPhone(prisma: PrismaClient, env: ReturnType<
     include: { workerProfile: true }
   });
 
-  // A refresh token issued here would carry the admin role, skipping password and 2FA
-  if (user && (user.role === UserRole.ADMIN || user.role === UserRole.STAFF)) {
-    return { ok: false, status: 403, code: 'ADMIN_LOGIN_REQUIRED', message: 'Administrative accounts must sign in to the admin console with a password.' };
+  if (!user) {
+    try {
+      user = await prisma.user.create({
+        data: {
+          phone,
+          role: UserRole.WORKER
+        },
+        include: { workerProfile: true }
+      });
+    } catch (error) {
+      // Two sign-ins for a new number at once: the other one created it, so go on with that account
+      if ((error as { code?: string }).code !== 'P2002') throw error;
+      user = await prisma.user.findUnique({ where: { phone }, include: { workerProfile: true } });
+      if (!user) throw error;
+    }
   }
 
-  if (!user) {
-    user = await prisma.user.create({
-      data: {
-        phone,
-        role: UserRole.WORKER
-      },
-      include: { workerProfile: true }
-    });
-  } else if (user.role !== UserRole.WORKER) {
-    user = await prisma.user.update({
-      where: { id: user.id },
-      data: { role: UserRole.WORKER },
-      include: { workerProfile: true }
-    });
+  // Only an account that is already a worker may sign in here. Nothing in this step ever changes a
+  // role: a customer's number stays a customer, with their bookings and addresses, and an admin's
+  // token would otherwise skip the password and 2FA.
+  if (user.role === UserRole.ADMIN || user.role === UserRole.STAFF) {
+    return { ok: false, status: 403, code: 'ADMIN_LOGIN_REQUIRED', message: 'Administrative accounts must sign in to the admin console with a password.' };
+  }
+  if (user.role === UserRole.CUSTOMER) {
+    return { ok: false, status: 409, code: 'PHONE_REGISTERED_AS_CUSTOMER', message: 'This number is already used for a FixKaro customer account. Please use a different number for the professional app.' };
+  }
+  if (user.role !== UserRole.WORKER) {
+    return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Professional sign-in is not available for this account.' };
   }
 
   const wp = (user as any).workerProfile;

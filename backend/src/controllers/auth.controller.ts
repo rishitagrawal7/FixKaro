@@ -414,18 +414,30 @@ export async function signInCustomerByPhone(prisma: PrismaClient, env: ReturnTyp
 
   if (!user) {
     const referralCode = 'FK' + generateRandomToken().substring(0, 8).toUpperCase();
-    user = await prisma.user.create({
-      data: {
-        phone,
-        role: UserRole.CUSTOMER,
-        customerProfile: {
-          create: {
-            fullName: 'FixKaro Customer',
-            referralCode,
+    try {
+      user = await prisma.user.create({
+        data: {
+          phone,
+          role: UserRole.CUSTOMER,
+          customerProfile: {
+            create: {
+              fullName: 'FixKaro Customer',
+              referralCode,
+            }
           }
         }
-      }
-    });
+      });
+    } catch (error) {
+      // Two sign-ins for a new number at once: the other one created it, so go on with that account
+      if ((error as { code?: string }).code !== 'P2002') throw error;
+      user = await prisma.user.findUnique({ where: { phone } });
+      if (!user) throw error;
+    }
+  }
+
+  // A professional's number is not a customer account: no session is issued, and nothing is changed
+  if (user.role === UserRole.WORKER) {
+    return { ok: false, status: 409, code: 'PHONE_REGISTERED_AS_WORKER', message: 'This number is already used for a FixKaro professional account. Please use a different number for the customer app.' };
   }
 
   const accessToken = signJwt(
