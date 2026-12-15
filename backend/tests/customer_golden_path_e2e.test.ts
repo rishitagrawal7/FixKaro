@@ -117,7 +117,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       url: '/api/v1/auth/request-otp',
       payload: { phone: testPhone },
     });
-    expect(reqRes.statusCode).toBe(200);
+    expect(reqRes.statusCode, reqRes.body).toBe(200);
 
     const otp = DevTestSmsProvider.getOtp(testPhone);
     expect(otp).toBeDefined();
@@ -127,7 +127,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       url: '/api/v1/auth/verify-otp',
       payload: { phone: testPhone, otp },
     });
-    expect(verifyRes.statusCode).toBe(200);
+    expect(verifyRes.statusCode, verifyRes.body).toBe(200);
 
     const body = JSON.parse(verifyRes.body);
     expect(body.success).toBe(true);
@@ -153,7 +153,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       },
     });
 
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode, res.body).toBe(201);
     const body = JSON.parse(res.body);
     expect(body.success).toBe(true);
     expect(body.data.pincode).toBe(testPincode);
@@ -172,7 +172,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       },
     });
 
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode, res.body).toBe(200);
     const body = JSON.parse(res.body);
     expect(body.success).toBe(true);
     expect(body.data.subtotalRupees).toBe(499);
@@ -191,7 +191,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       },
     });
 
-    expect(quoteRes.statusCode).toBe(200);
+    expect(quoteRes.statusCode, quoteRes.body).toBe(200);
     const quoteBody = JSON.parse(quoteRes.body);
     expect(quoteBody.data.discountRupees).toBe(50);
     finalTotalPaise = BigInt(quoteBody.data.totalPaise);
@@ -217,7 +217,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
     if (res1.statusCode !== 201) {
       console.log('RES1_ERROR_PAYLOAD:', res1.body);
     }
-    expect(res1.statusCode).toBe(201);
+    expect(res1.statusCode, res1.body).toBe(201);
     const body1 = JSON.parse(res1.body);
     expect(body1.success).toBe(true);
     expect(body1.data.id).toBeDefined();
@@ -251,7 +251,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       },
     });
 
-    expect(verifyRes.statusCode).toBe(200);
+    expect(verifyRes.statusCode, verifyRes.body).toBe(200);
     const body = JSON.parse(verifyRes.body);
     expect(body.success).toBe(true);
     expect(body.data.status).toBe('CAPTURED');
@@ -267,7 +267,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       headers: { authorization: `Bearer ${customerAccessToken}` },
     });
 
-    expect(trackRes.statusCode).toBe(200);
+    expect(trackRes.statusCode, trackRes.body).toBe(200);
     const body = JSON.parse(trackRes.body);
     expect(body.success).toBe(true);
     expect(body.data.startJobOtp).toBeDefined();
@@ -290,7 +290,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       payload: { reason: 'Client had emergency' },
     });
 
-    expect(cancelRes.statusCode).toBe(200);
+    expect(cancelRes.statusCode, cancelRes.body).toBe(200);
     const body = JSON.parse(cancelRes.body);
     expect(body.success).toBe(true);
     expect(body.data.status).toBe('CANCELLED');
@@ -311,7 +311,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       headers: { authorization: `Bearer ${customerAccessToken}` },
       payload: { rating: 5, comment: 'Nice' },
     });
-    expect(rejRes.statusCode).toBe(400);
+    expect(rejRes.statusCode, rejRes.body).toBe(400);
 
     // 2. Update booking to COMPLETED, done by a professional (a review is saved against them)
     const pro = await prisma.user.upsert({ where: { phone: '+919999900077' }, update: {}, create: { phone: '+919999900077', role: 'WORKER' } });
@@ -328,7 +328,7 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       headers: { authorization: `Bearer ${customerAccessToken}` },
       payload: { rating: 5, comment: 'Punctual and tidy worker!' },
     });
-    expect(okRes.statusCode).toBe(201);
+    expect(okRes.statusCode, okRes.body).toBe(201);
     const okBody = JSON.parse(okRes.body);
     expect(okBody.success).toBe(true);
 
@@ -339,6 +339,6 @@ describe('Customer Golden Path End-to-End Smoke Test', () => {
       headers: { authorization: `Bearer ${customerAccessToken}` },
       payload: { rating: 4, comment: 'Second attempt' },
     });
-    expect(dupRes.statusCode).toBe(409);
+    expect(dupRes.statusCode, dupRes.body).toBe(409);
   });
 });
