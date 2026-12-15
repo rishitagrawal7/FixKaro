@@ -103,6 +103,21 @@ class AuthRepository {
     return user;
   }
 
+  /// Signs in with a session the server issued after checking the person another way (Truecaller 1-tap).
+  /// Sets up everything the same way [verifyOtp] does.
+  Future<AuthUser> signInWithServerSession(Map<String, dynamic> data) async {
+    final user = AuthUser.fromJson(data['user'] as Map<String, dynamic>);
+    final tokens = data['tokens'] as Map<String, dynamic>;
+    await _storage.saveAuthTokens(
+      accessToken: tokens['accessToken'] as String,
+      refreshToken: tokens['refreshToken'] as String,
+    );
+    await _storage.setJson(FixKaroStorageService.keyUserData, user.toJson());
+    currentUserNotifier.value = user;
+    await ProfileRepository.instance.onLoginSuccess(user.phone);
+    return user;
+  }
+
   Future<bool> refreshToken() async {
     final refreshToken = _storage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) return false;

@@ -29,6 +29,12 @@ val mapsApiKey = (project.findProperty("GOOGLE_MAPS_API_KEY") as String?)
     ?: System.getenv("GOOGLE_MAPS_API_KEY")
     ?: ""
 
+// Truecaller client IDs are public identifiers, one per app; empty until the app is registered with Truecaller
+fun truecallerClientId(app: String): String =
+    (project.findProperty("TRUECALLER_CLIENT_ID_" + app.uppercase()) as String?)
+        ?: localProperties.getProperty("TRUECALLER_CLIENT_ID_" + app.uppercase())
+        ?: ""
+
 android {
     namespace = "in.fixkaro.customer"
     compileSdk = flutter.compileSdkVersion
@@ -57,11 +63,13 @@ android {
             dimension = "app"
             applicationId = "in.fixkaro.customer"
             manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = mapsApiKey
+            manifestPlaceholders["TRUECALLER_CLIENT_ID"] = truecallerClientId("customer")
         }
         create("worker") {
             dimension = "app"
             applicationId = "in.fixkaro.worker"
             manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = mapsApiKey
+            manifestPlaceholders["TRUECALLER_CLIENT_ID"] = truecallerClientId("worker")
         }
         // Admin operations console: independent applicationId so the Admin APK
         // installs side-by-side with (and never overwrites) Customer/Worker.
@@ -69,6 +77,7 @@ android {
             dimension = "app"
             applicationId = "in.fixkaro.admin"
             manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = mapsApiKey
+            manifestPlaceholders["TRUECALLER_CLIENT_ID"] = ""
         }
     }
 

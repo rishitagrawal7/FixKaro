@@ -123,6 +123,24 @@ class WorkerApiClient {
     return _unwrapData(response);
   }
 
+  /// Truecaller 1-tap: a single-use state from the server, then the code Truecaller gave the app.
+  Future<String> truecallerState() async {
+    final response = await _post(ApiConfig.workerTruecallerState, body: <String, dynamic>{});
+    return _unwrapData(response)['state'] as String;
+  }
+
+  Future<Map<String, dynamic>> truecallerVerify({
+    required String authorizationCode,
+    required String state,
+    required String codeVerifier,
+  }) async {
+    final response = await _post(
+      ApiConfig.workerTruecallerVerify,
+      body: {'authorizationCode': authorizationCode, 'state': state, 'codeVerifier': codeVerifier},
+    );
+    return _unwrapData(response);
+  }
+
   Future<void> logout() async {
     final token = refreshToken;
     try {

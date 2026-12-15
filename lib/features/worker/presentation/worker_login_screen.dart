@@ -9,7 +9,11 @@ import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_validators.dart';
 import 'worker_otp_screen.dart';
+import 'worker_main_navigation.dart';
+import 'worker_registration_screen.dart';
 import '../../../core/services/localization_service.dart';
+import '../../auth/truecaller/truecaller_login_section.dart';
+import '../../auth/truecaller/truecaller_wiring.dart';
 
 class WorkerLoginScreen extends StatefulWidget {
   const WorkerLoginScreen({super.key});
@@ -136,6 +140,26 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                               )
                             : Text(tr('worker.login.get_otp')),
                       ),
+                    ),
+                    TruecallerLoginSection(
+                      flow: workerTruecallerFlow(),
+                      onSignedIn: () {
+                        if (!mounted) return;
+                        // The same next step as after the OTP: the app, or registration for a new professional
+                        final repo = WorkerRepository.instance;
+                        if (repo.isRegistered) {
+                          Navigator.of(context).pushAndRemoveUntil(
+                            MaterialPageRoute(builder: (_) => const WorkerMainNavigation()),
+                            (_) => false,
+                          );
+                        } else {
+                          final digits = repo.profileNotifier.value.phone.replaceAll(RegExp(r'\D'), '');
+                          final phone = digits.length > 10 ? digits.substring(digits.length - 10) : digits;
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute(builder: (_) => WorkerRegistrationScreen(phone: phone)),
+                          );
+                        }
+                      },
                     ),
                     const SizedBox(height: 20),
                     Text(

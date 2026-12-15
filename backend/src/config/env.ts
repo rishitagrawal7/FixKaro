@@ -79,6 +79,11 @@ const envSchema = z.object({
   // Feature Flag for postponed/advanced admin modules (defaults to false for launch)
   ADVANCED_MODULES: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 
+  // Truecaller 1-tap login: the client IDs registered for each Android app (public identifiers, not secrets).
+  // The login stays unavailable until the flag login_truecaller_enabled is on and the app's ID is set
+  TRUECALLER_CLIENT_ID_CUSTOMER: z.string().optional(),
+  TRUECALLER_CLIENT_ID_WORKER: z.string().optional(),
+
   // YouPI-PG (observer-based UPI): a local sandbox, or a capped pilot; see services/youpi.service.ts
   YOUPI_BASE_URL: z.string().url().optional(),
   YOUPI_MERCHANT_ID: z.string().optional(),

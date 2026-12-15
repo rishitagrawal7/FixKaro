@@ -19,10 +19,15 @@
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${GOOGLE_MAPS_API_KEY}" />
+        <!-- Truecaller 1-tap login: the client ID registered for this app (public, not a secret).
+             Set TRUECALLER_CLIENT_ID_CUSTOMER / _WORKER in android/local.properties; empty until registered. -->
+        <meta-data
+            android:name="com.truecaller.android.sdk.ClientId"
+            android:value="${TRUECALLER_CLIENT_ID}" />
         <activity
             android:name="${applicationId}.MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

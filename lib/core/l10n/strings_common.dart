@@ -3,6 +3,13 @@
 
 const commonStrings = <String, Map<String, String>>{
   'en': {
+    'truecaller.button': 'Continue with Truecaller',
+    'truecaller.consent': 'By continuing with Truecaller you agree to our Terms of Service and Privacy Policy.',
+    'truecaller.not_available': 'Truecaller app install karein ya OTP se login karein',
+    'truecaller.cancelled': 'Truecaller login was cancelled. Try again, or log in with OTP.',
+    'truecaller.no_network': 'No internet connection. Check your network and try again, or log in with OTP.',
+    'truecaller.sdk_failure': 'Truecaller login is not working on this phone. Please log in with OTP.',
+    'truecaller.rejected': 'Truecaller could not verify you. Please log in with OTP.',
     'retry': 'Try again',
     'location_msg.web_stub': 'Location detection is currently available on web browsers.',
     'location_msg.web_wrong': 'Something went wrong while detecting your location.',
@@ -335,6 +342,13 @@ const commonStrings = <String, Map<String, String>>{
         'worker_change_language': 'Change Language',
   },
   'hi': {
+    'truecaller.button': 'Truecaller से जारी रखें',
+    'truecaller.consent': 'Truecaller से जारी रखकर आप हमारी सेवा की शर्तों और गोपनीयता नीति से सहमत होते हैं।',
+    'truecaller.not_available': 'Truecaller ऐप इंस्टॉल करें या OTP से लॉगिन करें',
+    'truecaller.cancelled': 'Truecaller लॉगिन रद्द हो गया। फिर कोशिश करें, या OTP से लॉगिन करें।',
+    'truecaller.no_network': 'इंटरनेट कनेक्शन नहीं है। नेटवर्क जाँचकर फिर कोशिश करें, या OTP से लॉगिन करें।',
+    'truecaller.sdk_failure': 'इस फ़ोन पर Truecaller लॉगिन काम नहीं कर रहा। कृपया OTP से लॉगिन करें।',
+    'truecaller.rejected': 'Truecaller आपकी पहचान नहीं कर सका। कृपया OTP से लॉगिन करें।',
     'retry': 'फिर से कोशिश करें',
     'location_msg.web_stub': 'लोकेशन अभी वेब ब्राउज़र पर मिलती है।',
     'location_msg.web_wrong': 'लोकेशन ढूंढते समय कुछ गड़बड़ हो गई।',

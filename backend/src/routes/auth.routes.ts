@@ -5,6 +5,7 @@ import {
   refreshTokenHandler,
   logoutHandler
 } from '../controllers/auth.controller.js';
+import { truecallerHandlers } from '../controllers/truecaller-auth.controller.js';
 import { createRateLimiter } from '../middleware/rate-limit.middleware.js';
 
 export async function authRoutes(fastify: FastifyInstance) {
@@ -14,6 +15,10 @@ export async function authRoutes(fastify: FastifyInstance) {
 
   fastify.post('/api/v1/auth/request-otp', { preHandler: [otpRequestLimiter] }, requestOtpHandler);
   fastify.post('/api/v1/auth/verify-otp', { preHandler: [otpVerifyLimiter] }, verifyOtpHandler);
+  // Truecaller 1-tap (off unless the admin flag is on)
+  const customerTruecaller = truecallerHandlers('CUSTOMER');
+  fastify.post('/api/v1/auth/truecaller/state', customerTruecaller.stateHandler);
+  fastify.post('/api/v1/auth/truecaller/verify', customerTruecaller.verifyHandler);
   fastify.post('/api/v1/auth/refresh', { preHandler: [refreshLimiter] }, refreshTokenHandler);
   fastify.post('/api/v1/auth/logout', logoutHandler);
 }

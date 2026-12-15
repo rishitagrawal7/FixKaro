@@ -12,6 +12,8 @@ import '../data/profile_repository.dart';
 import '../domain/user_profile_model.dart';
 import '../../../core/widgets/fixkaro_logo.dart';
 import '../../../core/services/localization_service.dart';
+import '../../auth/truecaller/truecaller_login_section.dart';
+import '../../auth/truecaller/truecaller_wiring.dart';
 
 /// Dedicated full-screen authentication screen for Customer OTP login.
 class CustomerLoginScreen extends StatefulWidget {
@@ -255,6 +257,13 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                 ),
               ),
               if (!_otpSent) ...[
+                TruecallerLoginSection(
+                  showConsent: true,
+                  flow: customerTruecallerFlow(),
+                  onSignedIn: () {
+                    if (mounted) Navigator.of(context).pop(true);
+                  },
+                ),
                 const SizedBox(height: 12),
                 Text.rich(
                   TextSpan(
