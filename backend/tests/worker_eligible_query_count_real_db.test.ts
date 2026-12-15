@@ -37,11 +37,21 @@ describe('Worker job list on the real database', () => {
       bookings.push(b.id);
     }
   };
+  // Waits until no query has run for a moment, so work a request leaves running after its response
+  // (and the previous request's tail) is counted with that request and not with the next one
+  const settle = async () => {
+    for (let last = -1; last !== queries;) {
+      last = queries;
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+  };
   const list = async () => {
+    await settle();
     queries = 0;
     const res = await app.inject({ method: 'GET', url: '/api/v1/worker/jobs/eligible', headers: { authorization: `Bearer ${token}` } });
     expect(res.statusCode).toBe(200);
     const mine = res.json().data.filter((j: any) => bookings.includes(j.id)).length;
+    await settle();
     return { queries, mine };
   };
 
@@ -80,11 +90,13 @@ describe('Worker job list on the real database', () => {
   }, 60000);
 
   it('lists every job in the worker\'s area and trade with the same number of queries for 2 jobs or 12', async () => {
+    // Each measurement follows its own warm-up call a moment earlier. Platform settings are cached for 30
+    // seconds, so a single warm-up at the start could expire before one measurement and not the other
+    const measure = async () => { await list(); return list(); };
     await addJobs(2);
-    await list(); // warm up: first-request work is not what this measures
-    const few = await list();
+    const few = await measure();
     await addJobs(10);
-    const many = await list();
+    const many = await measure();
     expect([few.mine, many.mine]).toEqual([2, 12]);
     expect(many.queries).toBe(few.queries);
   }, 60000);

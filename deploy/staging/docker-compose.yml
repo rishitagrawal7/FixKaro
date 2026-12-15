@@ -110,8 +110,8 @@ services:
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY in staging.env}
       SMS_GATEWAY_URL: http://sms-stub:8025/send
       PAYMENT_GATEWAY_PROVIDER: razorpay
-      # YouPI sandbox stays off: production refuses to start if YOUPI_BASE_URL or YOUPI_MERCHANT_KEY
-      # is set, so never add YOUPI_* to staging.env
+      # YouPI stays off on staging: never add YOUPI_* to staging.env. Any of them without the full
+      # pilot set (docs/YOUPI_PILOT_RUNBOOK.md) stops the server from starting
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:3000/ready"]
       interval: 15s

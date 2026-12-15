@@ -62,6 +62,25 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/cash-refunds/$id/paid', body: data);
   }
 
+  static String get _youpi => '${ApiConfig.baseUrl}/api/v1/admin/money-hub/youpi';
+
+  Future<Map<String, dynamic>> fetchYoupiOverview() async => _data(await apiClient.get('$_youpi/overview'));
+
+  Future<void> killYoupi() async {
+    await apiClient.post('$_youpi/kill-switch', body: {});
+  }
+
+  Future<void> confirmYoupiPayment(String paymentId, Map<String, dynamic> data) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/payments/youpi/$paymentId/confirm', body: data);
+  }
+
+  Future<Map<String, dynamic>> uploadYoupiStatement(String csv) async => _data(await apiClient.post('$_youpi/statement', body: {'csv': csv}));
+
+  Future<Map<String, dynamic>> fetchYoupiReport(String date) async => _data(await apiClient.get('$_youpi/report?date=$date'));
+
+  static Map<String, dynamic> _data(dynamic res) =>
+      (res is Map && res['data'] is Map) ? Map<String, dynamic>.from(res['data'] as Map) : <String, dynamic>{};
+
   Future<String> fetchDailyMetricsCsv() async {
     final res = await apiClient.get('${ApiConfig.baseUrl}/api/v1/admin/reports/daily-metrics');
     if (res is! String) throw Exception('The server did not send a CSV file');

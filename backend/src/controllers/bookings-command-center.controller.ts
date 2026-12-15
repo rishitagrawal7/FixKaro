@@ -1,3 +1,4 @@
+import { bookingUsedUpi } from '../services/youpi.service.js';
 import { refundView } from './pilot-ops.controller.js';
 import { gstBasisPoints } from '../config/pilot-settings.js';
 import { recordCashLateFee } from '../services/late-fee.service.js';
@@ -1466,6 +1467,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
     }
     const prisma = getPrisma(req);
     try {
+      const upi = await bookingUsedUpi(prisma, id);
+      if (upi) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
       if (idempotencyKey) {
         try {
           await (prisma as any).moneyIdempotencyKey?.create?.({
@@ -1478,7 +1481,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         }
       }
       await (prisma as any).payment?.updateMany?.({
-        where: { bookingId: id },
+        where: { bookingId: id, NOT: { gatewayOrderId: { startsWith: 'youpi_' } } },
         data: { status: 'CAPTURED' },
       });
       await (prisma as any).auditLog?.create?.({

@@ -57,7 +57,7 @@ chmod 600 staging.env backup.env
 ```
 In `staging.env`: `STAGING_DOMAIN` is your domain without `staging.`. Razorpay keys come from the Razorpay
 dashboard in **Test mode** → *API Keys* (must start with `rzp_test_`). Leave the Firebase lines empty unless
-you want photo uploads and push on staging. **Never add `YOUPI_*` lines**: the backend refuses to start with them.
+you want photo uploads and push on staging. **Never add `YOUPI_*` lines**: staging takes no UPI money.
 
 **8. Web apps (on your PC).** From the repo root in PowerShell:
 ```powershell
@@ -154,8 +154,8 @@ If the whole server is lost: create a new instance from the latest automatic sna
 
 - `NODE_ENV=production` is forced in `docker-compose.yml`: the backend refuses to start with
   `DEV_SKIP_OTP=true`, dev SMS, the dev payment gateway, default secrets, a wildcard CORS origin,
-  a database URL without TLS, or any `YOUPI_*` setting.
-- Admin feature flags keep their defaults (YouPI sandbox off; advanced modules off).
+  a database URL without TLS, or a partial set of `YOUPI_*` settings.
+- Admin feature flags keep their defaults (YouPI off; advanced modules off).
 - Postgres, Redis and the SMS stand-in are never published to the internet; the SMS stand-in's port is
   bound to `127.0.0.1` on the server.
 - Web apps are served with a strict Content-Security-Policy; the Flutter renderer is self-hosted

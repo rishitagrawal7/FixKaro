@@ -3354,7 +3354,7 @@ export const KNOWN_FLAG_KEYS = [
   // ── Feature Flags (Task 2) ──────────────────────────────────────────
   { key: 'new_bookings_enabled',       label: 'New Bookings',             category: 'BOOKING',   description: 'Allow customers to create new bookings.', defaultEnabled: true },
   { key: 'online_payments_enabled',    label: 'Online Payments',          category: 'PAYMENT',   description: 'Allow customers to pay online via Razorpay.', defaultEnabled: true },
-  { key: 'payment_youpi_enabled',      label: 'YouPI UPI (sandbox)',      category: 'PAYMENT',   description: 'Sandbox only: UPI confirmed by YouPI-PG observers or admin UTR. Never on in production; turning it off is the kill switch.', defaultEnabled: false },
+  { key: 'payment_youpi_enabled',      label: 'YouPI UPI (pilot)',        category: 'PAYMENT',   description: 'Capped opt-in UPI pilot, confirmed by the YouPI observer or an admin UTR. Turning it off is the kill switch.', defaultEnabled: false },
   { key: 'coupons_enabled',            label: 'Coupons',                  category: 'FEATURE',   description: 'Enable coupon redemption at checkout.', defaultEnabled: true },
   { key: 'reviews_enabled',            label: 'Reviews',                  category: 'FEATURE',   description: 'Allow customers to submit reviews.', defaultEnabled: true },
   { key: 'chat_enabled',               label: 'In-App Chat',              category: 'FEATURE',   description: 'Enable customer-worker chat.', defaultEnabled: true },

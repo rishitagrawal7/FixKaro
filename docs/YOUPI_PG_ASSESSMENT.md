@@ -2,6 +2,8 @@
 
 > **Decision (2026-12-10, Rishit):** approved. YouPI-PG is **out of the pilot**. Pilot payments are **cash on service + Razorpay**. No checklist work is planned.
 >
+> **Update (2026-12-14, Rishit):** a capped, opt-in controlled pilot is now being built; see `YOUPI_PILOT_RUNBOOK.md`. The risks and the checklist below still apply.
+>
 > **RBI paragraph numbers in this document are UNVERIFIED.** The RBI site could not be read automatically; confirm every paragraph reference against the official Master Direction PDF before relying on it.
 
 Date: 2026-12-10. Code read at commit `405327c` (shallow clone, outside `C:\FixKaro`). Nothing in FixKaro was changed. No YouPI code was installed or run, and no transaction was made.

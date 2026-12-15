@@ -93,6 +93,7 @@ class _OwedFormState extends State<_OwedForm> {
   final _booking = TextEditingController();
   final _amount = TextEditingController();
   final _reason = TextEditingController();
+  final _utr = TextEditingController();
   bool _saving = false;
   String? _error;
 
@@ -108,6 +109,7 @@ class _OwedFormState extends State<_OwedForm> {
         'booking': _booking.text.trim(),
         'amountPaise': (rupees * 100).round(),
         'reason': _reason.text.trim(),
+        if (_utr.text.trim().isNotEmpty) 'statementUtr': _utr.text.trim(),
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -123,6 +125,7 @@ class _OwedFormState extends State<_OwedForm> {
             TextField(controller: _booking, decoration: const InputDecoration(labelText: 'Booking number')),
             TextField(controller: _amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount (₹)')),
             TextField(controller: _reason, decoration: const InputDecoration(labelText: 'Reason')),
+            TextField(controller: _utr, decoration: const InputDecoration(labelText: 'Bank UTR (only for a wrong-amount UPI credit)')),
             if (_error != null) Text(_error!, style: const TextStyle(color: Colors.redAccent)),
           ]),
         ),

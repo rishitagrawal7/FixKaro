@@ -246,6 +246,8 @@ export async function getBookingQuoteHandler(request: FastifyRequest, reply: Fas
     });
   } catch (err) {
     const errMsg = (err as Error).message;
+    // The customer only sees a code; the reason belongs in the log so a refused quote can be explained
+    request.log.warn({ quoteError: errMsg }, 'booking quote refused');
     const isExpressError = errMsg.startsWith('EXPRESS_NOT_SUPPORTED');
     const isAreaError = errMsg.includes('not serviceable');
     return reply.status(400).send({

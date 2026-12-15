@@ -3693,3 +3693,28 @@ model CustomerFeeDue {
   @@index([customerId])
   @@map("customer_fee_dues")
 }
+
+// ------------------------------------------------------
+// YOUPI PILOT
+// ------------------------------------------------------
+
+model YoupiObserverState {
+  id         String   @id @db.VarChar(20)
+  lastSeenAt DateTime @map("last_seen_at") @db.Timestamptz
+
+  @@map("youpi_observer_state")
+}
+
+model YoupiStatementLine {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  utr          String   @unique @db.VarChar(35)
+  amountPaise  BigInt   @map("amount_paise")
+  txnDate      DateTime @map("txn_date") @db.Date
+  description  String?  @db.Text
+  /// What accounts for this credit: the payment it matched, or the cash_refunds row that sends it back
+  paymentId    String?  @unique @map("payment_id") @db.Uuid
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("youpi_statement_lines")
+}

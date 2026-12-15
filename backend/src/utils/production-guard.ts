@@ -18,6 +18,26 @@ const KNOWN_DEV_JWTS = [
 /** Required when SMS goes through MSG91. DLT values are what you registered; MSG91 holds them on the template. */
 export const MSG91_REQUIRED = ['SMS_API_KEY', 'SMS_TEMPLATE_ID', 'SMS_SENDER_ID', 'SMS_DLT_ENTITY_ID', 'SMS_DLT_TEMPLATE_ID'] as const;
 
+const VPA = /^[a-z0-9._-]{2,256}@[a-z][a-z0-9.-]{1,64}$/i;
+
+/** What is missing before YouPI may take real money. Also re-checked at run time by the YouPI service. */
+export function youpiPilotProblems(env: Env): string[] {
+  const problems: string[] = [];
+  const refuse = (bad: boolean, message: string) => { if (bad) problems.push(message); };
+  refuse(env.YOUPI_PILOT_ACK !== true && env.YOUPI_PILOT_ACK !== 'true', 'YouPI is configured but YOUPI_PILOT_ACK is not true.');
+  for (const name of ['YOUPI_BASE_URL', 'YOUPI_MERCHANT_ID', 'YOUPI_MERCHANT_KEY', 'YOUPI_WEBHOOK_SECRET']) {
+    refuse(!String(env[name] ?? '').trim(), `${name} is required for the YouPI pilot.`);
+  }
+  refuse(!!env.YOUPI_BASE_URL && !String(env.YOUPI_BASE_URL).startsWith('https://'), 'YOUPI_BASE_URL must be https.');
+  refuse(!!env.YOUPI_WEBHOOK_SECRET && String(env.YOUPI_WEBHOOK_SECRET).length < 32, 'YOUPI_WEBHOOK_SECRET must be at least 32 characters.');
+  refuse(!VPA.test(String(env.YOUPI_MERCHANT_VPA ?? '')), 'YOUPI_MERCHANT_VPA (the YouPI merchant UPI ID) is required, like name@bank.');
+  const perBooking = Number(env.YOUPI_MAX_PAISE ?? 100000);
+  const daily = Number(env.YOUPI_DAILY_CAP_PAISE ?? 2000000);
+  refuse(!Number.isInteger(perBooking) || perBooking <= 0, 'YOUPI_MAX_PAISE (YouPI per-booking cap) must be a positive whole number.');
+  refuse(!Number.isInteger(daily) || daily < perBooking, 'YOUPI_DAILY_CAP_PAISE (YouPI daily cap) must be a whole number, at least the per-booking cap.');
+  return problems;
+}
+
 export function productionProblems(env: Env): string[] {
   const problems: string[] = [];
   const refuse = (bad: boolean, message: string) => { if (bad) problems.push(message); };
@@ -44,8 +64,11 @@ export function productionProblems(env: Env): string[] {
   refuse(env.RAZORPAY_KEY_SECRET === 'rzp_test_dev_key_secret_32_chars', 'RAZORPAY_KEY_SECRET is still set to the development default.');
   refuse(env.RAZORPAY_WEBHOOK_SECRET === 'rzp_webhook_secret_dev_32_chars', 'RAZORPAY_WEBHOOK_SECRET is still set to the development default.');
   refuse(env.PAYMENT_GATEWAY_PROVIDER === 'dev', 'PAYMENT_GATEWAY_PROVIDER=dev is a mock mechanism and must never be used in production.');
-  refuse(!!(env.YOUPI_BASE_URL || env.YOUPI_MERCHANT_ID || env.YOUPI_MERCHANT_KEY || env.YOUPI_WEBHOOK_SECRET),
-    'YouPI-PG is a sandbox-only payment provider and must not be configured in production.');
+  // YouPI is all or nothing: any of its settings means the whole capped-pilot set is required.
+  // The admin flag is checked on every request instead of here, so that the kill switch can never stop a restart.
+  const youpi = ['YOUPI_BASE_URL', 'YOUPI_MERCHANT_ID', 'YOUPI_MERCHANT_KEY', 'YOUPI_WEBHOOK_SECRET', 'YOUPI_MERCHANT_VPA'].some((name) => !!env[name])
+    || env.YOUPI_PILOT_ACK === true || env.YOUPI_PILOT_ACK === 'true';
+  if (youpi) problems.push(...youpiPilotProblems(env));
 
   refuse(!staging && (env.ADMIN_UNSAVED_TOOLS === true || env.ADMIN_UNSAVED_TOOLS === 'true'), 'ADMIN_UNSAVED_TOOLS opens tools that lose data; remove it on production.');
   refuse(!!env.STORAGE_API_BASE, 'STORAGE_API_BASE points storage at a test stand-in; remove it.');

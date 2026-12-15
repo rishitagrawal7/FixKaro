@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/l10n/strings_customer_web.dart';
 import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:fixkaro_app/features/booking/data/youpi_payment_repository.dart';
@@ -6,9 +7,14 @@ import 'package:fixkaro_app/features/home/data/home_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// YouPI sandbox UPI is offered only while its admin flag is on; off (or unknown) hides it.
+/// YouPI UPI is offered only while its admin flag is on and the server says it may be used.
 void main() {
-  tearDown(() => FeatureFlagService.instance.setForTesting({}));
+  const offered = YoupiStatus(available: true, merchantVpa: 'fixkaro@okbank', perBookingCapPaise: 100000, sessionMinutes: 15);
+  setUp(() => YoupiPaymentRepository.instance.statusForTesting = offered);
+  tearDown(() {
+    FeatureFlagService.instance.setForTesting({});
+    YoupiPaymentRepository.instance.statusForTesting = null;
+  });
 
   Future<void> reachReview(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -52,6 +58,40 @@ void main() {
     await reachReview(tester);
     expect(find.text(tr('web.booking.pay_via')), findsOneWidget);
     expect(find.byKey(const Key('pay_youpi_sandbox')), findsOneWidget);
+  });
+
+  testWidgets('hidden when the server says it is not available, or the bill is above the cap', (tester) async {
+    FeatureFlagService.instance.setForTesting({YoupiPaymentRepository.flagKey: true});
+    YoupiPaymentRepository.instance.statusForTesting = YoupiStatus.unavailable;
+    await reachReview(tester);
+    expect(find.byKey(const Key('pay_youpi_sandbox')), findsNothing);
+
+    YoupiPaymentRepository.instance.statusForTesting = const YoupiStatus(available: true, merchantVpa: 'fixkaro@okbank', perBookingCapPaise: 100);
+    await reachReview(tester);
+    expect(find.byKey(const Key('pay_youpi_sandbox')), findsNothing);
+  });
+
+  testWidgets('cash stays selected; choosing UPI shows the disclosure in English and Hindi', (tester) async {
+    FeatureFlagService.instance.setForTesting({YoupiPaymentRepository.flagKey: true});
+    await reachReview(tester);
+    ChoiceChip chip(String label) => tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label));
+    expect(chip(tr('web.booking.pay_on_completion')).selected, isTrue);
+    expect(find.byKey(const Key('youpi_disclosure')), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const Key('pay_youpi_sandbox')));
+    await tester.tap(find.byKey(const Key('pay_youpi_sandbox')));
+    await tester.pumpAndSettle();
+    final shown = tester.widget<Text>(find.byKey(const Key('youpi_disclosure'))).data!;
+    for (final part in ['fixkaro@okbank', '15 minutes', 'not automatic', '₹1000']) {
+      expect(shown, contains(part));
+    }
+  });
+
+  test('the disclosure exists in Hindi with the same facts', () {
+    final hindi = customerWebStrings['hi']!['web.booking.youpi_disclosure']!;
+    for (final part in ['{vpa}', '{minutes}', '{cap}', 'रिफ़ंड']) {
+      expect(hindi, contains(part));
+    }
   });
 
   test('shows the exact amount, paise included', () {

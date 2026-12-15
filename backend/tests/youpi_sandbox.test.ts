@@ -228,7 +228,8 @@ describe('YouPI sandbox payments', () => {
     const ref = utr();
     expect((await webhook({ event: 'OBSERVED_SUCCESS', orderId: pa.paymentId, amountPaise: pa.amountPaise, utr: ref })).json().data.outcome).toBe('CAPTURED');
     expect((await webhook({ event: 'OBSERVED_SUCCESS', orderId: pb.paymentId, amountPaise: pb.amountPaise, utr: ref })).json().data.outcome).toBe('REPLAYED_UTR');
-    const admin = await as(adminToken)('POST', `/api/v1/admin/payments/youpi/${pb.paymentId}/confirm`, { utr: ref, payerVpa: 'priya@okhdfc' });
+    const admin = await as(adminToken)('POST', `/api/v1/admin/payments/youpi/${pb.paymentId}/confirm`, { utr: ref, payerVpa: 'priya@okhdfc', amountPaise: pb.amountPaise });
+    expect(admin.json().error.code).toBe('REPLAYED_UTR');
     expect(admin.statusCode).toBe(409);
     expect(await statusOf(b.id)).toBe('PENDING_PAYMENT');
   });
@@ -246,11 +247,11 @@ describe('YouPI sandbox payments', () => {
   it('lets an admin confirm by UTR and payer UPI ID, which are stored', async () => {
     const b = await newBooking();
     const p = (await call('POST', '/api/v1/payments/youpi/create-order', { bookingId: b.id })).json().data;
-    expect((await call('POST', `/api/v1/admin/payments/youpi/${p.paymentId}/confirm`, { utr: utr(), payerVpa: 'x@ybl' })).statusCode).toBe(403);
-    expect((await as(staffToken)('POST', `/api/v1/admin/payments/youpi/${p.paymentId}/confirm`, { utr: utr(), payerVpa: 'x@ybl' })).statusCode).toBe(403);
+    expect((await call('POST', `/api/v1/admin/payments/youpi/${p.paymentId}/confirm`, { utr: utr(), payerVpa: 'x@ybl', amountPaise: p.amountPaise })).statusCode).toBe(403);
+    expect((await as(staffToken)('POST', `/api/v1/admin/payments/youpi/${p.paymentId}/confirm`, { utr: utr(), payerVpa: 'x@ybl', amountPaise: p.amountPaise })).statusCode).toBe(403);
     expect((await as(adminToken)('POST', `/api/v1/admin/payments/youpi/${p.paymentId}/confirm`, { utr: '12', payerVpa: 'nope' })).statusCode).toBe(400);
     const ref = utr();
-    const ok = await as(adminToken)('POST', `/api/v1/admin/payments/youpi/${p.paymentId}/confirm`, { utr: ref, payerVpa: 'Priya.V@okhdfc' });
+    const ok = await as(adminToken)('POST', `/api/v1/admin/payments/youpi/${p.paymentId}/confirm`, { utr: ref, payerVpa: 'Priya.V@okhdfc', amountPaise: p.amountPaise });
     expect(ok.json().data.outcome).toBe('CAPTURED');
     expect(await statusOf(b.id)).toBe('CONFIRMED');
     const event = await prisma.paymentEvent.findFirstOrThrow({ where: { paymentId: p.paymentId, eventType: 'YOUPI_CAPTURED' } });
