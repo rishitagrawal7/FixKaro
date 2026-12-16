@@ -11,6 +11,7 @@ import { Prisma, PrismaClient, BookingStatus, VerificationStatus, UserRole } fro
 import { z } from 'zod';
 import { getEnv } from '../config/env.js';
 import { hashValue, generateOtp, generateRandomToken, signJwt, deterministicUuid, constantTimeCompare } from '../utils/crypto.js';
+import { SessionMeta, newSession } from '../services/session.service.js';
 import { getSmsProvider } from '../services/sms.service.js';
 import { normalizeIndianPhone } from './auth.controller.js';
 import { isValidTransition, transitionBookingStatus } from '../services/booking-state.service.js';
@@ -348,7 +349,7 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
     }
   }
 
-  const signedIn = await signInWorkerByPhone(prisma, env, phone);
+  const signedIn = await signInWorkerByPhone(prisma, env, phone, newSession(request));
   if (!signedIn.ok) {
     return reply.status(signedIn.status).send({
       success: false,
@@ -366,7 +367,7 @@ export type WorkerPhoneSignIn =
  * Signs in (or creates) the worker who owns an already-proven phone number and issues their tokens.
  * Shared by the OTP and Truecaller logins, so both follow the same account rules.
  */
-export async function signInWorkerByPhone(prisma: PrismaClient, env: ReturnType<typeof getEnv>, phone: string): Promise<WorkerPhoneSignIn> {
+export async function signInWorkerByPhone(prisma: PrismaClient, env: ReturnType<typeof getEnv>, phone: string, session: SessionMeta = newSession()): Promise<WorkerPhoneSignIn> {
   let user = await prisma.user.findUnique({
     where: { phone },
     include: { workerProfile: true }
@@ -408,7 +409,7 @@ export async function signInWorkerByPhone(prisma: PrismaClient, env: ReturnType<
   }
 
   const accessToken = signJwt(
-    { userId: user.id, role: UserRole.WORKER },
+    { userId: user.id, role: UserRole.WORKER, sid: session.sessionId, ck: session.clientKind },
     env.JWT_SECRET,
     900
   );
@@ -437,7 +438,13 @@ export async function signInWorkerByPhone(prisma: PrismaClient, env: ReturnType<
     data: {
       userId: user.id,
       tokenHash,
-      expiresAt: refreshExpiresAt
+      expiresAt: refreshExpiresAt,
+      sessionId: session.sessionId,
+      deviceId: session.deviceId,
+      deviceLabel: session.deviceLabel,
+      clientKind: session.clientKind,
+      verifiedAt: new Date(),
+      lastUsedAt: new Date()
     }
   });
 
@@ -5006,8 +5013,14 @@ export async function revokeOtherWorkerSessionsHandler(request: FastifyRequest, 
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
+  // Every session but this one: ending the caller's own would sign the worker out of the app that asked
+  const current = request.user.sessionId;
   await prisma.refreshToken.updateMany({
-    where: { userId: workerUserId, isRevoked: false },
+    where: {
+      userId: workerUserId,
+      isRevoked: false,
+      ...(current ? { id: { notIn: (await prisma.refreshToken.findMany({ where: { userId: workerUserId, OR: [{ sessionId: current }, { id: current }] }, select: { id: true } })).map((r: { id: string }) => r.id) } } : {})
+    },
     data: { isRevoked: true }
   });
 

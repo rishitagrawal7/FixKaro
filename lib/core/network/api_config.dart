@@ -34,6 +34,10 @@ class ApiConfig {
   static String get verifyOtp => '$baseUrl/api/v1/auth/verify-otp';
   static String get truecallerState => '$baseUrl/api/v1/auth/truecaller/state';
   static String get truecallerVerify => '$baseUrl/api/v1/auth/truecaller/verify';
+  static String get stepUpTruecallerState => '$baseUrl/api/v1/auth/step-up/truecaller/state';
+  static String get stepUpTruecallerVerify => '$baseUrl/api/v1/auth/step-up/truecaller/verify';
+  static String get stepUpOtpRequest => '$baseUrl/api/v1/auth/step-up/otp/request';
+  static String get stepUpOtpVerify => '$baseUrl/api/v1/auth/step-up/otp/verify';
   static String get refreshToken => '$baseUrl/api/v1/auth/refresh';
 
   /// Dev authentication bypass flag.

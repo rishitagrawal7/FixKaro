@@ -1,6 +1,8 @@
 import { FastifyInstance } from 'fastify';
 import { getCustomerNotificationsHandler } from '../controllers/customer-notifications.controller.js';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
+import { requireStepUp } from '../services/step-up.service.js';
+import { listCustomerSessionsHandler, revokeCustomerSessionHandler, revokeOtherCustomerSessionsHandler } from '../controllers/customer-session.controller.js';
 import {
   getProfileHandler,
   updateProfileHandler,
@@ -30,8 +32,13 @@ export async function customerProfileRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/customer/notifications', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, getCustomerNotificationsHandler);
   fastify.post('/api/v1/customer/notifications/fcm-token', { preHandler: [requireAuth] }, registerCustomerFcmTokenHandler);
   fastify.delete('/api/v1/customer/notifications/fcm-token', { preHandler: [requireAuth] }, deregisterCustomerFcmTokenHandler);
-  fastify.delete('/api/v1/profile', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, requestCustomerAccountDeletionHandler);
-  fastify.post('/api/v1/profile/account/delete', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, requestCustomerAccountDeletionHandler);
+  fastify.delete('/api/v1/profile', { preHandler: [requireAuth, requireRole('CUSTOMER'), requireStepUp('DELETE')] }, requestCustomerAccountDeletionHandler);
+  fastify.post('/api/v1/profile/account/delete', { preHandler: [requireAuth, requireRole('CUSTOMER'), requireStepUp('DELETE')] }, requestCustomerAccountDeletionHandler);
+
+  // The person's own sessions: see where they are signed in, and end any of them
+  fastify.get('/api/v1/customer/sessions', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, listCustomerSessionsHandler);
+  fastify.post('/api/v1/customer/sessions/revoke', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, revokeCustomerSessionHandler);
+  fastify.post('/api/v1/customer/sessions/revoke-others', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, revokeOtherCustomerSessionsHandler);
 
   // 1. Service Maintenance Calendar
   fastify.get('/api/v1/customer/maintenance-calendar', { preHandler: [requireAuth] }, getCustomerMaintenanceCalendarHandler);

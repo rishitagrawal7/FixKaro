@@ -1,4 +1,6 @@
 ﻿import 'package:firebase_core/firebase_core.dart';
+import 'core/network/step_up_coordinator.dart';
+import 'features/auth/step_up/step_up_dialog.dart';
 import 'core/l10n/strings_worker.dart';
 import 'package:flutter/material.dart';
 
@@ -50,6 +52,7 @@ Future<void> main() async {
     return true;
   };
 
+  StepUpCoordinator.prompt = promptStepUp;
   runApp(const WorkerApp());
 }
 

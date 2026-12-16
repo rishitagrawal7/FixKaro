@@ -7,6 +7,7 @@ import {
   TruecallerApp, TruecallerError, checkState, clientIdFor, consumeState, getTruecallerClient, issueState, truecallerAvailable
 } from '../services/truecaller.service.js';
 import { normalizeIndianPhone, signInCustomerByPhone } from './auth.controller.js';
+import { newSession } from '../services/session.service.js';
 import { signInWorkerByPhone } from './worker.controller.js';
 
 let prismaClient: PrismaClient | null = null;
@@ -123,8 +124,8 @@ export function truecallerHandlers(app: TruecallerApp) {
 
     // The same account rules and tokens as the OTP login
     const result = app === 'CUSTOMER'
-      ? await signInCustomerByPhone(prisma, env, phone, false)
-      : await signInWorkerByPhone(prisma, env, phone);
+      ? await signInCustomerByPhone(prisma, env, phone, false, newSession(request))
+      : await signInWorkerByPhone(prisma, env, phone, newSession(request));
     if (!result.ok) {
       await audit(prisma, request, app, 'TRUECALLER_LOGIN_FAILED', null, { reason: result.code, phoneLast4: last4(phone) });
       return fail(reply, result.status, result.code, result.message, request.id);

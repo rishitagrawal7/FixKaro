@@ -1,3 +1,5 @@
+import 'core/network/step_up_coordinator.dart';
+import 'features/auth/step_up/step_up_dialog.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'core/services/localization_service.dart';
 import 'core/l10n/strings_customer_web.dart';
@@ -99,5 +101,6 @@ Future<void> main() async {
     return true;
   };
 
+  StepUpCoordinator.prompt = promptStepUp;
   runApp(const FixKaroApp());
 }

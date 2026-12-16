@@ -6,6 +6,7 @@ import { hashValue, generateOtp, generateRandomToken, signJwt, verifyJwt, consta
 import { getSmsProvider, DevTestSmsProvider } from '../services/sms.service.js';
 import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
 import { shouldSkipOtpForDemoPhone } from '../utils/dev-skip-otp.util.js';
+import { SessionMeta, newSession, reverifyReason, deviceFromRequest } from '../services/session.service.js';
 
 // Phone normalization helper (+91XXXXXXXXXX)
 export function normalizeIndianPhone(input: string): string {
@@ -74,9 +75,12 @@ function getPrisma(): PrismaClient {
  * holding a pool connection (starving all other requests), and a transaction Prisma had given up
  * on could keep that lock for hours. Returns false when the replaced token was already used.
  */
-async function issueRefreshToken(
+export async function issueRefreshToken(
   prisma: PrismaClient,
-  data: { userId: string; tokenHash: string; expiresAt: Date },
+  data: {
+    userId: string; tokenHash: string; expiresAt: Date;
+    sessionId?: string; deviceId?: string | null; deviceLabel?: string | null; clientKind?: string; verifiedAt?: Date;
+  },
   maxSessions = 5,
   replaces?: { id: string; tokenHash: string }
 ): Promise<boolean> {
@@ -87,10 +91,10 @@ async function issueRefreshToken(
       WITH retired AS (
         UPDATE refresh_tokens SET is_revoked = true
         WHERE id = ${replaces.id}::uuid AND token_hash = ${replaces.tokenHash} AND is_revoked = false
-        RETURNING user_id
+        RETURNING user_id, COALESCE(session_id, id) AS session_id, device_id, device_label, client_kind, COALESCE(verified_at, created_at) AS verified_at
       )
-      INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at)
-      SELECT gen_random_uuid(), user_id, ${data.tokenHash}, ${data.expiresAt} FROM retired
+      INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_id, device_id, device_label, client_kind, verified_at, last_used_at)
+      SELECT gen_random_uuid(), user_id, ${data.tokenHash}, ${data.expiresAt}, session_id, device_id, device_label, client_kind, verified_at, NOW() FROM retired
       RETURNING id`;
     if (issued.length === 0) {
       // Already used: treat it as stolen and end every session
@@ -107,7 +111,7 @@ async function issueRefreshToken(
     }
     await prisma.refreshToken.create({ data });
   } else {
-    await prisma.refreshToken.create({ data });
+    await prisma.refreshToken.create({ data: { ...data, verifiedAt: data.verifiedAt ?? new Date(), lastUsedAt: new Date() } });
   }
 
   if (typeof (prisma as any).$executeRaw !== 'function') return true;
@@ -384,7 +388,7 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
     DevTestSmsProvider.removeOtp(phone);
   }
 
-  const signedIn = await signInCustomerByPhone(prisma, env, phone, shouldSkipOtpForDemoPhone(env, phone));
+  const signedIn = await signInCustomerByPhone(prisma, env, phone, shouldSkipOtpForDemoPhone(env, phone), newSession(request));
   if (!signedIn.ok) {
     return reply.status(signedIn.status).send({
       success: false,
@@ -403,7 +407,7 @@ export type PhoneSignIn =
  * Shared by the OTP and Truecaller logins, so both follow the same account rules.
  * Admin and staff accounts never sign in by phone alone; only the guarded local demo login may.
  */
-export async function signInCustomerByPhone(prisma: PrismaClient, env: ReturnType<typeof getEnv>, phone: string, allowStaff: boolean): Promise<PhoneSignIn> {
+export async function signInCustomerByPhone(prisma: PrismaClient, env: ReturnType<typeof getEnv>, phone: string, allowStaff: boolean, session: SessionMeta = newSession()): Promise<PhoneSignIn> {
   let user = await prisma.user.findUnique({
     where: { phone }
   });
@@ -440,8 +444,9 @@ export async function signInCustomerByPhone(prisma: PrismaClient, env: ReturnTyp
     return { ok: false, status: 409, code: 'PHONE_REGISTERED_AS_WORKER', message: 'This number is already used for a FixKaro professional account. Please use a different number for the customer app.' };
   }
 
+  // sid ties the access token to this one sign-in, so ending the session ends the token and step-up proofs can be bound to it
   const accessToken = signJwt(
-    { userId: user.id, role: user.role },
+    { userId: user.id, role: user.role, sid: session.sessionId, ck: session.clientKind },
     env.JWT_SECRET,
     900
   );
@@ -450,7 +455,10 @@ export async function signInCustomerByPhone(prisma: PrismaClient, env: ReturnTyp
   const tokenHash = hashValue(rawRefreshToken);
   const refreshExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
 
-  await issueRefreshToken(prisma, { userId: user.id, tokenHash, expiresAt: refreshExpiresAt }, 5);
+  await issueRefreshToken(prisma, {
+    userId: user.id, tokenHash, expiresAt: refreshExpiresAt,
+    sessionId: session.sessionId, deviceId: session.deviceId, deviceLabel: session.deviceLabel, clientKind: session.clientKind, verifiedAt: new Date()
+  }, 5);
 
   return {
     ok: true,
@@ -567,9 +575,29 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
     }
   }
 
-  // Issue new Access Token + new Refresh Token
+  // A remembered device carries on; a different device, or one not verified for 90 days, signs in again
+  const customerOrWorker = tokenRecord.user.role === UserRole.CUSTOMER || tokenRecord.user.role === UserRole.WORKER;
+  const reverify = customerOrWorker ? reverifyReason(tokenRecord, deviceFromRequest(request).deviceId) : null;
+  if (reverify) {
+    // Removed (not just revoked) so the real owner's next refresh is a plain "sign in again", not a theft alarm
+    await prisma.refreshToken.deleteMany({
+      where: { userId: tokenRecord.user.id, OR: [{ sessionId: tokenRecord.sessionId ?? tokenRecord.id }, { id: tokenRecord.id }] }
+    });
+    await prisma.auditLog.create({
+      data: { actorId: tokenRecord.user.id, action: 'SESSION_REVERIFY_REQUIRED', entityType: 'User', entityId: tokenRecord.user.id, ipAddress: (request.ip || '').slice(0, 45) || null, newState: { reason: reverify } as object }
+    }).catch(() => undefined);
+    return reply.status(401).send({
+      success: false,
+      error: { code: 'REVERIFY_REQUIRED', message: 'Please sign in again to continue.', requestId: request.id }
+    });
+  }
+
+  // Issue new Access Token + new Refresh Token (the session id carries over, so one sign-in stays one session)
+  const sessionId = tokenRecord.sessionId ?? tokenRecord.id;
   const newAccessToken = signJwt(
-    { userId: tokenRecord.user.id, role: effectiveRole },
+    customerOrWorker
+      ? { userId: tokenRecord.user.id, role: effectiveRole, sid: sessionId, ck: tokenRecord.clientKind }
+      : { userId: tokenRecord.user.id, role: effectiveRole },
     env.JWT_SECRET,
     900
   );

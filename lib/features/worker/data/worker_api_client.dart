@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/network/step_up_coordinator.dart';
 import '../../../core/network/upload_content_type.dart';
 import '../../../core/services/storage_service.dart';
 
@@ -56,6 +57,10 @@ class WorkerApiClient {
       'Content-Type': 'application/json',
       'x-request-id': 'req-wrk-${DateTime.now().microsecondsSinceEpoch}',
     };
+
+    headers.addAll(DeviceIdentity.headers(_storage));
+    final proof = StepUpCoordinator.activeProof;
+    if (proof != null) headers[StepUpCoordinator.proofHeader] = proof;
 
     final token = accessToken;
     if (token != null && token.isNotEmpty) {
@@ -140,6 +145,10 @@ class WorkerApiClient {
     );
     return _unwrapData(response);
   }
+
+  /// A POST to one of the step-up endpoints; returns the response data.
+  Future<Map<String, dynamic>> stepUpPost(String url, Map<String, dynamic> body) async =>
+      _unwrapData(await _post(url, body: body));
 
   Future<void> logout() async {
     final token = refreshToken;
@@ -646,10 +655,10 @@ class WorkerApiClient {
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
           final retryResponse = await requestFn().timeout(timeout);
-          return _handleResponse(retryResponse);
+          return await _finish(requestFn, retryResponse, timeout);
         }
       }
-      return _handleResponse(response);
+      return await _finish(requestFn, response, timeout);
     } on TimeoutException {
       throw const ApiException(
         code: 'NETWORK_TIMEOUT',
@@ -684,6 +693,18 @@ class WorkerApiClient {
     }
   }
 
+  /// Reads the answer; when the server wants a fresh confirmation, asks the person and sends the request once more with the proof.
+  Future<dynamic> _finish(Future<http.Response> Function() requestFn, http.Response response, Duration timeout) async {
+    try {
+      return _handleResponse(response);
+    } on ApiException catch (e) {
+      if (e.statusCode != 403 || !StepUpCoordinator.isStepUpError(e.code)) rethrow;
+      final proof = await StepUpCoordinator.obtain(e.purpose, worker: true);
+      if (proof == null) rethrow;
+      return _handleResponse(await StepUpCoordinator.withProof(proof, () => requestFn().timeout(timeout)));
+    }
+  }
+
   static Future<bool>? _refreshing;
 
   /// Every request that finds the token expired shares one refresh: the server treats a second
@@ -702,7 +723,7 @@ class WorkerApiClient {
       final response = await _httpClient
           .post(
             Uri.parse(ApiConfig.refreshToken),
-            headers: {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', ...DeviceIdentity.headers(_storage)},
             body: jsonEncode({'refreshToken': token}),
           )
           .timeout(ApiConfig.requestTimeout);
@@ -776,6 +797,7 @@ class WorkerApiClient {
       message: message,
       statusCode: response.statusCode,
       requestId: errorObj?['requestId'] as String? ?? response.headers['x-request-id'],
+      purpose: errorObj?['purpose'] as String?,
     );
   }
 
