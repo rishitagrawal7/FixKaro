@@ -15,6 +15,8 @@ Facts that code alone could not settle, and gaps the code shows.
 7. **Consent record.** Is consent for workers (ID documents, location) captured and stored? Only customer terms consent was seen.
 8. **Age check.** The 18+ check was seen in the worker app; server enforcement and a customer age gate were not verified.
 
+9. **QR login records.** Account deletion does not explicitly remove `web_login_pairings` rows; they are only cleared periodically after expiry. City lookup works only if `TRUSTED_PROXY_GEO` is set in production.
+
 ## Business facts to supply (`[[FILL]]`)
 
 - Legal entity, address, GSTIN, developer name on Play.

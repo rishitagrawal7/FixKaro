@@ -2,10 +2,11 @@
 
 # Permissions justification
 
-Source: local Gradle merged manifests (`customerRelease` built 2026-12-16; `workerDebug` built 2026-12-08, older than current `main`) and `android/app/src/main/AndroidManifest.xml`. No worker release manifest was available.
+Source: local Gradle merged manifests (`customerRelease` built 2026-12-16; `workerDebug` built 2026-12-08, older than current `main`) and `android/app/src/main/AndroidManifest.xml`. No worker release manifest was available. These builds predate QR web login; the CAMERA row comes from the source manifests on `main`.
 
 | Permission | App | Added by | Justification |
 |---|---|---|---|
+| CAMERA | Customer only (removed from Worker and Admin) | App, mobile_scanner | Scan the QR code that signs the customer in on a computer. Images are not saved or uploaded |
 | INTERNET | Both | App | Talk to the FixKaro server |
 | ACCESS_NETWORK_STATE | Both | App, plugins | Detect offline state and retry |
 | ACCESS_FINE_LOCATION / ACCESS_COARSE_LOCATION | Both | App | Customer: fill the service address. Worker: dispatch and live arrival tracking |
@@ -20,7 +21,7 @@ Source: local Gradle merged manifests (`customerRelease` built 2026-12-16; `work
 
 ## Not declared
 
-- **CAMERA:** photos use the system camera app or photo picker (`image_picker`).
+- **CAMERA in the Worker app:** removed; its photos use the system camera app (`image_picker`).
 - **READ/WRITE storage, READ_MEDIA_\*:** not requested.
 - **ACCESS_BACKGROUND_LOCATION:** not requested. The older `PLAY_STORE_DATA_SAFETY.md` says the worker app declares it; do not repeat that in Play Console.
 - Contacts, SMS, call log, microphone: not requested.

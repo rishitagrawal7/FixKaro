@@ -10,7 +10,7 @@ Apps: `in.fixkaro.customer`, `in.fixkaro.worker`. Source: app and backend code o
 |---|---|
 | Collects or shares required user data? | Yes |
 | All data encrypted in transit? | Yes. Release config blocks cleartext except localhost and development addresses. The production API must be HTTPS |
-| Account creation methods | Phone OTP, Truecaller |
+| Account creation methods | Phone OTP, Truecaller (QR code signs an existing customer in on the website) |
 | Users can delete account in app? | Yes |
 | Deletion URL | [[FILL: public URL hosting DATA_DELETION.md]] |
 | Privacy policy URL | [[FILL: public URL hosting PRIVACY_POLICY.md]] |
@@ -53,6 +53,8 @@ All customer rows that apply (name, email, phone, address, user IDs, location, p
 | Other financial info: bank account, IFSC, UPI ID, earnings | Yes | No | Yes for payouts | App functionality | Bank/UPI: yes. Earnings records: no |
 
 The professional's name, profile and live location are shown to their customer. This is part of the service the professional starts by accepting a job.
+
+QR web login (customer): the camera only reads the code on the phone, so no photo is collected. The server keeps browser type, approximate city when available, and a hash of the browser's IP.
 
 ## Declare "not collected"
 

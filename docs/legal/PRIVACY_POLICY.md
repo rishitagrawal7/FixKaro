@@ -24,6 +24,8 @@ Effective date: [[FILL]] · Version: draft
 | Bookings, prices, payment and refund records | When you book and pay |
 | Review text, ratings and photos (photos optional) | When you review a job |
 | Chat messages, support requests, warranty claims, safety (SOS) alerts | When you use these features |
+| Camera, to scan a login QR code (the image is read on your phone, not saved or uploaded) | If you use Log in on a computer |
+| Browser type, approximate city (from IP, where available) and a scrambled form of the IP address | When a computer asks to sign in by QR code. The request expires in 2 minutes; old records are cleared periodically |
 
 ### Professionals (workers)
 
@@ -48,7 +50,7 @@ We do not ask for access to your contacts, SMS, call log or microphone.
 
 ## 3. Why we use it
 
-- To create your account and log you in (OTP or Truecaller).
+- To create your account and log you in (OTP, Truecaller, or QR code for the website).
 - To take bookings, assign a professional, show arrival tracking and complete the job.
 - To take payments, pay professionals, give refunds and keep accounts and tax records.
 - To check professionals' identity.
@@ -122,6 +124,7 @@ We will post changes here with a new date and tell you in the app about importan
 **हम कौन हैं:** [[FILL: कंपनी का नाम]], [[FILL: पता]]। शिकायत अधिकारी: [[FILL: नाम, ईमेल, फ़ोन]]।
 
 **हम क्या लेते हैं:**
+- कंप्यूटर पर QR से लॉगिन करें तो: कैमरा (सिर्फ़ कोड पढ़ने के लिए), ब्राउज़र और अंदाज़न शहर।
 - ग्राहक: फ़ोन नंबर, नाम, ईमेल (मर्ज़ी से), पते, लोकेशन (आपकी अनुमति से), बुकिंग और भुगतान का रिकॉर्ड, रिव्यू और फ़ोटो, चैट और सपोर्ट संदेश।
 - प्रोफ़ेशनल: फ़ोन, नाम, ईमेल, जन्म तिथि, लिंग, पता, पहचान पत्र (आधार, PAN, ड्राइविंग लाइसेंस या वोटर ID) का नंबर और फ़ोटो, प्रोफ़ाइल फ़ोटो, बैंक या UPI जानकारी, काम के दौरान सटीक लोकेशन (ऐप बंद-सा दिखे तब भी, नोटिफ़िकेशन के साथ), काम की फ़ोटो, कमाई का रिकॉर्ड।
 - दोनों: नोटिफ़िकेशन टोकन, ऐप का डिवाइस ID, IP पता, क्रैश रिपोर्ट।
