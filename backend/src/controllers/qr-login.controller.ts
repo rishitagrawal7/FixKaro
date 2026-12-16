@@ -7,7 +7,7 @@ import { consumeDbRateLimit } from '../services/rate-limit.service.js';
 import { sendPushToUser } from '../services/push.service.js';
 import {
   QrUnavailableError, WEB_SESSION_DAYS, approvePairing, approximateLocation, browserLabel, createPairing, hashIp, pollPairing,
-  previewPairing, qrEnabled
+  previewPairing, qrEnabled, verifyPollSecret
 } from '../services/qr-login.service.js';
 import { issueRefreshToken } from './auth.controller.js';
 import { newSession } from '../services/session.service.js';
@@ -102,11 +102,14 @@ export async function pollPairingHandler(request: FastifyRequest, reply: Fastify
   if (!prisma) return reply;
   const parsed = pollSchema.safeParse(request.body);
   if (!parsed.success) return fail(reply, 400, 'INVALID_INPUT', 'The request is not valid.', request.id);
-  // One check a second per pairing, and a ceiling per address
-  const perPairing = await consumeDbRateLimit(prisma, `qr:poll:${hashValue(parsed.data.pairingId)}`, 1, 1000);
-  if (!perPairing.allowed) return tooMany(reply, perPairing.retryAfter, request.id);
+  // Someone who does not hold the poll secret gets the plain "over" answer and nothing is written
+  const rowId = await verifyPollSecret(prisma, parsed.data);
+  if (!rowId) return reply.status(200).send({ success: true, data: { status: 'EXPIRED' } });
+  // The address first, then one check a second for this pairing (keyed on the stored row, not on caller text)
   const perIp = await consumeDbRateLimit(prisma, `qr:poll:ip:${hashIp(request.ip)}`, 240, 600000);
   if (!perIp.allowed) return tooMany(reply, perIp.retryAfter, request.id);
+  const perPairing = await consumeDbRateLimit(prisma, `qr:poll:${rowId}`, 1, 1000);
+  if (!perPairing.allowed) return tooMany(reply, perPairing.retryAfter, request.id);
 
   const result = await pollPairing(prisma, parsed.data);
   if (result.state === 'PENDING') return reply.send({ success: true, data: { status: 'PENDING' } });

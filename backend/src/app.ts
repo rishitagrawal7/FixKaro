@@ -11,6 +11,7 @@ import { setAuthPrismaClient } from './controllers/auth.controller.js';
 import { setTruecallerAuthPrismaClient } from './controllers/truecaller-auth.controller.js';
 import { setStepUpControllerPrismaClient } from './controllers/step-up.controller.js';
 import { setQrLoginPrismaClient } from './controllers/qr-login.controller.js';
+import { webSessionGuard } from './services/web-session-policy.js';
 import { setStepUpPrismaClient } from './services/step-up.service.js';
 import { setCustomerSessionPrismaClient } from './controllers/customer-session.controller.js';
 import { catalogRoutes } from './routes/catalog.routes.js';
@@ -149,6 +150,9 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
   });
 
   // Security Headers & Request ID Propagation
+  // Browser sessions (QR login) are deny-by-default: only the allowlist gets through
+  app.addHook('onRequest', webSessionGuard);
+
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-request-id', request.id);
     reply.header('X-Content-Type-Options', 'nosniff');

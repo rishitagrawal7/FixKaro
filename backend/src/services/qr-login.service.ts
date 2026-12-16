@@ -2,14 +2,15 @@ import crypto from 'node:crypto';
 import { FastifyRequest } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { isFeatureEnabled } from './feature-flag.service.js';
+import { WEB_SESSION_MAX_DAYS } from './session.service.js';
 
 export const QR_FLAG = 'login_qr_web_enabled';
 export const PAIRING_TTL_SECONDS = 120;
 export const MAX_CODE_ATTEMPTS = 3;
 export const MAX_PENDING_TOTAL = 2000;
 export const MAX_PENDING_PER_IP = 5;
-/** A browser session is shorter than an app session. */
-export const WEB_SESSION_DAYS = 7;
+/** A browser session is shorter than an app session (see session.service). */
+export const WEB_SESSION_DAYS = WEB_SESSION_MAX_DAYS;
 
 const sha256 = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
 const token = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
@@ -36,7 +37,21 @@ export async function qrEnabled(prisma: PrismaClient): Promise<boolean> {
   return false;
 }
 
-export const hashIp = (ip: string) => sha256(`qr-ip:${ip || 'unknown'}`);
+/**
+ * What counts as "the same address": an IPv4 address, or an IPv6 /64 (one home or office gets a whole
+ * /64, so counting single IPv6 addresses would let one person look like billions).
+ */
+export function networkKey(ip: string): string {
+  const value = (ip || 'unknown').trim().toLowerCase().replace(/^::ffff:/, '');
+  if (!value.includes(':')) return value;
+  const [head, tail = ''] = value.split('::');
+  const first = head ? head.split(':') : [];
+  const last = tail ? tail.split(':') : [];
+  const groups = [...first, ...Array(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last];
+  return groups.slice(0, 4).map((g) => g.padStart(4, '0')).join(':') + '::/64';
+}
+
+export const hashIp = (ip: string) => sha256(`qr-ip:${networkKey(ip)}`);
 
 /** "Chrome on Windows" from the User-Agent: plain words for the confirm screen, nothing else kept. */
 export function browserLabel(userAgent: string | undefined): string {
@@ -48,8 +63,13 @@ export function browserLabel(userAgent: string | undefined): string {
   return `${browser} on ${os}`;
 }
 
-/** A rough place from headers a CDN or proxy may add. Never a precise one; "not available" when there is none. */
+/**
+ * A rough place from headers a trusted CDN or proxy adds. Those headers are only believed when
+ * TRUSTED_PROXY_GEO=true says our own proxy sets (and strips) them: otherwise the caller could write
+ * any city. Without it the answer is always "not available".
+ */
 export function approximateLocation(request: FastifyRequest): string {
+  if (process.env.TRUSTED_PROXY_GEO !== 'true') return 'Location not available';
   const header = (name: string) => {
     const value = request.headers[name];
     const text = Array.isArray(value) ? value[0] : value;
@@ -141,11 +161,15 @@ export async function approvePairing(
   }
   const codeHash = sha256(`${input.pairingId}:${input.code}`);
   if (!equal(row.codeHash, codeHash)) {
-    const updated = await prisma.webLoginPairing.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
-    if (updated.attempts >= MAX_CODE_ATTEMPTS) {
-      await prisma.webLoginPairing.updateMany({ where: { id: row.id, status: 'PENDING' }, data: { status: 'DENIED' } });
-      return { ok: false, reason: 'LOCKED' };
-    }
+    // One statement counts the try and ends the pairing on the third wrong one, so many tries sent at
+    // once cannot get past the limit. A pairing already at the limit gives no row back.
+    const counted = await prisma.$queryRaw<{ attempts: number }[]>`
+      UPDATE web_login_pairings
+      SET attempts = attempts + 1,
+          status = CASE WHEN attempts + 1 >= ${MAX_CODE_ATTEMPTS} THEN 'DENIED' ELSE status END
+      WHERE id = ${row.id}::uuid AND status = 'PENDING' AND attempts < ${MAX_CODE_ATTEMPTS}
+      RETURNING attempts`;
+    if (counted.length === 0 || counted[0].attempts >= MAX_CODE_ATTEMPTS) return { ok: false, reason: 'LOCKED' };
     return { ok: false, reason: 'WRONG_CODE' };
   }
   const approved = await prisma.webLoginPairing.updateMany({
@@ -153,6 +177,15 @@ export async function approvePairing(
     data: { status: 'APPROVED', approvedByUserId: input.userId, approvedAt: new Date() }
   });
   return approved.count === 1 ? { ok: true } : { ok: false, reason: 'INVALID' };
+}
+
+/**
+ * Reads only: is this pairing real and is this its poll secret? Answers with the row id, or null.
+ * Nothing is written for a caller who does not hold the secret.
+ */
+export async function verifyPollSecret(prisma: PrismaClient, input: { pairingId: string; pollSecret: string }): Promise<string | null> {
+  const row = await lookup(prisma, input.pairingId);
+  return row && equal(row.pollHash, sha256(input.pollSecret)) ? row.id : null;
 }
 
 export type PollResult =

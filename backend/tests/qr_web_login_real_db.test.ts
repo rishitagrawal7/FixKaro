@@ -5,7 +5,8 @@ import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { getTestOtp } from '../src/services/sms.service.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
-import { QR_FLAG, pollPairing } from '../src/services/qr-login.service.js';
+import { QR_FLAG, networkKey, pollPairing } from '../src/services/qr-login.service.js';
+import { WEB_SESSION_ALLOWED, isAllowedForWebSession } from '../src/services/web-session-policy.js';
 import { STEP_UP_FLAG } from '../src/services/step-up.service.js';
 
 const CHROME_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -114,7 +115,8 @@ describe('QR web login', () => {
 
     const seen = await preview(customer, p);
     expect(seen.statusCode, seen.body).toBe(200);
-    expect(seen.json().data).toMatchObject({ browser: 'Chrome on Windows', location: 'Gwalior, IN' });
+    // The geo headers are only believed behind a trusted proxy: here nobody said so
+    expect(seen.json().data).toMatchObject({ browser: 'Chrome on Windows', location: 'Location not available' });
     expect(seen.body).not.toContain(p.matchCode); // the number is only on the computer's screen
 
     expect((await approve(customer, p, p.matchCode)).statusCode).toBe(200);
@@ -134,10 +136,10 @@ describe('QR web login', () => {
     expect(row.expiresAt.getTime() - Date.now()).toBeLessThanOrEqual(7 * 86400_000 + 5000);
     const list = await send('GET', '/api/v1/customer/sessions', undefined, auth(customer.token));
     expect(list.json().data.filter((s: { clientKind: string }) => s.clientKind === 'web')).toHaveLength(1);
-    expect((await send('GET', '/api/v1/customer/sessions', undefined, auth(web))).statusCode).toBe(200);
+    expect((await send('GET', '/api/v1/profile', undefined, auth(web))).statusCode).toBe(200);
     const end = await send('POST', '/api/v1/customer/sessions/revoke', { sessionId: row.sessionId }, auth(customer.token));
     expect(end.statusCode, end.body).toBe(200);
-    expect((await send('GET', '/api/v1/customer/sessions', undefined, auth(web))).json().error?.code).toBe('SESSION_ENDED');
+    expect((await send('GET', '/api/v1/profile', undefined, auth(web))).json().error?.code).toBe('SESSION_ENDED');
     // The phone session is untouched
     expect((await send('GET', '/api/v1/customer/sessions', undefined, auth(customer.token))).statusCode).toBe(200);
 
@@ -153,17 +155,17 @@ describe('QR web login', () => {
       await setFlag(STEP_UP_FLAG, flagOn);
       for (const [method, url] of [['POST', '/api/v1/profile/account/delete']] as const) {
         const res = await send(method, url, {}, auth(tokens.accessToken));
-        expect([res.statusCode, res.json().error?.code], `${url} flag=${flagOn}`).toEqual([403, 'STEP_UP_UNAVAILABLE_ON_WEB']);
+        expect([res.statusCode, res.json().error?.code], `${url} flag=${flagOn}`).toEqual([403, 'WEB_SESSION_RESTRICTED']);
       }
       const del = await send('POST', '/api/v1/auth/step-up/otp/request', { purpose: 'DELETE' }, auth(tokens.accessToken));
-      if (flagOn) expect([del.statusCode, del.json().error?.code]).toEqual([403, 'STEP_UP_UNAVAILABLE_ON_WEB']);
+      expect([del.statusCode, del.json().error?.code]).toEqual([403, 'WEB_SESSION_RESTRICTED']);
     }
     expect(await prisma.user.count({ where: { id: customer.userId, isActive: true } })).toBe(1);
     // ...and a web session cannot approve another browser
     const other = await startPairing();
     const res = await approve({ ...customer, token: tokens.accessToken }, other, other.matchCode);
-    expect([res.statusCode, res.json().error?.code]).toEqual([403, 'FORBIDDEN']);
-    expect((await preview({ ...customer, token: tokens.accessToken }, other)).statusCode).toBe(403);
+    expect([res.statusCode, res.json().error?.code]).toEqual([403, 'WEB_SESSION_RESTRICTED']);
+    expect((await preview({ ...customer, token: tokens.accessToken }, other)).json().error?.code).toBe('WEB_SESSION_RESTRICTED');
     // A professional's app has no QR login at all
     const worker = await login('worker', '04');
     expect((await approve(worker, other, other.matchCode)).statusCode).toBe(403);
@@ -292,6 +294,146 @@ describe('QR web login', () => {
     expect((await approve(customer, p, p.matchCode)).statusCode).toBe(200);
     expect((await prisma.webLoginPairing.findFirstOrThrow({ where: { approvedByUserId: customer.userId } })).approvedByUserId).toBe(customer.userId);
   });
+
+  it('location comes from proxy headers only when TRUSTED_PROXY_GEO is on; otherwise a caller cannot choose what the confirm screen says', async () => {
+    const customer = await login('customer', '13');
+    const before = process.env.TRUSTED_PROXY_GEO;
+    try {
+      delete process.env.TRUSTED_PROXY_GEO;
+      const a = await startPairing({ 'x-vercel-ip-city': 'Mumbai', 'x-vercel-ip-country': 'IN' });
+      expect((await preview(customer, a)).json().data.location).toBe('Location not available');
+      process.env.TRUSTED_PROXY_GEO = 'true';
+      const b = await startPairing({ 'x-vercel-ip-city': 'Mumbai', 'x-vercel-ip-country': 'IN' });
+      expect((await preview(customer, b)).json().data.location).toBe('Mumbai, IN');
+    } finally {
+      if (before === undefined) delete process.env.TRUSTED_PROXY_GEO; else process.env.TRUSTED_PROXY_GEO = before;
+    }
+  });
+
+  describe('a browser session is deny-by-default', () => {
+    const urlFor = (url: string) => url.replace(/:[A-Za-z]+/g, 'x').replace(/\*/g, 'x');
+
+    it('every registered route is refused for a web session unless it is on the allowlist', async () => {
+      const customer = await login('customer', '14');
+      const { tokens } = await webSession(customer);
+      const routes = ((app as unknown as { registeredRoutes: Array<{ method: string; url: string }> }).registeredRoutes)
+        .filter((r) => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method));
+      expect(routes.length).toBeGreaterThan(300); // the whole API, not a sample
+      const denied: string[] = [];
+      const leaked: string[] = [];
+      for (const route of routes) {
+        if (isAllowedForWebSession(route.method, route.url)) continue;
+        const res = await app.inject({ method: route.method as 'GET', url: urlFor(route.url), payload: route.method === 'GET' ? undefined : {}, headers: { authorization: `Bearer ${tokens.accessToken}`, 'x-forwarded-for': ip() } });
+        (res.statusCode === 403 && res.json().error?.code === 'WEB_SESSION_RESTRICTED' ? denied : leaked).push(`${route.method} ${route.url} -> ${res.statusCode}`);
+      }
+      expect(leaked).toEqual([]);
+      expect(denied.length).toBeGreaterThan(300);
+      // Every allowlist entry is a real route (a typo would silently allow nothing)
+      const known = new Set(routes.map((r) => `${r.method} ${r.url}`));
+      expect(WEB_SESSION_ALLOWED.filter((a) => !known.has(`${a.method} ${a.url}`))).toEqual([]);
+    }, 120000);
+
+    it('the named dangers: sessions, push token, saved cards, profile, addresses, bank, payout, delete, step-up, QR', async () => {
+      const customer = await login('customer', '15');
+      const { tokens } = await webSession(customer);
+      const phoneSid = JSON.parse(Buffer.from(customer.token.split('.')[1], 'base64url').toString()).sid as string;
+      const web = { authorization: `Bearer ${tokens.accessToken}` };
+      const attempts: Array<['GET' | 'POST' | 'PATCH' | 'DELETE', string, object?]> = [
+        ['GET', '/api/v1/customer/sessions'],
+        ['POST', '/api/v1/customer/sessions/revoke', { sessionId: phoneSid }],
+        ['POST', '/api/v1/customer/sessions/revoke-others', {}],
+        ['POST', '/api/v1/customer/notifications/fcm-token', { token: 'attacker-token-attacker-token' }],
+        ['DELETE', '/api/v1/customer/notifications/fcm-token'],
+        ['GET', '/api/v1/payments/saved-methods'],
+        ['POST', '/api/v1/payments/saved-methods', {}],
+        ['DELETE', '/api/v1/payments/saved-methods/x'],
+        ['PATCH', '/api/v1/profile', { name: 'x' }],
+        ['POST', '/api/v1/addresses', {}],
+        ['POST', '/api/v1/worker/payments/methods', { type: 'UPI', details: 'a@upi' }],
+        ['POST', '/api/v1/worker/payouts/request', { amountPaise: 100 }],
+        ['DELETE', '/api/v1/profile'],
+        ['POST', '/api/v1/profile/account/delete', {}],
+        ['POST', '/api/v1/auth/step-up/otp/request', { purpose: 'DELETE' }],
+        ['POST', '/api/v1/customer/qr/approve', { pairingId: 'a'.repeat(24), secret: 'b'.repeat(32), code: '123' }]
+      ];
+      for (const [method, url, payload] of attempts) {
+        const res = await send(method === 'GET' ? 'GET' : 'POST', url, payload, web).then((r) => r) ;
+        void res;
+        const real = await app.inject({ method, url, payload, headers: { ...web, 'x-forwarded-for': ip() } });
+        expect([real.statusCode, real.json().error?.code], `${method} ${url}`).toEqual([403, 'WEB_SESSION_RESTRICTED']);
+      }
+      // The phone's session and its push token are untouched
+      expect((await send('GET', '/api/v1/customer/sessions', undefined, auth(customer.token))).statusCode).toBe(200);
+      expect(await prisma.refreshToken.count({ where: { sessionId: phoneSid, isRevoked: false } })).toBe(1);
+      // Reading and booking views still work in the browser
+      expect((await send('GET', '/api/v1/profile', undefined, auth(tokens.accessToken))).statusCode).toBe(200);
+      expect((await send('GET', '/api/v1/bookings', undefined, auth(tokens.accessToken))).statusCode).toBe(200);
+      // ...and the app can end the browser session
+      const row = await prisma.refreshToken.findFirstOrThrow({ where: { userId: customer.userId, clientKind: 'web', isRevoked: false } });
+      expect((await send('POST', '/api/v1/customer/sessions/revoke', { sessionId: row.sessionId }, auth(customer.token))).statusCode).toBe(200);
+    });
+  });
+
+  it('a browser session ends 7 days after it was approved, however often it refreshes', async () => {
+    const customer = await login('customer', '16');
+    const { tokens } = await webSession(customer);
+    const row = await prisma.refreshToken.findFirstOrThrow({ where: { userId: customer.userId, clientKind: 'web', isRevoked: false } });
+    // Six and a half days in: a refresh works, and its new end is the original absolute end, not 30 days on
+    await prisma.refreshToken.update({ where: { id: row.id }, data: { verifiedAt: new Date(Date.now() - 6.5 * 86400_000) } });
+    const refreshed = await send('POST', '/api/v1/auth/refresh', { refreshToken: tokens.refreshToken });
+    expect(refreshed.statusCode, refreshed.body).toBe(200);
+    const next = await prisma.refreshToken.findFirstOrThrow({ where: { userId: customer.userId, clientKind: 'web', isRevoked: false } });
+    expect(next.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 0.5 * 86400_000 + 60_000);
+    expect(next.sessionId).toBe(row.sessionId);
+    // Past 7 days: asked to sign in again, whatever the token says
+    await prisma.refreshToken.update({ where: { id: next.id }, data: { verifiedAt: new Date(Date.now() - 7.2 * 86400_000), expiresAt: new Date(Date.now() + 86400_000) } });
+    const late = await send('POST', '/api/v1/auth/refresh', { refreshToken: refreshed.json().data.refreshToken });
+    expect([late.statusCode, late.json().error?.code]).toEqual([401, 'REVERIFY_REQUIRED']);
+  });
+
+  it('one IPv6 /64 counts as one address for the pending limit', async () => {
+    expect(networkKey('2001:db8:1:2::1')).toBe(networkKey('2001:db8:1:2:ffff:eeee:dddd:cccc'));
+    expect(networkKey('2001:db8:1:2::1')).not.toBe(networkKey('2001:db8:1:3::1'));
+    expect(networkKey('::ffff:203.0.113.5')).toBe('203.0.113.5');
+    const out: number[] = [];
+    for (let i = 1; i <= 7; i++) {
+      out.push((await app.inject({ method: 'POST', url: '/api/v1/auth/qr/pairings', payload: {}, headers: { 'x-forwarded-for': `2001:db8:aaaa:bbbb::${i.toString(16)}` } })).statusCode);
+    }
+    expect(out).toEqual([201, 201, 201, 201, 201, 429, 429]);
+    // A different /64 is not affected
+    expect((await app.inject({ method: 'POST', url: '/api/v1/auth/qr/pairings', payload: {}, headers: { 'x-forwarded-for': '2001:db8:aaaa:cccc::1' } })).statusCode).toBe(201);
+  });
+
+  it('polling without the poll secret writes nothing to the database', async () => {
+    const p = await startPairing();
+    const before = await prisma.rateLimitRecord.count({ where: { key: { startsWith: 'qr:' } } });
+    const bursts = await Promise.all([
+      ...Array.from({ length: 10 }, () => send('POST', '/api/v1/auth/qr/pairings/poll', { pairingId: crypto.randomBytes(18).toString('base64url'), pollSecret: crypto.randomBytes(24).toString('base64url') })),
+      ...Array.from({ length: 10 }, () => send('POST', '/api/v1/auth/qr/pairings/poll', { pairingId: p.pairingId, pollSecret: crypto.randomBytes(24).toString('base64url') }))
+    ]);
+    expect(bursts.every((r) => r.statusCode === 200 && r.json().data.status === 'EXPIRED')).toBe(true);
+    expect(await prisma.rateLimitRecord.count({ where: { key: { startsWith: 'qr:' } } })).toBe(before);
+    // Someone who only saw the id on screen cannot hold the real browser at 429 either
+    expect((await poll(p)).json().data.status).toBe('PENDING');
+  });
+
+  it('wrong numbers sent at the same moment still lock the pairing at three and never let a guess through', async () => {
+    const customers = await Promise.all(['17', '18', '19', '20'].map((n) => login('customer', n)));
+    const p = await startPairing();
+    const wrong = p.matchCode === '111' ? '222' : '111';
+    const results = await Promise.all(customers.flatMap((c) => Array.from({ length: 3 }, () => approve(c, p, wrong))));
+    const codes = results.map((r) => r.json().error?.code);
+    // Exactly two tries are counted as plain mismatches; the third locks; nothing else gets through
+    expect(codes.filter((c) => c === 'QR_CODE_MISMATCH').length).toBe(2);
+    expect(codes.filter((c) => c === 'QR_LOCKED').length).toBeGreaterThanOrEqual(1);
+    expect(results.every((r) => r.statusCode !== 200)).toBe(true);
+    expect(codes.every((c) => ['QR_CODE_MISMATCH', 'QR_LOCKED', 'QR_INVALID_OR_EXPIRED'].includes(c))).toBe(true);
+    const row = await prisma.webLoginPairing.findFirstOrThrow({ where: { createdAt: { gte: new Date(Date.now() - 60_000) }, status: 'DENIED' } });
+    expect(row.attempts).toBe(3);
+    // The right number is too late
+    expect((await approve(customers[0], p, p.matchCode)).statusCode).toBe(404);
+    expect(await prisma.webLoginPairing.count({ where: { approvedByUserId: { in: customers.map((c) => c.userId) } } })).toBe(0);
+  }, 60000);
 
   // Keep this last: a second app points the shared controllers at its own database client
   it('when the flag cannot be read the QR endpoints answer 503 and create nothing', async () => {
