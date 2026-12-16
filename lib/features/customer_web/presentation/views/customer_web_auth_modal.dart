@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/auth_repository.dart';
+import '../../../auth/qr/web_qr_login_panel.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
@@ -405,6 +406,14 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
                       ),
               ),
             ),
+            const SizedBox(height: 14),
+
+            // Sign in by scanning a QR with the app (shown only while the server flag is on)
+            WebQrLoginPanel(onSignedIn: () {
+              if (!mounted) return;
+              widget.onLoginSuccess?.call();
+              Navigator.of(context).pop(true);
+            }),
             const SizedBox(height: 14),
 
             // ── Terms Footer ─────────────────────────────────────

@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import '../../../core/services/feature_flag_service.dart';
+import '../../auth/qr/qr_login.dart';
+import '../../auth/qr/qr_scan_screen.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -390,10 +394,23 @@ class ProfileScreen extends StatelessWidget {
     BuildContext context,
     ProfileRepository repository,
   ) {
+    // Only the customer's Android app scans the QR, and only while the server flag is on
+    final showQrScan = !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        FeatureFlagService.instance.isEnabled(qrWebFlagKey, defaultValue: false);
     return FixKaroSectionCard(
       padding: EdgeInsets.zero,
       child: Column(
         children: [
+          if (showQrScan) ...[
+            ListTile(
+              key: const Key('profile_qr_login_entry'),
+              leading: const Icon(Icons.qr_code_scanner_rounded),
+              title: Text(tr('qr.app_entry'), style: const TextStyle(fontWeight: FontWeight.w600)),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QrScanScreen())),
+            ),
+            const Divider(height: 1),
+          ],
           ListTile(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),

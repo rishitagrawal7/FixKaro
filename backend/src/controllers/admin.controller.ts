@@ -3353,6 +3353,7 @@ export async function adminUpdateStaffPermissionsHandler(request: FastifyRequest
 export const KNOWN_FLAG_KEYS = [
   // ── Feature Flags (Task 2) ──────────────────────────────────────────
   { key: 'login_truecaller_enabled',   label: 'Login with Truecaller',    category: 'FEATURE',   description: 'Show "Continue with Truecaller" (1-tap) in the customer and worker Android apps. The phone-number OTP login always stays.', defaultEnabled: false },
+  { key: 'login_qr_web_enabled',   label: 'Log in on a computer with a QR', category: 'FEATURE', description: 'Let a customer sign in on the website by scanning a QR with the logged-in Android app. Web sessions can never change bank details, request payouts or delete the account. Off means the web QR option is hidden and the endpoints answer 404.', defaultEnabled: false },
   { key: 'login_step_up_enabled',   label: 'Re-verify for sensitive actions', category: 'FEATURE', description: 'Ask the person to confirm with Truecaller 1-tap or an OTP before saving bank details, requesting a payout or deleting an account. Off means no change to those actions.', defaultEnabled: false },
   { key: 'new_bookings_enabled',       label: 'New Bookings',             category: 'BOOKING',   description: 'Allow customers to create new bookings.', defaultEnabled: true },
   { key: 'online_payments_enabled',    label: 'Online Payments',          category: 'PAYMENT',   description: 'Allow customers to pay online via Razorpay.', defaultEnabled: true },

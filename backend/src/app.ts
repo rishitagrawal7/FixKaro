@@ -10,6 +10,7 @@ import { authRoutes } from './routes/auth.routes.js';
 import { setAuthPrismaClient } from './controllers/auth.controller.js';
 import { setTruecallerAuthPrismaClient } from './controllers/truecaller-auth.controller.js';
 import { setStepUpControllerPrismaClient } from './controllers/step-up.controller.js';
+import { setQrLoginPrismaClient } from './controllers/qr-login.controller.js';
 import { setStepUpPrismaClient } from './services/step-up.service.js';
 import { setCustomerSessionPrismaClient } from './controllers/customer-session.controller.js';
 import { catalogRoutes } from './routes/catalog.routes.js';
@@ -227,6 +228,7 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
     setAuthPrismaClient(prisma);
     setTruecallerAuthPrismaClient(prisma);
     setStepUpControllerPrismaClient(prisma);
+    setQrLoginPrismaClient(prisma);
     setStepUpPrismaClient(prisma);
     setCustomerSessionPrismaClient(prisma);
     setCatalogPrismaClient(prisma);

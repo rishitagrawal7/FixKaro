@@ -151,6 +151,30 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+/// A request to sign in on a computer by scanning a QR with the customer app. Only hashes are stored.
+model WebLoginPairing {
+  id               String    @id @default(uuid()) @db.Uuid
+  idHash           String    @unique @map("id_hash") @db.VarChar(64)
+  secretHash       String    @map("secret_hash") @db.VarChar(64)
+  pollHash         String    @map("poll_hash") @db.VarChar(64)
+  codeHash         String    @map("code_hash") @db.VarChar(64)
+  creatorIpHash    String    @map("creator_ip_hash") @db.VarChar(64)
+  status           String    @default("PENDING") @db.VarChar(10)
+  attempts         Int       @default(0)
+  browserLabel     String    @map("browser_label") @db.VarChar(120)
+  locationLabel    String    @map("location_label") @db.VarChar(120)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz
+  approvedByUserId String?   @map("approved_by_user_id") @db.Uuid
+  approvedAt       DateTime? @map("approved_at") @db.Timestamptz
+  consumedAt       DateTime? @map("consumed_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([expiresAt])
+  @@index([status, expiresAt])
+  @@index([creatorIpHash, status])
+  @@map("web_login_pairings")
+}
+
 /// A fresh, single-use proof that the person re-verified for one sensitive action. Only a hash is stored.
 model StepUpProof {
   id         String    @id @default(uuid()) @db.Uuid

@@ -49,6 +49,8 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   flutter_image_compress: ^2.3.0
   qr_flutter: ^4.1.0
+  # Scans the web-login QR in the customer app (BSD-3-Clause), pinned exactly
+  mobile_scanner: 7.5.1
   truecaller_sdk: ^1.2.0
   firebase_crashlytics: ^5.4.1
 
