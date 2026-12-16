@@ -4,18 +4,17 @@ Plain summary of the four items. Every new login feature is behind a flag that i
 
 ## Branches and results
 
-| Item | Branch | Head | State | CI |
-|---|---|---|---|---|
-| 1. Role safety (no account changes role) | `role-safety-fix` | `3a89194` | merged (PR #15) | run #127 green |
-| 2. Sessions, remembered device, step-up | `session-stepup` | `97eeaa8` | merged (PR #14, #16) | run #132 green on `ae35e55` (same tree) |
-| 3. QR web login | `qr-web-login` | `b6d7fd1` | pushed, not merged (PR #18) | run #139 green on `b6d7fd1` |
-| 4. These docs | `overnight-docs` | this branch | pushed | see the branch's run |
+| Item | Branch and head | Merged into main | Branch CI | Main CI after merge | Verdict |
+|---|---|---|---|---|---|
+| 1. Role safety (no account changes role) | `role-safety-fix` `3a89194` | PR #15, `df51f9e` | #127 green | #131 green | merged |
+| 2. Sessions, remembered device, step-up | `session-stepup` `97eeaa8` | PR #14 `4b913a8`, PR #16 `acc3195` (no content) | #132, #135 green | #134, #137 green | merged |
+| 3. QR web login | `qr-web-login` `b6d7fd1` | PR #18, `70ab216` | #139 green | #141 green | merged |
+| 4. These docs | `overnight-docs` | not yet | see the branch's latest run | - | ready to merge after its CI |
 
 Test counts at the last full local run of each: item 1 backend 2009 and Flutter 797; item 2 backend 2035 and Flutter 809; item 3 backend 2054 (twice) and Flutter 825. Analyze: no errors or warnings.
 
 ## Merge order
-1. `qr-web-login` (items 1 and 2 are already in `main`).
-2. `overnight-docs` (stacked on `qr-web-login`).
+Only `overnight-docs` is left; it changes documents only.
 
 ## Open decisions and blockers
 - **Relayed QR:** a victim shown someone else's screen can type the number; the web session can create cash bookings. Planned: web bookings wait for confirmation in the app (audit-fixes).
