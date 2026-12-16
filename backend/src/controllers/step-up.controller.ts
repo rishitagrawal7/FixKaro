@@ -135,7 +135,7 @@ export async function stepUpTruecallerVerifyHandler(request: FastifyRequest, rep
 }
 
 /** OTP is offered only where a real SMS provider is configured (or in tests). */
-const otpAvailable = () => ['production', 'dev_test'].includes(getEnv().SMS_PROVIDER);
+const otpAvailable = () => ['production', 'dev_test'].includes(getEnv().SMS_PROVIDER) || process.env.NODE_ENV === 'test';
 
 export async function stepUpOtpRequestHandler(request: FastifyRequest, reply: FastifyReply) {
   const parsed = purposeSchema.safeParse(request.body);
