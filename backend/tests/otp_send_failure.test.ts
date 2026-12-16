@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import * as sms from '../src/services/sms.service.js';
+import { uniquePhone, cleanupCreatedPhones } from './helpers/unique-values.js';
 
 const prisma = new PrismaClient();
 // A fresh number per endpoint: both share one request limit per phone
@@ -22,13 +23,14 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await app.close();
+  await cleanupCreatedPhones(prisma);
   await prisma.$disconnect();
 });
 
 it.each(['/api/v1/auth/request-otp', '/api/v1/worker/auth/request-otp'])(
   '%s admits when the SMS was not sent, and allows an immediate retry',
   async (url) => {
-    phone = `+917${String(Date.now() + ++seq).slice(-9)}`;
+    phone = uniquePhone();
     // The limit per IP is stored in the database, so earlier runs count towards it
     const ip = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`;
     const provider = Object.getPrototypeOf(sms.getSmsProvider());
