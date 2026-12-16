@@ -184,7 +184,7 @@ export async function workerRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/worker/payments/methods', { preHandler: workerAuth }, getWorkerPaymentMethodsHandler);
   fastify.post('/api/v1/worker/payments/methods', { preHandler: withStepUp('BANK') }, addWorkerPaymentMethodHandler);
   fastify.patch('/api/v1/worker/payments/methods/:id', { preHandler: withStepUp('BANK') }, updateWorkerPaymentMethodHandler);
-  fastify.delete('/api/v1/worker/payments/methods/:id', { preHandler: workerAuth }, deleteWorkerPaymentMethodHandler);
+  fastify.delete('/api/v1/worker/payments/methods/:id', { preHandler: withStepUp('BANK') }, deleteWorkerPaymentMethodHandler);
 
   fastify.get('/api/v1/worker/payments/payouts', { preHandler: workerAuth }, getWorkerPayoutsHandler);
   fastify.post('/api/v1/worker/payments/payouts', { preHandler: withStepUp('PAYOUT') }, requestWorkerPayoutHandler);

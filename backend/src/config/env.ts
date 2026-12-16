@@ -9,8 +9,12 @@ if (process.env.NODE_ENV === 'test' && process.env.CI !== 'true') {
 }
 dotenv.config();
 
+// Fail closed: a server started without NODE_ENV is a production server. Only an explicit
+// "development" or "test" opens the development paths (dev tokens, DEV_SKIP_OTP, the dev SMS provider).
+if (!process.env.NODE_ENV) process.env.NODE_ENV = 'production';
+
 const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   PORT: z.coerce.number().default(3000),
   HOST: z.string().default('0.0.0.0'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),

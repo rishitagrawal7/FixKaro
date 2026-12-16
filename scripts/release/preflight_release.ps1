@@ -150,6 +150,21 @@ elseif (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'DEV_S
 elseif (Select-String -LiteralPath $ServerEnvFile -Pattern $otpPattern -Quiet) { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in the server env file' }
 else { Write-Result PASS 'DEV_SKIP_OTP' 'not true in this shell, docker-compose or the server env file' }
 
+# 7. Server mode and proxy trust (values are never printed)
+if (-not $ServerEnvFile) { Write-Result SKIP 'server mode and proxy' 'pass -ServerEnvFile to check NODE_ENV and TRUST_PROXY' }
+elseif (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'server mode and proxy' "server env file not found: $ServerEnvFile" }
+else {
+  $server = Read-Properties $ServerEnvFile
+  $nodeEnv = "$($server['NODE_ENV'])".Trim('"', "'")
+  if ($nodeEnv -cne 'production') { Write-Result FAIL 'NODE_ENV' 'must be production in the server env file' }
+  else { Write-Result PASS 'NODE_ENV' 'is production' }
+  # A hop count (1, 2) or a list of addresses / CIDR ranges; "true" trusts anyone, unset or "false" hides every client behind the proxy
+  $trust = "$($server['TRUST_PROXY'])".Trim('"', "'")
+  $cidrList = '^\s*[0-9a-fA-F:\.]+(/\d{1,3})?(\s*,\s*[0-9a-fA-F:\.]+(/\d{1,3})?)*\s*$'
+  if ($trust -match '^[1-9]$' -or ($trust -match '[\.:]' -and $trust -match $cidrList)) { Write-Result PASS 'TRUST_PROXY' 'is a hop count or address list' }
+  else { Write-Result FAIL 'TRUST_PROXY' 'must be a hop count or a CIDR list' }
+}
+
 Write-Host ''
 if ($script:failed) { Write-Host "NOT READY: $($script:failed) failed, $($script:skipped) not checked." -ForegroundColor Red; exit 1 }
 if ($script:skipped) { Write-Host "INCOMPLETE: nothing failed, but $($script:skipped) not checked." -ForegroundColor Yellow; exit 2 }

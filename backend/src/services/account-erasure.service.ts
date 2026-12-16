@@ -180,6 +180,8 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
   await tx.idempotencyRecord.deleteMany({ where: { userId } });
   await tx.otpVerification.deleteMany({ where: { phone: subject.phone } });
   await tx.customerPaymentMethod.deleteMany({ where: by('customerId', customerIds) });
+  // Bookings asked for from a browser and never confirmed hold the address: they go with the account
+  await tx.webBookingHold.deleteMany({ where: { userId } });
   if (workerProfileId) {
     for (const model of ['workerDevice', 'workerPaymentMethod', 'workerKycDocument', 'workerCertificate', 'workerJobProof']) {
       await tx[model].deleteMany({ where: by('workerId', workerIds) });

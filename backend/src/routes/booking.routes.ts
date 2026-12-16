@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
+import { confirmWebBookingHoldHandler, holdWebBooking, listWebBookingHoldsHandler, rejectWebBookingHoldHandler } from '../controllers/web-booking-hold.controller.js';
 import { lateFeeNotice } from '../services/late-fee.service.js';
 import {
   getBookingQuoteHandler,
@@ -33,7 +34,10 @@ export async function bookingRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/customer/late-fee', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, async (request, reply) =>
     reply.send({ success: true, data: await lateFeeNotice((fastify as any).prisma, request.user!.userId) }));
   fastify.post('/api/v1/bookings/quote', { preHandler: customerAuth }, getBookingQuoteHandler);
-  fastify.post('/api/v1/bookings', { preHandler: customerAuth }, createBookingHandler);
+  fastify.post('/api/v1/bookings', { preHandler: [...customerAuth, holdWebBooking] }, createBookingHandler); // a browser's booking waits for the app
+  fastify.get('/api/v1/customer/web-bookings', { preHandler: customerAuth }, listWebBookingHoldsHandler);
+  fastify.post('/api/v1/customer/web-bookings/:id/confirm', { preHandler: customerAuth }, confirmWebBookingHoldHandler);
+  fastify.post('/api/v1/customer/web-bookings/:id/reject', { preHandler: customerAuth }, rejectWebBookingHoldHandler);
   fastify.get('/api/v1/bookings/:id', { preHandler: [requireAuth] }, getBookingByIdHandler);
   fastify.get('/api/v1/bookings/:id/tracking', { preHandler: [requireAuth] }, getBookingTrackingHandler);
   fastify.get('/api/v1/bookings/:id/available-slots', { preHandler: customerAuth }, getBookingAvailableSlotsHandler);

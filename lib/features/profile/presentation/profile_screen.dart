@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, Tar
 import '../../../core/services/feature_flag_service.dart';
 import '../../auth/qr/qr_login.dart';
 import '../../auth/qr/qr_scan_screen.dart';
+import '../../booking/presentation/pending_web_bookings_screen.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -403,6 +404,13 @@ class ProfileScreen extends StatelessWidget {
       child: Column(
         children: [
           if (showQrScan) ...[
+            ListTile(
+              key: const Key('profile_web_bookings_entry'),
+              leading: const Icon(Icons.pending_actions_rounded),
+              title: Text(tr('web_holds.title'), style: const TextStyle(fontWeight: FontWeight.w600)),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PendingWebBookingsScreen())),
+            ),
+            const Divider(height: 1),
             ListTile(
               key: const Key('profile_qr_login_entry'),
               leading: const Icon(Icons.qr_code_scanner_rounded),
