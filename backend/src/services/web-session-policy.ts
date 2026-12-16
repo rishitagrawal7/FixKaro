@@ -1,6 +1,10 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { getEnv } from '../config/env.js';
 import { verifyJwt } from '../utils/crypto.js';
+import { consumeDbRateLimit } from './rate-limit.service.js';
+
+/** A browser session may place only a few bookings in ten minutes (an app session has its own limits). */
+export const WEB_BOOKING_LIMIT = { max: 5, windowMs: 600_000 };
 
 /**
  * A browser session (signed in by scanning a QR with the app) is deny-by-default. It may read, and it
@@ -60,22 +64,43 @@ export function isAllowedForWebSession(method: string, routeUrl: string | undefi
   return !!routeUrl && ALLOWED.has(key(method, routeUrl));
 }
 
+/** The signed token's claims when it names a browser session, else null. */
+function webSessionClaims(request: FastifyRequest): { sub?: string } | null {
+  const header = request.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  try {
+    const payload = verifyJwt(header.substring(7).trim(), getEnv().JWT_SECRET) as { ck?: unknown; sub?: string };
+    return payload.ck === 'web' ? payload : null;
+  } catch {
+    return null; // not a valid token: the normal authentication refuses it
+  }
+}
+
 /** True when the request carries a valid token that names a browser session. */
 export function carriesWebSessionToken(request: FastifyRequest): boolean {
-  const header = request.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return false;
-  try {
-    const payload = verifyJwt(header.substring(7).trim(), getEnv().JWT_SECRET) as { ck?: unknown };
-    return payload.ck === 'web';
-  } catch {
-    return false; // not a valid token: the normal authentication refuses it
-  }
+  return webSessionClaims(request) !== null;
 }
 
 /** Global hook: runs before anything else, so a refused route does no work at all. */
 export async function webSessionGuard(request: FastifyRequest, reply: FastifyReply) {
-  if (!carriesWebSessionToken(request)) return;
-  if (isAllowedForWebSession(request.method, request.routeOptions?.url)) return;
+  const claims = webSessionClaims(request);
+  if (!claims) return;
+  if (isAllowedForWebSession(request.method, request.routeOptions?.url)) {
+    // Creating a booking from a browser is limited per person
+    if (request.method === 'POST' && request.routeOptions?.url === '/api/v1/bookings' && claims.sub) {
+      const prisma = (request as any).server?.prisma;
+      try {
+        const limit = await consumeDbRateLimit(prisma, `web:booking:user:${claims.sub}`, WEB_BOOKING_LIMIT.max, WEB_BOOKING_LIMIT.windowMs);
+        if (!limit.allowed) {
+          reply.header('Retry-After', String(limit.retryAfter));
+          return reply.status(429).send({ success: false, error: { code: 'TOO_MANY_REQUESTS', message: 'Too many bookings from this browser. Please try again later or use the app.', requestId: request.id } });
+        }
+      } catch {
+        return reply.status(503).send({ success: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Please try again in a moment.', requestId: request.id } });
+      }
+    }
+    return;
+  }
   return reply.status(403).send({
     success: false,
     error: { code: 'WEB_SESSION_RESTRICTED', message: 'This is not available in a browser session. Use the FixKaro app on your phone.', requestId: request.id }

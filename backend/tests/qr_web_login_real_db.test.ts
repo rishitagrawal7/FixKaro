@@ -435,6 +435,24 @@ describe('QR web login', () => {
     expect(await prisma.webLoginPairing.count({ where: { approvedByUserId: { in: customers.map((c) => c.userId) } } })).toBe(0);
   }, 60000);
 
+  it('a browser session can create only a few bookings in ten minutes; the phone app is not held to that limit', async () => {
+    await prisma.rateLimitRecord.deleteMany({ where: { key: { startsWith: 'web:booking:' } } });
+    const customer = await login('customer', '21');
+    const { tokens } = await webSession(customer);
+    const book = (token: string) => send('POST', '/api/v1/bookings', {}, auth(token));
+    const web: number[] = [];
+    for (let n = 0; n < 7; n++) web.push((await book(tokens.accessToken)).statusCode);
+    expect(web.slice(0, 5).every((code) => code !== 429)).toBe(true); // the booking's own checks answer (bad input here)
+    expect(web.slice(5)).toEqual([429, 429]);
+    const app429 = [];
+    for (let n = 0; n < 7; n++) app429.push((await book(customer.token)).statusCode === 429);
+    expect(app429.every((limited) => !limited)).toBe(true);
+    // The limit is per person: another customer's browser is not affected
+    const other = await login('customer', '22');
+    const otherWeb = await webSession(other);
+    expect((await book(otherWeb.tokens.accessToken)).statusCode).not.toBe(429);
+  }, 60000);
+
   // Keep this last: a second app points the shared controllers at its own database client
   it('when the flag cannot be read the QR endpoints answer 503 and create nothing', async () => {
     const broken = new Proxy(prisma, {
