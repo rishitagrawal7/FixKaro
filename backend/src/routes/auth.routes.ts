@@ -6,7 +6,8 @@ import {
   logoutHandler
 } from '../controllers/auth.controller.js';
 import { truecallerHandlers } from '../controllers/truecaller-auth.controller.js';
-import { requireAuth } from '../middleware/auth.middleware.js';
+import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
+import { approvePairingHandler, createPairingHandler, pollPairingHandler, previewPairingHandler } from '../controllers/qr-login.controller.js';
 import {
   stepUpOtpRequestHandler, stepUpOtpVerifyHandler, stepUpTruecallerStateHandler, stepUpTruecallerVerifyHandler
 } from '../controllers/step-up.controller.js';
@@ -23,6 +24,12 @@ export async function authRoutes(fastify: FastifyInstance) {
   const customerTruecaller = truecallerHandlers('CUSTOMER');
   fastify.post('/api/v1/auth/truecaller/state', customerTruecaller.stateHandler);
   fastify.post('/api/v1/auth/truecaller/verify', customerTruecaller.verifyHandler);
+
+  // Sign in on a computer by scanning a QR with the customer app (off unless login_qr_web_enabled)
+  fastify.post('/api/v1/auth/qr/pairings', createPairingHandler);
+  fastify.post('/api/v1/auth/qr/pairings/poll', pollPairingHandler);
+  fastify.post('/api/v1/customer/qr/preview', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, previewPairingHandler);
+  fastify.post('/api/v1/customer/qr/approve', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, approvePairingHandler);
 
   // Step-up: a fresh proof for bank details, payouts and account deletion (off unless login_step_up_enabled)
   fastify.post('/api/v1/auth/step-up/truecaller/state', { preHandler: [requireAuth] }, stepUpTruecallerStateHandler);

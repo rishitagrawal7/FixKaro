@@ -135,6 +135,11 @@ export function requireStepUp(purpose: StepUpPurpose) {
       if (process.env.NODE_ENV === 'test') return;
       return unavailable(request, reply);
     }
+    // A browser session can never do these, with the step-up flag on or off
+    if (request.user?.clientKind === 'web' && (request.user.role === 'CUSTOMER' || request.user.role === 'WORKER')) {
+      await auditStepUp(prisma, request, 'STEP_UP_DENIED', request.user.userId, { purpose, reason: 'WEB_SESSION', route: request.routeOptions?.url });
+      return reply.status(403).send({ success: false, error: { code: 'STEP_UP_UNAVAILABLE_ON_WEB', message: 'Use the FixKaro app on your phone for this action.', purpose, requestId: request.id } });
+    }
     try {
       if (!(await stepUpEnabled(prisma))) return;
     } catch {

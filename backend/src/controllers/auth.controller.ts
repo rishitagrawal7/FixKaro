@@ -6,7 +6,7 @@ import { hashValue, generateOtp, generateRandomToken, signJwt, verifyJwt, consta
 import { getSmsProvider, DevTestSmsProvider } from '../services/sms.service.js';
 import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
 import { shouldSkipOtpForDemoPhone } from '../utils/dev-skip-otp.util.js';
-import { SessionMeta, newSession, reverifyReason, deviceFromRequest } from '../services/session.service.js';
+import { SessionMeta, newSession, reverifyReason, deviceFromRequest, refreshExpiry } from '../services/session.service.js';
 
 // Phone normalization helper (+91XXXXXXXXXX)
 export function normalizeIndianPhone(input: string): string {
@@ -604,7 +604,8 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
 
   const newRawRefreshToken = generateRandomToken();
   const newTokenHash = hashValue(newRawRefreshToken);
-  const refreshExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
+  // A browser session keeps its absolute 7-day end across refreshes
+  const refreshExpiresAt = refreshExpiry(tokenRecord, env.REFRESH_TOKEN_EXPIRY_DAYS);
 
   const issued = await issueRefreshToken(
     prisma,

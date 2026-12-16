@@ -42,14 +42,28 @@ export function newSession(request?: FastifyRequest, clientKind: 'app' | 'web' =
 
 /** Why a refresh must become a new sign-in, or null when this device may carry on. */
 export function reverifyReason(
-  row: { deviceId: string | null; verifiedAt: Date | null; createdAt: Date },
+  row: { deviceId: string | null; verifiedAt: Date | null; createdAt: Date; clientKind?: string },
   presentedDeviceId: string | null,
   now = Date.now()
 ): 'NEW_DEVICE' | 'EXPIRED' | null {
   if (row.deviceId && row.deviceId !== presentedDeviceId) return 'NEW_DEVICE';
   const verified = (row.verifiedAt ?? row.createdAt).getTime();
-  if (now - verified > REVERIFY_AFTER_DAYS * 24 * 60 * 60 * 1000) return 'EXPIRED';
+  const limitDays = row.clientKind === 'web' ? WEB_SESSION_MAX_DAYS : REVERIFY_AFTER_DAYS;
+  if (now - verified > limitDays * 24 * 60 * 60 * 1000) return 'EXPIRED';
   return null;
+}
+
+/** A browser session ends this many days after it was approved, however often it refreshes. */
+export const WEB_SESSION_MAX_DAYS = 7;
+
+/** When a refreshed token ends: the usual lifetime, but never past a browser session's absolute end. */
+export function refreshExpiry(
+  row: { clientKind?: string; verifiedAt: Date | null; createdAt: Date }, normalDays: number, now = Date.now()
+): Date {
+  const normal = now + normalDays * 86400_000;
+  if (row.clientKind !== 'web') return new Date(normal);
+  const absolute = (row.verifiedAt ?? row.createdAt).getTime() + WEB_SESSION_MAX_DAYS * 86400_000;
+  return new Date(Math.min(normal, absolute));
 }
 
 /** An access token stays valid only while its session still has a live refresh token. */

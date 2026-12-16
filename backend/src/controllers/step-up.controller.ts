@@ -72,7 +72,7 @@ export async function stepUpTruecallerStateHandler(request: FastifyRequest, repl
   const parsed = purposeSchema.safeParse(request.body);
   if (!parsed.success) return fail(reply, 400, 'INVALID_INPUT', 'The request is not valid.', request.id);
   const ctx = await begin(request, reply, parsed.data.purpose);
-  if (!ctx) return;
+  if (!ctx) return reply;
   if (!(await truecallerAvailable(ctx.prisma, appFor(ctx.role)))) return fail(reply, 404, 'LOGIN_METHOD_UNAVAILABLE', 'This method is not available.', request.id);
   const limit = await consumeDbRateLimit(ctx.prisma, `su:state:user:${ctx.userId}`, 20, 600000);
   if (!limit.allowed) {
@@ -86,7 +86,7 @@ export async function stepUpTruecallerVerifyHandler(request: FastifyRequest, rep
   const parsed = truecallerVerifySchema.safeParse(request.body);
   if (!parsed.success) return fail(reply, 400, 'INVALID_INPUT', 'The request is not valid.', request.id);
   const ctx = await begin(request, reply, parsed.data.purpose);
-  if (!ctx) return;
+  if (!ctx) return reply;
   const app = appFor(ctx.role);
   if (!(await truecallerAvailable(ctx.prisma, app))) return fail(reply, 404, 'LOGIN_METHOD_UNAVAILABLE', 'This method is not available.', request.id);
   const limit = await consumeDbRateLimit(ctx.prisma, `su:verify:user:${ctx.userId}`, 10, 600000);
@@ -141,7 +141,7 @@ export async function stepUpOtpRequestHandler(request: FastifyRequest, reply: Fa
   const parsed = purposeSchema.safeParse(request.body);
   if (!parsed.success) return fail(reply, 400, 'INVALID_INPUT', 'The request is not valid.', request.id);
   const ctx = await begin(request, reply, parsed.data.purpose);
-  if (!ctx) return;
+  if (!ctx) return reply;
   if (!otpAvailable()) return fail(reply, 404, 'STEP_UP_OTP_UNAVAILABLE', 'OTP confirmation is not available.', request.id);
   const owner = await ctx.prisma.user.findUnique({ where: { id: ctx.userId }, select: { phone: true } });
   if (!owner) return fail(reply, 404, 'NOT_FOUND', 'Account not found.', request.id);
@@ -172,7 +172,7 @@ export async function stepUpOtpVerifyHandler(request: FastifyRequest, reply: Fas
   const parsed = otpVerifySchema.safeParse(request.body);
   if (!parsed.success) return fail(reply, 400, 'INVALID_INPUT', 'The request is not valid.', request.id);
   const ctx = await begin(request, reply, parsed.data.purpose);
-  if (!ctx) return;
+  if (!ctx) return reply;
   if (!otpAvailable()) return fail(reply, 404, 'STEP_UP_OTP_UNAVAILABLE', 'OTP confirmation is not available.', request.id);
   const env = getEnv();
   const owner = await ctx.prisma.user.findUnique({ where: { id: ctx.userId }, select: { phone: true } });

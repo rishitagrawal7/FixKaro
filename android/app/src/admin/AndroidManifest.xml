@@ -2,6 +2,9 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Admin flavor only: distinct launcher label so the Admin app is
          identifiable next to the Customer and Worker apps on device. -->
+    <!-- The QR scanner plugin adds the camera permission to every app; the admin app does not scan. -->
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <uses-feature android:name="android.hardware.camera" tools:node="remove" />
     <application
         android:label="FixKaro Admin"
         tools:replace="android:label" />

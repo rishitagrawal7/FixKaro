@@ -311,12 +311,13 @@ describe('Sessions and step-up', () => {
       const webSid = crypto.randomUUID();
       await prisma.refreshToken.create({ data: { userId: worker.userId, tokenHash: crypto.randomBytes(16).toString('hex'), expiresAt: new Date(Date.now() + 86400_000), sessionId: webSid, clientKind: 'web', verifiedAt: new Date() } });
       const webToken = signJwt({ userId: worker.userId, role: 'WORKER', sid: webSid, ck: 'web' }, getEnv().JWT_SECRET, 900);
+      // Since the browser-session allowlist (qr-web-login) the refusal comes earlier, as WEB_SESSION_RESTRICTED; still a 403 and still nothing issued
       const start = await send('POST', '/api/v1/auth/step-up/truecaller/state', { purpose: 'BANK' }, auth(webToken));
-      expect([start.statusCode, start.json().error?.code]).toEqual([403, 'STEP_UP_UNAVAILABLE_ON_WEB']);
+      expect([start.statusCode, start.json().error?.code]).toEqual([403, 'WEB_SESSION_RESTRICTED']);
       // Even a proof earned in the app is no use from the browser
       const appProof = await proofOf(worker, '20', 'BANK');
       const res = await addUpi({ ...worker, token: webToken }, appProof);
-      expect([res.statusCode, res.json().error?.code]).toEqual([403, 'STEP_UP_UNAVAILABLE_ON_WEB']);
+      expect([res.statusCode, res.json().error?.code]).toEqual([403, 'WEB_SESSION_RESTRICTED']);
     });
 
     it('the professional\'s permanent deletion request is guarded too', async () => {
