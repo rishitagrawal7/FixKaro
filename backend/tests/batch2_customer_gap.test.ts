@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { signJwt } from '../src/utils/crypto.js';
 import { buildApp } from '../src/app.js';
+import { uniquePhone, uniqueCode, cleanupCreatedPhones } from './helpers/unique-values.js';
 
 const prisma = new PrismaClient();
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_change_me_in_production_min_32_chars';
@@ -21,7 +22,7 @@ beforeAll(async () => {
   app = buildApp(prisma);
   await app.ready();
 
-  const phone = `+91999${Date.now().toString().slice(-7)}`;
+  const phone = uniquePhone();
   const user = await prisma.user.create({
     data: {
       phone,
@@ -30,7 +31,7 @@ beforeAll(async () => {
       customerProfile: {
         create: {
           fullName: 'Batch2 Delete Test',
-          referralCode: `B2DEL${Date.now().toString(36).toUpperCase().slice(-5)}`,
+          referralCode: uniqueCode('B2DEL'),
         },
       },
     },
@@ -40,7 +41,7 @@ beforeAll(async () => {
   profileId = user.customerProfile!.id;
   customerAccessToken = makeJwt(customerUserId);
 
-  const phone2 = `+91888${Date.now().toString().slice(-7)}`;
+  const phone2 = uniquePhone();
   const user2 = await prisma.user.create({
     data: {
       phone: phone2,
@@ -49,7 +50,7 @@ beforeAll(async () => {
       customerProfile: {
         create: {
           fullName: 'Batch2 Active Booking User',
-          referralCode: `B2ACT${Date.now().toString(36).toUpperCase().slice(-5)}`,
+          referralCode: uniqueCode('B2ACT'),
         },
       },
     },
@@ -94,6 +95,7 @@ afterAll(async () => {
   await prisma.address.deleteMany({ where: { customer: { userId: { in: [customerUserId, activeBookingCustomerUserId].filter(Boolean) } } } }).catch(() => {});
   await prisma.user.deleteMany({ where: { id: { in: [customerUserId, activeBookingCustomerUserId].filter(Boolean) } } }).catch(() => {});
   await app.close();
+  await cleanupCreatedPhones(prisma);
   await prisma.$disconnect();
 });
 
@@ -142,7 +144,7 @@ describe('Batch 2 — Account Deletion (1.4)', () => {
   });
 
   it('POST /api/v1/profile/account/delete is also a valid alias', async () => {
-    const phone = `+91777${Date.now().toString().slice(-7)}`;
+    const phone = uniquePhone();
     const user = await prisma.user.create({
       data: {
         phone,
@@ -151,7 +153,7 @@ describe('Batch 2 — Account Deletion (1.4)', () => {
         customerProfile: {
           create: {
             fullName: 'Batch2 Post Delete Test',
-            referralCode: `B2PDL${Date.now().toString(36).toUpperCase().slice(-5)}`,
+            referralCode: uniqueCode('B2PDL'),
           },
         },
       },
@@ -170,7 +172,7 @@ describe('Batch 2 — Account Deletion (1.4)', () => {
 
 describe('Batch 2 — Profile Phone Read-Only (1.3)', () => {
   it('PATCH /api/v1/profile does not update phone on User table', async () => {
-    const originalPhone = `+91666${Date.now().toString().slice(-7)}`;
+    const originalPhone = uniquePhone();
     const user = await prisma.user.create({
       data: {
         phone: originalPhone,
@@ -179,7 +181,7 @@ describe('Batch 2 — Profile Phone Read-Only (1.3)', () => {
         customerProfile: {
           create: {
             fullName: 'Phone Test User',
-            referralCode: `B2PHN${Date.now().toString(36).toUpperCase().slice(-5)}`,
+            referralCode: uniqueCode('B2PHN'),
           },
         },
       },

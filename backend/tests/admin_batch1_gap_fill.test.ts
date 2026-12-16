@@ -9,6 +9,7 @@ import { setAdminPrismaClient } from '../src/controllers/admin.controller.js';
 import { setWorkerPrismaClient } from '../src/controllers/worker.controller.js';
 import { setBookingPrismaClient } from '../src/controllers/booking.controller.js';
 import crypto from 'crypto';
+import { uniquePhone, uniqueCode, cleanupCreatedPhones } from './helpers/unique-values.js';
 
 describe('Admin Batch 1 Gap-Fill: KYC Approve/Reject (A1), Suspension (A2), Force-Reassign (A3), Payout CSV (A4), Coupon RBAC (A5)', () => {
   let app: FastifyInstance;
@@ -22,8 +23,8 @@ describe('Admin Batch 1 Gap-Fill: KYC Approve/Reject (A1), Suspension (A2), Forc
   let bookingId: string;
 
   const adminId = crypto.randomUUID();
-  const workerPhone = `+9196660${Date.now().toString().slice(-5)}`;
-  const customerPhone = `+9196661${Date.now().toString().slice(-5)}`;
+  const workerPhone = uniquePhone();
+  const customerPhone = uniquePhone();
 
   beforeAll(async () => {
     prisma = new PrismaClient();
@@ -64,7 +65,7 @@ describe('Admin Batch 1 Gap-Fill: KYC Approve/Reject (A1), Suspension (A2), Forc
         customerProfile: {
           create: {
             fullName: 'Admin Test Customer',
-            referralCode: `REFA${Date.now().toString().slice(-5)}`,
+            referralCode: uniqueCode('REFA'),
           }
         }
       },
@@ -76,7 +77,7 @@ describe('Admin Batch 1 Gap-Fill: KYC Approve/Reject (A1), Suspension (A2), Forc
     const adminUser = await prisma.user.create({
       data: {
         id: adminId,
-        phone: `+9196662${Date.now().toString().slice(-5)}`,
+        phone: uniquePhone(),
         role: 'ADMIN',
         isActive: true,
         adminUser: {
@@ -110,6 +111,7 @@ describe('Admin Batch 1 Gap-Fill: KYC Approve/Reject (A1), Suspension (A2), Forc
     await prisma.adminUser.deleteMany({ where: { userId: adminId } }).catch(() => {});
     await prisma.auditLog.deleteMany({ where: { actorId: adminId } }).catch(() => {});
     await prisma.user.deleteMany({ where: { id: { in: [workerUserId, customerUserId, adminId] } } }).catch(() => {});
+    await cleanupCreatedPhones(prisma);
     await prisma.$disconnect();
     await app.close();
   });
@@ -236,7 +238,7 @@ describe('Admin Batch 1 Gap-Fill: KYC Approve/Reject (A1), Suspension (A2), Forc
 
       const booking = await prisma.booking.create({
         data: {
-          bookingReference: `BK${Date.now().toString().slice(-8)}`,
+          bookingReference: uniqueCode('BK'),
           customerId: customerProfileId,
           addressId: address.id,
           status: 'CONFIRMED',
@@ -302,7 +304,7 @@ describe('Admin Batch 1 Gap-Fill: KYC Approve/Reject (A1), Suspension (A2), Forc
         url: '/api/v1/admin/coupons',
         headers: { authorization: `Bearer ${adminToken}` },
         payload: {
-          code: `BATCHTEST${Date.now().toString().slice(-4)}`,
+          code: uniqueCode('BATCHTEST'),
           title: 'Special Discount',
           description: 'Special seasonal promotional discount',
           type: 'PERCENTAGE',

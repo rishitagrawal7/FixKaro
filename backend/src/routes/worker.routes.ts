@@ -1,6 +1,7 @@
 import { truecallerHandlers } from '../controllers/truecaller-auth.controller.js';
 import { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
+import { requireStepUp } from '../services/step-up.service.js';
 import { createRateLimiter } from '../middleware/rate-limit.middleware.js';
 import {
   requestWorkerOtpHandler,
@@ -150,6 +151,8 @@ export async function workerRoutes(fastify: FastifyInstance) {
   const otpRequestLimiter = createRateLimiter({ maxRequests: 5, windowMs: 60000 });
   const otpVerifyLimiter = createRateLimiter({ maxRequests: 10, windowMs: 60000 });
   const workerAuth = [requireAuth, requireRole('WORKER', 'ADMIN')];
+  // Sensitive actions need a fresh proof when login_step_up_enabled is on (no effect while it is off)
+  const withStepUp = (purpose: 'BANK' | 'PAYOUT' | 'DELETE') => [...workerAuth, requireStepUp(purpose)];
 
   // 1. Worker Auth routes (Dedicated Server-side role assignment)
   fastify.post('/api/v1/worker/auth/request-otp', { preHandler: [otpRequestLimiter] }, requestWorkerOtpHandler);
@@ -179,15 +182,15 @@ export async function workerRoutes(fastify: FastifyInstance) {
   // 6. Worker Financial & Payment Operations
   fastify.get('/api/v1/worker/payments/account', { preHandler: workerAuth }, getWorkerPaymentAccountHandler);
   fastify.get('/api/v1/worker/payments/methods', { preHandler: workerAuth }, getWorkerPaymentMethodsHandler);
-  fastify.post('/api/v1/worker/payments/methods', { preHandler: workerAuth }, addWorkerPaymentMethodHandler);
-  fastify.patch('/api/v1/worker/payments/methods/:id', { preHandler: workerAuth }, updateWorkerPaymentMethodHandler);
+  fastify.post('/api/v1/worker/payments/methods', { preHandler: withStepUp('BANK') }, addWorkerPaymentMethodHandler);
+  fastify.patch('/api/v1/worker/payments/methods/:id', { preHandler: withStepUp('BANK') }, updateWorkerPaymentMethodHandler);
   fastify.delete('/api/v1/worker/payments/methods/:id', { preHandler: workerAuth }, deleteWorkerPaymentMethodHandler);
 
   fastify.get('/api/v1/worker/payments/payouts', { preHandler: workerAuth }, getWorkerPayoutsHandler);
-  fastify.post('/api/v1/worker/payments/payouts', { preHandler: workerAuth }, requestWorkerPayoutHandler);
+  fastify.post('/api/v1/worker/payments/payouts', { preHandler: withStepUp('PAYOUT') }, requestWorkerPayoutHandler);
   fastify.get('/api/v1/worker/payments/payouts/:id', { preHandler: workerAuth }, getWorkerPayoutByIdHandler);
   fastify.get('/api/v1/worker/payouts', { preHandler: workerAuth }, getWorkerPayoutsHandler);
-  fastify.post('/api/v1/worker/payouts/request', { preHandler: workerAuth }, requestWorkerPayoutHandler);
+  fastify.post('/api/v1/worker/payouts/request', { preHandler: withStepUp('PAYOUT') }, requestWorkerPayoutHandler);
   fastify.get('/api/v1/worker/payouts/eligibility', { preHandler: workerAuth }, getWorkerPayoutEligibilityHandler);
   fastify.patch('/api/v1/worker/payouts/:id/status', { preHandler: [requireAuth, requireRole('ADMIN')] }, updateWorkerPayoutStatusHandler);
   fastify.get('/api/v1/worker/earnings/history', { preHandler: workerAuth }, getWorkerEarningsHistoryHandler);
@@ -255,8 +258,8 @@ export async function workerRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/worker/account/sessions', { preHandler: workerAuth }, getWorkerSessionsHandler);
   fastify.post('/api/v1/worker/account/sessions/revoke', { preHandler: workerAuth }, revokeWorkerSessionHandler);
   fastify.post('/api/v1/worker/account/sessions/revoke-others', { preHandler: workerAuth }, revokeOtherWorkerSessionsHandler);
-  fastify.post('/api/v1/worker/account/deactivate', { preHandler: workerAuth }, deactivateWorkerAccountHandler);
-  fastify.post('/api/v1/worker/account/deletion-request', { preHandler: workerAuth }, requestWorkerAccountDeletionHandler);
+  fastify.post('/api/v1/worker/account/deactivate', { preHandler: withStepUp('DELETE') }, deactivateWorkerAccountHandler);
+  fastify.post('/api/v1/worker/account/deletion-request', { preHandler: withStepUp('DELETE') }, requestWorkerAccountDeletionHandler);
   fastify.get('/api/v1/worker/account/deletion-request', { preHandler: workerAuth }, getWorkerAccountDeletionStatusHandler);
   fastify.post('/api/v1/worker/account/deletion-request/cancel', { preHandler: workerAuth }, cancelWorkerAccountDeletionHandler);
   fastify.get('/api/v1/worker/account/security-logs', { preHandler: workerAuth }, getWorkerSecurityLogsHandler);

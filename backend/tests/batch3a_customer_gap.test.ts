@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { signJwt } from '../src/utils/crypto.js';
 import { buildApp } from '../src/app.js';
+import { uniquePhone, uniqueCode, cleanupCreatedPhones } from './helpers/unique-values.js';
 
 const prisma = new PrismaClient();
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_change_me_in_production_min_32_chars';
@@ -20,7 +21,7 @@ beforeAll(async () => {
   app = buildApp(prisma);
   await app.ready();
 
-  const phone = `+91555${Date.now().toString().slice(-7)}`;
+  const phone = uniquePhone();
   const user = await prisma.user.create({
     data: {
       phone,
@@ -29,7 +30,7 @@ beforeAll(async () => {
       customerProfile: {
         create: {
           fullName: 'Batch 3A Customer',
-          referralCode: `B3A${Date.now().toString(36).toUpperCase().slice(-5)}`,
+          referralCode: uniqueCode('B3A'),
         },
       },
     },
@@ -106,6 +107,7 @@ afterAll(async () => {
   await prisma.address.deleteMany({ where: { customerId: customerProfileId } }).catch(() => {});
   await prisma.user.deleteMany({ where: { id: customerUserId } }).catch(() => {});
   await app.close();
+  await cleanupCreatedPhones(prisma);
   await prisma.$disconnect();
 });
 

@@ -7,6 +7,7 @@ import { getEnv } from '../src/config/env.js';
 import { setAuthPrismaClient } from '../src/controllers/auth.controller.js';
 import { setAdminPrismaClient } from '../src/controllers/admin.controller.js';
 import crypto from 'crypto';
+import { uniquePhone, uniqueCode, cleanupCreatedPhones } from './helpers/unique-values.js';
 
 describe('Admin Batch 2 Gap-Fill: Audit Logs (A6), Cash Collection (A7), Dashboard (A8), Platform Controls (A9-A11)', () => {
   let app: FastifyInstance;
@@ -30,7 +31,7 @@ describe('Admin Batch 2 Gap-Fill: Audit Logs (A6), Cash Collection (A7), Dashboa
     const adminUser = await prisma.user.create({
       data: {
         id: adminId,
-        phone: `+9195550${Date.now().toString().slice(-5)}`,
+        phone: uniquePhone(),
         role: 'ADMIN',
         isActive: true,
         adminUser: {
@@ -44,7 +45,7 @@ describe('Admin Batch 2 Gap-Fill: Audit Logs (A6), Cash Collection (A7), Dashboa
 
     const workerUser = await prisma.user.create({
       data: {
-        phone: `+9195551${Date.now().toString().slice(-5)}`,
+        phone: uniquePhone(),
         role: 'WORKER',
         isActive: true,
         workerProfile: {
@@ -64,13 +65,13 @@ describe('Admin Batch 2 Gap-Fill: Audit Logs (A6), Cash Collection (A7), Dashboa
 
     const customerUser = await prisma.user.create({
       data: {
-        phone: `+9195552${Date.now().toString().slice(-5)}`,
+        phone: uniquePhone(),
         role: 'CUSTOMER',
         isActive: true,
         customerProfile: {
           create: {
             fullName: 'Batch 2 Customer',
-            referralCode: `REF${Date.now().toString().slice(-6)}`,
+            referralCode: uniqueCode('REF'),
           }
         }
       }
@@ -86,6 +87,7 @@ describe('Admin Batch 2 Gap-Fill: Audit Logs (A6), Cash Collection (A7), Dashboa
     await prisma.adminUser.deleteMany({ where: { userId: adminId } }).catch(() => {});
     await prisma.workerProfile.deleteMany({ where: { userId: workerUserId } }).catch(() => {});
     await prisma.user.deleteMany({ where: { id: { in: [adminId, workerUserId] } } }).catch(() => {});
+    await cleanupCreatedPhones(prisma);
     await prisma.$disconnect();
     await app.close();
   });

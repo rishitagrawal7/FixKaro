@@ -92,14 +92,14 @@ export async function truecallerAvailable(prisma: PrismaClient, app: TruecallerA
 const sign = (payload: string) => crypto.createHmac('sha256', getEnv().JWT_SECRET).update(`truecaller-state:${payload}`).digest('base64url');
 
 /** A state that only this server could have made, for one app, valid for a few minutes. */
-export function issueState(app: TruecallerApp, now = Date.now()): string {
+export function issueState(app: string, now = Date.now()): string {
   const payload = `${app}.${now + STATE_TTL_SECONDS * 1000}.${crypto.randomBytes(16).toString('base64url')}`;
   return `v1.${payload}.${sign(payload)}`;
 }
 
 export type StateCheck = { ok: true; key: string; expiresAt: Date } | { ok: false; reason: 'MALFORMED' | 'BAD_SIGNATURE' | 'WRONG_APP' | 'EXPIRED' };
 
-export function checkState(state: string, app: TruecallerApp, now = Date.now()): StateCheck {
+export function checkState(state: string, app: string, now = Date.now()): StateCheck {
   const parts = state.split('.');
   if (parts.length !== 5 || parts[0] !== 'v1') return { ok: false, reason: 'MALFORMED' };
   const [, stateApp, expiry, nonce, signature] = parts;

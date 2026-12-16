@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../services/storage_service.dart';
 import 'api_config.dart';
+import 'step_up_coordinator.dart';
 import 'upload_content_type.dart';
 
 class ApiException implements Exception {
@@ -13,11 +14,15 @@ class ApiException implements Exception {
   final int statusCode;
   final String? requestId;
 
+  /// For a step-up request, what the confirmation is for (BANK, PAYOUT, DELETE)
+  final String? purpose;
+
   const ApiException({
     required this.code,
     required this.message,
     required this.statusCode,
     this.requestId,
+    this.purpose,
   });
 
   @override
@@ -46,6 +51,10 @@ class ApiClient {
       'Content-Type': 'application/json',
       'x-request-id': _generateRequestId(),
     };
+
+    headers.addAll(DeviceIdentity.headers(_storage));
+    final proof = StepUpCoordinator.activeProof;
+    if (proof != null) headers[StepUpCoordinator.proofHeader] = proof;
 
     final token = _storage.getAccessToken();
     if (token != null && token.isNotEmpty) {
@@ -126,10 +135,10 @@ class ApiClient {
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
           final retryResponse = await requestFn().timeout(timeout);
-          return _handleResponse(retryResponse);
+          return await _finish(requestFn, retryResponse, timeout);
         }
       }
-      return _handleResponse(response);
+      return await _finish(requestFn, response, timeout);
     } on TimeoutException {
       throw const ApiException(
         code: 'NETWORK_TIMEOUT',
@@ -164,6 +173,18 @@ class ApiClient {
     }
   }
 
+  /// Reads the answer; when the server wants a fresh confirmation, asks the person and sends the request once more with the proof.
+  Future<dynamic> _finish(Future<http.Response> Function() requestFn, http.Response response, Duration timeout) async {
+    try {
+      return _handleResponse(response);
+    } on ApiException catch (e) {
+      if (e.statusCode != 403 || !StepUpCoordinator.isStepUpError(e.code)) rethrow;
+      final proof = await StepUpCoordinator.obtain(e.purpose, worker: false);
+      if (proof == null) rethrow;
+      return _handleResponse(await StepUpCoordinator.withProof(proof, () => requestFn().timeout(timeout)));
+    }
+  }
+
   /// Counts sessions the server has ended, so that screens can ask for a fresh login.
   static final ValueNotifier<int> sessionExpired = ValueNotifier<int>(0);
 
@@ -185,7 +206,7 @@ class ApiClient {
       response = await _httpClient
           .post(
             Uri.parse(ApiConfig.refreshToken),
-            headers: {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', ...DeviceIdentity.headers(_storage)},
             body: jsonEncode({'refreshToken': refreshToken}),
           )
           .timeout(ApiConfig.requestTimeout);
@@ -264,6 +285,7 @@ class ApiClient {
       message: message,
       statusCode: response.statusCode,
       requestId: requestId,
+      purpose: errorObj?['purpose'] as String?,
     );
   }
 }

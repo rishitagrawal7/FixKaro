@@ -206,6 +206,8 @@ class WorkerRepository {
 
   Future<String> truecallerState() => _api.truecallerState();
 
+  Future<Map<String, dynamic>> stepUpPost(String url, Map<String, dynamic> body) => _api.stepUpPost(url, body);
+
   /// Truecaller 1-tap sign-in. Sets up the session the same way [verifyOtp] does.
   Future<bool> signInWithTruecaller({
     required String authorizationCode,

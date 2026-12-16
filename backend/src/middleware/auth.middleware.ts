@@ -3,6 +3,7 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { UserRole, PrismaClient } from '@prisma/client';
 import { getEnv } from '../config/env.js';
 import { verifyJwt } from '../utils/crypto.js';
+import { sessionIsLive } from '../services/session.service.js';
 import { getEffectivePermissions, hasPermission, ALL_ROLES, checkIsSuperAdmin } from '../utils/rbac.helper.js';
 
 let fallbackPrisma: PrismaClient | null = null;
@@ -21,6 +22,9 @@ declare module 'fastify' {
       isSuperAdmin?: boolean;
       fullName?: string;
       permissions?: Set<string>;
+      /** The sign-in this token belongs to (customer and professional apps) */
+      sessionId?: string;
+      clientKind?: 'app' | 'web';
     };
   }
 }
@@ -181,11 +185,34 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
       ((payload as any).isSuperAdmin !== false && (effectiveRole === 'SUPER_ADMIN' || await checkIsSuperAdmin({ userId, role: effectiveRole }, prisma)))
     );
 
+    // A token that names its session dies with that session (signed out, revoked, or replaced)
+    const sid = typeof (payload as any).sid === 'string' ? ((payload as any).sid as string) : undefined;
+    let live = true;
+    if (sid && prisma?.refreshToken?.findFirst) {
+      try {
+        live = await sessionIsLive(prisma, sid);
+      } catch {
+        // A database hiccup is not "signed out": say so, without the error text
+        return reply.status(503).send({
+          success: false,
+          error: { code: 'SERVICE_UNAVAILABLE', message: 'Please try again in a moment.', requestId: request.id }
+        });
+      }
+    }
+    if (!live) {
+      return reply.status(401).send({
+        success: false,
+        error: { code: 'SESSION_ENDED', message: 'This session has ended. Please sign in again.', requestId: request.id }
+      });
+    }
+
     request.user = {
       userId,
       role: effectiveRole as any,
       isSuperAdmin: isSuper,
       fullName: (payload as any).name || (payload as any).fullName || undefined,
+      sessionId: sid,
+      clientKind: (payload as any).ck === 'web' ? 'web' : sid ? 'app' : undefined,
     };
   } catch (err) {
     return reply.status(401).send({
