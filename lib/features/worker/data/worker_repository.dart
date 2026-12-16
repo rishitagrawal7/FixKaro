@@ -154,10 +154,14 @@ class WorkerRepository {
     return requestOtp(phone);
   }
 
+  /// Why the last sign-in was refused, when the server said (for example the number belongs to a customer).
+  String? lastLoginErrorCode;
+
   Future<bool> verifyOtp({
     required String phone,
     required String otp,
   }) async {
+    lastLoginErrorCode = null;
     final phoneError = WorkerValidators.validateMobile(phone);
     final otpError = WorkerValidators.validateOtp(otp);
     if (phoneError != null || otpError != null) return false;
@@ -195,6 +199,7 @@ class WorkerRepository {
       return true;
     } on ApiException catch (e) {
       debugPrint('WorkerRepository: verifyOtp failed: $e');
+      lastLoginErrorCode = e.code;
       return false;
     }
   }
@@ -207,6 +212,7 @@ class WorkerRepository {
     required String state,
     required String codeVerifier,
   }) async {
+    lastLoginErrorCode = null;
     try {
       final data = await _api.truecallerVerify(authorizationCode: authorizationCode, state: state, codeVerifier: codeVerifier);
       final tokensJson = data['tokens'] as Map<String, dynamic>;
@@ -227,6 +233,7 @@ class WorkerRepository {
       return true;
     } on ApiException catch (e) {
       debugPrint('WorkerRepository: Truecaller sign-in failed: ${e.code}');
+      lastLoginErrorCode = e.code;
       return false;
     }
   }

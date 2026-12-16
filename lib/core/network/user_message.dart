@@ -5,6 +5,7 @@ import 'api_client.dart';
 
 /// Server error codes a customer can meet, with the text key that explains each one.
 const _known = {
+  'PHONE_REGISTERED_AS_WORKER': 'err_phone_is_worker',
   'PAST_DATE_NOT_ALLOWED': 'err_past_date',
   'SLOT_UNAVAILABLE': 'err_slot_taken',
   'SLOT_CONFLICT': 'err_slot_taken',

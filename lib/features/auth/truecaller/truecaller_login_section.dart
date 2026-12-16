@@ -63,6 +63,10 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
         _messageKey = 'truecaller.not_available';
       case TruecallerRejected():
         _messageKey = 'truecaller.rejected';
+      case TruecallerNumberIsCustomer():
+        _messageKey = 'truecaller.customer_number';
+      case TruecallerNumberIsWorker():
+        _messageKey = 'truecaller.worker_number';
     }
     setState(() => _busy = false);
   }

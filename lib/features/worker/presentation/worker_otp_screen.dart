@@ -76,7 +76,10 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
 
       if (!success) {
         setState(() {
-          _errorMessage = tr('worker.otp.invalid_otp_please_try');
+          // A customer's number is told so, rather than "invalid OTP"
+          _errorMessage = repo.lastLoginErrorCode == 'PHONE_REGISTERED_AS_CUSTOMER'
+              ? tr('worker.otp.registered_as_customer')
+              : tr('worker.otp.invalid_otp_please_try');
           _isLoading = false;
         });
         return;

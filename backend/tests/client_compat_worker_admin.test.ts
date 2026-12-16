@@ -100,7 +100,8 @@ describe('Client Compatibility: Worker & Admin Auth, Token Rotation, Issuer/Audi
 
       const res = await app.inject({
         method: 'POST',
-        url: '/api/v1/auth/verify-otp',
+        // A professional signs in through the professional app's endpoint, not the customer one
+        url: '/api/v1/worker/auth/verify-otp',
         payload: {
           phone: testWorkerPhone,
           otp: otpCode

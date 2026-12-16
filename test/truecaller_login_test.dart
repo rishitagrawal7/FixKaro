@@ -31,6 +31,8 @@ class _FakeGateway implements TruecallerGateway {
 void main() {
   const apiNetwork = ApiException(code: 'NETWORK_ERROR', message: 'offline', statusCode: 0);
   const apiTimeout = ApiException(code: 'NETWORK_TIMEOUT', message: 'slow', statusCode: 0);
+  const apiCustomerNumber = ApiException(code: 'PHONE_REGISTERED_AS_CUSTOMER', message: 'customer', statusCode: 409);
+  const apiWorkerNumber = ApiException(code: 'PHONE_REGISTERED_AS_WORKER', message: 'worker', statusCode: 409);
   const apiRefused = ApiException(code: 'TRUECALLER_VERIFICATION_FAILED', message: 'no', statusCode: 401);
 
   setUp(() => FeatureFlagService.instance.setForTesting({truecallerFlagKey: true}));
@@ -160,6 +162,8 @@ void main() {
     testWidgets('our server refuses the code', (tester) async {
       final ok = _FakeGateway(result: const TruecallerAuthSuccess(authorizationCode: 'code-123456', state: 'server-state-1', codeVerifier: 'v'));
       expect(await messageAfterTap(tester, flowFor(ok, verifyError: apiRefused)), tr('truecaller.rejected'));
+      expect(await messageAfterTap(tester, flowFor(ok, verifyError: apiCustomerNumber)), tr('truecaller.customer_number'));
+      expect(await messageAfterTap(tester, flowFor(ok, verifyError: apiWorkerNumber)), tr('truecaller.worker_number'));
     });
 
     test('the messages are all different, in English and in Hindi', () {

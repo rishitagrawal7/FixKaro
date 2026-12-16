@@ -147,13 +147,23 @@ class TruecallerNotInstalled extends TruecallerLoginOutcome {
   const TruecallerNotInstalled();
 }
 
+/// The number already belongs to a customer account, so it cannot be used in the professional app.
+class TruecallerNumberIsCustomer extends TruecallerLoginOutcome {
+  const TruecallerNumberIsCustomer();
+}
+
+/// The number already belongs to a professional account, so it cannot be used in the customer app.
+class TruecallerNumberIsWorker extends TruecallerLoginOutcome {
+  const TruecallerNumberIsWorker();
+}
+
 /// Truecaller or our server could not verify the number.
 class TruecallerRejected extends TruecallerLoginOutcome {
   const TruecallerRejected();
 }
 
 bool _isNetworkFailure(Object error) =>
-    error is ApiException && (error.code == 'NETWORK_ERROR' || error.code == 'NETWORK_TIMEOUT');
+    error is ApiException && (error.code == 'NETWORK_ERROR' || error.code == 'NETWORK_TIMEOUT' || error.code == 'NO_INTERNET');
 
 /// One 1-tap attempt: our server's state, the Truecaller screen, then our server's check.
 /// The app only ever passes on what Truecaller gave it; the phone number comes from the server.
@@ -189,6 +199,8 @@ class TruecallerLoginFlow {
           return const TruecallerSignedIn();
         } catch (e) {
           if (_isNetworkFailure(e)) return const TruecallerNoNetwork();
+          if (e is ApiException && e.code == 'PHONE_REGISTERED_AS_CUSTOMER') return const TruecallerNumberIsCustomer();
+          if (e is ApiException && e.code == 'PHONE_REGISTERED_AS_WORKER') return const TruecallerNumberIsWorker();
           return const TruecallerRejected();
         }
     }

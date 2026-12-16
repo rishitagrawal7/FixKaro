@@ -11,6 +11,7 @@ void main() {
   ApiException api(String code, int status) => ApiException(code: code, message: raw, statusCode: status);
 
   test('known codes, network trouble and server faults each get their own plain message', () {
+    expect(userMessage(api('PHONE_REGISTERED_AS_WORKER', 409)), tr('err_phone_is_worker'));
     expect(userMessage(api('SLOT_UNAVAILABLE', 409)), tr('err_slot_taken'));
     expect(userMessage(api('COUPON_EXPIRED', 400)), tr('err_coupon_invalid'));
     expect(userMessage(api('NETWORK_ERROR', 0)), tr('err_offline'));
