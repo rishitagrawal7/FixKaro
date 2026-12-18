@@ -1,5 +1,7 @@
 # FixKaro पार्टनर (वर्कर) ट्रेनिंग गाइड — हिंदी
 
+> **नोट:** Numbers in this document come from `pilot_config.json` and code on 2026-12-18; founder must confirm against `PILOT_CONFIRM_SHEET.md` before sharing.
+
 > **आधिकारिक संदर्भ:** नियम और सीमाएँ [`docs/PILOT_CONFIRM_SHEET.md`](../PILOT_CONFIRM_SHEET.md) और [`docs/ADMIN_RUNBOOK.md`](../ADMIN_RUNBOOK.md) §8 से ली गई हैं। भर्ती स्क्रिप्ट के लिए देखें [`docs/ops/WORKER_RECRUITMENT_AND_ONBOARDING.md`](../ops/WORKER_RECRUITMENT_AND_ONBOARDING.md)।
 
 ---
@@ -64,3 +66,20 @@
 | समय पर पहुँचें; देर हो तो ग्राहक व ऑफ़िस को पहले बताएँ (`ADMIN_RUNBOOK.md:135`)। | ऐप के बाहर ग्राहक से काम या पैसा न लें — खाता बंद हो सकता है (`ADMIN_RUNBOOK.md:136`)। |
 | साफ़ कपड़े पहनें, डिजिटल ID साथ रखें, सम्मान से बात करें (`ADMIN_RUNBOOK.md:137`)। | अपने निजी UPI पर भुगतान न माँगें (`CASH_SOP.md:6`)। |
 | कैश लेने पर तुरंत ऐप में सही राशि दर्ज करें (`CASH_SOP.md:5`)। | WhatsApp या चैट में पूरा 12 अंकों का आधार नंबर न भेजें (`kyc-number.ts:2`)। |
+
+---
+
+## 9. संस्थापक सत्यापन तालिका (Numbers Used in This Document)
+| मान (Value) | विवरण | स्रोत (`file:line`) |
+|---|---|---|
+| `10` अंक / `6` अंक | मोबाइल नंबर / SMS OTP लंबाई | `docs/ADMIN_RUNBOOK.md:113`, `worker_validators.dart:14` |
+| `80%` / `20%` | वर्कर हिस्सा / कंपनी कमीशन | `backend/prisma/pilot_config.json:47`, `docs/PILOT_CONFIRM_SHEET.md:55` |
+| `₹8/km` (`800` paise) | यात्रा भत्ता | `backend/prisma/pilot_config.json:57`, `docs/PILOT_CONFIRM_SHEET.md:68` |
+| `300 m` / `150 m` | Arrival GPS सीमा / खराब GPS सीमा | `backend/prisma/pilot_config.json:55-56`, `docs/PILOT_CONFIRM_SHEET.md:66-67` |
+| `4` अंक | Start Job OTP और Completion PIN | `lib/features/worker/presentation/worker_task_details_screen.dart:1854,2138-2148` |
+| `1–3` फ़ोटो | काम पूरा करने पर `AFTER_PHOTO` | `lib/features/worker/presentation/worker_task_details_screen.dart:1922-1968` |
+| `₹5,000` (`500000` paise) | अधिकतम अनसेटल कैश सीमा | `backend/prisma/pilot_config.json:51`, `docs/PILOT_CONFIRM_SHEET.md:59` |
+| `₹500` (`50000` paise) | न्यूनतम पेआउट अनुरोध | `backend/prisma/pilot_config.json:58`, `docs/PILOT_CONFIRM_SHEET.md:69` |
+| `3` बार प्रतिदिन | अधिकतम दैनिक पेआउट अनुरोध | `backend/prisma/pilot_config.json:59`, `docs/PILOT_CONFIRM_SHEET.md:70` |
+| `112` | आपातकालीन कॉल नंबर | `docs/ADMIN_RUNBOOK.md:140` |
+| `12` अंक | पूर्ण आधार संख्या (मास्किंग के लिए निषिद्ध) | `backend/src/utils/kyc-number.ts:2,11` |
