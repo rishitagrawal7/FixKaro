@@ -2019,11 +2019,20 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   children: [
                     const Icon(Icons.verified_rounded, color: FixKaroDesignSystem.successGreen),
                     const SizedBox(width: 8),
-                    Text(
-                      tr('worker.task_details.complete_job_submit_proof'),
-                      style: Theme.of(bottomCtx).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                    Expanded(
+                      child: Text(
+                        tr('worker.task_details.complete_job_submit_proof'),
+                        style: Theme.of(bottomCtx).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                    ),
+                    // A way out for a worker who is not ready yet (no PIN); locked only while saving
+                    IconButton(
+                      key: const Key('completion_sheet_close'),
+                      tooltip: tr('app.close'),
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: (isSubmitting || isUploading) ? null : () => Navigator.of(bottomCtx).pop(),
                     ),
                   ],
                 ),

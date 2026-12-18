@@ -6,12 +6,36 @@ import '../../booking/data/booking_repository.dart';
 import '../../booking/presentation/pay_online.dart';
 import '../../../core/services/localization_service.dart';
 
-class CustomerPaymentStatusView extends StatelessWidget {
+class CustomerPaymentStatusView extends StatefulWidget {
   final BookingModel booking;
-  const CustomerPaymentStatusView({super.key, required this.booking});
+  /// How a payment is taken; tests pass their own.
+  final Future<bool> Function(BuildContext context, BookingModel booking) payOnline;
+  const CustomerPaymentStatusView({super.key, required this.booking, this.payOnline = payOnlineForBooking});
+
+  @override
+  State<CustomerPaymentStatusView> createState() => _CustomerPaymentStatusViewState();
+}
+
+class _CustomerPaymentStatusViewState extends State<CustomerPaymentStatusView> {
+  bool _retrying = false;
+
+  Future<void> _retryPayment() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    try {
+      final navigator = Navigator.of(context);
+      if (await widget.payOnline(context, widget.booking)) {
+        await BookingRepository.instance.syncBookingsFromBackend();
+        if (mounted) navigator.pop();
+      }
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final booking = widget.booking;
     final status = booking.paymentStatus;
     final isFailed = status == 'Payment Failed';
     final isRefunded = status == 'Refunded';
@@ -89,14 +113,11 @@ class CustomerPaymentStatusView extends StatelessWidget {
                   if (isFailed) ...[
                     const SizedBox(height: 24),
                     ElevatedButton.icon(
-                      onPressed: () async {
-                        final navigator = Navigator.of(context);
-                        if (await payOnlineForBooking(context, booking)) {
-                          await BookingRepository.instance.syncBookingsFromBackend();
-                          navigator.pop();
-                        }
-                      },
-                      icon: const Icon(Icons.refresh_rounded),
+                      key: const Key('payment_status_retry'),
+                      onPressed: _retrying ? null : _retryPayment,
+                      icon: _retrying
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.refresh_rounded),
                       label: Text(tr('customer_payment_status.retry_payment')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: FixKaroTheme.softFawn,

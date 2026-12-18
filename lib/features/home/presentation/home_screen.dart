@@ -215,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     },
                   )
                 : _currentTabIndex == 2
-                ? const CartScreen()
+                ? CartScreen(onExplorePressed: () => setState(() => _currentTabIndex = 0))
                 : _currentTabIndex == 3
                 ? ProfileScreen(
                     onNavigateToTab: (index) {

@@ -44,7 +44,9 @@ class WorkerStartup {
       unawaited(firebase.then((_) async {
         onFirebaseReady?.call();
         await _guarded('notifications', initNotifications, notificationsLimit ?? notificationsTimeout);
-      }).catchError((Object e) => debugPrint('[Startup] Firebase failed after the wait: $e')));
+      }).catchError((Object e) {
+        debugPrint('[Startup] Firebase failed after the wait: $e');
+      }));
     }
     await connectivity;
   }

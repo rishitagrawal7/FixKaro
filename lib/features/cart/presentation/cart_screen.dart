@@ -10,7 +10,10 @@ import '../../../core/services/localization_service.dart';
 import 'package:fixkaro_app/features/booking/domain/pricing_engine.dart';
 
 class CartScreen extends StatefulWidget {
-  const CartScreen({super.key});
+  const CartScreen({super.key, this.onExplorePressed});
+
+  /// Set when the cart is a Home tab: switches to the first tab. Otherwise the screen is closed.
+  final VoidCallback? onExplorePressed;
 
   @override
   State<CartScreen> createState() => _CartScreenState();
@@ -217,8 +220,14 @@ class _CartScreenState extends State<CartScreen> {
                       ),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
                       ElevatedButton.icon(
+                        key: const Key('cart_explore_services'),
                         onPressed: () {
-                          Navigator.of(context).popUntil((route) => route.isFirst);
+                          final goHome = widget.onExplorePressed;
+                          if (goHome != null) {
+                            goHome();
+                          } else {
+                            Navigator.of(context).popUntil((route) => route.isFirst);
+                          }
                         },
                         icon: const Icon(Icons.search_rounded),
                         label: Text(tr('cart.explore_services')),

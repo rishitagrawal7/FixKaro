@@ -1252,7 +1252,7 @@ class WorkerRepository {
       await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
       return true;
     } catch (e) {
-      _lastPayoutError = e is ApiException ? e.message : 'Payout request failed.';
+      _lastPayoutError = e is ApiException ? e.message : tr('err_generic');
       debugPrint('WorkerRepository: requestPayout failed: $e');
       return false;
     }

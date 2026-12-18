@@ -44,6 +44,19 @@ class ActiveBookingTrackingScreen extends StatefulWidget {
 class _ActiveBookingTrackingScreenState
     extends State<ActiveBookingTrackingScreen> {
   final BookingRepository _bookingRepo = BookingRepository.instance;
+  bool _payBusy = false;
+
+  /// One online-payment request at a time; the buttons stay disabled until it ends.
+  Future<void> _payOnline(BookingModel booking, {VoidCallback? onPaymentSuccess}) async {
+    if (_payBusy) return;
+    setState(() => _payBusy = true);
+    try {
+      await payOnlineForBooking(context, booking, onPaymentSuccess: onPaymentSuccess);
+    } finally {
+      if (mounted) setState(() => _payBusy = false);
+    }
+  }
+
   late final CashPaymentRecorder _cashRecorder = CashPaymentRecorder(
     record: (id, amount, key) => _bookingRepo.recordCashPaymentOnBackend(id, amount, idempotencyKey: key),
     // Settled is whatever the server says once the professional has confirmed: ask for it, do not assume it
@@ -338,9 +351,8 @@ class _ActiveBookingTrackingScreenState
                                 children: [
                                   Expanded(
                                     child: ElevatedButton.icon(
-                                      onPressed: () {
-                                        payOnlineForBooking(
-                                          context,
+                                      key: const Key('tracking_retry_payment'),
+                                      onPressed: _payBusy ? null : () => _payOnline(
                                           booking,
                                           onPaymentSuccess: () {
                                             _bookingRepo.updateBookingStatus(booking.id, BookingStatus.confirmed);
@@ -348,8 +360,7 @@ class _ActiveBookingTrackingScreenState
                                               SnackBar(content: Text(tr('active_booking_tracking.payment_completed_successfully'))),
                                             );
                                           },
-                                        );
-                                      },
+                                        ),
                                       icon: const Icon(Icons.refresh_rounded, size: 18),
                                       label: Text(tr('active_booking_tracking.retry_payment')),
                                       style: ElevatedButton.styleFrom(
@@ -847,9 +858,8 @@ class _ActiveBookingTrackingScreenState
                                   children: [
                                     Expanded(
                                       child: ElevatedButton.icon(
-                                        onPressed: () {
-                                          payOnlineForBooking(
-                                            context,
+                                        key: const Key('tracking_pay_online'),
+                                        onPressed: _payBusy ? null : () => _payOnline(
                                             booking,
                                             onPaymentSuccess: () {
                                               ScaffoldMessenger.of(context).showSnackBar(
@@ -858,8 +868,7 @@ class _ActiveBookingTrackingScreenState
                                                 ),
                                               );
                                             },
-                                          );
-                                        },
+                                          ),
                                         icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
                                         label: Text(tr('active_booking_tracking.pay_online')),
                                         style: ElevatedButton.styleFrom(
