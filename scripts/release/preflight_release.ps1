@@ -179,11 +179,22 @@ else {
     Write-Result PASS 'server TRUST_PROXY' 'valid hop count / CIDR (or forced to 1 by docker-compose.yml)'
   }
 
+  # Same rule as the backend (parseDataKey): 64 hex characters, or base64/base64url of exactly 32 bytes. Value never printed.
+  function Test-DataKey([string]$value) {
+    $text = $value.Trim().Trim('"').Trim("'")
+    if ($text -match '^[0-9a-fA-F]{64}$') { return $true }
+    if ($text -notmatch '^[A-Za-z0-9+/_-]{43}=?$') { return $false }
+    $b64 = $text.Replace('-', '+').Replace('_', '/')
+    if (-not $b64.EndsWith('=')) { $b64 += '=' }
+    try { return ([Convert]::FromBase64String($b64).Length -eq 32) } catch { return $false }
+  }
   $dek = $serverVars['DATA_ENCRYPTION_KEY']
   if ([string]::IsNullOrWhiteSpace($dek) -or $dek -match '^(CHANGE_ME|<|YOUR_)') {
     Write-Result FAIL 'server DATA_ENCRYPTION_KEY' 'missing or placeholder in server env file'
+  } elseif (-not (Test-DataKey $dek)) {
+    Write-Result FAIL 'server DATA_ENCRYPTION_KEY' 'is not 32 bytes (64 hex characters or 44-character base64): create it with openssl rand -base64 32'
   } else {
-    Write-Result PASS 'server DATA_ENCRYPTION_KEY' 'present and non-placeholder (value not printed)'
+    Write-Result PASS 'server DATA_ENCRYPTION_KEY' 'present and exactly 32 bytes (value not printed)'
   }
 }
 

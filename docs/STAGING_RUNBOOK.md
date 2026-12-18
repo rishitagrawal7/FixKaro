@@ -78,9 +78,11 @@ scp -r deploy\staging\web ubuntu@<static-ip>:~/fixkaro/deploy/staging/
 Auto-migrate on container boot is OFF by default (`AUTO_MIGRATE_ON_BOOT=false` in `backend/deployment/entrypoint.sh`) so destructive migrations never run without a fresh backup.
 ```bash
 chmod +x backup.sh restore-test.sh migrate.sh
+mkdir -p backups && chmod 750 backups              # as this user, BEFORE the first compose up (a folder Docker creates itself is root-owned)
 docker compose --env-file staging.env up -d postgres redis sms-stub
-./backup.sh                                       # fresh dump in ./backups (streamed via stdout, no UID 70 permission issue)
+./backup.sh                                       # fresh dump in ./backups (written by this user; a failed dump leaves no .dump file)
 ./migrate.sh                                      # checks fresh backup, prints prisma migrate status, runs prisma migrate deploy
+./migrate.sh --dry-run                            # must report no pending migrations
 docker compose --env-file staging.env up -d --build
 docker compose --env-file staging.env ps          # all "healthy" / "running" within ~3 minutes
 curl -fsS https://staging-api.<your-domain>/ready  # {"status":"ready",...}
@@ -139,6 +141,8 @@ docker compose --env-file staging.env build backend
 ./migrate.sh                                  # verifies fresh backup, prints pending migrations, then applies
 docker compose --env-file staging.env up -d
 ```
+After any update, before the smoke test, run `./migrate.sh --dry-run` and confirm it reports no pending migrations: `/ready` only
+checks that the database answers, not that the schema is current (see *Known gaps* below).
 Then rebuild and upload the web apps (step 8) and run the smoke test (step 13).
 
 ## Rollback
@@ -155,7 +159,7 @@ docker compose --env-file staging.env stop backend caddy
 ls backups/                                   # pick the dump taken just before the update
 docker compose --env-file staging.env exec -T postgres psql -U fixkaro -d postgres -c "DROP DATABASE fixkaro WITH (FORCE)"
 docker compose --env-file staging.env exec -T postgres psql -U fixkaro -d postgres -c "CREATE DATABASE fixkaro"
-docker compose --env-file staging.env exec -T postgres pg_restore -U fixkaro -d fixkaro --no-owner --no-privileges /backups/<dump-file>
+docker compose --env-file staging.env exec -T postgres pg_restore -U fixkaro -d fixkaro --no-owner --no-privileges < backups/<dump-file>   # streamed from the host: dumps are 600 and owned by you
 git checkout <previous-tag>
 docker compose --env-file staging.env up -d --build
 ```
@@ -172,3 +176,9 @@ If the whole server is lost: create a new instance from the latest automatic sna
   bound to `127.0.0.1` on the server.
 - Web apps are served with a strict Content-Security-Policy; the Flutter renderer is self-hosted
   (`--no-web-resources-cdn`), so scripts load only from the site itself.
+
+## Known gaps (follow-up, not done in this change)
+
+- **`/ready` does not check migration state.** It runs `SELECT 1` only (`backend/src/routes/health.ts`), so a backend started
+  before `./migrate.sh` reports healthy on an old schema. Until the backend can report pending migrations, always run
+  `./migrate.sh --dry-run` after an update and check that none are pending. Backend change, tracked as a follow-up.

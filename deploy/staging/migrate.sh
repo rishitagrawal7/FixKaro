@@ -18,7 +18,8 @@ fi
 
 MAX_AGE_MIN="${BACKUP_MAX_AGE_MINUTES:-60}"
 [ -f staging.env ] || { echo "FAIL: staging.env missing"; exit 1; }
-[ -d backups ] || { echo "FAIL: backups/ missing — run ./backup.sh first"; exit 1; }
+[ -d backups ] || { echo "FAIL: backups/ missing. Run ./backup.sh first (create it as this user before the first 'docker compose up': mkdir -p backups)"; exit 1; }
+[ -r backups ] && [ -x backups ] || { echo "FAIL: ./backups is not readable by $(id -un) (Docker probably created it as root): sudo chown -R $(id -un):$(id -gn) backups"; exit 1; }
 
 FRESH_DUMP="$(find backups -maxdepth 1 -name 'fixkaro-staging-*.dump' -type f -mmin "-${MAX_AGE_MIN}" -size +0c | sort | tail -1 || true)"
 if [ -z "${FRESH_DUMP}" ]; then
@@ -28,7 +29,21 @@ fi
 echo "OK: Fresh backup found: ${FRESH_DUMP} (< ${MAX_AGE_MIN}m old)"
 
 echo "Checking pending Prisma migrations..."
-docker compose --env-file staging.env run --rm --no-deps --entrypoint npx backend prisma migrate status || true
+# Pending migrations make 'migrate status' exit non-zero: that is expected here. Anything else (database
+# unreachable, bad settings, a failed migration, the image not building) stops the script with the output above.
+set +e
+STATUS_OUT="$(docker compose --env-file staging.env run --rm --no-deps --entrypoint npx backend prisma migrate status 2>&1)"
+STATUS_RC=$?
+set -e
+printf '%s\n' "${STATUS_OUT}"
+if [ "${STATUS_RC}" -ne 0 ]; then
+  if printf '%s' "${STATUS_OUT}" | grep -qi 'not yet been applied' && ! printf '%s' "${STATUS_OUT}" | grep -qiE "can't reach database|failed migration|P1000|P1001|P1002|P1003"; then
+    echo "Pending migrations found (see list above)."
+  else
+    echo "FAIL: could not read the migration status (exit ${STATUS_RC}). Read the output above: is postgres up and healthy?"
+    exit 1
+  fi
+fi
 
 if [ "${DRY_RUN}" = "true" ]; then
   echo "DRY-RUN: skipping prisma migrate deploy."
