@@ -22,6 +22,8 @@ import {
 import { createRateLimiter } from '../middleware/rate-limit.middleware.js';
 import { createYoupiOrderHandler, switchToCashHandler, youpiHeartbeatHandler, youpiStatusHandler, youpiWebhookHandler } from '../controllers/youpi.controller.js';
 
+import { idempotent } from '../services/request-idempotency.service.js';
+
 export async function paymentRoutes(fastify: FastifyInstance) {
   const paymentOrderLimiter = createRateLimiter({ maxRequests: 30, windowMs: 60000 });
   const customerPaymentAuth = [requireAuth, requireRole('CUSTOMER', 'ADMIN')];
@@ -97,12 +99,12 @@ export async function paymentRoutes(fastify: FastifyInstance) {
   // Cash Collection Request (Customer) and Confirmation (Worker/Admin)
   fastify.post(
     '/api/v1/cash-collections/request',
-    { preHandler: [requireAuth, requireRole('CUSTOMER', 'ADMIN')] },
+    { preHandler: [requireAuth, requireRole('CUSTOMER', 'ADMIN'), idempotent('cash-request')] },
     customerRequestCashCollectionHandler
   );
   fastify.post(
     '/api/v1/cash-collections/confirm',
-    { preHandler: [requireAuth, requireRole('WORKER', 'ADMIN', 'STAFF')] },
+    { preHandler: [requireAuth, requireRole('WORKER', 'ADMIN', 'STAFF'), idempotent('cash-confirm')] },
     workerConfirmCashCollectionHandler
   );
 

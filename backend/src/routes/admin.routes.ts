@@ -1,3 +1,4 @@
+import { idempotent } from '../services/request-idempotency.service.js';
 import { oweUpiAfterOverride } from '../services/youpi.service.js';
 import { registerPilotOpsRoutes } from '../controllers/pilot-ops.controller.js';
 import { registerYoupiAdminRoutes } from '../controllers/youpi-admin.controller.js';
@@ -4282,7 +4283,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
     const { adminGetCashCollectionWorkerDetailHandler } = await import('../controllers/cash-collection.controller.js');
     return adminGetCashCollectionWorkerDetailHandler(req, reply);
   });
-  fastify.post('/api/v1/admin/cash-collection/settle', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (req: any, reply: any) => {
+  fastify.post('/api/v1/admin/cash-collection/settle', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF'), idempotent('cash-settle')] }, async (req: any, reply: any) => {
     const { adminSettleCashHandler } = await import('../controllers/cash-collection.controller.js');
     return adminSettleCashHandler(req, reply);
   });
