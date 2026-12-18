@@ -24,14 +24,13 @@
 ---
 
 ## 3. Refund & Cash Dispute Steps
-- **Online (Razorpay) refunds:**
-  - Review booking timeline, chat, photos, and payment in Admin (`COMPLAINT_SOP.md:17`).
-  - Approve/reject in **Money → Refunds**. Refunds above **₹2,000** require a senior admin (`pilot_config.json:52`, `COMPLAINT_SOP.md:19`).
-  - If a refund fails, click **Retry Failed Refund** once; if it fails again, handle via bank transfer ticket (`ADMIN_RUNBOOK.md:86`).
-  - Cancellation after `WORKER_EN_ROUTE` automatically deducts **₹99** (`pilot_config.json:50`); waive only with a logged reason (`ADMIN_RUNBOOK.md:87`).
+- **Pilot payment mode:** The pilot is **cash on service only**; online payments / YouPI (`payment_youpi_enabled = false`, `backend/src/controllers/admin.controller.ts:3361`) and online Razorpay refunds are **not enabled in the pilot (pilot mein uplabdh nahi)**.
 - **Cash disputes / cash refunds:**
+  - Review booking timeline, chat, photos, and cash collection record in Admin (`COMPLAINT_SOP.md:17`).
   - Never pay a refund in cash from your pocket (`COMPLAINT_SOP.md:23`).
   - Go to Admin **Money Hub → Refunds → Cash refunds** → record amount owed → transfer from **company UPI** (`[[FILL: company UPI ID]]`, `PILOT_DAY1.md:16`) → **Mark paid** with date and UPI reference (`COMPLAINT_SOP.md:19`).
+  - Refunds above **₹2,000** require a senior admin's approval (`pilot_config.json:52`, `COMPLAINT_SOP.md:19`).
+  - Cancellation after `WORKER_EN_ROUTE` triggers the **₹99** cancellation fee (`pilot_config.json:50`); waive only with a logged reason (`ADMIN_RUNBOOK.md:87`).
 - **30-day rework warranty:** If the same issue recurs within 30 days, offer a free labor redo before refunding (`PRICE_CARD_AND_FAQ.md:34`, `COMPLAINT_SOP.md:19`).
 
 ---

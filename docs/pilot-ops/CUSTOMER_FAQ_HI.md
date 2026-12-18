@@ -1,5 +1,7 @@
 # FixKaro ग्राहक सवाल-जवाब (FAQ — हिंदी)
 
+> **नोट:** Numbers in this document come from `pilot_config.json` and code on 2026-12-18; founder must confirm against `PILOT_CONFIRM_SHEET.md` before sharing.
+
 > **रेट कार्ड और शर्तें:** कीमतें [`backend/prisma/pilot_config.json`](../../backend/prisma/pilot_config.json) और [`docs/ops/PRICE_CARD_AND_FAQ.md`](../ops/PRICE_CARD_AND_FAQ.md) के अनुसार हैं। नीति दस्तावेज़: [`docs/legal/PRIVACY_POLICY.md`](../legal/PRIVACY_POLICY.md), [`docs/legal/TERMS.md`](../legal/TERMS.md), [`docs/legal/DATA_DELETION.md`](../legal/DATA_DELETION.md)।
 
 ---
@@ -17,8 +19,8 @@
 - अगर काम के दौरान अतिरिक्त पार्ट या काम की ज़रूरत हो, तो प्रोफ़ेशनल ऐप में **Extra Work Quote** भेजेगा — आपकी मंज़ूरी के बिना कोई अतिरिक्त पैसा नहीं लगेगा (`PRICE_CARD_AND_FAQ.md:18`)।
 
 ## 3. नकद भुगतान (Cash Payment) कैसे काम करता है?
-- आप काम पूरा होने पर **नकद** (या जब ऑनलाइन चालू हो तो Razorpay से) भुगतान कर सकते हैं (`PRICE_CARD_AND_FAQ.md:30`, `GWALIOR_LAUNCH_PLAN.md:19`)।
-- प्रोफ़ेशनल को केवल ऐप में दिखने वाली कुल राशि दें। **किसी भी प्रोफ़ेशनल के निजी UPI पर पैसे न भेजें** (`CASH_SOP.md:6`, `PRICE_CARD_AND_FAQ.md:30`)।
+- यह पायलट **सिर्फ़ सेवा के बाद नकद भुगतान (Cash on Service)** पर चलता है — **ऑनलाइन भुगतान / UPI (`payment_youpi_enabled = false`, `admin.controller.ts:3361`) / Razorpay पायलट में उपलब्ध नहीं (pilot mein uplabdh nahi)** है।
+- काम पूरा होने पर प्रोफ़ेशनल को केवल ऐप में दिखने वाली कुल राशि **नकद** दें। **किसी भी प्रोफ़ेशनल के निजी UPI पर पैसे न भेजें** (`CASH_SOP.md:6`, `PRICE_CARD_AND_FAQ.md:30`)।
 - नकद देने के बाद ऐप में **"Paid in Cash"** से पुष्टि करें (`active_booking_tracking_screen.dart:869-914`) — यह तभी पक्का होता है जब इंटरनेट चालू हो और सर्वर से पुष्टि हो जाए।
 
 ## 4. बुकिंग का समय कैसे बदलें (Reschedule)?
@@ -31,9 +33,9 @@
 - एक बार प्रोफ़ेशनल घर पहुँच जाए (`WORKER_ARRIVED`) या काम शुरू हो जाए (`WORK_IN_PROGRESS`), तो ग्राहक ऐप से बुकिंग रद्द नहीं कर सकता — सहायता टीम से संपर्क करें (`booking.controller.ts:1787-1800`)।
 
 ## 6. रिफ़ंड (Refund) कब और कैसे मिलता है?
-- ऑनलाइन भुगतान की गई बुकिंग रद्द होने पर (लागू कैंसलेशन शुल्क काटकर) रिफ़ंड प्रोसेस होता है (`booking.controller.ts:1894-1906`)। ₹2,000 से अधिक के रिफ़ंड के लिए सीनियर एडमिन मंज़ूरी लगती है (`pilot_config.json:52`, `COMPLAINT_SOP.md:19`)।
-- रिफ़ंड बैंक खाते में आने का समय: `[[FILL: e.g. 5–7 कार्यदिवस]]` (Razorpay सेटलमेंट नियम अनुसार)।
-- नकद बुकिंग का रिफ़ंड कंपनी के आधिकारिक UPI से किया जाता है — प्रोफ़ेशनल की जेब से नहीं (`COMPLAINT_SOP.md:19,23`)।
+- **ऑनलाइन भुगतान / ऑनलाइन रिफ़ंड पायलट में उपलब्ध नहीं (pilot mein uplabdh nahi)** हैं (`payment_youpi_enabled = false`, `admin.controller.ts:3361`)।
+- नकद बुकिंग में किसी विवाद या अधिक वसूली पर रिफ़ंड कंपनी के आधिकारिक UPI से किया जाता है — प्रोफ़ेशनल की जेब से नहीं (`COMPLAINT_SOP.md:19,23`)।
+- रिफ़ंड बैंक खाते/UPI में आने का समय: `[[FILL: e.g. 2–3 कार्यदिवस]]` (₹2,000 से अधिक के रिफ़ंड के लिए सीनियर एडमिन मंज़ूरी लगती है — `pilot_config.json:52`, `COMPLAINT_SOP.md:19`)।
 
 ## 7. शिकायत (Complaint) या वारंटी दावा कैसे करें?
 - काम पूरा होने के **30 दिनों** के अंदर वही समस्या वापस आए, तो बिना अतिरिक्त मज़दूरी के दोबारा सेवा मिलती है (`PRICE_CARD_AND_FAQ.md:34`)।
@@ -50,3 +52,20 @@
 - Customer ऐप में **Profile → Delete Account** पर जाएँ (`profile_screen.dart:433-450,1437-1505`)।
 - सुरक्षा जाँच (`Step-Up` OTP/Truecaller, यदि `login_step_up_enabled` चालू हो) पूरी करें (`customer-profile.routes.ts:35-36`)।
 - ध्यान दें: अगर कोई **बुकिंग चालू है, कोई शिकायत/विवाद खुला है, या रिफ़ंड बाकी है**, तो खाता तब तक नहीं हटेगा जब तक वह पूरा न हो जाए (`account-erasure.service.ts:43-112`)। खाता हटने पर नाम, फ़ोन, पते, फ़ोटो और चैट तुरंत हटा दिए जाते हैं (`account-erasure.service.ts:171-250`)।
+
+---
+
+## 10. संस्थापक सत्यापन तालिका (Numbers Used in This Document)
+| मान (Value) | विवरण | स्रोत (`file:line`) |
+|---|---|---|
+| `₹599` / `₹199` | AC फ़ोम-जेट / नल रिपेयर बेस रेट | `backend/prisma/pilot_config.json:26,28` |
+| `18%` (`1800` bps) | GST दर (GSTIN पक्का होने पर) | `backend/prisma/pilot_config.json:3`, `docs/PILOT_CONFIRM_SHEET.md:16-17` |
+| `474001, 474002, 474003, 474004, 474011` | Express समर्थित पिनकोड | `backend/prisma/pilot_config.json:10-13,17` |
+| `₹100` (`10000` paise) | Express शुल्क | `backend/prisma/pilot_config.json:49` |
+| `₹50` / `₹299` | कूपन `GWALIOR50` छूट / न्यूनतम ऑर्डर | `backend/prisma/pilot_config.json:40,42` |
+| `₹99` (`9900` paise) | निकलने के बाद कैंसलेशन शुल्क | `backend/prisma/pilot_config.json:50`, `booking.controller.ts:1863` |
+| `₹2,000` (`200000` paise) | सीनियर एडमिन रिफ़ंड सीमा | `backend/prisma/pilot_config.json:52`, `docs/ops/COMPLAINT_SOP.md:19` |
+| `30 दिन` | सर्विस रीवर्क वारंटी | `docs/ops/PRICE_CARD_AND_FAQ.md:34` |
+| `112` | आपातकालीन हेल्पलाइन | `docs/ops/PRICE_CARD_AND_FAQ.md:38` |
+| `3` अंक / `3` प्रयास / `120 सेकंड` | QR वेब लॉगिन कोड, लॉक सीमा व TTL | `backend/src/services/qr-login.service.ts:8-9,166-174` |
+| `false` | `payment_youpi_enabled` डिफ़ॉल्ट | `backend/src/controllers/admin.controller.ts:3361` |
