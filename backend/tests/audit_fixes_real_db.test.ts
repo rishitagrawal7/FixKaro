@@ -140,6 +140,57 @@ describe('audit fixes', () => {
       expect(await prisma.booking.count({ where: { customerId: owner.profileId } })).toBe(1);
     }, 60000);
 
+    it('confirming re-checks everything now: the price is today\'s price, and a slot or address that is gone refuses it and leaves the request waiting', async () => {
+      const owner = await makeCustomer();
+      const held = await send('POST', '/api/v1/bookings', bookBody(owner.addressId), auth(owner.webToken));
+      const holdId = held.json().data.holdId as string;
+      // The held request carries no price: it is worked out when confirmed
+      expect(JSON.stringify((await prisma.webBookingHold.findUniqueOrThrow({ where: { id: holdId } })).payload)).not.toMatch(/price|total|amount/i);
+      // The professional's service is paused: confirming is refused by the normal checks
+      await prisma.service.update({ where: { id: serviceId }, data: { isActive: false } });
+      const refused = await send('POST', `/api/v1/customer/web-bookings/${holdId}/confirm`, {}, auth(owner.appToken));
+      await prisma.service.update({ where: { id: serviceId }, data: { isActive: true } });
+      expect(refused.statusCode, refused.body).toBeGreaterThanOrEqual(400);
+      expect(await prisma.booking.count({ where: { customerId: owner.profileId } })).toBe(0);
+      expect((await prisma.webBookingHold.findUniqueOrThrow({ where: { id: holdId } })).status).toBe('PENDING_APP_CONFIRM');
+      // A start time that has passed since is refused too
+      await prisma.webBookingHold.update({ where: { id: holdId }, data: { payload: { ...(await prisma.webBookingHold.findUniqueOrThrow({ where: { id: holdId } })).payload as object, scheduledStartTime: new Date(Date.now() - 3600_000).toISOString() } } });
+      const past = await send('POST', `/api/v1/customer/web-bookings/${holdId}/confirm`, {}, auth(owner.appToken));
+      expect(past.statusCode, past.body).toBeGreaterThanOrEqual(400);
+      expect(await prisma.booking.count({ where: { customerId: owner.profileId } })).toBe(0);
+      // The address was deleted in between
+      await prisma.webBookingHold.update({ where: { id: holdId }, data: { payload: { ...(await prisma.webBookingHold.findUniqueOrThrow({ where: { id: holdId } })).payload as object, scheduledStartTime: bookBody(owner.addressId).scheduledStartTime, addressId: crypto.randomUUID() } } });
+      const noAddress = await send('POST', `/api/v1/customer/web-bookings/${holdId}/confirm`, {}, auth(owner.appToken));
+      expect(noAddress.statusCode, noAddress.body).toBeGreaterThanOrEqual(400);
+      expect(await prisma.booking.count({ where: { customerId: owner.profileId } })).toBe(0);
+      // And with a price change before a good confirmation, the booking uses the new price
+      await prisma.webBookingHold.update({ where: { id: holdId }, data: { payload: bookBody(owner.addressId) } });
+      await prisma.service.update({ where: { id: serviceId }, data: { basePricePaise: 59900n } });
+      const ok = await send('POST', `/api/v1/customer/web-bookings/${holdId}/confirm`, {}, auth(owner.appToken));
+      await prisma.service.update({ where: { id: serviceId }, data: { basePricePaise: 49900n } });
+      expect(ok.statusCode, ok.body).toBe(201);
+      const booking = await prisma.booking.findFirstOrThrow({ where: { customerId: owner.profileId } });
+      expect(JSON.stringify(booking, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).toContain('59900');
+    }, 60000);
+
+    it('"Not me" is written to the audit log with who did it', async () => {
+      const owner = await makeCustomer();
+      const holdId = (await send('POST', '/api/v1/bookings', bookBody(owner.addressId), auth(owner.webToken))).json().data.holdId as string;
+      expect((await send('POST', `/api/v1/customer/web-bookings/${holdId}/reject`, {}, auth(owner.appToken))).statusCode).toBe(200);
+      const audits = await prisma.auditLog.findMany({ where: { entityId: holdId }, orderBy: { createdAt: 'asc' } });
+      expect(audits.map((a) => [a.action, a.actorId])).toEqual([['WEB_BOOKING_HELD', owner.userId], ['WEB_BOOKING_REJECTED', owner.userId]]);
+    });
+
+    it('a confirmation that was started but never finished becomes waiting again after two minutes', async () => {
+      const owner = await makeCustomer();
+      const holdId = (await send('POST', '/api/v1/bookings', bookBody(owner.addressId), auth(owner.webToken))).json().data.holdId as string;
+      await prisma.webBookingHold.update({ where: { id: holdId }, data: { status: 'CONFIRMING', resolvedAt: new Date() } });
+      expect((await send('GET', '/api/v1/customer/web-bookings', undefined, auth(owner.appToken))).json().data).toHaveLength(0);
+      await prisma.webBookingHold.update({ where: { id: holdId }, data: { resolvedAt: new Date(Date.now() - 3 * 60_000) } });
+      expect((await send('GET', '/api/v1/customer/web-bookings', undefined, auth(owner.appToken))).json().data).toHaveLength(1);
+      expect((await send('POST', `/api/v1/customer/web-bookings/${holdId}/confirm`, {}, auth(owner.appToken))).statusCode).toBe(201);
+    }, 60000);
+
     it('an expired request cannot be confirmed and is not listed', async () => {
       const owner = await makeCustomer();
       const holdId = (await send('POST', '/api/v1/bookings', bookBody(owner.addressId), auth(owner.webToken))).json().data.holdId as string;

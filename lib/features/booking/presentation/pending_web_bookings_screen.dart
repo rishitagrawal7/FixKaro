@@ -105,6 +105,10 @@ class _PendingWebBookingsScreenState extends State<PendingWebBookingsScreen> {
                             Text('${s['title']} × ${s['quantity']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                           Text(_when(hold['scheduledStartTime'])),
                           Text('${hold['address'] ?? ''}'),
+                          if (hold['paymentMethod'] != null) Text('${tr('web_holds.payment')}: ${hold['paymentMethod']}', key: Key('web_hold_payment_${hold['id']}')),
+                          if (hold['isExpress'] == true) Text(tr('web_holds.express'), key: Key('web_hold_express_${hold['id']}')),
+                          if (hold['couponCode'] != null) Text('${tr('web_holds.coupon')}: ${hold['couponCode']}'),
+                          if (hold['notes'] != null) Text('${tr('web_holds.notes')}: ${hold['notes']}'),
                           const SizedBox(height: 10),
                           FilledButton(
                             key: Key('web_hold_confirm_${hold['id']}'),

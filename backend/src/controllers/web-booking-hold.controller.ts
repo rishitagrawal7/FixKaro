@@ -6,6 +6,8 @@ import { createBookingHandler, createBookingSchema } from './booking.controller.
 export const HOLD_PENDING = 'PENDING_APP_CONFIRM';
 export const HOLD_TTL_MINUTES = 15;
 export const MAX_PENDING_HOLDS = 3;
+/** A confirmation that started but never finished (the server stopped) is waiting again after this long. */
+export const STALE_CONFIRMING_MS = 2 * 60_000;
 
 let prismaClient: PrismaClient | null = null;
 export function setWebBookingHoldPrismaClient(client: PrismaClient) {
@@ -59,7 +61,11 @@ export async function holdWebBooking(request: FastifyRequest, reply: FastifyRepl
       summary: {
         services: data.items.map((i) => ({ title: services.find((s) => s.id === i.serviceId)!.title, quantity: i.quantity })),
         address: [address.houseFlat, address.streetArea, address.city, address.pincode].filter(Boolean).join(', '),
-        scheduledStartTime: data.scheduledStartTime
+        scheduledStartTime: data.scheduledStartTime,
+        paymentMethod: data.paymentMethod ?? null,
+        isExpress: data.isExpress ?? false,
+        couponCode: data.couponCode ?? null,
+        notes: data.notes ?? null
       },
       expiresAt: new Date(Date.now() + HOLD_TTL_MINUTES * 60_000)
     }
@@ -84,8 +90,15 @@ export async function holdWebBooking(request: FastifyRequest, reply: FastifyRepl
 /** The person's own waiting requests (phone app only; a browser cannot reach this). */
 export async function listWebBookingHoldsHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = getPrisma();
+  if (Math.random() < 0.05) {
+    // Finished or expired requests hold an address: they do not stay
+    await prisma.webBookingHold.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 86_400_000) } } }).catch(() => undefined);
+  }
   const rows = await prisma.webBookingHold.findMany({
-    where: { userId: request.user!.userId, status: HOLD_PENDING, expiresAt: { gt: new Date() } },
+    where: {
+      userId: request.user!.userId, expiresAt: { gt: new Date() },
+      OR: [{ status: HOLD_PENDING }, { status: 'CONFIRMING', resolvedAt: { lt: new Date(Date.now() - STALE_CONFIRMING_MS) } }]
+    },
     orderBy: { createdAt: 'desc' }
   });
   return reply.send({ success: true, data: rows.map((r) => ({ id: r.id, expiresAt: r.expiresAt, requestedAt: r.createdAt, ...(r.summary as object) })) });
@@ -94,7 +107,7 @@ export async function listWebBookingHoldsHandler(request: FastifyRequest, reply:
 /** Takes a waiting request out of the pending state, once, only for its owner and only while it is alive. */
 async function claim(prisma: PrismaClient, id: string, userId: string, next: string) {
   const result = await prisma.webBookingHold.updateMany({
-    where: { id, userId, status: HOLD_PENDING, expiresAt: { gt: new Date() } },
+    where: { id, userId, expiresAt: { gt: new Date() }, OR: [{ status: HOLD_PENDING }, { status: 'CONFIRMING', resolvedAt: { lt: new Date(Date.now() - STALE_CONFIRMING_MS) } }] },
     data: { status: next, resolvedAt: new Date() }
   });
   return result.count === 1;

@@ -155,11 +155,16 @@ if (-not $ServerEnvFile) { Write-Result SKIP 'server mode and proxy' 'pass -Serv
 elseif (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'server mode and proxy' "server env file not found: $ServerEnvFile" }
 else {
   $server = Read-Properties $ServerEnvFile
+  # The compose file may force a value (staging does); a value in the env file must still not contradict it
+  $composeText = if (Test-Path $compose) { Get-Content -Raw $compose } else { '' }
   $nodeEnv = "$($server['NODE_ENV'])".Trim('"', "'")
-  if ($nodeEnv -cne 'production') { Write-Result FAIL 'NODE_ENV' 'must be production in the server env file' }
-  else { Write-Result PASS 'NODE_ENV' 'is production' }
+  if ($nodeEnv) {
+    if ($nodeEnv -cne 'production') { Write-Result FAIL 'NODE_ENV' 'must be production in the server env file' } else { Write-Result PASS 'NODE_ENV' 'is production' }
+  } elseif ($composeText -match '(?m)^\s*NODE_ENV:\s*"?production"?\s*$') { Write-Result PASS 'NODE_ENV' 'forced to production by docker-compose' }
+  else { Write-Result FAIL 'NODE_ENV' 'not set to production in the server env file or docker-compose' }
   # A hop count (1, 2) or a list of addresses / CIDR ranges; "true" trusts anyone, unset or "false" hides every client behind the proxy
   $trust = "$($server['TRUST_PROXY'])".Trim('"', "'")
+  if (-not $trust -and $composeText -match '(?m)^\s*TRUST_PROXY:\s*"?([^"\r\n]+?)"?\s*$') { $trust = $matches[1].Trim() }
   $cidrList = '^\s*[0-9a-fA-F:\.]+(/\d{1,3})?(\s*,\s*[0-9a-fA-F:\.]+(/\d{1,3})?)*\s*$'
   if ($trust -match '^[1-9]$' -or ($trust -match '[\.:]' -and $trust -match $cidrList)) { Write-Result PASS 'TRUST_PROXY' 'is a hop count or address list' }
   else { Write-Result FAIL 'TRUST_PROXY' 'must be a hop count or a CIDR list' }

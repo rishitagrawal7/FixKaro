@@ -32,6 +32,7 @@ if ($dbUrl -notmatch '/fixkaro_test_b(\?|$)') {
 Write-Host "Resetting FixKaro local demo data in fixkaro_test_b..." -ForegroundColor Cyan
 Push-Location $BackendDir
 try {
+  $env:NODE_ENV = 'development'  # a missing NODE_ENV now means production
   & npx tsx prisma/seed_demo.ts
   if ($LASTEXITCODE -ne 0) {
     throw "seed_demo.ts exited with code $LASTEXITCODE"

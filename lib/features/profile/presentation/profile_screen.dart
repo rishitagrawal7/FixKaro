@@ -403,7 +403,7 @@ class ProfileScreen extends StatelessWidget {
       padding: EdgeInsets.zero,
       child: Column(
         children: [
-          if (showQrScan) ...[
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
             ListTile(
               key: const Key('profile_web_bookings_entry'),
               leading: const Icon(Icons.pending_actions_rounded),
@@ -411,6 +411,8 @@ class ProfileScreen extends StatelessWidget {
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PendingWebBookingsScreen())),
             ),
             const Divider(height: 1),
+          ],
+          if (showQrScan) ...[
             ListTile(
               key: const Key('profile_qr_login_entry'),
               leading: const Icon(Icons.qr_code_scanner_rounded),
