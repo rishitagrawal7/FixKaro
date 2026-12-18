@@ -237,8 +237,9 @@ describe('backend pilot 2', () => {
       expect((await prisma.workerAdjustment.findUniqueOrThrow({ where: { id: adj.id } })).workerName).toBe('Deleted Professional');
       const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: adj.id } });
       expect(JSON.stringify(audit.newState ?? null)).not.toContain('Pilot2 Worker');
-      const consent = await prisma.auditLog.findMany({ where: { action: 'TERMS_CONSENT', newState: { path: ['ipAddress'], equals: '203.0.113.9' } } });
-      expect(consent).toHaveLength(0);
+      const consent = await prisma.auditLog.findUniqueOrThrow({ where: { id: consentRow.id } });
+      expect(JSON.stringify(consent.newState ?? null)).not.toContain('203.0.113.9');
+      expect(JSON.stringify(consent.newState ?? null)).not.toContain(user.phone);
       await prisma.workerAdjustment.deleteMany({ where: { id: adj.id } });
       await prisma.auditLog.deleteMany({ where: { id: { in: [consentRow.id] } } });
       await prisma.auditLog.deleteMany({ where: { entityId: adj.id } });
