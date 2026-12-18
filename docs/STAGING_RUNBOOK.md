@@ -50,11 +50,19 @@ cd deploy/staging                         # every server command below runs here
 **7. Settings.** Still on the server:
 ```bash
 cp staging.env.example staging.env && cp backup.env.example backup.env
-echo "POSTGRES_PASSWORD: $(openssl rand -hex 24)"; echo "JWT_SECRET: $(openssl rand -hex 32)"; echo "SMS_API_KEY: $(openssl rand -hex 16)"
-nano staging.env    # replace every CHANGE_ME; paste the three values printed above
+echo "POSTGRES_PASSWORD: $(openssl rand -hex 24)"
+echo "JWT_SECRET: $(openssl rand -hex 32)"
+echo "SMS_API_KEY: $(openssl rand -hex 16)"
+echo "DATA_ENCRYPTION_KEY: $(openssl rand -base64 32)"
+nano staging.env    # replace every CHANGE_ME and set DATA_ENCRYPTION_KEY printed above
 nano backup.env     # bucket name and the access key from step 5
 chmod 600 staging.env backup.env
 ```
+If generating `DATA_ENCRYPTION_KEY` from Windows PowerShell instead of `openssl`:
+```powershell
+[Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+Store `DATA_ENCRYPTION_KEY` in your password manager **and 2 separate offline backups** (`docs/DATA_ENCRYPTION.md`), and never commit `staging.env` or `backup.env`.
 In `staging.env`: `STAGING_DOMAIN` is your domain without `staging.`. Razorpay keys come from the Razorpay
 dashboard in **Test mode** → *API Keys* (must start with `rzp_test_`). Leave the Firebase lines empty unless
 you want photo uploads and push on staging. **Never add `YOUPI_*` lines**: staging takes no UPI money.
@@ -66,14 +74,20 @@ scp -r deploy\staging\web ubuntu@<static-ip>:~/fixkaro/deploy/staging/
 ```
 (For `scp`, download the instance's SSH key from Lightsail → *Account* → *SSH keys*, and add `-i <key.pem>`.)
 
-**9. Start everything (server).**
+**9. First start: backup, migrate, start (server).**
+Auto-migrate on container boot is OFF by default (`AUTO_MIGRATE_ON_BOOT=false` in `backend/deployment/entrypoint.sh`) so destructive migrations never run without a fresh backup.
 ```bash
+chmod +x backup.sh restore-test.sh migrate.sh
+mkdir -p backups && chmod 750 backups              # as this user, BEFORE the first compose up (a folder Docker creates itself is root-owned)
+docker compose --env-file staging.env up -d postgres redis sms-stub
+./backup.sh                                       # fresh dump in ./backups (written by this user; a failed dump leaves no .dump file)
+./migrate.sh                                      # checks fresh backup, prints prisma migrate status, runs prisma migrate deploy
+./migrate.sh --dry-run                            # must report no pending migrations
 docker compose --env-file staging.env up -d --build
 docker compose --env-file staging.env ps          # all "healthy" / "running" within ~3 minutes
 curl -fsS https://staging-api.<your-domain>/ready  # {"status":"ready",...}
 ```
-The backend applies database migrations on every start (`prisma migrate deploy`). Caddy fetches HTTPS
-certificates on the first request; if that fails, DNS from step 4 is not ready yet.
+Caddy fetches HTTPS certificates on the first request; if that fails, DNS from step 4 is not ready yet.
 
 **10. Your admin account.**
 1. Open `https://staging.<your-domain>`, sign in with your phone. Read the code on the server:
@@ -108,11 +122,9 @@ crontab -e             # add the line below (02:30 IST daily)
 ```
 Run `./restore-test.sh` again once a week.
 
-**15. Android test builds (on your PC).** One time, create the upload keystore and keep it safe (losing it
-means you can't update the app):
+**15. Android test builds (on your PC).** One time, create the upload keystore **outside** the git repo using `scripts\release\make_keystore.ps1` and follow [`docs/RELEASE_KEYSTORE.md`](RELEASE_KEYSTORE.md) (keep 2 offline backups; losing the keystore means you can't update the app):
 ```powershell
-keytool -genkey -v -keystore android\upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
-copy android\key.properties.example android\key.properties   # then fill storePassword, keyPassword, keyAlias=upload, storeFile=../upload-keystore.jks
+powershell -ExecutionPolicy Bypass -File scripts\release\make_keystore.ps1 -WriteKeyProperties
 cd android; .\gradlew signingReport; cd ..                    # add the release SHA-1 to docs/KEY_RESTRICTION_CHECKLIST.md restrictions
 $env:GOOGLE_MAPS_API_KEY = '<your restricted Maps key>'
 .\deploy\staging\build-android.ps1 -Domain <your-domain> -RazorpayKeyId rzp_test_xxxxxxxx
@@ -125,8 +137,12 @@ Install `build\app\outputs\flutter-apk\app-customer-release.apk` and `app-worker
 cd ~/fixkaro/deploy/staging
 ./backup.sh                                   # always back up before an update
 git fetch --tags && git checkout <new-tag>
-docker compose --env-file staging.env up -d --build
+docker compose --env-file staging.env build backend
+./migrate.sh                                  # verifies fresh backup, prints pending migrations, then applies
+docker compose --env-file staging.env up -d
 ```
+After any update, before the smoke test, run `./migrate.sh --dry-run` and confirm it reports no pending migrations: `/ready` only
+checks that the database answers, not that the schema is current (see *Known gaps* below).
 Then rebuild and upload the web apps (step 8) and run the smoke test (step 13).
 
 ## Rollback
@@ -143,7 +159,7 @@ docker compose --env-file staging.env stop backend caddy
 ls backups/                                   # pick the dump taken just before the update
 docker compose --env-file staging.env exec -T postgres psql -U fixkaro -d postgres -c "DROP DATABASE fixkaro WITH (FORCE)"
 docker compose --env-file staging.env exec -T postgres psql -U fixkaro -d postgres -c "CREATE DATABASE fixkaro"
-docker compose --env-file staging.env exec -T postgres pg_restore -U fixkaro -d fixkaro --no-owner --no-privileges /backups/<dump-file>
+docker compose --env-file staging.env exec -T postgres pg_restore -U fixkaro -d fixkaro --no-owner --no-privileges < backups/<dump-file>   # streamed from the host: dumps are 600 and owned by you
 git checkout <previous-tag>
 docker compose --env-file staging.env up -d --build
 ```
@@ -160,3 +176,9 @@ If the whole server is lost: create a new instance from the latest automatic sna
   bound to `127.0.0.1` on the server.
 - Web apps are served with a strict Content-Security-Policy; the Flutter renderer is self-hosted
   (`--no-web-resources-cdn`), so scripts load only from the site itself.
+
+## Known gaps (follow-up, not done in this change)
+
+- **`/ready` does not check migration state.** It runs `SELECT 1` only (`backend/src/routes/health.ts`), so a backend started
+  before `./migrate.sh` reports healthy on an old schema. Until the backend can report pending migrations, always run
+  `./migrate.sh --dry-run` after an update and check that none are pending. Backend change, tracked as a follow-up.

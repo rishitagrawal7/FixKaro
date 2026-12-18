@@ -56,7 +56,14 @@ if (-not (Test-Path -LiteralPath $keyProps)) {
   if ($bad) { Write-Result FAIL 'key.properties' ('missing or still a placeholder: ' + ($bad -join ', ')); $props = $null }
   else {
     Push-Location $RepoRoot
-    try { & git check-ignore -q -- 'android/key.properties' 2>$null; $ignored = ($LASTEXITCODE -eq 0) } finally { Pop-Location }
+    try {
+      $ErrorActionPreference = 'Continue'
+      & git check-ignore -q -- 'android/key.properties' 2>$null
+      $ignored = ($LASTEXITCODE -eq 0)
+    } finally {
+      $ErrorActionPreference = 'Stop'
+      Pop-Location
+    }
     if ($ignored) { Write-Result PASS 'key.properties' 'complete and gitignored' }
     else { Write-Result FAIL 'key.properties' 'git does not ignore it' }
   }
@@ -140,15 +147,56 @@ else {
   } catch { Write-Result FAIL 'flags on server' 'could not read /api/v1/config/flags' }
 }
 
-# 6. DEV_SKIP_OTP
+# 6. Server env checks (DEV_SKIP_OTP, ADVANCED_MODULES, NODE_ENV, TRUST_PROXY, DATA_ENCRYPTION_KEY; never print values)
 $otpPattern = '^\s*-?\s*DEV_SKIP_OTP\s*[=:]\s*["'']?true'
 $compose = Join-Path $RepoRoot 'deploy\staging\docker-compose.yml'
 if ($env:DEV_SKIP_OTP -eq 'true') { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in this shell' }
 elseif ((Test-Path $compose) -and (Select-String -Path $compose -Pattern $otpPattern -Quiet)) { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in deploy/staging/docker-compose.yml' }
-elseif (-not $ServerEnvFile) { Write-Result SKIP 'DEV_SKIP_OTP' 'not true here or in docker-compose; pass -ServerEnvFile to check the server env' }
-elseif (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'DEV_SKIP_OTP' "server env file not found: $ServerEnvFile" }
-elseif (Select-String -LiteralPath $ServerEnvFile -Pattern $otpPattern -Quiet) { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in the server env file' }
-else { Write-Result PASS 'DEV_SKIP_OTP' 'not true in this shell, docker-compose or the server env file' }
+elseif (-not $ServerEnvFile) {
+  Write-Result SKIP 'DEV_SKIP_OTP' 'not true here or in docker-compose; pass -ServerEnvFile to check the server env'
+  Write-Result SKIP 'server env security' 'pass -ServerEnvFile to check NODE_ENV, TRUST_PROXY, DATA_ENCRYPTION_KEY, ADVANCED_MODULES'
+}
+elseif (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'server env' "server env file not found: $ServerEnvFile" }
+else {
+  $serverVars = Read-Properties $ServerEnvFile
+  if (Select-String -LiteralPath $ServerEnvFile -Pattern $otpPattern -Quiet) { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in the server env file' }
+  else { Write-Result PASS 'DEV_SKIP_OTP' 'not true in this shell, docker-compose or the server env file' }
+
+  if ($serverVars['ADVANCED_MODULES'] -eq 'true') { Write-Result FAIL 'server ADVANCED_MODULES' 'is true in the server env file' }
+  else { Write-Result PASS 'server ADVANCED_MODULES' 'not true in the server env file' }
+
+  if ($serverVars.ContainsKey('NODE_ENV') -and $serverVars['NODE_ENV'] -ne 'production') {
+    Write-Result FAIL 'server NODE_ENV' 'present in server env file but not set to production'
+  } else {
+    Write-Result PASS 'server NODE_ENV' 'production (or forced by docker-compose.yml)'
+  }
+
+  $tp = $serverVars['TRUST_PROXY']
+  if ($tp -eq 'true') { Write-Result FAIL 'server TRUST_PROXY' 'must not be true; set hop count (e.g. 1) or CIDR allowlist' }
+  elseif ($tp -and $tp -notmatch '^\d+$' -and $tp -notmatch '^\d+\.\d+\.\d+\.\d+(/\d+)?(\s*,\s*\d+\.\d+\.\d+\.\d+(/\d+)?)*$') {
+    Write-Result FAIL 'server TRUST_PROXY' 'must be a numeric hop count (e.g. 1) or IP/CIDR allowlist'
+  } else {
+    Write-Result PASS 'server TRUST_PROXY' 'valid hop count / CIDR (or forced to 1 by docker-compose.yml)'
+  }
+
+  # Same rule as the backend (parseDataKey): 64 hex characters, or base64/base64url of exactly 32 bytes. Value never printed.
+  function Test-DataKey([string]$value) {
+    $text = $value.Trim().Trim('"').Trim("'")
+    if ($text -match '^[0-9a-fA-F]{64}$') { return $true }
+    if ($text -notmatch '^[A-Za-z0-9+/_-]{43}=?$') { return $false }
+    $b64 = $text.Replace('-', '+').Replace('_', '/')
+    if (-not $b64.EndsWith('=')) { $b64 += '=' }
+    try { return ([Convert]::FromBase64String($b64).Length -eq 32) } catch { return $false }
+  }
+  $dek = $serverVars['DATA_ENCRYPTION_KEY']
+  if ([string]::IsNullOrWhiteSpace($dek) -or $dek -match '^(CHANGE_ME|<|YOUR_)') {
+    Write-Result FAIL 'server DATA_ENCRYPTION_KEY' 'missing or placeholder in server env file'
+  } elseif (-not (Test-DataKey $dek)) {
+    Write-Result FAIL 'server DATA_ENCRYPTION_KEY' 'is not 32 bytes (64 hex characters or 44-character base64): create it with openssl rand -base64 32'
+  } else {
+    Write-Result PASS 'server DATA_ENCRYPTION_KEY' 'present and exactly 32 bytes (value not printed)'
+  }
+}
 
 # 7. Server mode and proxy trust (values are never printed)
 if (-not $ServerEnvFile) { Write-Result SKIP 'server mode and proxy' 'pass -ServerEnvFile to check NODE_ENV and TRUST_PROXY' }
