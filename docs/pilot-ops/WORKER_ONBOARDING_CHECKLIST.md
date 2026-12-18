@@ -1,0 +1,45 @@
+# FixKaro Worker Onboarding & KYC Checklist
+
+> **Recruitment pitch & training script:** [`docs/ops/WORKER_RECRUITMENT_AND_ONBOARDING.md`](../ops/WORKER_RECRUITMENT_AND_ONBOARDING.md)  
+> **Admin KYC review steps:** [`docs/ADMIN_RUNBOOK.md`](../ADMIN_RUNBOOK.md) §3 & §7 (KYC twice daily at ~11:00 and ~17:00)  
+> **Privacy & Aadhaar rules:** [`backend/src/utils/kyc-number.ts`](../../backend/src/utils/kyc-number.ts), [`backend/prisma/migrations/20261219100000_mask_aadhaar_numbers/migration.sql`](../../backend/prisma/migrations/20261219100000_mask_aadhaar_numbers/migration.sql), [`docs/legal/OPEN_QUESTIONS.md`](../legal/OPEN_QUESTIONS.md)
+
+---
+
+## 1. Per-Worker Pre-App Screening (In Person)
+- [ ] **Identity & Photo Match:** Check original Aadhaar / PAN in person; confirm face, name, and DOB (18+ years, `worker_validators.dart:67`) match (`ADMIN_RUNBOOK.md:66,68`, `WORKER_RECRUITMENT_AND_ONBOARDING.md:16`).
+- [ ] **Trade & Tools Check:** Ask 3 practical questions or check photos of past work; call 1–2 local references (`WORKER_RECRUITMENT_AND_ONBOARDING.md:18`). Confirm own tools and two-wheeler (`:10`).
+- [ ] **Bank Account Ownership:** Confirm bank account / UPI is in the **worker's own name** (`ADMIN_RUNBOOK.md:117`, `WORKER_RECRUITMENT_AND_ONBOARDING.md:17`).
+- [ ] **Police Verification:** `[[FILL: Required / Optional per CA & legal review — see OPEN_QUESTIONS.md / WORKER_RECRUITMENT_AND_ONBOARDING.md:19]]`.
+
+---
+
+## 2. In-App KYC Steps (On Worker's Phone)
+- [ ] Install release-signed **FixKaro Partner** APK (`PILOT_DAY1.md:29`).
+- [ ] Sign in via OTP (or Truecaller if `login_truecaller_enabled` is ON) (`ADMIN_RUNBOOK.md:113`).
+- [ ] Complete profile: full name, photo, trade(s) (`ac` / `plumbing` / `electrical` / `appliance`), and Gwalior service pincodes (`474001`, `474002`, `474003`, `474004`, `474005`, `474006`, `474009`, `474011` — `pilot_config.json:9-18`).
+- [ ] Upload clear KYC documents inside the app (`worker_kyc_screen.dart:78-110`):
+  - Identity document (Aadhaar / PAN / Voter ID / Licence).
+  - Bank / payout details in **Worker → Earnings & Payouts** (`worker_earnings_payout_screen.dart`).
+
+---
+
+## 3. What NOT to Store or Collect (Strict Aadhaar & PII Rule)
+- **NEVER ask for or store full 12-digit Aadhaar numbers or Aadhaar photos in WhatsApp, Google Forms, paper registers, or local folders.**
+- **How the codebase enforces Aadhaar masking:**
+  - `backend/src/utils/kyc-number.ts:1-29` (`storableDocumentNumber`, `publicKycDocument`): Any `AADHAAR` entry or any 12-digit number (even under another document type) is stripped to **`XXXXXXXX` + last 4 digits** (`XXXXXXXX1234`) before storage/display. Full Aadhaar numbers are never stored, returned, or logged.
+  - Migration `20261219100000_mask_aadhaar_numbers/migration.sql:1-12` irreversibly masks any existing 12-digit document numbers in `worker_kyc_documents`.
+  - **Reviewer note (`OPEN_QUESTIONS.md:10`):** Uploaded KYC *images* still show the card photo to admin reviewers inside the Admin KYC queue; review inside Admin only, never download or forward KYC images to WhatsApp/personal devices.
+
+---
+
+## 4. Admin Approval & First-Job Checks
+- [ ] **Admin KYC Queue (`ADMIN_RUNBOOK.md:19-23,65-68`):**
+  - Open pending KYC in Admin → compare document image, masked reference, and worker profile against the person you met/called.
+  - Approve only if legible and consistent; otherwise reject with a specific Hindi/English reason (e.g. `"PAN photo blurred, upload again"`).
+  - Reopen the worker record to confirm `VERIFIED` status and audit log entry persisted.
+- [ ] **Go Online Check:** Worker taps **Go Online** (`ADMIN_RUNBOOK.md:68,122`) and appears in Admin **Live Dispatch** eligible picker for their trade & pincodes.
+- [ ] **First Test Job (`WORKER_RECRUITMENT_AND_ONBOARDING.md:30`, `GWALIOR_LAUNCH_PLAN.md:46`):**
+  - Run 1 supervised test booking (founder/ops as customer): **Accept → On the way → Arrived (within 300 m) → Start OTP → Complete (`AFTER_PHOTO` + PIN) → Cash Confirm**.
+  - Verify worker's 80% share + ₹8/km travel allowance and ₹0 variance in Admin Money Hub / Cash Collection.
+- [ ] **First 3 Real Jobs:** Ops calls the worker after each of their first 3 real customer jobs (`WORKER_RECRUITMENT_AND_ONBOARDING.md:31`).
