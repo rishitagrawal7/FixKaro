@@ -19,11 +19,11 @@ detail in other documents; it says **when** to run what, and who decides.
 | T-3 | Customer web build | `scripts\release\build_web.ps1 -ApiBaseUrl https://<api> -RazorpayKeyId rzp_live_… -Production`, upload the folder (`STAGING_RUNBOOK.md` step 8). *(script; VERIFIED on a real build)* |
 | T-2 | Back up, then migrate with a check | `./backup.sh`, `./migrate.sh --dry-run`, `./migrate.sh`, `./migrate.sh --dry-run` again: it must report no pending migrations (`/ready` does not check this). *(script)* |
 | T-2 | Restore test | `./restore-test.sh` must end `RESTORE TEST PASSED`. Note the date for `go_nogo.ps1 -ServerRestoreTested`. *(script)* |
-| T-1 | Go / no-go | `scripts\release\go_nogo.ps1 -ApiBaseUrl https://<api> -ServerEnvFile <copy of server env> -Phone +91… -ServerRestoreTested <date>`. Every NO-GO reason is a stop. *(script)* |
+| T-1 | Go / no-go | `scripts\release\go_nogo.ps1 -ApiBaseUrl https://<api> -ServerEnvFile <copy of server env> -Phone +91… -ServerRestoreTested <date>`. Every NO-GO reason is a stop. The staging pilot check inside it logs in through the SMS stand-in (open `ssh -L 8025:127.0.0.1:8025 ubuntu@<server>` first), creates a test customer and one cancelled booking, and so only works where the stand-in exists; a server with a live SMS provider reports it as FAIL (see `LAUNCH_DAY_RUNBOOK_GAPS.md` item 14). *(script)* |
 | T-1 | Read-only site check | `scripts\staging\smoke.ps1 -Api https://<api> -Web https://<web> -Admin https://<admin>`. Must say `SMOKE PASSED` (exit 0). *(script; TLS and redirect checks UNVERIFIED against a real certificate)* |
 | T-1 | Phones | Install the release APKs on every worker phone and two customer phones. Walk the real-phone plan: [`REAL_PHONE_TEST_PLAN.md`](REAL_PHONE_TEST_PLAN.md). |
 | T-1 | Monitoring on | Set up the uptime checks below. Confirm one alert reaches the founder's phone. |
-| T-1 | Flags | Confirm in Admin → App Control: `maintenance_mode` OFF, `new_bookings_enabled` ON, YouPI flags OFF, `login_truecaller_enabled` / `login_qr_web_enabled` / `login_step_up_enabled` exactly as the confirm sheet says. |
+| T-1 | Flags | Confirm in Admin → App Control: `maintenance_mode` OFF, `new_bookings_enabled` ON, `payment_youpi_enabled` OFF, `login_truecaller_enabled` / `login_qr_web_enabled` / `login_step_up_enabled` exactly as the confirm sheet says. |
 | T-1 | Fallback ready | Manual WhatsApp fallback printed (`PILOT_DAY1.md` §4). Second admin and tech on-call named. |
 
 ## Launch day (D0)
@@ -33,7 +33,7 @@ detail in other documents; it says **when** to run what, and who decides.
 | 07:00 | `smoke.ps1` again from your PC. Check `/ready`. Admin dashboard loads. Last night's backup file exists in `deploy/staging/backups` and in the bucket. | Tech on-call |
 | 08:00 | Workers: each one opens the app, goes online, sees the test job. Fix any phone that cannot (permissions, Play Protect, battery saver). | Ops lead |
 | 09:00 | **Open to the first customers** (invite list only). Keep `new_bookings_enabled` ON. Post in the ops WhatsApp group: "live". | Founder |
-| 09:00-12:00 | Watch every booking from request to assignment in Admin. Call each customer after the first job starts. Tech watches `docker compose logs --tail 100 backend` for 5xx. | Ops + Tech |
+| 09:00-12:00 | Watch every booking from request to assignment in Admin. Call each customer after the first job starts. Tech watches the backend log for 5xx (`cd ~/fixkaro/deploy/staging && docker compose --env-file staging.env logs --tail 100 backend`; compose fails without `--env-file`). | Ops + Tech |
 | 12:00 | Checkpoint 1: bookings, assigned, no-shows, any payment or OTP failure. Decide: continue / pause pincode / stop (triggers in `PILOT_WEEK1_OPS.md` §4). | Founder |
 | 14:00 | Run `smoke.ps1` (midday proof the site is still healthy). Check that cash and online amounts match on the first completed jobs. | Tech + Ops |
 | 18:00 | Checkpoint 2: completion rate, ratings, complaints. Phone-call every ≤2-star rating the same day. | Ops lead |
@@ -46,7 +46,7 @@ detail in other documents; it says **when** to run what, and who decides.
 **Every morning (D1, D2, D3):**
 - [ ] `smoke.ps1` passes. `/ready` is `ready`. Backup from last night exists and is not empty (`ls -l backups/`).
 - [ ] Admin: new bookings, stuck bookings (no worker assigned yet), open complaints, open SOS (must be zero).
-- [ ] Server: `docker compose ps` all healthy; `df -h` disk under 80%; `docker compose logs --since 24h backend | grep -ci error` noted, not zero-or-bust.
+- [ ] Server: `docker compose --env-file staging.env ps` all healthy (from `~/fixkaro/deploy/staging`); `df -h` disk under 80%; `docker compose --env-file staging.env logs --since 24h backend | grep -ci error` noted, not zero-or-bust.
 - [ ] Payments: refunds issued vs requested; cash collected vs recorded (difference over ₹500 is a stop trigger).
 - [ ] Workers: KYC approvals waiting; anyone who cannot receive jobs.
 
@@ -62,11 +62,11 @@ In **Admin Web → App Control / Feature Flags** (full steps: [`PILOT_WEEK1_OPS.
 
 | Problem | Switch | Then |
 |---|---|---|
-| Anything seriously wrong (money, safety, data exposed) | `maintenance_mode` = **ON** or `new_bookings_enabled` = **OFF** | Finish started jobs; call customers with open bookings; switch to the WhatsApp fallback. |
+| Anything seriously wrong (money, safety, data exposed) | `maintenance_mode` = **ON**, or `new_bookings_enabled` = **OFF**; hard stop for new bookings: `emergency_disable_bookings` = **ON** | Finish started jobs; call customers with open bookings; switch to the WhatsApp fallback. |
 | Truecaller sign-in misbehaves | `login_truecaller_enabled` = **OFF** | Falls back to OTP. |
 | QR web login misbehaves | `login_qr_web_enabled` = **OFF** | Disables browser sign-in by QR. |
 | Step-up checks block critical actions during an SMS outage | `login_step_up_enabled` = **OFF** | Only if OTP cannot be fixed first. Turn back ON afterwards. |
-| Online payment problem | Keep YouPI OFF; pause online payment in App Control if available; cash only | Check Razorpay dashboard before any retry. |
+| Online payment problem | `online_payments_enabled` = **OFF** (hard stop: `emergency_disable_payments` = **ON**); keep `payment_youpi_enabled` OFF; cash only | Check Razorpay dashboard before any retry. |
 | A stolen or locked phone | Admin → customer/worker → Sessions → revoke (with a reason) | `SUPPORT_SOP.md` §6. |
 
 A bad release: restore the previous tag; if the bad release ran migrations, restore the backup taken before it
@@ -96,6 +96,6 @@ alert reaches a phone that rings, not only an inbox.
 ## What these scripts do not cover
 
 - Real-phone behaviour (Truecaller, OTP on Jio/Airtel/Vi, push, GPS, camera): the real-phone test plan.
-- Load and abuse: the smoke check sends no bursts; rate limits are not tested. `scripts/load` exists for staging only.
+- Load and abuse: the smoke check sends no bursts; rate limits are not tested. `scripts/load` starts its own local test backend with a test database; it never runs against staging or production.
 - The Gradle release build with your own key and the Play Store upload: build on your PC, then follow `PLAY_STORE_CHECKLIST.md`.
 - Anything that needs Docker or a real server certificate until it is run once on the staging server.
