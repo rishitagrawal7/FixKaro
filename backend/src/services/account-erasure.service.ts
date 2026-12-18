@@ -302,5 +302,5 @@ export async function eraseAccount(prisma: PrismaClient, userId: string): Promis
       data: { actorId: subject.userId, action: 'ACCOUNT_ERASED', entityType: 'User', entityId: subject.userId },
     });
   }, { maxWait: 15000, timeout: 120000 });
-  return late ? { ok: false, blocker: late, ...(late.code === 'ALREADY_DELETED' ? {} : { late: true }) } : { ok: true };
+  return late ? { ok: false, blocker: late, ...((late as Blocker).code === 'ALREADY_DELETED' ? {} : { late: true }) } : { ok: true };
 }
