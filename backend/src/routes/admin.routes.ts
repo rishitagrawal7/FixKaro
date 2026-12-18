@@ -130,6 +130,7 @@ import {
   getAdminPeakPayRulesHandler,
   updateAdminPeakPayRuleHandler,
 } from '../controllers/worker.controller.js';
+import { adminUserSessionHandlers } from '../controllers/admin-user-sessions.controller.js';
 
 
 export function resolveModuleAndAction(path: string, method: string): { module: RbacModule | null; action: RbacAction } {
@@ -513,6 +514,13 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/admin/audit-logs', { preHandler: [requireAuth, requirePermission('audit:view')] }, (getAdminAuditLogsHandler as any));
   fastify.get('/api/v1/admin/customers', { preHandler: [requireAuth, requirePermission('customers:view')] }, (getAdminCustomersHandler as any));
   fastify.get('/api/v1/admin/customers/:id', { preHandler: [requireAuth, requirePermission('customers:view')] }, (getAdminCustomerDetailHandler as any));
+  // Where a customer or professional is signed in; support can end one device or all
+  const customerSessions = adminUserSessionHandlers('CUSTOMER');
+  const workerSessions = adminUserSessionHandlers('WORKER');
+  fastify.get('/api/v1/admin/customers/:id/sessions', { preHandler: [requireAuth, requirePermission('customers:view')] }, (customerSessions.list as any));
+  fastify.patch('/api/v1/admin/customers/:id/sessions/revoke', { preHandler: [requireAuth, requirePermission('customers:manage')] }, (customerSessions.revoke as any));
+  fastify.get('/api/v1/admin/workers/:id/sessions', { preHandler: [requireAuth, requirePermission('workers:view')] }, (workerSessions.list as any));
+  fastify.patch('/api/v1/admin/workers/:id/sessions/revoke', { preHandler: [requireAuth, requirePermission('workers:kyc')] }, (workerSessions.revoke as any));
   fastify.patch('/api/v1/admin/customers/:id/status', { preHandler: [requireAuth, requirePermission('customers:manage')] }, (adminUpdateCustomerStatusHandler as any));
   fastify.get('/api/v1/admin/payments', { preHandler: [requireAuth, requirePermission('payments:view')] }, (getAdminPaymentsHandler as any));
   fastify.post('/api/v1/admin/payments/:paymentId/refund', { preHandler: [requireAuth, requirePermission('payments:refund')] }, (adminInitiateRefundHandler as any));

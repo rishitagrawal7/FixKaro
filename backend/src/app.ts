@@ -11,6 +11,7 @@ import { setAuthPrismaClient } from './controllers/auth.controller.js';
 import { setTruecallerAuthPrismaClient } from './controllers/truecaller-auth.controller.js';
 import { setStepUpControllerPrismaClient } from './controllers/step-up.controller.js';
 import { setQrLoginPrismaClient } from './controllers/qr-login.controller.js';
+import { setWebBookingHoldPrismaClient } from './controllers/web-booking-hold.controller.js';
 import { webSessionGuard } from './services/web-session-policy.js';
 import { setStepUpPrismaClient } from './services/step-up.service.js';
 import { setCustomerSessionPrismaClient } from './controllers/customer-session.controller.js';
@@ -233,6 +234,7 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
     setTruecallerAuthPrismaClient(prisma);
     setStepUpControllerPrismaClient(prisma);
     setQrLoginPrismaClient(prisma);
+    setWebBookingHoldPrismaClient(prisma);
     setStepUpPrismaClient(prisma);
     setCustomerSessionPrismaClient(prisma);
     setCatalogPrismaClient(prisma);

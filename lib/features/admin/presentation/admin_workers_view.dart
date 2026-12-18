@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_user_sessions_dialog.dart';
 
 class AdminWorkersView extends StatefulWidget {
   const AdminWorkersView({
@@ -113,6 +114,12 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                           ),
                         ),
                         const SizedBox(width: 16),
+                        IconButton(
+                          key: const Key('admin_worker_sessions_btn'),
+                          tooltip: 'Sessions and devices',
+                          onPressed: () => AdminUserSessionsDialog.show(context, kind: 'workers', id: workerId),
+                          icon: const Icon(Icons.devices_rounded),
+                        ),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

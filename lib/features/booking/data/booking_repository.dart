@@ -584,6 +584,10 @@ class BookingRepository {
       headers: headers,
     );
     final map = data as Map<String, dynamic>;
+    // From a browser the server only holds the request: nothing is booked until the phone app confirms it
+    if (map['status'] == 'PENDING_APP_CONFIRM') {
+      throw ApiException(code: 'PENDING_APP_CONFIRM', message: '${map['message'] ?? 'Confirm in the FixKaro app'}', statusCode: 202);
+    }
     try {
       final newBooking = BookingModel.fromJson(map);
       final currentBookings = List<BookingModel>.from(bookingsNotifier.value);

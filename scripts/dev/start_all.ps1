@@ -197,6 +197,8 @@ try {
   Write-Host "Applying Prisma migrations & idempotent demo seed..." -ForegroundColor Cyan
   Push-Location $BackendDir
   try {
+    # Local runs say so explicitly: a missing NODE_ENV now means production
+    $env:NODE_ENV = 'development'
     & cmd /c "npx prisma migrate deploy"
     if ($LASTEXITCODE -ne 0) { $script:FixHint = "Ensure PostgreSQL is running and run: cd backend && npx prisma migrate deploy"; throw "prisma migrate deploy failed" }
     & cmd /c "npx tsx prisma/seed_demo.ts"
@@ -239,9 +241,9 @@ $Command 2>&1 | Tee-Object -FilePath '$LogFile'
   $backendLog = Join-Path $StateDir 'backend.log'
   $backendCmd = if ($SkipOtp) {
     Write-Host "[WARNING] DEV_SKIP_OTP=true enabled for this run (demo phones only on fixkaro_test_b)" -ForegroundColor Yellow
-    '$env:DEV_SKIP_OTP=''true''; npx tsx src/server.ts'
+    '$env:NODE_ENV=''development''; $env:DEV_SKIP_OTP=''true''; npx tsx src/server.ts'
   } else {
-    'npx tsx src/server.ts'
+    '$env:NODE_ENV=''development''; npx tsx src/server.ts'
   }
   $startedPids += Start-TitledWindow -Name 'backend' -Title "FixKaro Backend (:$BackendPort)" -WorkingDir $BackendDir -Command $backendCmd -LogFile $backendLog
   Wait-ForHttp -Url "http://127.0.0.1:$BackendPort/health" -Label 'Backend API' -TimeoutSeconds 60

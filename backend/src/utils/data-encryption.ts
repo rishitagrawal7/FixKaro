@@ -24,7 +24,7 @@ function currentKey(): Buffer {
   if (key) return key;
   // Production refuses to start without a real key (utils/production-guard.ts). Local and test runs
   // derive one from their own JWT secret, so no key is written in the code.
-  if (process.env.NODE_ENV === 'production' || process.env.DATA_ENCRYPTION_KEY) {
+  if ((process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test') || process.env.DATA_ENCRYPTION_KEY) {
     throw new Error('DATA_ENCRYPTION_KEY must be 32 bytes (base64 or 64 hex characters)');
   }
   return crypto.createHash('sha256').update(`fixkaro-local-data-key:${process.env.JWT_SECRET ?? ''}`).digest();

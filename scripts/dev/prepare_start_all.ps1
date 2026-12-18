@@ -85,6 +85,7 @@ if ($ranNpmCi -or $previousLocks['prismaSchema'] -ne $schemaHash -or -not (Test-
 } | ConvertTo-Json | Set-Content -Path $LockHashesFile -Encoding UTF8
 
 Write-Host 'Applying local dev migrations and demo seed...'
+$env:NODE_ENV = 'development'  # a missing NODE_ENV now means production
 Invoke-CheckedCommand -Directory $BackendDir -Command 'npx prisma migrate deploy'
 Invoke-CheckedCommand -Directory $BackendDir -Command 'npx tsx prisma/seed_demo.ts'
 

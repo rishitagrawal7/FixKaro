@@ -64,7 +64,7 @@ const bookingQuoteSchema = z.object({
   isExpress: z.boolean().optional().default(false)
 });
 
-const createBookingSchema = bookingQuoteSchema.extend({
+export const createBookingSchema = bookingQuoteSchema.extend({
   scheduledStartTime: z.string().datetime({ message: 'scheduledStartTime must be a valid ISO-8601 timestamp string' }),
   /** Anything the professional should know: gate, parking, who to ask for. */
   notes: z.string().trim().max(1000).optional()

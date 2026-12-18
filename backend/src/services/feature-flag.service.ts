@@ -23,8 +23,16 @@ export async function isFeatureEnabled(
   }
 
   const known = KNOWN_FLAG_KEYS.find(k => k.key === flagKey);
-  return known ? known.defaultEnabled : true;
+  if (known) return known.defaultEnabled;
+  // A key nobody registered (a typo, a removed flag) switches nothing on
+  if (!warnedUnknownFlags.has(flagKey)) {
+    warnedUnknownFlags.add(flagKey);
+    console.warn(`[FEATURE_FLAG] Unknown flag key "${flagKey}": treated as OFF. Add it to KNOWN_FLAG_KEYS.`);
+  }
+  return false;
 }
+
+const warnedUnknownFlags = new Set<string>();
 
 /**
  * Checks if platform is in maintenance mode or if a specific emergency killswitch is triggered.

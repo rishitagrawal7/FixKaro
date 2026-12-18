@@ -175,6 +175,23 @@ model WebLoginPairing {
   @@map("web_login_pairings")
 }
 
+/// A booking asked for from a browser session. Nothing exists (and nobody is dispatched) until the
+/// customer confirms it in the phone app, within 15 minutes.
+model WebBookingHold {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  payload    Json
+  summary    Json
+  status     String    @default("PENDING_APP_CONFIRM") @db.VarChar(24)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz
+
+  @@index([userId, status])
+  @@index([expiresAt])
+  @@map("web_booking_holds")
+}
+
 /// A fresh, single-use proof that the person re-verified for one sensitive action. Only a hash is stored.
 model StepUpProof {
   id         String    @id @default(uuid()) @db.Uuid

@@ -34,6 +34,9 @@ class ApiConfig {
   static String get verifyOtp => '$baseUrl/api/v1/auth/verify-otp';
   static String get truecallerState => '$baseUrl/api/v1/auth/truecaller/state';
   static String get truecallerVerify => '$baseUrl/api/v1/auth/truecaller/verify';
+  static String get webBookings => '$baseUrl/api/v1/customer/web-bookings';
+  static String webBookingConfirm(String id) => '$baseUrl/api/v1/customer/web-bookings/$id/confirm';
+  static String webBookingReject(String id) => '$baseUrl/api/v1/customer/web-bookings/$id/reject';
   static String get qrPairings => '$baseUrl/api/v1/auth/qr/pairings';
   static String get qrPoll => '$baseUrl/api/v1/auth/qr/pairings/poll';
   static String get qrPreview => '$baseUrl/api/v1/customer/qr/preview';

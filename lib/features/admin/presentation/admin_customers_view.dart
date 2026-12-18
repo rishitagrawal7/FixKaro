@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_user_sessions_dialog.dart';
 
 class AdminCustomersView extends StatefulWidget {
   const AdminCustomersView({
@@ -614,6 +615,12 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                     label: Text(isActive ? 'Block Account' : 'Unblock Account'),
                   ),
                   const SizedBox(width: 8),
+                  IconButton(
+                    key: const Key('admin_customer_sessions_btn'),
+                    tooltip: 'Sessions and devices',
+                    onPressed: () => AdminUserSessionsDialog.show(context, kind: 'customers', id: widget.customerId),
+                    icon: const Icon(Icons.devices_rounded),
+                  ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded),

@@ -183,6 +183,8 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
   // Computer sign-in requests this person approved: browser, approximate place and time
   await tx.webLoginPairing.deleteMany({ where: { approvedByUserId: userId } });
   await tx.customerPaymentMethod.deleteMany({ where: by('customerId', customerIds) });
+  // Bookings asked for from a browser and never confirmed hold the address: they go with the account
+  await tx.webBookingHold.deleteMany({ where: { userId } });
   if (workerProfileId) {
     for (const model of ['workerDevice', 'workerPaymentMethod', 'workerKycDocument', 'workerCertificate', 'workerJobProof']) {
       await tx[model].deleteMany({ where: by('workerId', workerIds) });

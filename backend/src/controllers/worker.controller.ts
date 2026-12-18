@@ -4992,10 +4992,15 @@ export async function revokeWorkerSessionHandler(request: FastifyRequest, reply:
     });
   }
 
-  await prisma.refreshToken.update({
-    where: { id: sessionId },
-    data: { isRevoked: true }
-  });
+  // Removed rather than marked revoked: a revoked token shown again is read as theft and would end
+  // every session of this worker. This ends that one device only.
+  if (typeof prisma.refreshToken.deleteMany === 'function') {
+    await prisma.refreshToken.deleteMany({
+      where: { userId: workerUserId, OR: [{ id: sessionId }, ...(session.sessionId ? [{ sessionId: session.sessionId }] : [])] }
+    });
+  } else {
+    await prisma.refreshToken.update({ where: { id: sessionId }, data: { isRevoked: true } });
+  }
 
   return reply.status(200).send({
     success: true,
@@ -5014,15 +5019,14 @@ export async function revokeOtherWorkerSessionsHandler(request: FastifyRequest, 
   const workerUserId = request.user.userId;
   const prisma = (request as any).server?.prisma || getPrisma();
 
-  // Every session but this one: ending the caller's own would sign the worker out of the app that asked
+  // Every session but this one: ending the caller's own would sign the worker out of the app that asked.
+  // Removed, not marked revoked, so the other devices' next refresh is not read as theft.
   const current = request.user.sessionId;
-  await prisma.refreshToken.updateMany({
-    where: {
-      userId: workerUserId,
-      isRevoked: false,
-      ...(current ? { id: { notIn: (await prisma.refreshToken.findMany({ where: { userId: workerUserId, OR: [{ sessionId: current }, { id: current }] }, select: { id: true } })).map((r: { id: string }) => r.id) } } : {})
-    },
-    data: { isRevoked: true }
+  const keep = current
+    ? (await prisma.refreshToken.findMany({ where: { userId: workerUserId, OR: [{ sessionId: current }, { id: current }] }, select: { id: true } })).map((r: { id: string }) => r.id)
+    : [];
+  await prisma.refreshToken.deleteMany({
+    where: { userId: workerUserId, ...(keep.length ? { id: { notIn: keep } } : {}) }
   });
 
   return reply.status(200).send({

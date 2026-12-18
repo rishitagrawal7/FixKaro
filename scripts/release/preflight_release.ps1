@@ -150,6 +150,26 @@ elseif (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'DEV_S
 elseif (Select-String -LiteralPath $ServerEnvFile -Pattern $otpPattern -Quiet) { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in the server env file' }
 else { Write-Result PASS 'DEV_SKIP_OTP' 'not true in this shell, docker-compose or the server env file' }
 
+# 7. Server mode and proxy trust (values are never printed)
+if (-not $ServerEnvFile) { Write-Result SKIP 'server mode and proxy' 'pass -ServerEnvFile to check NODE_ENV and TRUST_PROXY' }
+elseif (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'server mode and proxy' "server env file not found: $ServerEnvFile" }
+else {
+  $server = Read-Properties $ServerEnvFile
+  # The compose file may force a value (staging does); a value in the env file must still not contradict it
+  $composeText = if (Test-Path $compose) { Get-Content -Raw $compose } else { '' }
+  $nodeEnv = "$($server['NODE_ENV'])".Trim('"', "'")
+  if ($nodeEnv) {
+    if ($nodeEnv -cne 'production') { Write-Result FAIL 'NODE_ENV' 'must be production in the server env file' } else { Write-Result PASS 'NODE_ENV' 'is production' }
+  } elseif ($composeText -match '(?m)^\s*NODE_ENV:\s*"?production"?\s*$') { Write-Result PASS 'NODE_ENV' 'forced to production by docker-compose' }
+  else { Write-Result FAIL 'NODE_ENV' 'not set to production in the server env file or docker-compose' }
+  # A hop count (1, 2) or a list of addresses / CIDR ranges; "true" trusts anyone, unset or "false" hides every client behind the proxy
+  $trust = "$($server['TRUST_PROXY'])".Trim('"', "'")
+  if (-not $trust -and $composeText -match '(?m)^\s*TRUST_PROXY:\s*"?([^"\r\n]+?)"?\s*$') { $trust = $matches[1].Trim() }
+  $cidrList = '^\s*[0-9a-fA-F:\.]+(/\d{1,3})?(\s*,\s*[0-9a-fA-F:\.]+(/\d{1,3})?)*\s*$'
+  if ($trust -match '^[1-9]$' -or ($trust -match '[\.:]' -and $trust -match $cidrList)) { Write-Result PASS 'TRUST_PROXY' 'is a hop count or address list' }
+  else { Write-Result FAIL 'TRUST_PROXY' 'must be a hop count or a CIDR list' }
+}
+
 Write-Host ''
 if ($script:failed) { Write-Host "NOT READY: $($script:failed) failed, $($script:skipped) not checked." -ForegroundColor Red; exit 1 }
 if ($script:skipped) { Write-Host "INCOMPLETE: nothing failed, but $($script:skipped) not checked." -ForegroundColor Yellow; exit 2 }
