@@ -30,4 +30,13 @@ Source: read-only audit of `backend/src` on branch `backend-pilot-2` (money arit
 | 12 | P2 | Admin privacy requests are kept only in memory | `routes/admin.routes.ts:3539` | M |
 | 13 | P2 | Erasure: audit rows that copy a professional's name from other writers (only adjustments were handled) | `services/account-erasure.service.ts` | S |
 
+## QA follow-ups left open (independent review of this branch: no blockers)
+
+| # | Risk | Where | Suggested fix |
+|---|---|---|---|
+| Q1 | Low. If storing a successful answer fails, the claim is freed and a retry runs the handler again. Settle and confirm are protected by their own locks and unique keys. The customer request route (`customerRequestCashCollectionHandler`) answers a repeat with `alreadyRequested` and never creates a second row, so no double effect, but the repeat's body differs from the first | `services/request-idempotency.service.ts:102`, `controllers/cash-collection.controller.ts:387` | Store the answer inside the same transaction as the money change, or accept the different body for a repeat |
+| Q2 | Low. Reusing a settle key for a different worker or amount returns the other settlement as `idempotent: true` instead of refusing | `controllers/cash-collection.controller.ts:231-234`, `:298` | Compare worker, amount and method with the stored settlement and answer 409 when they differ |
+| Q3 | Low. Outside production, if the atomic limiter SQL breaks, the error is swallowed and the old racy path runs, so a test environment can pass with the raw path broken | `services/rate-limit.service.ts:60-62` | Make non-production fail loudly when `NODE_ENV=test` and a real client is used, or add a test that asserts the raw path ran |
+| Q4 | Low. A deletion refused after files were already removed (a blocker that appeared between the check and the transaction) used to answer 400, which gave the step-up proof back. **Fixed here:** it now answers 409, so the proof stays used. Not covered by a test, because it needs a race between the check and the transaction | `services/account-erasure.service.ts:271-304`, `controllers/customer-profile.controller.ts:271`, `controllers/worker.controller.ts:5111` | A test with an injected late blocker (needs a hook in `eraseAccount`) |
+
 Not audited: wallet controller internals, coupon evaluation internals, YouPI internals, anything in `lib/`.

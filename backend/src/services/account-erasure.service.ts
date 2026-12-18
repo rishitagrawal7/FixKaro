@@ -264,7 +264,8 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
   await tx.user.update({ where: { id: userId }, data: { phone: `x${userId.replace(/-/g, '').slice(0, 14)}`, email: null, isActive: false } });
 }
 
-export type ErasureResult = { ok: true } | { ok: false; blocker: Blocker };
+/** `late`: the refusal came after the person's uploaded files were already deleted, so it is not a plain "invalid request". */
+export type ErasureResult = { ok: true } | { ok: false; blocker: Blocker; late?: boolean };
 
 export async function eraseAccount(prisma: PrismaClient, userId: string): Promise<ErasureResult> {
   const blocker = await deletionBlocker(prisma, userId);
@@ -301,5 +302,5 @@ export async function eraseAccount(prisma: PrismaClient, userId: string): Promis
       data: { actorId: subject.userId, action: 'ACCOUNT_ERASED', entityType: 'User', entityId: subject.userId },
     });
   }, { maxWait: 15000, timeout: 120000 });
-  return late ? { ok: false, blocker: late } : { ok: true };
+  return late ? { ok: false, blocker: late, late: true } : { ok: true };
 }
