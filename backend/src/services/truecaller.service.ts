@@ -34,7 +34,12 @@ export class TruecallerError extends Error {
 }
 
 const DEFAULT_API_BASE = 'https://oauth-account-noneu.truecaller.com';
-const apiBase = () => (getEnv().TRUECALLER_API_BASE || DEFAULT_API_BASE).replace(/\/$/, '');
+// A different server is for tests; in production only an https one is accepted, so tokens are never sent in clear
+const apiBase = () => {
+  const override = getEnv().TRUECALLER_API_BASE;
+  const usable = override && (process.env.NODE_ENV !== 'production' || override.startsWith('https://'));
+  return (usable ? override : DEFAULT_API_BASE).replace(/\/$/, '');
+};
 const RETRY_PAUSE_MS = 200;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

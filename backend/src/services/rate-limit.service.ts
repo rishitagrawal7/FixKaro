@@ -139,14 +139,16 @@ export async function otpDailyCapDenial(
 ): Promise<{ retryAfter: number; message: string } | null> {
   // The shared test database keeps day counters for 24 hours, so suites that send many codes from one test address
   // would trip them: tests that cover the caps switch them on explicitly
-  if (process.env.NODE_ENV === 'test' && process.env.TEST_ENFORCE_OTP_DAILY_CAPS !== 'true') return null;
+  if (isTestOverrideAllowed() && process.env.TEST_ENFORCE_OTP_DAILY_CAPS !== 'true') return null;
   const caps = otpDailyCaps();
   const rawDevice = Array.isArray(input.deviceId) ? input.deviceId[0] : input.deviceId;
   const device = rawDevice && DEVICE_ID.test(rawDevice) ? rawDevice : null;
+  // The sender's own address and device are charged first, so one address cannot use up another person's phone cap
+  // for long: it runs out of its own allowance before it can burn the phone's
   const checks: [string, number][] = [
-    [`otp:day:phone:${input.phone}`, caps.perPhone],
-    ...(device ? [[`otp:day:device:${device}`, caps.perDevice] as [string, number]] : []),
     [`otp:day:ip:${input.ip || 'unknown'}`, caps.perIp],
+    ...(device ? [[`otp:day:device:${device}`, caps.perDevice] as [string, number]] : []),
+    [`otp:day:phone:${input.phone}`, caps.perPhone],
   ];
   for (const [key, max] of checks) {
     const result = await consumeDbRateLimit(prisma, key, max, DAY_MS);

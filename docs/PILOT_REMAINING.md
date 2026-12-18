@@ -41,6 +41,16 @@ Source: read-only audit of `backend/src` on branch `backend-pilot-2` (money arit
 
 ## Added in backend-pilot-3
 
+### Open after the independent review of backend-pilot-3 (no blockers)
+
+| # | Risk | Where | Suggested fix |
+|---|---|---|---|
+| P3-1 | Low. Anyone can request codes for someone else's number; about 10 requests (60 s apart) use up that number's day cap and block its SMS login for 24 h. The sender's IP and device are charged first, so a single address is stopped by its own cap, but several addresses are not | `services/rate-limit.service.ts` `otpDailyCapDenial` | A per-(phone, IP) sub-cap and an admin reset of a phone's counter |
+| P3-2 | Low. A claim left by a crashed request answers 409 to a different body for its 24 h life (the key really was used) | `services/request-idempotency.service.ts` | Documented; shorten the TTL if it matters |
+| P3-3 | Low. A 2 MB avatar limit is checked after up to 5 MB is read (30 uploads a minute per person, signed in) | `routes/upload.routes.ts` | Check `content-length` early |
+| P3-4 | Low. If `prisma/migrations` is missing from the image, `/ready` only detects stuck migrations | `routes/health.ts` | Log a warning once |
+| P3-5 | Info. A development or test database without `rate_limit_records` now fails OTP and login routes loudly instead of using the memory counter: run `prisma migrate deploy` on old local databases | `services/rate-limit.service.ts` | none |
+
 ### What changed
 
 | Item | Where | Test (`tests/pilot3_real_db.test.ts`) |
@@ -48,7 +58,7 @@ Source: read-only audit of `backend/src` on branch `backend-pilot-2` (money arit
 | An Idempotency-Key names one request: same key with another booking, worker, amount or method is refused (409 `IDEMPOTENCY_KEY_REUSED`), nothing changes; the same request replays the first answer | `services/request-idempotency.service.ts`, `controllers/cash-collection.controller.ts` | section 1 |
 | The limiter's SQL failing is an error in every environment | `services/rate-limit.service.ts` | section 2 |
 | `/ready` reports a skipped or failed migration (503), cached 5 s, nothing leaked | `routes/health.ts` | section 3 |
-| Truecaller: timeout `TRUECALLER_TIMEOUT_MS` (default 5000), the profile read retried once, the code exchange never retried, 503 `TRUECALLER_UNAVAILABLE` with `Retry-After` (was 502) | `services/truecaller.service.ts`, `controllers/truecaller-auth.controller.ts`, `controllers/step-up.controller.ts`, `config/env.ts` | section 4 |
+| Truecaller: timeout `TRUECALLER_TIMEOUT_MS` (default 4000, so a login takes at most about 12 s, under the app's 15 s limit), the profile read retried once, the code exchange never retried, 503 `TRUECALLER_UNAVAILABLE` with `Retry-After` (was 502) | `services/truecaller.service.ts`, `controllers/truecaller-auth.controller.ts`, `controllers/step-up.controller.ts`, `config/env.ts` | section 4 |
 | Worker photo upload kind `avatar` | `routes/upload.routes.ts` | section 5 |
 | Hard daily SMS caps per phone, device and IP; one SMS attempt only; OTP attempts counted in the database | `services/rate-limit.service.ts`, `config/pilot-settings.ts`, `prisma/pilot_config.json`, `services/sms.service.ts`, auth and worker controllers | section 6 |
 
