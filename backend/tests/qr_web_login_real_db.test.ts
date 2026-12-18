@@ -7,6 +7,7 @@ import { getTestOtp } from '../src/services/sms.service.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 import { QR_FLAG, networkKey, pollPairing } from '../src/services/qr-login.service.js';
 import { WEB_SESSION_ALLOWED, isAllowedForWebSession } from '../src/services/web-session-policy.js';
+import { rowsLeaking } from './helpers/audit-leaks.js';
 import { STEP_UP_FLAG } from '../src/services/step-up.service.js';
 
 const CHROME_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -144,8 +145,12 @@ describe('QR web login', () => {
     expect((await send('GET', '/api/v1/customer/sessions', undefined, auth(customer.token))).statusCode).toBe(200);
 
     for (const step of ['QR_PAIRING_CREATED', 'QR_PAIRING_PREVIEWED', 'QR_PAIRING_APPROVED', 'QR_LOGIN_CONSUMED']) expect(await actions(step), step).toBeGreaterThan(0);
-    const audits = JSON.stringify(await prisma.auditLog.findMany({ where: { action: { startsWith: 'QR_' } } }));
-    for (const secretValue of [p.pairingId, p.secret, p.pollSecret, p.matchCode, first.json().data.tokens.refreshToken]) expect(audits).not.toContain(secretValue);
+    const auditRows = await prisma.auditLog.findMany({ where: { action: { startsWith: 'QR_' } } });
+    // The long random secrets and tokens must not appear anywhere in the rows (too long to match by chance)
+    const audits = JSON.stringify(auditRows);
+    for (const secretValue of [p.pairingId, p.secret, p.pollSecret, first.json().data.tokens.refreshToken]) expect(audits).not.toContain(secretValue);
+    // The 3-digit number is checked on the stored values, not on digits anywhere in the text
+    expect(rowsLeaking(auditRows, p.matchCode)).toEqual([]);
   });
 
   it('a web session can never change bank details, request a payout or delete the account, flag on or off', async () => {
