@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../services/worker_photo_service.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/config/support_config.dart';
@@ -71,7 +72,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
             });
 
             try {
-              final url = await _repository.api.uploadFile('support', await file.readAsBytes());
+              final url = await _repository.api.uploadFile('support', await WorkerPhotoService.bytesForUpload(file));
               setSheetState(() {
                 uploadedPhotoUrls.add(url);
                 isUploadingPhoto = false;

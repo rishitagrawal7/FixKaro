@@ -297,7 +297,7 @@ void main() {
       expect(find.text(booking.effectiveEndOtp), findsOneWidget);
      });
 
-    testWidgets('ActiveBookingTrackingScreen renders post-service settlement and handles cash settlement', (WidgetTester tester) async {
+    testWidgets('ActiveBookingTrackingScreen renders post-service payment and, with no server, does not show cash as settled', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -339,8 +339,10 @@ void main() {
       await tester.tap(find.text('Confirm Cash Paid'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Payment Settled'), findsOneWidget);
-      expect(find.text('Receipt'), findsOneWidget);
+      // Nothing was recorded (there is no server here), so the booking must not turn "settled" (it used to)
+      expect(find.textContaining('Payment Settled'), findsNothing);
+      expect(find.text('Post-Service Payment Due'), findsOneWidget);
+      expect(find.text('We could not record your cash payment. Check your connection and try again.'), findsOneWidget);
     });
   });
 }

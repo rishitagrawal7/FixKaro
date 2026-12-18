@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/worker_photo_service.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -1529,7 +1530,20 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   }
 
   /// Asks the worker to confirm cash for an unpaid job. The amount always comes from the server.
+  bool _cashPromptOpen = false;
+
   Future<void> _promptCashCollection(WorkerTask task, {bool announceNoneDue = false}) async {
+    // A second tap while the first is being checked or answered must not stack another dialog
+    if (_cashPromptOpen) return;
+    _cashPromptOpen = true;
+    try {
+      await _runCashPrompt(task, announceNoneDue: announceNoneDue);
+    } finally {
+      _cashPromptOpen = false;
+    }
+  }
+
+  Future<void> _runCashPrompt(WorkerTask task, {bool announceNoneDue = false}) async {
     void notify(String text, {bool isError = false}) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1943,7 +1957,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             try {
               final url = await _repository.api.uploadFile(
                 'job-proof',
-                await file.readAsBytes(),
+                await WorkerPhotoService.bytesForUpload(file),
                 bookingId: task.id,
               );
               // Save it on the job, so the office sees it too

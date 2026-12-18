@@ -214,6 +214,15 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
                   style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
                 ),
               ),
+              // The server has no place for a profile photo yet, so say so instead of dropping it silently
+              if (_avatarPath.isNotEmpty) Center(
+                child: Text(
+                  tr('worker.registration.photo_not_saved_yet'),
+                  key: const Key('worker_registration_photo_note'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
+                ),
+              ),
               const SizedBox(height: 20),
               FixKaroInputField(
                 controller: _nameController,

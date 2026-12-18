@@ -276,42 +276,50 @@ class WorkerOfflineSyncService {
     _isSyncing = true;
     debugPrint('[WorkerOfflineSync] Processing ${pending.length} pending offline actions...');
 
-    final currentQueue = List<WorkerQueuedAction>.from(queueNotifier.value);
-
-    for (final action in pending) {
-      try {
-        action.retryCount++;
-        final success = await _executeAction(action);
-        if (success) {
-          action.syncStatus = WorkerSyncState.synced;
-          action.nextRetryAt = null;
-          action.errorMessage = null;
-        }
-      } on ApiException catch (e) {
-        if (e.statusCode == 0 || e.statusCode == 408) {
-          final delay = backoffDurationForRetry(action.retryCount);
-          action.nextRetryAt = DateTime.now().add(delay);
-          debugPrint('[WorkerOfflineSync] Network error on action ${action.id}, backoff ${delay.inSeconds}s: ${e.message}');
-          break;
-        } else if (e.statusCode == 409 || e.statusCode == 422) {
+    try {
+      for (final action in pending) {
+        try {
+          action.retryCount++;
+          final success = await _executeAction(action);
+          if (success) {
+            action.syncStatus = WorkerSyncState.synced;
+            action.nextRetryAt = null;
+            action.errorMessage = null;
+          }
+        } on ApiException catch (e) {
+          if (e.statusCode == 0 || e.statusCode == 408) {
+            final delay = backoffDurationForRetry(action.retryCount);
+            action.nextRetryAt = DateTime.now().add(delay);
+            debugPrint('[WorkerOfflineSync] Network error on action ${action.id}, backoff ${delay.inSeconds}s: ${e.message}');
+            break; // the others stay queued, untouched, and go out on the next pass
+          } else if (e.statusCode == 409 || e.statusCode == 422) {
+            action.syncStatus = WorkerSyncState.failed;
+            action.errorMessage = 'Conflict: server state wins — ${e.message}';
+            debugPrint('[WorkerOfflineSync] Conflict for action ${action.id}: ${action.errorMessage}');
+          } else {
+            action.syncStatus = WorkerSyncState.failed;
+            action.errorMessage = e.message;
+            debugPrint('[WorkerOfflineSync] Fatal rejection for action ${action.id}: ${e.message}');
+          }
+        } catch (e) {
           action.syncStatus = WorkerSyncState.failed;
-          action.errorMessage = 'Conflict: server state wins — ${e.message}';
-          debugPrint('[WorkerOfflineSync] Conflict for action ${action.id}: ${action.errorMessage}');
-        } else {
-          action.syncStatus = WorkerSyncState.failed;
-          action.errorMessage = e.message;
-          debugPrint('[WorkerOfflineSync] Fatal rejection for action ${action.id}: ${e.message}');
+          action.errorMessage = e.toString();
         }
-      } catch (e) {
-        action.syncStatus = WorkerSyncState.failed;
-        action.errorMessage = e.toString();
       }
-    }
 
-    // Retain only pending or failed items, clean up synced older items
-    queueNotifier.value = currentQueue.where((a) => a.syncStatus != WorkerSyncState.synced).toList();
-    await _persistQueue();
-    _isSyncing = false;
+      // Take the queue as it is NOW: anything added, or replaced with a newer version of the same action,
+      // while this pass was running is kept. Only the exact actions this pass finished are removed.
+      final finished = {for (final a in pending) if (a.syncStatus == WorkerSyncState.synced) a};
+      queueNotifier.value = queueNotifier.value.where((a) => !finished.contains(a)).toList();
+      await _persistQueue();
+    } finally {
+      // Whatever went wrong above, the next pass must be able to run
+      _isSyncing = false;
+    }
+    // Something was added or replaced while this pass ran (its own enqueue found the pass busy and returned):
+    // send it now instead of leaving it until the next connectivity change
+    final late = queueNotifier.value.any((a) => a.syncStatus == WorkerSyncState.pendingSync && !pending.contains(a));
+    if (late && WorkerConnectivityService.instance.isOnlineNotifier.value) unawaited(processQueue());
   }
 
   Future<bool> Function(WorkerQueuedAction action)? testActionExecutor;

@@ -734,10 +734,11 @@ class BookingRepository {
     return null;
   }
 
-  Future<bool> recordCashPaymentOnBackend(String bookingId, double amount) async {
+  Future<bool> recordCashPaymentOnBackend(String bookingId, double amount, {String? idempotencyKey}) async {
     try {
       await ApiClient().post(
         ApiConfig.cashCollectionRequest,
+        headers: idempotencyKey == null ? null : {'X-Idempotency-Key': idempotencyKey},
         body: {
           'bookingId': bookingId,
           'amountPaise': (amount * 100).round(),
