@@ -1,17 +1,19 @@
 /// What happened when the customer said "I paid in cash".
 enum CashRecordOutcome { recorded, failed, alreadyRunning }
 
-/// Tells the server the customer paid in cash, once. A second tap while the first is still going does nothing;
-/// the booking is shown as settled only after the server has said yes; and a retry after a failure or a timeout
-/// reuses the same idempotency key, so the server can never record the payment twice.
+/// Tells the server the customer paid in cash. The server records a request that the professional then
+/// confirms, so a booking is shown as settled only when the server says so (after that confirmation), never
+/// from this tap. A second tap while the first is still going does nothing, and a retry after a failure or a
+/// timeout reuses the same idempotency key (sent as a header; the server's one-record-per-booking rule is
+/// what actually prevents a double record).
 class CashPaymentRecorder {
-  CashPaymentRecorder({required this.record, required this.markSettled});
+  CashPaymentRecorder({required this.record, required this.onRecorded});
 
   /// Sends the request; true only when the server accepted it.
   final Future<bool> Function(String bookingId, double amount, String idempotencyKey) record;
 
-  /// Shows the booking as settled on this phone.
-  final void Function(String bookingId) markSettled;
+  /// Runs after the server accepted it (the app then refreshes the booking from the server).
+  final void Function(String bookingId) onRecorded;
 
   bool _running = false;
   int _attempts = 0;
@@ -27,7 +29,7 @@ class CashPaymentRecorder {
       final accepted = await record(bookingId, amount, key);
       if (!accepted) return CashRecordOutcome.failed;
       _keys.remove(bookingId);
-      markSettled(bookingId);
+      onRecorded(bookingId);
       return CashRecordOutcome.recorded;
     } catch (_) {
       return CashRecordOutcome.failed;

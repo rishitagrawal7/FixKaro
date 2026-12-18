@@ -52,7 +52,7 @@ void main() {
         expect(quotes, isA<List<Map<String, dynamic>>>());
       });
 
-      test('createExtraWorkQuote returns a result map without throwing', () async {
+      test('createExtraWorkQuote returns nothing (not a made-up quote) when the server was not reached', () async {
         final result = await repo.createExtraWorkQuote(
           testJobId,
           title: 'Extra Fan Repair',
@@ -60,9 +60,7 @@ void main() {
           partsCostRupees: 150.0,
           laborCostRupees: 300.0,
         );
-        expect(result, isNotNull);
-        expect(result!['title'], equals('Extra Fan Repair'));
-        expect(result['status'], equals('PENDING_CUSTOMER_APPROVAL'));
+        expect(result, isNull);
       });
     });
 
@@ -75,7 +73,7 @@ void main() {
         expect(requests, isA<List<Map<String, dynamic>>>());
       });
 
-      test('createMaterialRequest returns a result map without throwing', () async {
+      test('createMaterialRequest returns nothing (not a made-up request) when the server was not reached', () async {
         final result = await repo.createMaterialRequest(
           testJobId,
           itemName: 'Capacitor 25µF',
@@ -83,9 +81,7 @@ void main() {
           estimatedCostRupees: 120.0,
           justification: 'Burnt capacitor needs replacement',
         );
-        expect(result, isNotNull);
-        expect(result!['itemName'], equals('Capacitor 25µF'));
-        expect(result['status'], equals('REQUESTED'));
+        expect(result, isNull);
       });
     });
 

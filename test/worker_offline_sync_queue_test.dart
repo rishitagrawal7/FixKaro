@@ -40,24 +40,30 @@ void main() {
   test('an action added while a pass is running is still queued afterwards', () async {
     await add('UPDATE_JOB_STATUS', 'job-a');
     final gate = Completer<void>();
-    sync.testActionExecutor = (a) async { await gate.future; return true; };
+    final sent = <String>[];
+    sync.testActionExecutor = (a) async { await gate.future; sent.add(a.targetId); return true; };
     await goOnline(const Duration(milliseconds: 40));
     await add('CREATE_EXPENSE', 'job-b'); // the worker keeps working during the sync
+    expect(queued(), ['job-a:pendingSync', 'job-b:pendingSync']);
     gate.complete();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(queued(), ['job-b:pendingSync']);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    // job-b was not lost, and it is sent by a follow-up pass without waiting for the next connectivity change
+    expect(sent, ['job-a', 'job-b']);
+    expect(queued(), isEmpty);
   });
 
   test('a newer version of an action replaced during the pass is kept, not lost and not marked done', () async {
     await add('UPDATE_JOB_STATUS', 'job-a', {'status': 'IN_PROGRESS'});
     final gate = Completer<void>();
-    sync.testActionExecutor = (a) async { await gate.future; return true; };
+    final sent = <String>[];
+    sync.testActionExecutor = (a) async { await gate.future; sent.add(a.payload['status'] as String); return true; };
     await goOnline(const Duration(milliseconds: 40));
     await add('UPDATE_JOB_STATUS', 'job-a', {'status': 'COMPLETED'});
     gate.complete();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(queued(), ['job-a:pendingSync']);
-    expect(sync.queueNotifier.value.single.payload['status'], 'COMPLETED');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    // The newer version is not lost or marked done by the older one finishing: it goes out in the next pass
+    expect(sent, ['IN_PROGRESS', 'COMPLETED']);
+    expect(queued(), isEmpty);
   });
 
   test('one network failure in the middle keeps the failed action and everything after it', () async {

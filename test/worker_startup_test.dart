@@ -31,6 +31,20 @@ void main() {
     expect(DateTime.now().difference(started), lessThan(const Duration(seconds: 2)));
   });
 
+  test('a slow Firebase is not given up on: notifications and crash reporting start when it finishes', () async {
+    final order = <String>[];
+    await WorkerStartup.startBackgroundServices(
+      initFirebase: () async { await Future<void>.delayed(const Duration(milliseconds: 150)); order.add('firebase'); },
+      initNotifications: () async => order.add('notifications'),
+      initConnectivity: () async => order.add('connectivity'),
+      onFirebaseReady: () => order.add('crash reporting on'),
+      firebaseLimit: const Duration(milliseconds: 40),
+    );
+    expect(order, ['connectivity']);
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(order, ['connectivity', 'firebase', 'crash reporting on', 'notifications']);
+  });
+
   test('notifications wait for Firebase and are skipped when it failed; connectivity does not wait for either', () async {
     final calls = <String>[];
     await WorkerStartup.startBackgroundServices(

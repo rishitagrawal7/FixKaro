@@ -404,14 +404,16 @@ class WorkerRepository {
   final Map<String, String> _cashKeys = {};
 
   /// True only when the server recorded the cash. A second call for the same job while one is running does
-  /// nothing (false); a retry after a failure reuses the same idempotency key, so it can never be recorded twice.
+  /// nothing (false). A retry after a failure for the same amount reuses the same idempotency key (a header;
+  /// the server's one-record-per-booking rule is what actually stops a double record).
   Future<bool> confirmCashCollection(String taskId, int amountPaise) async {
     final lockKey = 'cash:$taskId';
     if (!_inFlightActions.add(lockKey)) return false;
-    final key = _cashKeys[taskId] ??= 'cash-$taskId-$amountPaise-${DateTime.now().microsecondsSinceEpoch}';
+    final attempt = '$taskId:$amountPaise'; // a different amount is a different attempt
+    final key = _cashKeys[attempt] ??= 'cash-$taskId-$amountPaise-${DateTime.now().microsecondsSinceEpoch}';
     try {
       await _api.confirmCashCollection(taskId, amountPaise, idempotencyKey: key);
-      _cashKeys.remove(taskId);
+      _cashKeys.remove(attempt);
       return true;
     } catch (e) {
       debugPrint('WorkerRepository: confirmCashCollection failed: $e');

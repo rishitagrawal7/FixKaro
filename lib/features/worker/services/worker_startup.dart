@@ -23,17 +23,29 @@ class WorkerStartup {
     Duration? notificationsLimit,
     Duration? connectivityLimit,
   }) async {
+    final firebase = initFirebase();
     var firebaseUp = false;
+    var lateStart = false;
     try {
-      await initFirebase().timeout(firebaseLimit ?? firebaseTimeout);
+      await firebase.timeout(firebaseLimit ?? firebaseTimeout);
       firebaseUp = true;
       onFirebaseReady?.call();
+    } on TimeoutException {
+      // Firebase is only slow, not failed: it keeps going, and notifications and crash reporting start when it finishes
+      lateStart = true;
+      debugPrint('[Startup] Firebase is slow; notifications will start when it is ready');
     } catch (e) {
       debugPrint('[Startup] Firebase not ready: $e');
     }
     // Notifications need Firebase; the connectivity check does not, so it never waits behind them
     final connectivity = _guarded('connectivity', initConnectivity, connectivityLimit ?? connectivityTimeout);
     if (firebaseUp) await _guarded('notifications', initNotifications, notificationsLimit ?? notificationsTimeout);
+    if (lateStart) {
+      unawaited(firebase.then((_) async {
+        onFirebaseReady?.call();
+        await _guarded('notifications', initNotifications, notificationsLimit ?? notificationsTimeout);
+      }).catchError((Object e) => debugPrint('[Startup] Firebase failed after the wait: $e')));
+    }
     await connectivity;
   }
 

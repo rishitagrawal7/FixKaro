@@ -46,7 +46,8 @@ class _ActiveBookingTrackingScreenState
   final BookingRepository _bookingRepo = BookingRepository.instance;
   late final CashPaymentRecorder _cashRecorder = CashPaymentRecorder(
     record: (id, amount, key) => _bookingRepo.recordCashPaymentOnBackend(id, amount, idempotencyKey: key),
-    markSettled: (id) => _bookingRepo.updatePaymentStatus(id, paymentStatus: 'Settled in Cash', paymentMethod: 'Cash on Delivery'),
+    // Settled is whatever the server says once the professional has confirmed: ask for it, do not assume it
+    onRecorded: (id) => unawaited(_bookingRepo.syncBookingsFromBackend()),
   );
   final WorkerTrackingRepository _trackingRepo =
       WorkerTrackingRepository.instance;
@@ -897,7 +898,7 @@ class _ActiveBookingTrackingScreenState
                                           );
 
                                           if (confirmed == true) {
-                                            // One request at a time; settled only after the server says yes
+                                            // One request at a time; the booking turns settled when the professional confirms
                                             setState(() {});
                                             final outcome = await _cashRecorder.submit(booking.id, booking.totalPrice);
                                             if (mounted) setState(() {});
@@ -905,7 +906,7 @@ class _ActiveBookingTrackingScreenState
                                               ScaffoldMessenger.of(context).showSnackBar(
                                                 SnackBar(
                                                   content: Text(outcome == CashRecordOutcome.recorded
-                                                      ? tr('active_booking_tracking.cash_payment_recorded_and_settled')
+                                                      ? tr('active_booking_tracking.cash_payment_request_sent')
                                                       : tr('active_booking_tracking.cash_payment_not_recorded')),
                                                   backgroundColor: outcome == CashRecordOutcome.recorded ? null : FixKaroDesignSystem.errorRose,
                                                 ),

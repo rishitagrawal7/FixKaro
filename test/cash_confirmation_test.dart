@@ -15,10 +15,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('customer: "I paid in cash"', () {
-    test('is shown as settled only after the server accepted it; offline or refused never settles', () async {
+    test('the booking is refreshed only after the server accepted it; offline or refused never counts as recorded', () async {
       final settled = <String>[];
       var accept = false;
-      final recorder = CashPaymentRecorder(record: (id, amount, key) async => accept, markSettled: settled.add);
+      final recorder = CashPaymentRecorder(record: (id, amount, key) async => accept, onRecorded: settled.add);
       expect(await recorder.submit('b1', 499), CashRecordOutcome.failed);
       expect(settled, isEmpty);
       accept = true;
@@ -29,7 +29,7 @@ void main() {
     test('a second tap while the first is running sends nothing', () async {
       final gate = Completer<bool>();
       var calls = 0;
-      final recorder = CashPaymentRecorder(record: (id, amount, key) { calls++; return gate.future; }, markSettled: (_) {});
+      final recorder = CashPaymentRecorder(record: (id, amount, key) { calls++; return gate.future; }, onRecorded: (_) {});
       final first = recorder.submit('b1', 100);
       expect(recorder.isRunning, isTrue);
       expect(await recorder.submit('b1', 100), CashRecordOutcome.alreadyRunning);
@@ -43,7 +43,7 @@ void main() {
     test('a retry after a failure reuses the same key; after success a new payment gets a new key', () async {
       final keys = <String>[];
       var accept = false;
-      final recorder = CashPaymentRecorder(record: (id, amount, key) async { keys.add(key); return accept; }, markSettled: (_) {});
+      final recorder = CashPaymentRecorder(record: (id, amount, key) async { keys.add(key); return accept; }, onRecorded: (_) {});
       await recorder.submit('b1', 100);
       await recorder.submit('b1', 100);
       accept = true;
@@ -57,7 +57,7 @@ void main() {
 
     test('an error while sending counts as not recorded', () async {
       final settled = <String>[];
-      final recorder = CashPaymentRecorder(record: (id, amount, key) async => throw StateError('socket'), markSettled: settled.add);
+      final recorder = CashPaymentRecorder(record: (id, amount, key) async => throw StateError('socket'), onRecorded: settled.add);
       expect(await recorder.submit('b1', 100), CashRecordOutcome.failed);
       expect(settled, isEmpty);
       expect(recorder.isRunning, isFalse);
@@ -67,10 +67,9 @@ void main() {
       final source = File('lib/features/booking/presentation/active_booking_tracking_screen.dart').readAsStringSync();
       expect(source.contains('_cashRecorder.submit('), isTrue);
       expect(RegExp(r'recordCashPaymentOnBackend\(\s*booking\.id,\s*booking\.totalPrice\s*\)').hasMatch(source), isFalse);
-      // The only place that writes "Settled in Cash" is the recorder's markSettled, which runs after the server said yes
-      final writes = RegExp(r"paymentStatus: 'Settled in Cash'").allMatches(source).length;
-      expect(writes, 1);
-      expect(source.contains("markSettled: (id) => _bookingRepo.updatePaymentStatus(id, paymentStatus: 'Settled in Cash'"), isTrue);
+      // The screen never writes "Settled in Cash" itself: the booking turns settled when the server says so
+      expect(RegExp(r"paymentStatus: 'Settled in Cash'").hasMatch(source), isFalse);
+      expect(source.contains('onRecorded: (id) => unawaited(_bookingRepo.syncBookingsFromBackend())'), isTrue);
     });
   });
 

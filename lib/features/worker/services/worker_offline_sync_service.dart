@@ -316,6 +316,10 @@ class WorkerOfflineSyncService {
       // Whatever went wrong above, the next pass must be able to run
       _isSyncing = false;
     }
+    // Something was added or replaced while this pass ran (its own enqueue found the pass busy and returned):
+    // send it now instead of leaving it until the next connectivity change
+    final late = queueNotifier.value.any((a) => a.syncStatus == WorkerSyncState.pendingSync && !pending.contains(a));
+    if (late && WorkerConnectivityService.instance.isOnlineNotifier.value) unawaited(processQueue());
   }
 
   Future<bool> Function(WorkerQueuedAction action)? testActionExecutor;

@@ -215,7 +215,7 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
                 ),
               ),
               // The server has no place for a profile photo yet, so say so instead of dropping it silently
-              Center(
+              if (_avatarPath.isNotEmpty) Center(
                 child: Text(
                   tr('worker.registration.photo_not_saved_yet'),
                   key: const Key('worker_registration_photo_note'),
