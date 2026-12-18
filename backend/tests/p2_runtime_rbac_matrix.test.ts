@@ -164,5 +164,7 @@ describe('P2: Runtime Role x Route Matrix (Every ON Admin Route)', () => {
       console.log('P2_MISMATCHES:\n' + mismatches.join('\n'));
     }
     expect(mismatches).toEqual([]);
-  }, 60000);
+  // Every ON admin route is called with five identities one after the other: about 55 seconds on a normal
+  // machine, so the limit leaves room for a slow one. The assertions are unchanged.
+  }, 240000);
 });

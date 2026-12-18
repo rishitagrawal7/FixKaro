@@ -13,7 +13,8 @@ import { setStepUpControllerPrismaClient } from './controllers/step-up.controlle
 import { setQrLoginPrismaClient } from './controllers/qr-login.controller.js';
 import { setWebBookingHoldPrismaClient } from './controllers/web-booking-hold.controller.js';
 import { webSessionGuard } from './services/web-session-policy.js';
-import { setStepUpPrismaClient } from './services/step-up.service.js';
+import { setStepUpPrismaClient, releaseStepUpOnRejection } from './services/step-up.service.js';
+import { finishIdempotency } from './services/request-idempotency.service.js';
 import { setCustomerSessionPrismaClient } from './controllers/customer-session.controller.js';
 import { catalogRoutes } from './routes/catalog.routes.js';
 import { setCatalogPrismaClient } from './controllers/catalog.controller.js';
@@ -153,6 +154,10 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
   // Security Headers & Request ID Propagation
   // Browser sessions (QR login) are deny-by-default: only the allowlist gets through
   app.addHook('onRequest', webSessionGuard);
+  // A step-up proof is only used up by a request that was not refused as invalid
+  app.addHook('onSend', releaseStepUpOnRejection);
+  // Idempotency-Key on money routes: store the success, free the key on anything else
+  app.addHook('onSend', finishIdempotency);
 
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-request-id', request.id);

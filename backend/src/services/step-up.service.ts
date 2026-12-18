@@ -93,25 +93,27 @@ export async function issueProof(
   return raw;
 }
 
-export type ProofCheck = { ok: true } | { ok: false; reason: 'MISSING' | 'UNKNOWN' | 'OTHER_USER' | 'OTHER_SESSION' | 'WRONG_PURPOSE' | 'EXPIRED' | 'REUSED' };
+export type ProofCheck = { ok: true; tokenHash: string; claimedAt: Date } | { ok: false; reason: 'MISSING' | 'UNKNOWN' | 'OTHER_USER' | 'OTHER_SESSION' | 'WRONG_PURPOSE' | 'EXPIRED' | 'REUSED' };
 
 /**
  * Uses a proof, once. The check and the use are one statement, so two requests with the same proof
  * cannot both pass. When it fails, a second look says why (for the audit log only).
+ * The route guard hands the proof back (releaseProof) if the request is then refused as invalid.
  */
 export async function consumeProof(
   prisma: PrismaClient, input: { userId: string; sessionId: string; purpose: StepUpPurpose; rawProof: string | undefined }
 ): Promise<ProofCheck> {
   if (!input.rawProof || input.rawProof.length < 20 || input.rawProof.length > 200) return { ok: false, reason: 'MISSING' };
   const tokenHash = sha256(input.rawProof);
+  const claimedAt = new Date();
   const used = await prisma.stepUpProof.updateMany({
     where: {
       tokenHash, userId: input.userId, sessionId: input.sessionId, purpose: input.purpose,
       consumedAt: null, expiresAt: { gt: new Date() }
     },
-    data: { consumedAt: new Date() }
+    data: { consumedAt: claimedAt }
   });
-  if (used.count === 1) return { ok: true };
+  if (used.count === 1) return { ok: true, tokenHash, claimedAt };
   const row = await prisma.stepUpProof.findUnique({ where: { tokenHash } });
   if (!row) return { ok: false, reason: 'UNKNOWN' };
   if (row.userId !== input.userId) return { ok: false, reason: 'OTHER_USER' };
@@ -119,6 +121,33 @@ export async function consumeProof(
   if (row.purpose !== input.purpose) return { ok: false, reason: 'WRONG_PURPOSE' };
   if (row.consumedAt) return { ok: false, reason: 'REUSED' };
   return { ok: false, reason: 'EXPIRED' };
+}
+
+/** The status codes that mean "the request was refused as invalid, nothing was done". */
+export const STEP_UP_RELEASE_STATUSES = [400, 422];
+
+/**
+ * Gives a claimed proof back, but only the claim this request made (same time stamp), so it can never
+ * undo a use by another request. Used when the request is refused as invalid after the proof passed.
+ */
+export async function releaseProof(prisma: PrismaClient, claim: { tokenHash: string; claimedAt: Date }): Promise<void> {
+  await prisma.stepUpProof.updateMany({ where: { tokenHash: claim.tokenHash, consumedAt: claim.claimedAt }, data: { consumedAt: null } });
+}
+
+/**
+ * onSend hook. A typo should not cost a re-verify: if the guard claimed a proof and the handler then
+ * answered 400/422 (invalid input, a blocker that stopped it before changing anything), the proof is
+ * given back before the answer leaves. Any other answer, including a server error, keeps it used.
+ */
+export async function releaseStepUpOnRejection(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const claim = (request as any).stepUpClaim as { tokenHash: string; claimedAt: Date } | undefined;
+  if (!claim || !STEP_UP_RELEASE_STATUSES.includes(reply.statusCode)) return;
+  (request as any).stepUpClaim = undefined;
+  try {
+    await releaseProof(db(request), claim);
+  } catch {
+    // Keeping the proof used is the safe side
+  }
 }
 
 /**
@@ -165,6 +194,7 @@ export function requireStepUp(purpose: StepUpPurpose) {
         check.reason === 'MISSING' ? 'Please confirm it is you to continue.' : 'The confirmation is not valid or has expired. Please confirm again.',
         check.reason);
     }
+    (request as any).stepUpClaim = { tokenHash: check.tokenHash, claimedAt: check.claimedAt };
     await auditStepUp(prisma, request, 'STEP_UP_CONSUMED', user.userId, { purpose, route: request.routeOptions?.url });
   };
 }

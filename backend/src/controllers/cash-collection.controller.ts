@@ -2,6 +2,7 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
+import { headerIdempotencyKey } from '../services/request-idempotency.service.js';
 import { getAmountDuePaise, lockWorker, syncCashInHand, workerCashIds } from '../services/worker-balance.service.js';
 
 /** Finds a worker by WorkerProfile.id (canonical for cash records) or User.id. */
@@ -208,13 +209,14 @@ const settleCashSchema = z.object({
   amountPaise: z.number().int().positive('Amount must be positive'),
   method: z.enum(['CASH_DEPOSIT', 'UPI', 'ADJUSTED_AGAINST_PAYOUT']),
   note: z.string().optional(),
-  idempotencyKey: z.string().min(1, 'Idempotency key is required'),
+  idempotencyKey: z.string().min(1, 'Idempotency key is required').max(100, 'Idempotency key is too long'),
   reason: z.string().min(1, 'Reason is required')
 });
 
 export async function adminSettleCashHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = (request as any).server?.prisma || (request as any).prisma;
-  const parse = settleCashSchema.safeParse(request.body);
+  // The key may come in the Idempotency-Key header (as the apps send it) or in the body
+  const parse = settleCashSchema.safeParse({ ...(request.body as object), idempotencyKey: (request.body as any)?.idempotencyKey ?? headerIdempotencyKey(request) });
   if (!parse.success) {
     return reply.status(400).send({
       success: false,
@@ -291,6 +293,11 @@ export async function adminSettleCashHandler(request: FastifyRequest, reply: Fas
 
     return reply.status(201).send({ success: true, data: result });
   } catch (err: any) {
+    // Two copies with the same key at once: the loser gets the winner's settlement, never a second one
+    if (err?.code === 'P2002') {
+      const winner = await prisma.cashSettlement.findUnique({ where: { idempotencyKey } }).catch(() => null);
+      if (winner) return reply.status(200).send({ success: true, data: winner, idempotent: true });
+    }
     if (err.message && err.message.startsWith('OVER_SETTLEMENT')) {
       return reply.status(400).send({ success: false, error: { code: 'OVER_SETTLEMENT', message: err.message } });
     }

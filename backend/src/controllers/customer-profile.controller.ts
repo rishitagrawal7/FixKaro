@@ -270,7 +270,8 @@ export async function requestCustomerAccountDeletionHandler(request: FastifyRequ
 
   const result = await eraseAccount(prisma, userId);
   if (!result.ok) {
-    return reply.status(400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
+    // 409 when files were already removed: the step-up proof must then stay used (400 gives it back)
+    return reply.status(result.late ? 409 : 400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
   }
 
   return reply.status(200).send({

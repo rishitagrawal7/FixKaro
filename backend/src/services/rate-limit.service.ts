@@ -39,6 +39,29 @@ export async function consumeDbRateLimit(
       : 1;
   const effectiveMax = maxRequests * testMult;
   const now = Date.now();
+  // One statement counts and decides, so parallel requests cannot all see "under the limit"
+  // (an SMS-spend burst, or unlimited parallel OTP guesses). Test doubles without raw SQL keep the old path.
+  if (typeof (prisma as any).$queryRaw === 'function') {
+    try {
+      const rows = await prisma.$queryRaw<{ points: number; expire_at: Date }[]>`
+        INSERT INTO rate_limit_records (id, key, points, expire_at, created_at, updated_at)
+        VALUES (gen_random_uuid(), ${key}, 1, ${new Date(now + windowMs)}, now(), now())
+        ON CONFLICT (key) DO UPDATE SET
+          points = CASE WHEN rate_limit_records.expire_at <= now() THEN 1 ELSE rate_limit_records.points + 1 END,
+          expire_at = CASE WHEN rate_limit_records.expire_at <= now() THEN EXCLUDED.expire_at ELSE rate_limit_records.expire_at END,
+          updated_at = now()
+        RETURNING points, expire_at`;
+      if (rows.length === 1) {
+        const points = Number(rows[0].points);
+        const retryAfter = Math.max(1, Math.ceil((new Date(rows[0].expire_at).getTime() - Date.now()) / 1000));
+        if (points > effectiveMax) return { allowed: false, remaining: 0, retryAfter };
+        return { allowed: true, remaining: Math.max(0, effectiveMax - points), retryAfter };
+      }
+    } catch (err) {
+      if (process.env.NODE_ENV === 'production') throw err;
+      // Outside production a missing table or database falls through to the in-memory counter below
+    }
+  }
   try {
     const existing = await prisma.rateLimitRecord.findUnique({
       where: { key }

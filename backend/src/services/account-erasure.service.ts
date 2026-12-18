@@ -14,6 +14,7 @@ import { getWorkerBalance } from './worker-balance.service.js';
 import { deleteStoredFile } from './file-storage.service.js';
 
 export const DELETED_TEXT = '[deleted]';
+const DELETED_PROFESSIONAL = 'Deleted Professional';
 
 export interface Blocker { code: string; message: string }
 
@@ -216,9 +217,21 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
     ['invoiceTaxDocument', by('customerId', customerIds), { documentUrl: null }],
     ['payoutBatchItem', by('workerId', workerIds), { workerName: 'Deleted Professional', bankAccount: null, bankAccountEnc: null, bankLast4: null, ifscCode: null }],
     ['workerDeletionRequest', { workerId: userId }, { reason: null }],
+    // Admin pay adjustments copied the professional's name when they were written
+    ['workerAdjustment', by('workerId', workerIds), { workerName: DELETED_PROFESSIONAL }],
     ['auditLog', { OR: [{ actorId: userId }, { entityId: { in: [...who, ...bookingIds] } }] }, { oldState: Prisma.DbNull, newState: Prisma.DbNull, ipAddress: null }],
   ];
   for (const [model, where, data] of blank) await tx[model].updateMany({ where, data });
+
+  // The audit rows written for those adjustments hold the same name
+  const adjustmentIds: string[] = (await tx.workerAdjustment.findMany({ where: by('workerId', workerIds), select: { id: true } })).map((a: any) => a.id);
+  if (adjustmentIds.length) {
+    await tx.auditLog.updateMany({ where: { entityId: { in: adjustmentIds } }, data: { oldState: Prisma.DbNull, newState: Prisma.DbNull } });
+  }
+  // The sign-up consent record keeps the time, but not the person's IP address or number
+  const localNumber = subject.phone.replace(/^\+91/, '');
+  await tx.$executeRaw`UPDATE audit_logs SET new_state = new_state - 'ipAddress' - 'phone', ip_address = NULL
+    WHERE action = 'TERMS_CONSENT' AND (actor_id = ${userId}::uuid OR new_state->>'phone' IN (${subject.phone}, ${localNumber}, ${'+91' + localNumber}))`;
 
   // Where a customer wrote about this professional, their text stays but the professional's name goes
   if (workerProfileId) {
@@ -251,7 +264,8 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
   await tx.user.update({ where: { id: userId }, data: { phone: `x${userId.replace(/-/g, '').slice(0, 14)}`, email: null, isActive: false } });
 }
 
-export type ErasureResult = { ok: true } | { ok: false; blocker: Blocker };
+/** `late`: the refusal came after the person's uploaded files were already deleted, so it is not a plain "invalid request". */
+export type ErasureResult = { ok: true } | { ok: false; blocker: Blocker; late?: boolean };
 
 export async function eraseAccount(prisma: PrismaClient, userId: string): Promise<ErasureResult> {
   const blocker = await deletionBlocker(prisma, userId);
@@ -288,5 +302,5 @@ export async function eraseAccount(prisma: PrismaClient, userId: string): Promis
       data: { actorId: subject.userId, action: 'ACCOUNT_ERASED', entityType: 'User', entityId: subject.userId },
     });
   }, { maxWait: 15000, timeout: 120000 });
-  return late ? { ok: false, blocker: late } : { ok: true };
+  return late ? { ok: false, blocker: late, ...((late as Blocker).code === 'ALREADY_DELETED' ? {} : { late: true }) } : { ok: true };
 }
