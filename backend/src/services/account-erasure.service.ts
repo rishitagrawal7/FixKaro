@@ -3,7 +3,8 @@
  *
  * Refused while anything is still owed either way (open jobs, refunds, cash, payouts, unpaid earnings).
  * Otherwise, in one transaction: sessions and device tokens go; name, phone, email, addresses, photos,
- * documents, bank details and chat are removed; bookings, payments, ledger and payout rows stay as
+ * documents, bank details and chat are removed; a professional's date of birth, gender, city, PIN code,
+ * last location and profile text are cleared too. Bookings, payments, ledger and payout rows stay as
  * anonymous records for the accounts. Uploaded files are deleted from storage first.
  */
 import { uploaderOf } from '../utils/storage-urls.js';
@@ -179,6 +180,8 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
   await tx.deviceFcmToken.deleteMany({ where: { userId } });
   await tx.idempotencyRecord.deleteMany({ where: { userId } });
   await tx.otpVerification.deleteMany({ where: { phone: subject.phone } });
+  // Computer sign-in requests this person approved: browser, approximate place and time
+  await tx.webLoginPairing.deleteMany({ where: { approvedByUserId: userId } });
   await tx.customerPaymentMethod.deleteMany({ where: by('customerId', customerIds) });
   if (workerProfileId) {
     for (const model of ['workerDevice', 'workerPaymentMethod', 'workerKycDocument', 'workerCertificate', 'workerJobProof']) {
@@ -233,7 +236,13 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
   if (workerProfileId) {
     await tx.workerProfile.update({
       where: { id: workerProfileId },
-      data: { fullName: 'Deleted Professional', avatarUrl: null, address: null, serviceDescription: null, statusReason: null, payoutHoldReason: null, isOnline: false, accountStatus: 'DEACTIVATED' },
+      data: {
+        fullName: 'Deleted Professional', avatarUrl: null, address: null, serviceDescription: null, statusReason: null, payoutHoldReason: null, isOnline: false, accountStatus: 'DEACTIVATED',
+        // Personal and profile details. Kept on the row: ids, status, rating, job count, tier, cash and payout
+        // amounts, dispatch limits and selected services, which the accounts and dispute history refer to.
+        dateOfBirth: null, gender: null, city: null, pincode: null, currentLat: null, currentLng: null,
+        headline: null, bio: null, yearsExperience: null, languages: [], skillTags: [],
+      },
     });
   }
   // 15 characters, unique, and not a phone number: the number is free for a new sign-up

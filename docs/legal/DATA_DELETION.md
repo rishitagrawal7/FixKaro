@@ -35,7 +35,8 @@ Settle the item and try again.
 - Street address and map coordinates of saved addresses.
 - Sign-in sessions, push tokens and saved payment methods.
 - Chat messages, review text and photos, support ticket text.
-- Professionals: profile photo, identity documents and numbers, certificates, job photos, bank/UPI details and registered devices.
+- Professionals: profile photo, identity documents and numbers, certificates, job photos, bank/UPI details and registered devices; also date of birth, gender, city, PIN code, last recorded location, headline, bio, years of experience, languages and skills.
+- Approvals of computer (QR) sign-ins made from your account.
 
 A message or note written **by someone else** about you (for example a customer's complaint about a professional) stays, with your name removed where we find it.
 
@@ -44,7 +45,7 @@ A message or note written **by someone else** about you (for example a customer'
 - Booking, payment, refund, ledger, invoice, cash and payout records, for [[FILL: statutory period]]. Invoices may still carry the billing name.
 - City, state and PIN code on past addresses, and address labels.
 - Your star ratings, without review text or photos.
-- Professionals: date of birth, gender, city, PIN code, last recorded location, work profile (headline, bio, experience, languages, skills, services, work areas, schedule). [[FILL: see OPEN_QUESTIONS.md; decide to erase or justify]]
+- Professionals: job count, rating, tier, services selected, work areas and schedule, cash and payout amounts (the accounts and dispute history refer to them).
 - A record that the account was deleted.
 - Copies in backups until they expire: [[FILL: backup retention]].
 - Data already held by payment, SMS or Truecaller providers, under their own policies.

@@ -1,3 +1,4 @@
+import { publicKycDocument } from '../utils/kyc-number.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { sendFcmNotificationToWorker } from './worker.controller.js';
 import { isYoupiPayment } from '../services/youpi.service.js';
@@ -1100,7 +1101,7 @@ export async function adminVerifyKycDocumentHandler(request: FastifyRequest, rep
   }
 
   const dbKycStatus = status === 'VERIFIED' ? 'APPROVED' : status;
-  let updatedDoc: any = { ...doc, status: dbKycStatus, verificationStatus: status, rejectionReason: rejectionReason || null };
+  let updatedDoc: any = { ...publicKycDocument(doc), status: dbKycStatus, verificationStatus: status, rejectionReason: rejectionReason || null };
   if ((prisma as any).workerKycDocument?.update) {
     const dbResult = await (prisma as any).workerKycDocument.update({
       where: { id: docId },
@@ -1112,7 +1113,7 @@ export async function adminVerifyKycDocumentHandler(request: FastifyRequest, rep
     });
     // Always expose verificationStatus (the caller-facing enum: VERIFIED/REJECTED)
     // even if the DB stores it as 'status' (APPROVED/REJECTED).
-    updatedDoc = { ...dbResult, verificationStatus: status };
+    updatedDoc = { ...publicKycDocument(dbResult), verificationStatus: status };
   }
 
   await prisma.auditLog.create({
