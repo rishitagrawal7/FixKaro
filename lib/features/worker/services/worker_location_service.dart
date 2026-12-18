@@ -145,6 +145,14 @@ class WorkerLocationService {
   double? _lastSentLat;
   double? _lastSentLng;
   DateTime? _lastSentAt;
+  /// When the live location stream last gave a usable fix. The 15-second backup check stays quiet while it is healthy.
+  DateTime? _lastStreamFixAt;
+
+  /// The backup check only asks the GPS for a fix when the stream has gone quiet, so the two never run
+  /// together (that doubled battery use and radio wake-ups on cheap phones).
+  @visibleForTesting
+  static bool backupPollNeeded({required DateTime now, DateTime? lastStreamFixAt, Duration quiet = const Duration(seconds: 30)}) =>
+      lastStreamFixAt == null || now.difference(lastStreamFixAt) > quiet;
 
   final List<_QueuedLocationSample> _offlineQueue = [];
 
@@ -217,6 +225,7 @@ class WorkerLocationService {
       ).listen(
         (Position pos) {
           if (_isTracking && _isPositionValidAndFresh(pos)) {
+            _lastStreamFixAt = DateTime.now();
             _processAndSendPosition(pos, jobId);
           }
         },
@@ -248,6 +257,7 @@ class WorkerLocationService {
     // 4. Periodic backup heartbeat every 15s in case OS pauses stream
     _activeTrackingTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
       if (!_isTracking || _activeTrackingJobId == null) return;
+      if (!backupPollNeeded(now: DateTime.now(), lastStreamFixAt: _lastStreamFixAt)) return;
       try {
         final pos = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
@@ -303,6 +313,7 @@ class WorkerLocationService {
     _lastSentLat = null;
     _lastSentLng = null;
     _lastSentAt = null;
+    _lastStreamFixAt = null;
     _offlineQueue.clear();
 
     _updateTelemetry(

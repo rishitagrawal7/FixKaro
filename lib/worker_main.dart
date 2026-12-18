@@ -1,4 +1,5 @@
-﻿import 'package:firebase_core/firebase_core.dart';
+﻿import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
 import 'core/network/step_up_coordinator.dart';
 import 'features/auth/step_up/step_up_dialog.dart';
 import 'core/l10n/strings_worker.dart';
@@ -21,6 +22,7 @@ import 'core/services/crash_reporting_service.dart';
 import 'core/services/firebase_crash_reporting.dart';
 import 'features/worker/services/worker_connectivity_service.dart';
 import 'features/worker/services/worker_fcm_service.dart';
+import 'features/worker/services/worker_startup.dart';
 import 'features/worker/services/worker_language_voice_service.dart';
 
 Future<void> main() async {
@@ -29,14 +31,6 @@ Future<void> main() async {
   await FixKaroStorageService.instance.init();
   // Loads the saved language so the first frame already shows it
   WorkerLanguageVoiceService.instance;
-  try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-    FirebaseCrashReporting.enable();
-    await WorkerFcmService.instance.initialize();
-  } catch (e) {
-    debugPrint('Firebase init error: $e');
-  }
-  await WorkerConnectivityService.instance.initialize();
   AppConfigService.instance.initialize(clientType: AppClientType.workerApp);
   FlutterError.onError = (details) {
     CrashReportingService.instance.recordError(
@@ -54,6 +48,14 @@ Future<void> main() async {
 
   StepUpCoordinator.prompt = promptStepUp;
   runApp(const WorkerApp());
+  // After the first frame: nothing below may keep a worker on a blank screen (slow network, a permission
+  // dialog, Firebase). Each step has its own time limit.
+  unawaited(WorkerStartup.startBackgroundServices(
+    initFirebase: () => Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
+    onFirebaseReady: FirebaseCrashReporting.enable,
+    initNotifications: WorkerFcmService.instance.initialize,
+    initConnectivity: WorkerConnectivityService.instance.initialize,
+  ));
 }
 
 class WorkerApp extends StatelessWidget {

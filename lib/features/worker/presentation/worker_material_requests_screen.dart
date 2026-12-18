@@ -148,6 +148,11 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                   );
                   if (res != null) {
                     _loadRequests();
+                  } else if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(tr('worker.action_not_saved')),
+                      backgroundColor: FixKaroDesignSystem.errorRose,
+                    ));
                   }
                 },
                 child: Text(tr('worker.material_requests.submit_material_request'), style: TextStyle(fontWeight: FontWeight.bold)),
@@ -175,6 +180,11 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
         ),
       );
       _loadRequests();
+    } else if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('worker.action_not_saved')),
+        backgroundColor: FixKaroDesignSystem.errorRose,
+      ));
     }
   }
 

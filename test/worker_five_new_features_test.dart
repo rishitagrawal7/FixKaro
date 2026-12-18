@@ -13,42 +13,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Worker 5 New Features Unit & Widget Tests', () {
-    test('WorkerRepository returns authoritative Tax & GST Document Center figures', () async {
+    // The tax and receipt figures come from the server. With no server (as here) there is an error to show,
+    // never made-up numbers (these tests used to expect an invented 2025-26 summary and receipt).
+    test('WorkerRepository gives Tax & GST figures only from the server, never invented ones', () async {
       final repo = WorkerRepository.instance;
-      final docs = await repo.fetchTaxDocuments();
-
-      expect(docs['availableFinancialYears'], isA<List>());
-      final years = docs['availableFinancialYears'] as List;
-      expect(years.isNotEmpty, isTrue);
-
-      final fy = years.first as Map<String, dynamic>;
-      expect(fy.containsKey('grossServiceEarnings'), isTrue);
-      expect(fy.containsKey('platformFeeDeducted'), isTrue);
-      expect(fy.containsKey('tdsDeducted'), isTrue);
-      expect(fy.containsKey('netPaidOut'), isTrue);
-      expect(fy['section'], equals('194C'));
-      expect(fy['tdsRatePercent'], equals(1.0));
-
-      final months = await repo.fetchTaxDocumentByYear('2025-26');
-      expect(months['months'], isA<List>());
+      await expectLater(repo.fetchTaxDocuments(), throwsA(anything));
+      await expectLater(repo.fetchTaxDocumentByYear('2025-26'), throwsA(anything));
     });
 
-    test('WorkerRepository fetchJobReceipt provides masked customer privacy & itemized values', () async {
+    test('WorkerRepository gives a job receipt only from the server, never an invented one', () async {
       final repo = WorkerRepository.instance;
-      final receipt = await repo.fetchJobReceipt('b-test-999');
-
-      expect(receipt['receiptNumber'], isNotNull);
-      expect(receipt['customerMaskedName'], contains('***'));
-      expect(receipt['maskedAddress'], isNotEmpty);
-      expect(receipt['maskedPhone'], contains('***'));
-
-      final breakdown = receipt['itemizedBreakdown'] as Map<String, dynamic>;
-      expect(breakdown.containsKey('baseServiceFee'), isTrue);
-      expect(breakdown.containsKey('platformFee'), isTrue);
-      expect(breakdown.containsKey('partnerShare'), isTrue);
-
-      final warranty = receipt['warrantyInfo'] as Map<String, dynamic>;
-      expect(warranty['hasWarranty'], isTrue);
+      await expectLater(repo.fetchJobReceipt('b-test-999'), throwsA(anything));
     });
 
     test('WorkerLanguageVoiceService translates operational terms and parses voice commands safely', () async {
@@ -96,7 +71,7 @@ void main() {
       expect(accessService.hasHighContrast, isTrue);
     });
 
-    testWidgets('WorkerTaxDocumentScreen renders financial breakdown', (tester) async {
+    testWidgets('WorkerTaxDocumentScreen says the figures could not be loaded, with Retry, and shows no invented numbers', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: WorkerTaxDocumentScreen(),
@@ -105,12 +80,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Tax & GST Document Center'), findsOneWidget);
-      expect(find.textContaining('Total job value'), findsOneWidget);
-      expect(find.textContaining('Net Paid Out to Partner'), findsOneWidget);
-      expect(find.textContaining('Download Form 26AS/TDS'), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+      expect(find.byType(ElevatedButton), findsOneWidget); // the try-again button
+      expect(find.textContaining('Total job value'), findsNothing);
+      expect(find.textContaining('Net Paid Out to Partner'), findsNothing);
+      expect(find.textContaining('184500'), findsNothing);
     });
 
-    testWidgets('WorkerJobReceiptScreen renders masked privacy and verification stamp', (tester) async {
+    testWidgets('WorkerJobReceiptScreen says the receipt could not be loaded, with Retry, and shows no invented receipt', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: WorkerJobReceiptScreen(bookingId: 'test-job-777'),
@@ -119,8 +96,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Digital Service Receipt'), findsOneWidget);
-      expect(find.textContaining('Customer Privacy Protected'), findsOneWidget);
-      expect(find.textContaining('Itemized Statement'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.textContaining('Customer Privacy Protected'), findsNothing);
+      expect(find.textContaining('R*** S***'), findsNothing);
     });
 
     testWidgets('WorkerLanguageVoiceScreen toggles languages and triggers command tests', (tester) async {

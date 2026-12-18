@@ -170,14 +170,14 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: () async {
-                final cap = captionCtrl.text.trim();
+                // There is no photo upload for chat yet: sending a made-up link would show customers a broken picture
                 Navigator.pop(ctx);
-                final ok = await _repository.sendJobChatPhoto(
-                  widget.jobId,
-                  'https://fixkaro.in/storage/chat/inspection_${DateTime.now().millisecondsSinceEpoch}.jpg',
-                  caption: cap.isNotEmpty ? cap : 'Field Inspection Photo',
-                );
-                if (ok) _loadMessages();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(tr('worker.job_chat.photo_not_available')),
+                    backgroundColor: FixKaroDesignSystem.errorRose,
+                  ));
+                }
               },
               child: Text(tr('worker.job_chat.send_photo_securely'), style: TextStyle(fontWeight: FontWeight.bold)),
             ),

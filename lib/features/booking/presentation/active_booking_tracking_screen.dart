@@ -8,6 +8,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/booking_repository.dart';
+import '../data/cash_payment_recorder.dart';
 import '../data/tracking_repository.dart';
 import '../domain/booking_model.dart';
 import 'booking_tracking_sheet.dart';
@@ -43,6 +44,11 @@ class ActiveBookingTrackingScreen extends StatefulWidget {
 class _ActiveBookingTrackingScreenState
     extends State<ActiveBookingTrackingScreen> {
   final BookingRepository _bookingRepo = BookingRepository.instance;
+  late final CashPaymentRecorder _cashRecorder = CashPaymentRecorder(
+    record: (id, amount, key) => _bookingRepo.recordCashPaymentOnBackend(id, amount, idempotencyKey: key),
+    // Settled is whatever the server says once the professional has confirmed: ask for it, do not assume it
+    onRecorded: (id) => unawaited(_bookingRepo.syncBookingsFromBackend()),
+  );
   final WorkerTrackingRepository _trackingRepo =
       WorkerTrackingRepository.instance;
   Timer? _pollingTimer;
@@ -866,7 +872,7 @@ class _ActiveBookingTrackingScreenState
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: OutlinedButton.icon(
-                                        onPressed: () async {
+                                        onPressed: _cashRecorder.isRunning ? null : () async {
                                           final confirmed = await showDialog<bool>(
                                             context: context,
                                             builder: (ctx) => AlertDialog(
@@ -892,16 +898,17 @@ class _ActiveBookingTrackingScreenState
                                           );
 
                                           if (confirmed == true) {
-                                            _bookingRepo.updatePaymentStatus(
-                                              booking.id,
-                                              paymentStatus: 'Settled in Cash',
-                                              paymentMethod: 'Cash on Delivery',
-                                            );
-                                            _bookingRepo.recordCashPaymentOnBackend(booking.id, booking.totalPrice);
-                                            if (context.mounted) {
+                                            // One request at a time; the booking turns settled when the professional confirms
+                                            setState(() {});
+                                            final outcome = await _cashRecorder.submit(booking.id, booking.totalPrice);
+                                            if (mounted) setState(() {});
+                                            if (context.mounted && outcome != CashRecordOutcome.alreadyRunning) {
                                               ScaffoldMessenger.of(context).showSnackBar(
                                                 SnackBar(
-                                                  content: Text(tr('active_booking_tracking.cash_payment_recorded_and_settled')),
+                                                  content: Text(outcome == CashRecordOutcome.recorded
+                                                      ? tr('active_booking_tracking.cash_payment_request_sent')
+                                                      : tr('active_booking_tracking.cash_payment_not_recorded')),
+                                                  backgroundColor: outcome == CashRecordOutcome.recorded ? null : FixKaroDesignSystem.errorRose,
                                                 ),
                                               );
                                             }

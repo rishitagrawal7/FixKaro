@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/network/user_message.dart';
 import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
@@ -45,7 +46,7 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
       }
     } catch (e) {
       setState(() {
-        _error = e.toString();
+        _error = userMessage(e, fallbackKey: 'worker.data_unavailable');
         _isLoading = false;
       });
     }
