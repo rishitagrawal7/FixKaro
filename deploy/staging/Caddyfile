@@ -47,7 +47,7 @@ staging-api.{$STAGING_DOMAIN} {
 		-Server
 	}
 	reverse_proxy backend:3000 {
-		health_uri /health
+		health_uri /ready
 		health_interval 30s
 	}
 }

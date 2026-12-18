@@ -3,6 +3,12 @@
 #   docker compose --env-file staging.env up -d --build
 name: fixkaro-staging
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   # Self-signed TLS certificate for Postgres, made once: the backend refuses a database URL without TLS.
   pg-certs:
@@ -26,6 +32,7 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       pg-certs:
         condition: service_completed_successfully
@@ -56,6 +63,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *default-logging
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
@@ -71,6 +79,7 @@ services:
   sms-stub:
     image: node:22-alpine
     restart: unless-stopped
+    logging: *default-logging
     command: ["node", "/app/sms-stub.mjs"]
     environment:
       SMS_STUB_API_KEY: ${SMS_API_KEY:?set SMS_API_KEY in staging.env}
@@ -86,6 +95,7 @@ services:
       dockerfile: Dockerfile
     image: fixkaro-backend:staging
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       postgres:
         condition: service_healthy
@@ -124,6 +134,7 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       backend:
         condition: service_healthy

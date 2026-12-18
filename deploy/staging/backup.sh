@@ -10,13 +10,15 @@ set -a; . ./backup.env; set +a
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 
 mkdir -p backups
+chmod 750 backups
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FILE="fixkaro-staging-${STAMP}.dump"
 
 echo "[$(date -u +%FT%TZ)] dumping database"
-# Custom format: compressed, restorable table by table with pg_restore
+# Stream custom-format dump to host stdout so container UID 70 never needs write access to ./backups
 docker compose --env-file staging.env exec -T postgres \
-  pg_dump -U fixkaro -d fixkaro --format=custom --no-owner --no-privileges -f "/backups/${FILE}"
+  pg_dump -U fixkaro -d fixkaro --format=custom --no-owner --no-privileges > "backups/${FILE}"
+chmod 600 "backups/${FILE}"
 SIZE="$(du -h "backups/${FILE}" | cut -f1)"
 echo "dump ${FILE} (${SIZE})"
 

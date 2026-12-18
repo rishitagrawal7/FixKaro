@@ -13,6 +13,7 @@ PSQL=(docker compose --env-file staging.env exec -T postgres psql -U fixkaro -v 
 TEST_DB=fixkaro_restore_test
 
 mkdir -p backups
+chmod 750 backups
 FILE="${1:-$("${AWS[@]}" s3 ls "s3://${BACKUP_BUCKET}/postgres/" | awk '{print $4}' | grep '^fixkaro-staging-.*\.dump$' | sort | tail -1)}"
 [ -n "${FILE}" ] || { echo "no backup found in s3://${BACKUP_BUCKET}/postgres/"; exit 1; }
 echo "restoring ${FILE}"
@@ -24,7 +25,7 @@ trap cleanup EXIT
 "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS ${TEST_DB} WITH (FORCE)" >/dev/null
 "${PSQL[@]}" -d postgres -c "CREATE DATABASE ${TEST_DB}" >/dev/null
 docker compose --env-file staging.env exec -T postgres \
-  pg_restore -U fixkaro -d "${TEST_DB}" --no-owner --no-privileges --exit-on-error /backups/restore-test.dump
+  pg_restore -U fixkaro -d "${TEST_DB}" --no-owner --no-privileges --exit-on-error < backups/restore-test.dump
 
 echo "checking the restored copy"
 CHECK="SELECT

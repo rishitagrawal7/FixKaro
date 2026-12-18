@@ -49,9 +49,9 @@ USER fastify
 
 EXPOSE 3000
 
-# Health Check Directive
+# Health Check Directive (readiness verifies Postgres connectivity)
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/ready || exit 1
 
 # Run migrations then start server
 CMD ["./entrypoint.sh"]
