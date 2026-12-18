@@ -301,10 +301,11 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> confirmCashCollection(String jobId, int amountPaise) async {
+  Future<Map<String, dynamic>> confirmCashCollection(String jobId, int amountPaise, {String? idempotencyKey}) async {
     final response = await _post(
       '${ApiConfig.baseUrl}/api/v1/worker/jobs/$jobId/collect-cash',
       body: {'amountPaise': amountPaise},
+      extraHeaders: idempotencyKey == null ? null : {'X-Idempotency-Key': idempotencyKey},
     );
     return response as Map<String, dynamic>;
   }

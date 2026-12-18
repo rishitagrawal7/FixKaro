@@ -401,13 +401,23 @@ class WorkerRepository {
     return ((data['cashDuePaise'] ?? data['totalAmountPaise']) as num?)?.toInt() ?? 0;
   }
 
+  final Map<String, String> _cashKeys = {};
+
+  /// True only when the server recorded the cash. A second call for the same job while one is running does
+  /// nothing (false); a retry after a failure reuses the same idempotency key, so it can never be recorded twice.
   Future<bool> confirmCashCollection(String taskId, int amountPaise) async {
+    final lockKey = 'cash:$taskId';
+    if (!_inFlightActions.add(lockKey)) return false;
+    final key = _cashKeys[taskId] ??= 'cash-$taskId-$amountPaise-${DateTime.now().microsecondsSinceEpoch}';
     try {
-      await _api.confirmCashCollection(taskId, amountPaise);
+      await _api.confirmCashCollection(taskId, amountPaise, idempotencyKey: key);
+      _cashKeys.remove(taskId);
       return true;
     } catch (e) {
       debugPrint('WorkerRepository: confirmCashCollection failed: $e');
       return false;
+    } finally {
+      _inFlightActions.remove(lockKey);
     }
   }
 
@@ -2181,135 +2191,17 @@ class WorkerRepository {
   // ============================================================================
   // 38. WORKER TAX & FINANCIAL DOCUMENT CENTER
   // ============================================================================
-  Future<Map<String, dynamic>> fetchTaxDocuments() async {
-    final fallback = {
-      'workerId': profileNotifier.value.id.isNotEmpty ? profileNotifier.value.id : 'worker-current',
-      'workerName': profileNotifier.value.name.isNotEmpty ? profileNotifier.value.name : 'FixKaro Partner',
-      'panNumber': 'XXXXX1234X',
-      'availableFinancialYears': [
-        {
-          'financialYear': '2025-26',
-          'label': 'FY 2025-26 (Current)',
-          'grossServiceEarnings': 184500.0,
-          'platformFeeDeducted': 36900.0,
-          'tdsDeducted': 1845.0,
-          'netPaidOut': 145755.0,
-          'tdsRatePercent': 1.0,
-          'section': '194C',
-          'completedJobsCount': 248,
-          'isAudited': true,
-        },
-        {
-          'financialYear': '2024-25',
-          'label': 'FY 2024-25',
-          'grossServiceEarnings': 142000.0,
-          'platformFeeDeducted': 28400.0,
-          'tdsDeducted': 1420.0,
-          'netPaidOut': 112180.0,
-          'tdsRatePercent': 1.0,
-          'section': '194C',
-          'completedJobsCount': 190,
-          'isAudited': true,
-        }
-      ],
-      'complianceNote': 'TDS is deducted under Section 194C of the Income Tax Act at 1% for verified individual contractual service providers.',
-    };
+  /// The worker's tax summary from the server. When it cannot be loaded this throws and the screen says so:
+  /// no figures are made up.
+  Future<Map<String, dynamic>> fetchTaxDocuments() => _api.fetchTaxDocuments();
 
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchTaxDocuments();
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchTaxDocuments failed, using fallback: $e');
-      }
-    }
-    return fallback;
-  }
-
-  Future<Map<String, dynamic>> fetchTaxDocumentByYear(String year) async {
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchTaxDocumentByYear(year);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchTaxDocumentByYear failed, using fallback: $e');
-      }
-    }
-    return {
-      'financialYear': year,
-      'months': [
-        {
-          'month': 'March 2026',
-          'gross': 24000.0,
-          'platformFee': 4800.0,
-          'tds': 240.0,
-          'net': 18960.0,
-          'jobs': 32
-        },
-        {
-          'month': 'February 2026',
-          'gross': 21500.0,
-          'platformFee': 4300.0,
-          'tds': 215.0,
-          'net': 16985.0,
-          'jobs': 29
-        },
-        {
-          'month': 'January 2026',
-          'gross': 26000.0,
-          'platformFee': 5200.0,
-          'tds': 260.0,
-          'net': 20540.0,
-          'jobs': 35
-        }
-      ]
-    };
-  }
+  Future<Map<String, dynamic>> fetchTaxDocumentByYear(String year) => _api.fetchTaxDocumentByYear(year);
 
   // ============================================================================
   // 39. DIGITAL JOB RECEIPT & SERVICE DOCUMENT
   // ============================================================================
-  Future<Map<String, dynamic>> fetchJobReceipt(String jobId) async {
-    final fallback = {
-      'receiptNumber': 'REC-$jobId-COMP',
-      'bookingId': jobId,
-      'serviceTitle': 'Appliance / Electrical Service',
-      'completedAt': DateTime.now().toIso8601String(),
-      'workerId': profileNotifier.value.id.isNotEmpty ? profileNotifier.value.id : 'worker-current',
-      'workerName': profileNotifier.value.name.isNotEmpty ? profileNotifier.value.name : 'FixKaro Pro Partner',
-      'customerMaskedName': 'R*** S***',
-      'maskedAddress': 'Sector 62, Noida, Uttar Pradesh (Pincode: 201309)',
-      'maskedPhone': '+91 98******10',
-      'itemizedBreakdown': {
-        'baseServiceFee': 450.0,
-        'partsAndMaterials': 120.0,
-        'travelAllowance': 50.0,
-        'discountApplied': 0.0,
-        'grossTotal': 620.0,
-        'platformFee': 90.0,
-        'partnerShare': 530.0,
-      },
-      'paymentMode': 'ONLINE / UPI',
-      'paymentStatus': 'PAID_TO_ESCROW',
-      'warrantyInfo': {
-        'hasWarranty': true,
-        'warrantyDays': 30,
-        'warrantyValidUntil': DateTime.now().add(const Duration(days: 30)).toIso8601String(),
-        'terms': 'Covers rework on the same reported issue with zero service fee.'
-      },
-      'verifiedDigitalStamp': 'FIXKARO-OFFICIAL-VERIFIED-V1',
-    };
-
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
-      try {
-        final res = await _api.fetchJobReceipt(jobId);
-        if (res.isNotEmpty) return res;
-      } catch (e) {
-        debugPrint('WorkerRepository: fetchJobReceipt failed, using fallback: $e');
-      }
-    }
-    return fallback;
-  }
+  /// The job's receipt from the server. Throws when it cannot be loaded; nothing is invented.
+  Future<Map<String, dynamic>> fetchJobReceipt(String jobId) => _api.fetchJobReceipt(jobId);
 
   // 54. Job Preference
   final ValueNotifier<Set<String>> preferredJobIdsNotifier = ValueNotifier<Set<String>>({});
@@ -2324,7 +2216,7 @@ class WorkerRepository {
         debugPrint('WorkerRepository: sendJobChatPhoto failed: $e');
       }
     }
-    return true;
+    return false;
   }
 
   // 56. Extra Work Quotation
@@ -2352,17 +2244,7 @@ class WorkerRepository {
         return null;
       }
     }
-    return {
-      'id': 'EQ-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      'bookingId': jobId,
-      'title': title,
-      'description': description,
-      'partsCostPaise': partsPaise,
-      'laborCostPaise': laborPaise,
-      'totalAmountPaise': partsPaise + laborPaise,
-      'status': 'PENDING_CUSTOMER_APPROVAL',
-      'createdAt': DateTime.now().toIso8601String()
-    };
+    return null; // not signed in: nothing was sent, so nothing is reported as sent
   }
 
   Future<List<Map<String, dynamic>>> fetchExtraWorkQuotes(String jobId) async {
@@ -2388,7 +2270,7 @@ class WorkerRepository {
         return false;
       }
     }
-    return true;
+    return false;
   }
 
   // 57. Material Request
@@ -2417,17 +2299,7 @@ class WorkerRepository {
         debugPrint('WorkerRepository: createMaterialRequest failed: $e');
       }
     }
-    return {
-      'id': 'MAT-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      'bookingId': jobId,
-      'itemName': itemName,
-      'quantity': quantity,
-      'unit': unit ?? 'pcs',
-      'estimatedCostPaise': costPaise,
-      'justification': justification ?? 'Replacement part for repair',
-      'status': 'REQUESTED',
-      'createdAt': DateTime.now().toIso8601String(),
-    };
+    return null; // the server did not accept it: the screen says so, nothing is shown as requested
   }
 
   Future<List<Map<String, dynamic>>> fetchMaterialRequests(String jobId) async {
@@ -2462,7 +2334,7 @@ class WorkerRepository {
         debugPrint('WorkerRepository: updateMaterialRequestStatus failed: $e');
       }
     }
-    return true;
+    return false;
   }
 
   // 60. Customer No-Show

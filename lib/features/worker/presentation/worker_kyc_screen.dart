@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../services/worker_photo_service.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -92,7 +93,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
     });
 
     try {
-      final url = await _repository.api.uploadFile('kyc', await file.readAsBytes());
+      final url = await _repository.api.uploadFile('kyc', await WorkerPhotoService.bytesForUpload(file));
 
       if (mounted) {
         setState(() {

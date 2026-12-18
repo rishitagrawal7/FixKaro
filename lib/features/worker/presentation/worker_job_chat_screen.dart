@@ -177,7 +177,14 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                   'https://fixkaro.in/storage/chat/inspection_${DateTime.now().millisecondsSinceEpoch}.jpg',
                   caption: cap.isNotEmpty ? cap : 'Field Inspection Photo',
                 );
-                if (ok) _loadMessages();
+                if (ok) {
+                  _loadMessages();
+                } else if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(tr('worker.action_not_saved')),
+                    backgroundColor: FixKaroDesignSystem.errorRose,
+                  ));
+                }
               },
               child: Text(tr('worker.job_chat.send_photo_securely'), style: TextStyle(fontWeight: FontWeight.bold)),
             ),

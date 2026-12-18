@@ -1,8 +1,17 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:image_picker/image_picker.dart';
 
 class WorkerPhotoService {
+  /// The bytes to upload for a picked photo: shrunk first, so a 2G/3G upload is not several megabytes.
+  /// If shrinking fails the original goes up as it is.
+  static Future<Uint8List> bytesForUpload(XFile picked) async {
+    if (kIsWeb) return picked.readAsBytes();
+    final smaller = await compressForUpload(File(picked.path));
+    return smaller.readAsBytes();
+  }
+
   static const int maxTargetBytes = 500 * 1024;
 
   @visibleForTesting
