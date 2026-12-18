@@ -23,7 +23,15 @@
 	# The app shell must never be cached; versioned assets may be
 	@shell path / /index.html /flutter_bootstrap.js /flutter_service_worker.js /version.json
 	header @shell Cache-Control "no-cache"
-	@assets path *.wasm *.mjs *.js *.png *.jpg *.otf *.ttf *.json
+	# Static files may be cached for an hour. The shell files above are excluded: both matchers would otherwise
+	# apply and the later header would win, leaving flutter_bootstrap.js and version.json cached.
+	# A deep link is answered with index.html by try_files below, after these headers are chosen: mark it no-cache too
+	@spa not file
+	header @spa Cache-Control "no-cache"
+	@assets {
+		path *.wasm *.mjs *.js *.png *.jpg *.otf *.ttf *.json
+		not path / /index.html /flutter_bootstrap.js /flutter_service_worker.js /version.json
+	}
 	header @assets Cache-Control "public, max-age=3600"
 	try_files {path} /index.html
 	file_server
