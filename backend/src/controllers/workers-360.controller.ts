@@ -1,3 +1,4 @@
+import { publicKycDocument } from '../utils/kyc-number.js';
 import { decryptField, last4, maskAccount } from '../utils/data-encryption.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
@@ -155,7 +156,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         success: true,
         data: {
           ...worker,
-          kycDocuments: memoryKycDocs.get(id) || [],
+          kycDocuments: (memoryKycDocs.get(id) || []).map((d: any) => publicKycDocument(d)),
           penaltiesBonuses: memoryPenaltiesBonuses.get(id) || [],
           payoutMethods: memoryPayoutMethods.get(id) || [],
           performanceStats: {
@@ -191,8 +192,9 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
       success: true,
       data: {
         ...worker,
+        user: worker.user ? { ...worker.user, workerKycDocuments: (worker.user.workerKycDocuments || []).map((d: any) => publicKycDocument(d)) } : worker.user,
         cashInHandRupees: Number(worker.cashInHandPaise || 0) / 100,
-        kycDocuments: worker.user?.workerKycDocuments || memoryKycDocs.get(id) || [],
+        kycDocuments: (worker.user?.workerKycDocuments || memoryKycDocs.get(id) || []).map((d: any) => publicKycDocument(d)),
         certificates: worker.user?.workerCertificates || [],
         serviceAreas: worker.user?.workerServiceAreas || [],
         schedules: worker.user?.workerWeeklySchedules || [],
@@ -372,7 +374,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
         },
       }).catch(() => {});
 
-      return reply.send({ success: true, message: `Document marked as ${status}`, data: updatedDoc });
+      return reply.send({ success: true, message: `Document marked as ${status}`, data: publicKycDocument(updatedDoc) });
     } catch (dbError) { rethrowIfDatabaseError(dbError);
       const docs = memoryKycDocs.get(workerId) || [];
       const doc = docs.find(d => d.id === documentId);

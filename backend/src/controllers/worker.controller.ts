@@ -1,3 +1,4 @@
+import { storableDocumentNumber, publicKycDocument } from '../utils/kyc-number.js';
 import { eraseAccount } from '../services/account-erasure.service.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { encryptField, decryptField, last4, maskAccount } from '../utils/data-encryption.js';
@@ -2534,13 +2535,13 @@ export async function submitWorkerKycHandler(request: FastifyRequest, reply: Fas
     data: {
       workerId: workerUserId,
       documentType: documentType.toUpperCase() as any,
-      documentNumber,
+      documentNumber: storableDocumentNumber(documentType, documentNumber),
       documentUrl: documentUrl || null,
       status: 'PENDING',
     }
   });
 
-  return reply.status(200).send({ success: true, message: 'KYC document submitted.', data: doc });
+  return reply.status(200).send({ success: true, message: 'KYC document submitted.', data: publicKycDocument(doc) });
 }
 
 export async function getWorkerKycStatusHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -2562,7 +2563,7 @@ export async function getWorkerKycStatusHandler(request: FastifyRequest, reply: 
 
   return reply.status(200).send({
     success: true,
-    data: { overallStatus, documents }
+    data: { overallStatus, documents: documents.map((d: any) => publicKycDocument(d)) }
   });
 }
 
@@ -6673,7 +6674,7 @@ export async function uploadWorkerDocumentHandler(request: FastifyRequest, reply
     data: {
       workerId: workerUserId,
       documentType: docType as any,
-      documentNumber,
+      documentNumber: storableDocumentNumber(docType, documentNumber),
       documentUrl: null,
       status: 'PENDING'
     }
@@ -6689,7 +6690,7 @@ export async function uploadWorkerDocumentHandler(request: FastifyRequest, reply
     }
   }).catch(() => {});
 
-  return reply.status(201).send({ success: true, message: 'Document uploaded successfully.', data: doc });
+  return reply.status(201).send({ success: true, message: 'Document uploaded successfully.', data: publicKycDocument(doc) });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

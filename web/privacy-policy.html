@@ -33,56 +33,58 @@
   <div class="container">
     <span class="badge">Official Policy</span>
     <h1>Privacy Policy — FixKaro</h1>
-    <div class="meta" style="color:#b42318;font-weight:bold">DRAFT: pending legal review. Final terms will be published before launch.</div>
-    <div class="meta">Effective Date: October 2026 | Last Updated: October 16, 2026</div>
+    <div class="meta" style="color:#b42318;font-weight:bold">DRAFT: pending CA/lawyer review (DPDP Act). Not final. Not for publication until reviewed and the marked fields are completed.</div>
+    <div class="meta">Effective date: [to be completed] | Source of truth: docs/legal/PRIVACY_POLICY.md</div>
 
-    <p>FixKaro ("we", "us", or "our") operates the FixKaro Customer mobile application, Worker partner application, and web platforms (collectively, the "Platform"). This Privacy Policy describes how we collect, use, share, and protect your personal information when you use our on-demand home service marketplace.</p>
+    <p>[Legal entity name and registered address: to be completed] ("FixKaro", "we") operates the FixKaro customer app, the FixKaro professional (worker) app and the FixKaro website (the "Platform").</p>
 
     <h2>1. Information We Collect</h2>
     <ul>
-      <li><strong>Personal Details:</strong> Name, 10-digit Indian mobile number, email address, and service delivery addresses.</li>
-      <li><strong>Location Data:</strong>
-        <ul>
-          <li><em>Customers:</em> Service address location coordinates to identify nearby available technicians and estimate transit times.</li>
-          <li><em>Workers:</em> Real-time foreground and background GPS location strictly during active assigned bookings (`WORKER_EN_ROUTE` to `COMPLETED`) to provide customers with live tracking and calculate accurate arrival estimates. Location tracking terminates immediately upon job completion.</li>
-        </ul>
-      </li>
-      <li><strong>Transaction & Payment Information:</strong> Payment transaction references, order IDs, and payment methods (processed securely via Razorpay PCI-DSS compliant sandbox/gateways). FixKaro never stores raw credit/debit card numbers or CVV.</li>
-      <li><strong>Service Proof & Images:</strong> Before/after job photos submitted by technicians and customer review photos uploaded to document service quality.</li>
-      <li><strong>Device Information:</strong> FCM notification tokens, device model, and OS version for delivery of critical booking updates and security session enforcement.</li>
+      <li><strong>Customers:</strong> mobile number, name, email (optional), service addresses with map coordinates, device location (only if you allow it), bookings, payment and refund records, review text, ratings and photos (optional), chat messages, support requests, warranty claims and safety alerts. If you use "Log in on a computer", the phone camera reads a QR code (the image is not saved), and we keep the browser type, an approximate city where available and a scrambled form of the IP address for a short time.</li>
+      <li><strong>Professionals:</strong> mobile number, name, email, date of birth, gender, address, city, PIN code, services offered, experience, languages, work areas and schedule; identity document type and, for Aadhaar, only the last four digits of the number (other document numbers as entered), plus the document images and certificates; profile photo; bank account and IFSC or UPI ID; precise location while on an active job, including in the background with a visible notification; job photos, expenses, chat and support messages; jobs, earnings, payouts, cash collected and ratings.</li>
+      <li><strong>Both apps:</strong> push notification token, a random app device ID and device label, sign-in session records, IP address in security and consent logs, and crash reports and diagnostics (Firebase Crashlytics, Android release builds).</li>
+      <li><strong>Payments:</strong> card and bank details for online payment are entered on the payment provider's screen. FixKaro keeps transaction IDs, amounts, status and, where saved, a masked payment method.</li>
+      <li>We do not ask for access to your contacts, SMS, call log or microphone.</li>
     </ul>
 
     <h2>2. How We Use Your Information</h2>
     <ul>
-      <li>To process, schedule, and dispatch technicians for home service bookings.</li>
-      <li>To provide live arrival tracking and emergency SOS dispatch safety.</li>
-      <li>To prevent fraudulent bookings, account takeovers, and payment discrepancies.</li>
-      <li>To process technician payout disbursements to verified bank accounts or UPI IDs.</li>
-      <li>To comply with applicable Indian statutory regulations.</li>
+      <li>To create your account and log you in (OTP, Truecaller, or QR code for the website).</li>
+      <li>To take bookings, assign a professional, show arrival tracking and complete the job.</li>
+      <li>To take payments, pay professionals, give refunds and keep accounts and tax records.</li>
+      <li>To check professionals' identity, handle support, complaints, warranty and safety alerts, prevent fraud and fix crashes.</li>
+      <li>To send booking and account notifications.</li>
     </ul>
 
-    <h2>3. Data Sharing & Third-Party Processors</h2>
-    <p>We do not sell your personal data. We share information only with:</p>
+    <h2>3. Who We Share It With</h2>
+    <p>We do not sell your personal data. The apps contain no advertising SDK. We share information only as needed with:</p>
     <ul>
-      <li><strong>Assigned Service Professionals:</strong> Service address, customer first name, and contact details strictly for booking execution.</li>
-      <li><strong>Payment Gateways (Razorpay):</strong> Transaction tokens and amounts for payment processing.</li>
-      <li><strong>Cloud Infrastructure:</strong> Managed cloud databases (PostgreSQL) hosted securely with encrypted storage and automated backups.</li>
-      <li><strong>Regulatory & Legal Authorities:</strong> Only when compelled under valid legal process or court order.</li>
+      <li><strong>The assigned professional:</strong> your name and service address. Your phone number is not shown to them; you talk through in-app chat. Customers see the professional's name, profile details and, while on the way, location.</li>
+      <li><strong>Service providers:</strong> an SMS provider (mobile number, OTP), Truecaller (only if you choose it), Razorpay (amount, order ID, your phone and email, and what you enter on its screen), the UPI service YouPI (only if enabled), Google Firebase (push tokens, notifications, crash reports, uploaded files), Google Maps, OpenStreetMap Nominatim (map coordinates to find an address), the India Post PIN code service (PIN code) and our hosting and database provider. [Provider names and countries of processing: to be confirmed]</li>
+      <li><strong>Courts and authorities:</strong> only what the law requires.</li>
     </ul>
 
-    <h2>4. Data Retention & Security</h2>
-    <p>All network communications between the apps, website, and backend are encrypted using TLS/HTTPS. Authentication sessions utilize cryptographically signed JWT tokens with short expiry (15 minutes) and automatic token rotation. Booking history is retained for financial auditing and warranty resolution.</p>
+    <h2>4. Security and Retention</h2>
+    <p>Release apps use HTTPS. Professionals' bank account numbers are encrypted in our database, and sign-in tokens are kept in secure storage on your phone. Uploaded files are opened through short-lived signed links. [Encryption at rest and backup retention period: to be confirmed]</p>
+    <p>Your account data is kept until you delete your account. After deletion, booking, payment, invoice and payout records are kept without your contact details for [statutory period: to be confirmed].</p>
 
-    <h2>5. User Rights & Account Deletion</h2>
-    <p>Users have the right to access, rectify, or request deletion of their account and associated personal data at any time:</p>
+    <h2>5. Your Rights and Account Deletion</h2>
+    <p>Under the Digital Personal Data Protection Act you may ask to see, correct or erase your data, withdraw consent, nominate another person and complain. To delete your account:</p>
     <ul>
-      <li>In-app deletion request via <em>Profile &rarr; Account Settings &rarr; Delete Account</em>.</li>
-      <li>Web portal request via FixKaro Support inbox.</li>
-      <li>Upon request, account records are queued and anonymized/deleted within 30 days, retaining only legally required financial transaction ledger entries.</li>
+      <li><strong>Customer app or website:</strong> Profile &rarr; Delete Account.</li>
+      <li><strong>Professional app:</strong> Profile &rarr; Delete Account.</li>
+      <li>You may be asked to confirm with an OTP. Deletion in the app is <strong>immediate</strong> and cannot be undone. It is refused while a booking or job is active, a complaint, warranty claim or safety alert is open, a refund is pending, or cash, a payout or earnings are unsettled.</li>
+      <li>Removed: phone, email, name, saved addresses and coordinates, sessions, push tokens, saved payment methods, chats, review text and photos, support text; for professionals also date of birth, gender, city, PIN code, last location, profile text, identity documents and numbers, certificates, job photos and bank or UPI details.</li>
+      <li>Kept without your details: booking, payment, refund, invoice, ledger, cash and payout records, star ratings, and backups until they expire.</li>
+      <li>Cannot use the app? Write to the privacy contact below.</li>
     </ul>
+    <p>Full detail: docs/legal/DATA_DELETION.md.</p>
 
-    <h2>6. Contact Us</h2>
-    <p>For questions regarding this policy or data privacy inquiries, contact FixKaro Data Protection at <code>privacy@fixkaro.in</code>.</p>
+    <h2>6. Children</h2>
+    <p>FixKaro is for people aged 18 or above.</p>
+
+    <h2>7. Contact Us</h2>
+    <p>Privacy contact and Grievance Officer (name, email, phone, response time): [to be completed].</p>
   </div>
 </body>
 </html>
