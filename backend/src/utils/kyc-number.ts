@@ -5,10 +5,10 @@
  */
 const digitsOnly = (value: string) => value.replace(/\D/g, '');
 
-/** True for an Aadhaar document, or any all-digit 12-character number (an Aadhaar typed under another type). */
+/** True for an Aadhaar document, or any value with exactly 12 digits whatever separates them (an Aadhaar typed under another type). */
 export function isAadhaarNumber(documentType: string | null | undefined, number: string): boolean {
   if (String(documentType ?? '').toUpperCase() === 'AADHAAR') return true;
-  return /^\d{12}$/.test(number.replace(/[\s-]/g, ''));
+  return digitsOnly(number).length === 12;
 }
 
 export const MASKED_AADHAAR_PREFIX = 'XXXXXXXX';

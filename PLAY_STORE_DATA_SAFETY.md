@@ -30,8 +30,8 @@ This document provides the exact answers and declarations required when filling 
 | **Payment Info (Purchase history/Transaction IDs)** | Collected | Collected | Collected | Razorpay order tracking & billing receipts | No |
 | **Photos** | Collected (Optional) | Collected | Collected | Review photos (Customer); ID documents, profile photo and job proof (Worker) | No |
 | **Government ID** | Not collected | Collected (Aadhaar: last 4 digits only; PAN, licence, voter ID, passport as entered) | Collected | Identity verification | No |
-| **Date of birth, gender** | Not collected | Collected | Collected | Registration, 18+ check | Yes (cleared on account deletion) |
-| **Bank account / UPI ID** | Not collected | Collected | Collected | Payouts (bank numbers encrypted) | Yes |
+| **Date of birth, gender** | Not collected | Collected | Collected | Registration, 18+ check | No (stored; cleared on account deletion) |
+| **Bank account / UPI ID** | Not collected | Collected | Collected | Payouts (bank numbers encrypted) | No (stored; deleted on account deletion) |
 | **Device or other IDs (FCM Token)** | Collected | Collected | Collected | Push notifications, fraud prevention, session security | No |
 
 ---

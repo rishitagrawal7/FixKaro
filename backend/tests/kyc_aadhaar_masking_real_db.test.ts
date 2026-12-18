@@ -46,6 +46,8 @@ describe('Aadhaar numbers are kept as last four digits only', () => {
     expect(storableDocumentNumber('aadhaar', '1234-5678-9012')).toBe('XXXXXXXX9012');
     expect(storableDocumentNumber('ADDRESS_PROOF', '123456789012')).toBe('XXXXXXXX9012');
     expect(storableDocumentNumber('AADHAAR', 'XXXXXXXX9012')).toBe('XXXXXXXX9012');
+    expect(storableDocumentNumber('VOTER_ID', '1234.5678.9012')).toBe('XXXXXXXX9012');
+    expect(storableDocumentNumber('ADDRESS_PROOF', 'Aadhaar 1234/5678/9012')).toBe('XXXXXXXX9012');
     expect(storableDocumentNumber('PAN', 'ABCDE1234F')).toBe('ABCDE1234F');
     expect(storableDocumentNumber('DRIVING_LICENSE', 'MP07 20110012345')).toBe('MP07 20110012345');
     expect(isAadhaarNumber('VOTER_ID', 'ABC1234567')).toBe(false);
@@ -77,7 +79,7 @@ describe('Aadhaar numbers are kept as last four digits only', () => {
   it('the migration masks old full numbers, leaves others, and is safe to run twice', async () => {
     const aadhaar = await prisma.workerKycDocument.create({ data: { workerId: workId, documentType: 'PASSPORT', documentNumber: 'P1234567' } });
     const oldFull = await prisma.workerKycDocument.create({ data: { workerId: workId, documentType: 'AADHAAR', documentNumber: `${FULL.slice(0, 4)}-${FULL.slice(4, 8)}-${FULL.slice(8)}` } });
-    const oldLoose = await prisma.workerKycDocument.create({ data: { workerId: workId, documentType: 'VOTER_ID', documentNumber: FULL } });
+    const oldLoose = await prisma.workerKycDocument.create({ data: { workerId: workId, documentType: 'VOTER_ID', documentNumber: `${FULL.slice(0, 4)}.${FULL.slice(4, 8)}.${FULL.slice(8)}` } });
     const dir = path.resolve(__dirname, '../prisma/migrations');
     const name = fs.readdirSync(dir).find((d) => d.endsWith('_mask_aadhaar_numbers'))!;
     const sql = fs.readFileSync(path.join(dir, name, 'migration.sql'), 'utf8');

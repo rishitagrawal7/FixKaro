@@ -192,6 +192,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
       success: true,
       data: {
         ...worker,
+        user: worker.user ? { ...worker.user, workerKycDocuments: (worker.user.workerKycDocuments || []).map((d: any) => publicKycDocument(d)) } : worker.user,
         cashInHandRupees: Number(worker.cashInHandPaise || 0) / 100,
         kycDocuments: (worker.user?.workerKycDocuments || memoryKycDocs.get(id) || []).map((d: any) => publicKycDocument(d)),
         certificates: worker.user?.workerCertificates || [],
