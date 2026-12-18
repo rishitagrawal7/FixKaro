@@ -50,7 +50,8 @@ describe('Account deletion removes personal data from every table', () => {
 
     const w = await prisma.user.create({ data: { phone: work.phone, email: work.email, role: 'WORKER' } });
     workId = w.id;
-    workerProfileId = (await prisma.workerProfile.create({ data: { userId: workId, fullName: work.name, address: work.name, serviceDescription: work.name, verificationStatus: 'VERIFIED', accountStatus: 'ACTIVE' } })).id;
+    workerProfileId = (await prisma.workerProfile.create({ data: { userId: workId, fullName: work.name, address: work.name, serviceDescription: work.name, verificationStatus: 'VERIFIED', accountStatus: 'ACTIVE', dateOfBirth: new Date('1990-05-17'), gender: 'Female', city: 'Gwalior', pincode: '474001', currentLat: 26.2183, currentLng: 78.1828, headline: `Headline ${work.name}`, bio: `Bio ${work.name}`, yearsExperience: 9, languages: ['Hindi', 'English'], skillTags: ['wiring'], totalJobs: 12, tier: 'SILVER' } })).id;
+    await prisma.webLoginPairing.create({ data: { idHash: `i${tag}`.padEnd(64, '0'), secretHash: 's'.repeat(64), pollHash: 'p'.repeat(64), codeHash: 'c'.repeat(64), creatorIpHash: 'h'.repeat(64), status: 'APPROVED', browserLabel: 'Chrome', locationLabel: 'Gwalior, IN', expiresAt: new Date(Date.now() + 60000), approvedByUserId: custId } });
 
     custToken = signJwt({ userId: custId, role: 'CUSTOMER' }, getEnv().JWT_SECRET, 3600);
     workToken = signJwt({ userId: workId, role: 'WORKER' }, getEnv().JWT_SECRET, 3600);
@@ -85,6 +86,7 @@ describe('Account deletion removes personal data from every table', () => {
     await prisma.booking.deleteMany({ where: { id: bookingId } });
     await prisma.address.deleteMany({ where: { id: addressId } });
     await prisma.workerDeletionRequest.deleteMany({ where: { workerId: workId } });
+    await prisma.webLoginPairing.deleteMany({ where: { idHash: `i${tag}`.padEnd(64, '0') } });
     await prisma.customerProfile.deleteMany({ where: { id: customerId } });
     await prisma.workerProfile.deleteMany({ where: { id: workerProfileId } });
     await prisma.user.deleteMany({ where: { id: { in: [custId, workId] } } }).catch(() => {});
@@ -136,6 +138,8 @@ describe('Account deletion removes personal data from every table', () => {
       expect(await tablesContaining(marker), marker).toEqual([]);
     }
     expect(await prisma.refreshToken.count({ where: { userId: custId } })).toBe(0);
+    // A computer sign-in this customer approved is not kept
+    expect(await prisma.webLoginPairing.count({ where: { approvedByUserId: custId } })).toBe(0);
     expect(await prisma.deviceFcmToken.count({ where: { userId: custId } })).toBe(0);
     const booking = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
     expect(booking.totalPaise).toBe(50000n);
@@ -162,5 +166,14 @@ describe('Account deletion removes personal data from every table', () => {
     expect(await prisma.workerKycDocument.count({ where: { workerId: workId } })).toBe(0);
     expect(await prisma.cashCollection.count({ where: { bookingId } })).toBe(1);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: workId } })).isActive).toBe(false);
+
+    // Personal and profile details are cleared; the figures the accounts refer to stay
+    const profile = await prisma.workerProfile.findUniqueOrThrow({ where: { id: workerProfileId } });
+    expect([profile.dateOfBirth, profile.gender, profile.city, profile.pincode, profile.currentLat, profile.currentLng, profile.headline, profile.bio, profile.yearsExperience]).toEqual(Array(9).fill(null));
+    expect(profile.languages).toEqual([]);
+    expect(profile.skillTags).toEqual([]);
+    expect(profile.fullName).toBe('Deleted Professional');
+    expect(profile.totalJobs).toBe(12);
+    expect(profile.tier).toBe('SILVER');
   }, 120000);
 });

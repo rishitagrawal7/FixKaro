@@ -6,8 +6,8 @@ Facts that code alone could not settle, and gaps the code shows.
 
 ## Fix or decide before launch (seen in code)
 
-1. **Worker deletion leaves data behind.** `account-erasure.service.ts` does not clear date of birth, gender, city, PIN code, last location (`currentLat/currentLng`), headline or bio. Erase them, or justify keeping them.
-2. **ID numbers are stored as typed.** KYC `documentNumber` (including Aadhaar) is not encrypted or masked at write. Is FixKaro allowed to collect and store Aadhaar numbers at all? Lawyer to advise.
+1. ~~Worker deletion leaves data behind.~~ Fixed on branch `erasure-aadhaar-fixes`: date of birth, gender, city, PIN code, last location and profile text are cleared. Still kept: work areas, schedule and selected services. Decide whether those need clearing.
+2. ~~ID numbers are stored as typed.~~ Aadhaar is now stored as the last 4 digits only (new rows and a data migration for old ones). PAN, licence, passport and voter ID numbers are still stored as entered, and the document **images** still show the full Aadhaar number to reviewers. Lawyer to advise on whether to collect Aadhaar images at all.
 3. **No automatic retention.** No job purges old OTP rows, audit logs, chats or SOS records.
 4. **Names can survive deletion** in copies such as invoice `customerName` and other denormalised name fields. Only phone and email are swept from all text columns.
 5. **Old public text is wrong.** `web/privacy-policy.html` says deletion within 30 days (code: immediate) and mentions only Razorpay. `PLAY_STORE_DATA_SAFETY.md` lists background location (not in the manifest). `backend/config/play_store_checklist.md` omits photos, IDs and worker location. Replace these with the new drafts.

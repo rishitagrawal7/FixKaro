@@ -45,11 +45,11 @@ All customer rows that apply (name, email, phone, address, user IDs, location, p
 
 | Data type | Collected | Shared | Required | Purpose | Deletable |
 |---|---|---|---|---|---|
-| Other personal info: date of birth, gender, languages, experience | Yes | No | [[FILL: confirm which are mandatory]] | Account, app functionality | **No**: stays after deletion today |
-| Other personal info: government ID type and number | Yes | No | Yes | Fraud prevention, compliance | Yes |
+| Other personal info: date of birth, gender, languages, experience | Yes | No | [[FILL: confirm which are mandatory]] | Account, app functionality | Yes (cleared on account deletion) |
+| Other personal info: government ID type and number (Aadhaar: last 4 digits only) | Yes | No | Yes | Fraud prevention, compliance | Yes |
 | Photos: ID documents, profile photo, job proof, support | Yes | No | ID and proof: yes | App functionality, compliance | Yes |
 | Files and docs: KYC or certificate PDF | Yes | No | Optional | Compliance | Yes |
-| Precise location, also while app is in background during an active job | Yes | No | Yes while on a job | App functionality (tracking, dispatch) | Partly: last recorded point stays |
+| Precise location, also while app is in background during an active job | Yes | No | Yes while on a job | App functionality (tracking, dispatch) | Yes (last recorded point cleared on account deletion) |
 | Other financial info: bank account, IFSC, UPI ID, earnings | Yes | No | Yes for payouts | App functionality | Bank/UPI: yes. Earnings records: no |
 
 The professional's name, profile and live location are shown to their customer. This is part of the service the professional starts by accepting a job.
