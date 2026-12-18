@@ -237,13 +237,61 @@ describe('backend pilot 3', () => {
       expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(200);
     });
 
-    it('the answer is cached for a few seconds: one read for many calls', async () => {
+    it('a missing migrations folder: ready on the database alone, one warning in the log, nothing in the answer', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        resetReadinessForTesting(path.join(os.tmpdir(), `fixkaro-no-such-folder-${tag}`));
+        const answers = [];
+        for (let i = 0; i < 3; i++) answers.push(await app.inject({ method: 'GET', url: '/ready' }));
+        expect(answers.map((a) => a.statusCode)).toEqual([200, 200, 200]);
+        expect(answers[0].body.toLowerCase()).not.toContain('migration');
+        expect(warn.mock.calls.filter((c) => String(c[0]).includes('[ready] prisma/migrations'))).toHaveLength(1);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('an unreadable migrations folder (a file where the folder should be) is treated the same way', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fixkaro-ready-file-'));
+      tmpDirs.push(dir);
+      const notAFolder = path.join(dir, 'migrations');
+      fs.writeFileSync(notAFolder, 'x');
+      try {
+        resetReadinessForTesting(notAFolder);
+        expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(200);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('with the folder missing, a migration stuck half-done still takes the server out of rotation', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const stuck = `29991231000002_stuck_${tag}`;
+      await prisma.$executeRaw`INSERT INTO _prisma_migrations (id, checksum, migration_name, started_at, applied_steps_count) VALUES (${crypto.randomUUID()}, 'x', ${stuck}, now(), 0)`;
+      try {
+        resetReadinessForTesting(path.join(os.tmpdir(), `fixkaro-no-such-folder-${tag}`));
+        expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(503);
+      } finally {
+        warn.mockRestore();
+        await prisma.$executeRaw`DELETE FROM _prisma_migrations WHERE migration_name = ${stuck}`;
+      }
+    });
+
+    it('the answer is cached for a few seconds: a change shows up only after the cache expires', async () => {
+      const late = `29991231000003_stuck_${tag}`;
       resetReadinessForTesting(folder(await applied()));
-      const spy = vi.spyOn(prisma, '$queryRaw');
-      for (let i = 0; i < 5; i++) await app.inject({ method: 'GET', url: '/ready' });
-      const reads = spy.mock.calls.filter((c) => String((c[0] as any)?.[0] ?? c[0]).includes('_prisma_migrations')).length;
-      spy.mockRestore();
-      expect(reads).toBe(1);
+      expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(200);
+      await prisma.$executeRaw`INSERT INTO _prisma_migrations (id, checksum, migration_name, started_at, applied_steps_count) VALUES (${crypto.randomUUID()}, 'x', ${late}, now(), 0)`;
+      try {
+        // Still inside the few seconds: the earlier answer stands
+        expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(200);
+        // A fresh look (what the cache expiring does) sees the stuck migration
+        resetReadinessForTesting(folder(await applied()));
+        expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(503);
+      } finally {
+        await prisma.$executeRaw`DELETE FROM _prisma_migrations WHERE migration_name = ${late}`;
+      }
     });
   });
 
@@ -402,12 +450,36 @@ describe('backend pilot 3', () => {
       expect((await send()).statusCode).toBe(429);
     });
 
+    it('a cap that is hit is visible to the admins once per window, with counts only', async () => {
+      writeConfig({ perPhone: 1, perDevice: 50, perIp: 500 });
+      const hits = () => prisma.auditLog.count({ where: { action: 'OTP_DAILY_CAP_HIT' } });
+      const before = await hits();
+      const phone = uniquePhone();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        expect((await requestOtp(phone)).statusCode).toBeLessThan(300);
+        expect((await requestOtp(phone)).statusCode).toBe(429);
+        expect((await requestOtp(phone)).statusCode).toBe(429);
+        expect((await requestOtp(phone)).statusCode).toBe(429);
+        expect(await hits()).toBe(before + 1);
+        const rows = await prisma.auditLog.findMany({ where: { action: 'OTP_DAILY_CAP_HIT' }, orderBy: { createdAt: 'desc' }, take: 1 });
+        expect(rows).toHaveLength(1);
+        expect(rows[0].newState).toEqual({ cap: 'phone', limit: 1, windowHours: 24 });
+        expect(JSON.stringify(rows[0])).not.toContain(phone.replace('+91', ''));
+        expect(rows[0].ipAddress).toBeNull();
+        expect(warn.mock.calls.filter((c) => String(c[0]).includes('[otp] daily cap hit: phone cap of 1'))).toHaveLength(1);
+        await prisma.auditLog.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it('a missing or invalid setting uses the built-in default, never "no limit"', async () => {
       const { otpDailyCaps } = await import('../src/config/pilot-settings.js');
       writeConfig({ perPhone: 'lots', perDevice: -5 });
-      expect(otpDailyCaps()).toEqual({ perPhone: 10, perDevice: 20, perIp: 60 });
+      expect(otpDailyCaps()).toEqual({ perPhone: 10, perDevice: 20, perIp: 300 });
       process.env.PILOT_CONFIG_PATH = path.join(os.tmpdir(), 'does-not-exist.json');
-      expect(otpDailyCaps()).toEqual({ perPhone: 10, perDevice: 20, perIp: 60 });
+      expect(otpDailyCaps()).toEqual({ perPhone: 10, perDevice: 20, perIp: 300 });
     });
   });
 });

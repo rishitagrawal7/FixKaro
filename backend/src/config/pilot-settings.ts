@@ -25,7 +25,8 @@ export function gstBasisPoints(): number {
 export const gstPercent = () => gstBasisPoints() / 100;
 
 export interface OtpDailyCaps { perPhone: number; perDevice: number; perIp: number }
-const DEFAULT_OTP_DAILY_CAPS: OtpDailyCaps = { perPhone: 10, perDevice: 20, perIp: 60 };
+// A pilot area shares mobile-network addresses between many people, so the per-address cap is generous
+const DEFAULT_OTP_DAILY_CAPS: OtpDailyCaps = { perPhone: 10, perDevice: 20, perIp: 300 };
 
 /**
  * Hard daily limits on SMS codes sent (each SMS costs money): per phone number, per device and per IP

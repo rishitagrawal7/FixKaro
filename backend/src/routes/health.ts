@@ -12,10 +12,12 @@ export function setHealthPrismaClient(client: PrismaClient) {
 const SCHEMA_CACHE_MS = 5000;
 let schemaCache: { at: number; ok: boolean } | null = null;
 let migrationsDirOverride: string | null = null;
+let warnedNoFolder = false;
 
 /** Tests only. */
 export function resetReadinessForTesting(dir: string | null = null) {
   schemaCache = null;
+  warnedNoFolder = false;
   migrationsDirOverride = dir;
 }
 
@@ -44,10 +46,27 @@ async function schemaIsCurrent(client: PrismaClient): Promise<boolean> {
         if (row.finished_at && !row.rolled_back_at) applied.add(row.migration_name);
         else if (!row.finished_at && !row.rolled_back_at) stuck = true; // started, never finished: failed
       }
-      const dir = migrationsDir();
-      const shipped = dir
-        ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, 'migration.sql'))).map((e) => e.name)
-        : [];
+      // The folder this build ships. If it is missing or cannot be read, say so once in the log and judge the
+      // database alone (stuck migrations): a build problem must not keep a healthy server out of rotation forever.
+      // Nothing about it is sent to the caller.
+      let shipped: string[] | null = null;
+      try {
+        const dir = migrationsDir();
+        if (dir) {
+          shipped = fs.readdirSync(dir, { withFileTypes: true })
+            .filter((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, 'migration.sql')))
+            .map((e) => e.name);
+        }
+      } catch {
+        shipped = null;
+      }
+      if (shipped === null) {
+        if (!warnedNoFolder) {
+          warnedNoFolder = true;
+          console.warn('[ready] prisma/migrations was not found or could not be read: readiness checks only that the database answers and no migration is stuck. Check that the image contains prisma/migrations.');
+        }
+        shipped = [];
+      }
       ok = !stuck && shipped.every((name) => applied.has(name));
     }
   } catch {

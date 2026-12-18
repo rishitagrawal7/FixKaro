@@ -64,7 +64,7 @@ Source: read-only audit of `backend/src` on branch `backend-pilot-2` (money arit
 
 ### `/ready` and the staging health checks
 
-`/health` is unchanged: it only says the process is up. `/ready` now also answers 503 when the database cannot be read, a migration folder shipped in this build (`prisma/migrations`) is not applied, or a migration is stuck half-done. It returns only `{status, service, timestamp}` in that case, never a migration name. If `prisma/migrations` cannot be found in the container, only the stuck-migration check runs.
+`/health` is unchanged: it only says the process is up. `/ready` now also answers 503 when the database cannot be read, a migration folder shipped in this build (`prisma/migrations`) is not applied, or a migration is stuck half-done. It returns only `{status, service, timestamp}` in that case, never a migration name. If `prisma/migrations` is missing or cannot be read, the server logs one warning (`[ready] prisma/migrations was not found...`) and `/ready` judges the database alone (reachable, nothing stuck): a build problem does not keep a healthy server out of rotation forever, and nothing about it is sent to the caller. The Dockerfile copies it (`backend/Dockerfile:38`, `COPY --from=builder /app/prisma ./prisma`, runner `WORKDIR /app`, and `backend/.dockerignore` does not exclude it), and the check reads `process.cwd()/prisma/migrations`, which is `/app/prisma/migrations`.
 
 - **Why it matters:** `backend/deployment/entrypoint.sh` runs `prisma migrate deploy` only when `AUTO_MIGRATE_ON_BOOT=true` (default off; `deploy/staging/migrate.sh` is the intended step). If that step is skipped or fails, the server used to start and serve on the old schema.
 - **Compose** (`deploy/staging/docker-compose.yml:123-128`): the backend health check calls `/ready` every 15 s after a 60 s start period, 10 retries. A skipped migration now leaves the container unhealthy after about 3.5 minutes, and `caddy` (`depends_on: backend: service_healthy`) does not start on a first deploy.
@@ -82,12 +82,34 @@ Source: read-only audit of `backend/src` on branch `backend-pilot-2` (money arit
 6. Registration order: the photo can be uploaded right after OTP login (the worker role exists then), before the profile is saved.
 7. Erasure deletes the stored file with the account.
 
+### Flutter contract: Truecaller 503
+
+**Server (done):** when Truecaller is slow or down, `POST /api/v1/auth/truecaller/verify`, `POST /api/v1/worker/auth/truecaller/verify` and the step-up verify answer **HTTP 503**, header `Retry-After: 30`, body `{"success":false,"error":{"code":"TRUECALLER_UNAVAILABLE","message":"Truecaller is not responding right now. Please use your phone number instead.","requestId":"..."}}`. It was 502 before. A refused code is still 401 `TRUECALLER_VERIFICATION_FAILED`.
+
+**Flutter (to do, nothing changed in `lib/` here):**
+1. `lib/features/auth/truecaller/truecaller_login.dart:199-205`: the `catch (e)` after `verify(...)` maps every other error to `TruecallerRejected`, so a 503 shows "Truecaller could not verify you". Add a branch before the last line: `if (e is ApiException && e.code == 'TRUECALLER_UNAVAILABLE') return const TruecallerUnavailable();` and a new `TruecallerUnavailable` outcome class next to `TruecallerRejected` (`:161`).
+2. `lib/features/auth/truecaller/truecaller_login_section.dart:50-70`: add `case TruecallerUnavailable(): _messageKey = 'truecaller.unavailable';`. Offer OTP login as the next step; do not retry automatically. Optionally disable the Truecaller button for the 30 s of `Retry-After`.
+3. `lib/core/l10n/strings_common.dart`: add `'truecaller.unavailable'` next to `'truecaller.rejected'` (English at `:71`, Hindi at `:481`), for example "Truecaller is not responding right now. Please log in with OTP." / "Truecaller अभी जवाब नहीं दे रहा। कृपया OTP से लॉगिन करें।".
+4. `lib/core/network/api_client.dart:271-286` builds `ApiException(code, message, statusCode, requestId)` from the JSON error and does not keep headers. The code and status are enough; only if the app wants the 30 s from `Retry-After` does it need to read `response.headers['retry-after']` there.
+5. `lib/features/auth/truecaller/truecaller_wiring.dart:22-40` (worker flow) throws a fixed `ApiException(statusCode: 401)` when `signInWithTruecaller` returns false, using `WorkerRepository.lastLoginErrorCode` (`worker_repository.dart:212-238`) as the code. That already carries `TRUECALLER_UNAVAILABLE`, so step 1 works for the worker app; the customer flow (`truecaller_wiring.dart:1-21`) rethrows the real `ApiException`.
+6. Tests to add in `test/truecaller_login_test.dart`: a fake `verify` that throws `ApiException(code: 'TRUECALLER_UNAVAILABLE', statusCode: 503)` gives `TruecallerUnavailable`, and the section shows the new message.
+
+### Flutter contract: worker photo upload (avatar)
+
+The photo is picked but never uploaded today.
+1. `lib/features/worker/presentation/worker_registration_screen.dart:66-75` (`_pickPhoto`) keeps only a local path in `_avatarPath` (`:38`). At `:116-121` `_submit` passes that local path as `avatarUrl` to `WorkerRepository.completeRegistration`, and `lib/features/worker/data/worker_repository.dart:355` drops it (`avatarUrl.startsWith('http') ? avatarUrl : null`), so the photo is lost.
+2. Change `_submit` (before `:116`): if `_avatarPath` is not empty, read the bytes (`await File(_avatarPath).readAsBytes()`, already resized by `pickImage(maxWidth: 800, imageQuality: 85)` at `:68-72`, so well under 2 MB) and call `WorkerApiClient`'s `uploadFile('avatar', bytes)` (`lib/features/worker/data/worker_api_client.dart:637-648`; add a thin `WorkerRepository.uploadAvatar(bytes)` wrapper). It returns the signed URL string (`data.url`). The content type is chosen by `uploadContentType(bytes)` (`lib/core/network/upload_content_type.dart`); JPEG, PNG and WebP work.
+3. Pass that URL as `avatarUrl` to `completeRegistration`; `worker_repository.dart:314-355` already sends it as `avatarUrl` in the registration body (`worker_api_client.dart:170-181`) once it starts with `http`.
+4. Failure handling: 413 `FILE_TOO_LARGE` (over 2 MB), 415 `UNSUPPORTED_FILE` (not a JPEG, PNG or WebP image), 403 `FORBIDDEN` (not a professional token), 503 `UPLOADS_UNAVAILABLE` (storage not set up), 429 (more than 30 uploads a minute). Registration must not be blocked by a failed photo: show a message and continue without `avatarUrl`, or let the person retry from the profile screen.
+5. Profile screen: `POST /api/v1/uploads/avatar` then `PATCH /api/v1/worker/profile` with `{avatarUrl}` (or `POST /api/v1/worker/profile/photo` with `{photoUrl}`). Always show the `avatarUrl` from the latest profile response, because the server signs it again on every response (links last 15 minutes).
+6. Tests: a registration widget test where the fake API client records `uploadFile('avatar', ...)` before `completeRegistration`, and one where the upload throws `ApiException(statusCode: 413)` and registration still completes.
+
 ### Truecaller outage behaviour (for the app's messages)
 
 503 `TRUECALLER_UNAVAILABLE` (header `Retry-After: 30`) means Truecaller did not answer in time or failed; the person should use OTP. 401 `TRUECALLER_VERIFICATION_FAILED` means Truecaller refused the code. The authorization code and the verifier are redacted from request logs (`app.ts` redact list) and are not in any answer. The OTP login path does not call Truecaller.
 
 ### Daily SMS caps
 
-`prisma/pilot_config.json` → `otpDailyCaps`: `perPhone` 10, `perDevice` 20, `perIp` 60 per 24 hours (1 to 1000; a missing or invalid value uses these defaults, never "no limit"). Applies to customer and worker login OTP and the step-up OTP. The device is the `x-device-id` header when present. Answer: 429 `DAILY_OTP_LIMIT` with `Retry-After`. The file is read on every call, so an edit applies at once. Under `NODE_ENV=test` the caps are off unless `TEST_ENFORCE_OTP_DAILY_CAPS=true`, because the shared test database keeps 24-hour counters.
+`prisma/pilot_config.json` → `otpDailyCaps`: `perPhone` 10, `perDevice` 20, `perIp` 300 per 24 hours (the per-address default is high because mobile networks share addresses between many people) (1 to 1000; a missing or invalid value uses these defaults, never "no limit"). Applies to customer and worker login OTP and the step-up OTP. The first refusal of each cap in each 24 hours writes one admin audit row `OTP_DAILY_CAP_HIT` with `{cap: phone|device|ip, limit, windowHours}` (no phone number, device id or address) and one server log line. The device is the `x-device-id` header when present. Answer: 429 `DAILY_OTP_LIMIT` with `Retry-After`. The file is read on every call, so an edit applies at once. Under `NODE_ENV=test` the caps are off unless `TEST_ENFORCE_OTP_DAILY_CAPS=true`, because the shared test database keeps 24-hour counters.
 
 Not audited: wallet controller internals, coupon evaluation internals, YouPI internals, anything in `lib/`.

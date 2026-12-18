@@ -1,7 +1,7 @@
 {
   "_comment": "Single source for the Gwalior pilot seed. Confirm each value in docs/PILOT_CONFIRM_SHEET.md, edit here, then run the seed. Money is in paise (100 paise = Rs 1).",
   "gstPercent": 18,
-  "otpDailyCaps": { "perPhone": 10, "perDevice": 20, "perIp": 60 },
+  "otpDailyCaps": { "perPhone": 10, "perDevice": 20, "perIp": 300 },
   "city": {
     "name": "Gwalior",
     "state": "Madhya Pradesh",

@@ -24,6 +24,9 @@ export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
   retryAfter: number;
+  /** Requests counted in this window including this one, and the limit that applied (atomic path only) */
+  count?: number;
+  limit?: number;
 }
 
 const memoryRateLimit = new Map<string, { points: number; expireAt: number }>();
@@ -55,8 +58,8 @@ export async function consumeDbRateLimit(
       if (rows.length === 1) {
         const points = Number(rows[0].points);
         const retryAfter = Math.max(1, Math.ceil((new Date(rows[0].expire_at).getTime() - Date.now()) / 1000));
-        if (points > effectiveMax) return { allowed: false, remaining: 0, retryAfter };
-        return { allowed: true, remaining: Math.max(0, effectiveMax - points), retryAfter };
+        if (points > effectiveMax) return { allowed: false, remaining: 0, retryAfter, count: points, limit: effectiveMax };
+        return { allowed: true, remaining: Math.max(0, effectiveMax - points), retryAfter, count: points, limit: effectiveMax };
       }
     } catch (err) {
       // Never fall back to the racy path: a broken limiter must be seen (an error), in every environment
@@ -150,9 +153,19 @@ export async function otpDailyCapDenial(
     ...(device ? [[`otp:day:device:${device}`, caps.perDevice] as [string, number]] : []),
     [`otp:day:phone:${input.phone}`, caps.perPhone],
   ];
+  const kinds = ['ip', 'device', 'phone'];
   for (const [key, max] of checks) {
     const result = await consumeDbRateLimit(prisma, key, max, DAY_MS);
     if (!result.allowed) {
+      // Visible to the admins: the first refusal of each window leaves one audit row, with counts only (never a phone
+      // number, device id or address), so the log shows which cap tripped without being flooded by repeats
+      if (result.count === (result.limit ?? max) + 1) {
+        const cap = kinds.find((k) => key.startsWith(`otp:day:${k}:`)) ?? 'unknown';
+        await prisma.auditLog.create({
+          data: { action: 'OTP_DAILY_CAP_HIT', entityType: 'RateLimit', newState: { cap, limit: result.limit ?? max, windowHours: 24 } },
+        }).catch((err: any) => { console.error('[otp] could not write the daily cap audit row:', err?.code ?? err?.name); });
+        console.warn(`[otp] daily cap hit: ${cap} cap of ${result.limit ?? max} per 24 h`);
+      }
       return { retryAfter: result.retryAfter, message: 'Too many codes were requested today. Please try again tomorrow, or contact support.' };
     }
   }
