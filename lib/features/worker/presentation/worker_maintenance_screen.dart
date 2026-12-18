@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/app_config_service.dart';
+import '../../../core/services/localization_service.dart';
+import '../../../core/services/store_launcher.dart';
 import '../../../l10n/app_localizations.dart';
 
 class WorkerMaintenanceScreen extends StatelessWidget {
@@ -9,12 +11,16 @@ class WorkerMaintenanceScreen extends StatelessWidget {
     this.maintenanceMessage,
     this.minVersion = '1.0.0',
     this.onRetry,
+    this.openStore = openStoreListing,
   });
 
   final bool isForceUpdate;
   final String? maintenanceMessage;
   final String minVersion;
   final VoidCallback? onRetry;
+  final Future<bool> Function(String packageId) openStore;
+
+  static const _storePackageId = 'in.fixkaro.worker';
 
   @override
   Widget build(BuildContext context) {
@@ -56,8 +62,23 @@ class WorkerMaintenanceScreen extends StatelessWidget {
                   style: const TextStyle(fontSize: 14, color: Colors.black54),
                 ),
                 const SizedBox(height: 24),
-                if (!isForceUpdate)
+                if (isForceUpdate) ...[
                   ElevatedButton.icon(
+                    key: const Key('worker_update_now'),
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final opened = await openStore(_storePackageId);
+                      if (!opened) {
+                        messenger.showSnackBar(SnackBar(content: Text(tr('app.store_unavailable'))));
+                      }
+                    },
+                    icon: const Icon(Icons.system_update_alt_rounded),
+                    label: Text(tr('app.update_now')),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                ElevatedButton.icon(
+                    key: const Key('worker_check_again'),
                     onPressed: onRetry ??
                         () {
                           AppConfigService.instance.initialize(
@@ -65,7 +86,7 @@ class WorkerMaintenanceScreen extends StatelessWidget {
                           );
                         },
                     icon: const Icon(Icons.refresh_rounded),
-                    label: Text(l10n?.retry ?? 'Retry'),
+                    label: Text(isForceUpdate ? tr('app.check_again') : (l10n?.retry ?? 'Retry')),
                   ),
               ],
             ),

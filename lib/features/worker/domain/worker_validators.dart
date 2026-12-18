@@ -1,81 +1,83 @@
+import '../../../core/services/localization_service.dart';
+
 class WorkerValidators {
   WorkerValidators._();
 
   static String? validateName(String? value) {
     final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return 'Please enter your full name';
-    if (trimmed.length < 2) return 'Name must be at least 2 characters';
+    if (trimmed.isEmpty) return tr('worker.validators.name_required');
+    if (trimmed.length < 2) return tr('worker.validators.name_short');
     return null;
   }
 
   static String? validateMobile(String? value) {
     final digits = _digitsOnly(value);
-    if (digits.isEmpty) return 'Please enter your mobile number';
-    if (digits.length != 10) return 'Enter a valid 10-digit mobile number';
+    if (digits.isEmpty) return tr('worker.validators.mobile_required');
+    if (digits.length != 10) return tr('worker.validators.mobile_10');
     if (!RegExp(r'^[6-9]').hasMatch(digits)) {
-      return 'Enter a valid Indian mobile number';
+      return tr('worker.validators.mobile_indian');
     }
     return null;
   }
 
   static String? validateEmail(String? value) {
     final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return 'Please enter your email address';
+    if (trimmed.isEmpty) return tr('worker.validators.email_required');
     if (!RegExp(r'^[\w\.\-\+]+@[\w\-]+\.[a-zA-Z]{2,}$').hasMatch(trimmed)) {
-      return 'Enter a valid email address';
+      return tr('worker.validators.email_invalid');
     }
     return null;
   }
 
   static String? validateOtp(String? value) {
     final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return 'Please enter the OTP';
+    if (trimmed.isEmpty) return tr('worker.validators.otp_required');
     if (trimmed.length != 6 || !RegExp(r'^\d{6}$').hasMatch(trimmed)) {
-      return 'Enter the 6-digit OTP';
+      return tr('worker.validators.otp_6');
     }
     return null;
   }
 
   static String? validateAddress(String? value) {
     final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return 'Please enter your address';
-    if (trimmed.length < 5) return 'Address is too short';
+    if (trimmed.isEmpty) return tr('worker.validators.address_required');
+    if (trimmed.length < 5) return tr('worker.validators.address_short');
     return null;
   }
 
   static String? validateCity(String? value) {
     final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return 'Please enter your city';
+    if (trimmed.isEmpty) return tr('worker.validators.city_required');
     return null;
   }
 
   static String? validatePincode(String? value) {
     final digits = _digitsOnly(value);
-    if (digits.isEmpty) return 'Please enter your pincode';
-    if (digits.length != 6) return 'Enter a valid 6-digit pincode';
+    if (digits.isEmpty) return tr('worker.validators.pincode_required');
+    if (digits.length != 6) return tr('worker.validators.pincode_6');
     return null;
   }
 
   static String? validateDateOfBirth(DateTime? value) {
-    if (value == null) return 'Please select your date of birth';
+    if (value == null) return tr('worker.validators.dob_required');
     final now = DateTime.now();
     final age = now.year - value.year -
         ((now.month < value.month ||
                 (now.month == value.month && now.day < value.day))
             ? 1
             : 0);
-    if (age < 18) return 'You must be at least 18 years old';
-    if (age > 70) return 'Please enter a valid date of birth';
+    if (age < 18) return tr('worker.validators.age_min');
+    if (age > 70) return tr('worker.validators.dob_invalid');
     return null;
   }
 
   static String? validateGender(String? value) {
-    if (value == null || value.isEmpty) return 'Please select your gender';
+    if (value == null || value.isEmpty) return tr('worker.validators.gender_required');
     return null;
   }
 
   static String? validateServices(List<String> services) {
-    if (services.isEmpty) return 'Please select at least one service';
+    if (services.isEmpty) return tr('worker.validators.services_required');
     return null;
   }
 

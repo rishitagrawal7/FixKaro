@@ -9,6 +9,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/network/step_up_coordinator.dart';
 import '../../../core/network/upload_content_type.dart';
+import '../../../core/services/localization_service.dart';
 import '../../../core/services/storage_service.dart';
 
 class WorkerAuthUser {
@@ -661,27 +662,27 @@ class WorkerApiClient {
       }
       return await _finish(requestFn, response, timeout);
     } on TimeoutException {
-      throw const ApiException(
+      throw ApiException(
         code: 'NETWORK_TIMEOUT',
-        message: 'The request timed out. Please check your internet connection and try again.',
+        message: tr('err_offline'),
         statusCode: 408,
       );
     } on SocketException {
-      throw const ApiException(
+      throw ApiException(
         code: 'NO_INTERNET',
-        message: 'Unable to connect to server. Please check your network connection.',
+        message: tr('err_offline'),
         statusCode: 0,
       );
-    } on http.ClientException catch (e) {
+    } on http.ClientException {
       throw ApiException(
         code: 'NETWORK_ERROR',
-        message: 'Network communication failure: ${e.message}',
+        message: tr('err_offline'),
         statusCode: 0,
       );
     } on FormatException {
-      throw const ApiException(
+      throw ApiException(
         code: 'INVALID_RESPONSE',
-        message: 'Server returned an unparseable response format.',
+        message: tr('err_server'),
         statusCode: 500,
       );
     } catch (e) {
@@ -789,7 +790,7 @@ class WorkerApiClient {
           message.contains('ECONNREFUSED') ||
           message.contains('Stack trace') ||
           message.toLowerCase().contains('fatal error')) {
-        message = 'An unexpected server error occurred. Please try again shortly.';
+        message = tr('err_server');
       }
     }
 
