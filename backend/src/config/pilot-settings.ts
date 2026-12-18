@@ -23,3 +23,22 @@ export function gstBasisPoints(): number {
 }
 
 export const gstPercent = () => gstBasisPoints() / 100;
+
+export interface OtpDailyCaps { perPhone: number; perDevice: number; perIp: number }
+const DEFAULT_OTP_DAILY_CAPS: OtpDailyCaps = { perPhone: 10, perDevice: 20, perIp: 60 };
+
+/**
+ * Hard daily limits on SMS codes sent (each SMS costs money): per phone number, per device and per IP
+ * address, over 24 hours. From pilot_config.json "otpDailyCaps"; a missing or invalid value uses the
+ * default above, never "no limit". Read on every call so an edit applies at the next restart of the file cache.
+ */
+export function otpDailyCaps(): OtpDailyCaps {
+  const file = process.env.PILOT_CONFIG_PATH || path.resolve(process.cwd(), 'prisma', 'pilot_config.json');
+  try {
+    const caps = JSON.parse(fs.readFileSync(file, 'utf8')).otpDailyCaps ?? {};
+    const pick = (value: unknown, fallback: number) => (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 1000 ? (value as number) : fallback);
+    return { perPhone: pick(caps.perPhone, DEFAULT_OTP_DAILY_CAPS.perPhone), perDevice: pick(caps.perDevice, DEFAULT_OTP_DAILY_CAPS.perDevice), perIp: pick(caps.perIp, DEFAULT_OTP_DAILY_CAPS.perIp) };
+  } catch {
+    return DEFAULT_OTP_DAILY_CAPS;
+  }
+}

@@ -24,7 +24,7 @@ import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBa
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { confirmCashCollection } from './cash-collection.controller.js';
 import { CLEARED_JOB_CODES, verifyWorkerStartJobOtp, verifyWorkerCompletionPin } from '../services/service-otp.service.js';
-import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
+import { consumeDbRateLimit, checkOtpResendCooldown, otpDailyCapDenial } from '../services/rate-limit.service.js';
 import { shouldSkipOtpForDemoPhone } from '../utils/dev-skip-otp.util.js';
 import { dispatchSosWithRetry } from '../services/sos-alert.service.js';
 import { loadWorkerAreaContext } from '../services/location-distance.service.js';
@@ -182,6 +182,12 @@ export async function requestWorkerOtpHandler(request: FastifyRequest, reply: Fa
     });
   }
 
+  const dayCap = await otpDailyCapDenial(prisma, { phone: phone, ip: request.ip, deviceId: request.headers['x-device-id'] });
+  if (dayCap) {
+    reply.header('Retry-After', String(dayCap.retryAfter));
+    return reply.status(429).send({ success: false, error: { code: 'DAILY_OTP_LIMIT', message: dayCap.message, retryAfter: dayCap.retryAfter, requestId: request.id } });
+  }
+
   const otp = generateOtp();
   const otpHash = hashValue(otp);
   const expiresAt = new Date(Date.now() + env.OTP_EXPIRY_SECONDS * 1000);
@@ -312,14 +318,10 @@ export async function verifyWorkerOtpHandler(request: FastifyRequest, reply: Fas
 
     const providedOtpHash = hashValue(otp);
     if (!constantTimeCompare(providedOtpHash, otpRecord.otpHash)) {
-      const updatedAttempts = otpRecord.attempts + 1;
-      await prisma.otpVerification.update({
-        where: { id: otpRecord.id },
-        data: {
-          attempts: updatedAttempts,
-          isUsed: updatedAttempts >= env.MAX_OTP_ATTEMPTS
-        }
-      });
+      // Counted in the database, so parallel wrong guesses cannot all write the same number
+      const bumped = await prisma.otpVerification.update({ where: { id: otpRecord.id }, data: { attempts: { increment: 1 } } });
+      const updatedAttempts = bumped.attempts;
+      if (updatedAttempts >= env.MAX_OTP_ATTEMPTS) await prisma.otpVerification.updateMany({ where: { id: otpRecord.id }, data: { isUsed: true } });
 
       return reply.status(400).send({
         success: false,

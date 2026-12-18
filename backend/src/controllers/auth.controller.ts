@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { getEnv } from '../config/env.js';
 import { hashValue, generateOtp, generateRandomToken, signJwt, verifyJwt, constantTimeCompare } from '../utils/crypto.js';
 import { getSmsProvider, DevTestSmsProvider } from '../services/sms.service.js';
-import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
+import { consumeDbRateLimit, checkOtpResendCooldown, otpDailyCapDenial } from '../services/rate-limit.service.js';
 import { shouldSkipOtpForDemoPhone } from '../utils/dev-skip-otp.util.js';
 import { SessionMeta, newSession, reverifyReason, deviceFromRequest, refreshExpiry } from '../services/session.service.js';
 
@@ -196,6 +196,12 @@ export async function requestOtpHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
+  const dayCap = await otpDailyCapDenial(prisma, { phone: phone, ip: request.ip, deviceId: request.headers['x-device-id'] });
+  if (dayCap) {
+    reply.header('Retry-After', String(dayCap.retryAfter));
+    return reply.status(429).send({ success: false, error: { code: 'DAILY_OTP_LIMIT', message: dayCap.message, retryAfter: dayCap.retryAfter, requestId: request.id } });
+  }
+
   const otp = generateOtp();
   const otpHash = hashValue(otp);
   const expiresAt = new Date(Date.now() + env.OTP_EXPIRY_SECONDS * 1000);
@@ -339,14 +345,10 @@ export async function verifyOtpHandler(request: FastifyRequest, reply: FastifyRe
 
     const providedOtpHash = hashValue(otp);
     if (!constantTimeCompare(providedOtpHash, otpRecord.otpHash)) {
-      const updatedAttempts = otpRecord.attempts + 1;
-      await prisma.otpVerification.update({
-        where: { id: otpRecord.id },
-        data: {
-          attempts: updatedAttempts,
-          isUsed: updatedAttempts >= env.MAX_OTP_ATTEMPTS ? true : false
-        }
-      });
+      // Counted in the database, so parallel wrong guesses cannot all write the same number
+      const bumped = await prisma.otpVerification.update({ where: { id: otpRecord.id }, data: { attempts: { increment: 1 } } });
+      const updatedAttempts = bumped.attempts;
+      if (updatedAttempts >= env.MAX_OTP_ATTEMPTS) await prisma.otpVerification.updateMany({ where: { id: otpRecord.id }, data: { isUsed: true } });
 
       if (updatedAttempts >= env.MAX_OTP_ATTEMPTS) {
         request.log.warn({

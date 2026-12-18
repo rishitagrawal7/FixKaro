@@ -15,13 +15,18 @@ interface UploadKind {
   role: 'CUSTOMER' | 'WORKER';
   needsBooking: boolean;
   allowPdf: boolean;
+  /** Smaller than the general limit where a small file is enough */
+  maxBytes?: number;
 }
 
 const UPLOAD_KINDS: Record<string, UploadKind> = {
   review: { folder: 'reviews', role: 'CUSTOMER', needsBooking: true, allowPdf: false },
   'job-proof': { folder: 'worker-proof', role: 'WORKER', needsBooking: true, allowPdf: false },
   kyc: { folder: 'kyc-documents', role: 'WORKER', needsBooking: false, allowPdf: true },
-  support: { folder: 'support-tickets', role: 'WORKER', needsBooking: false, allowPdf: false }
+  support: { folder: 'support-tickets', role: 'WORKER', needsBooking: false, allowPdf: false },
+  // A professional's own profile photo (registration and profile). Stored under avatars/<userId>/ and
+  // opened only through short-lived signed links, like every other upload
+  avatar: { folder: 'avatars', role: 'WORKER', needsBooking: false, allowPdf: false, maxBytes: 2 * 1024 * 1024 }
 };
 
 /** POST /api/v1/uploads/:kind[?bookingId=] with the raw file as the body. */
@@ -58,6 +63,10 @@ export async function uploadRoutes(fastify: FastifyInstance) {
       const file = validateMagicBytes(request.body);
       if (!file.isValid || (file.mimeType === 'application/pdf' && !rule.allowPdf)) {
         return fail(request, reply, 415, 'UNSUPPORTED_FILE', 'Send a JPEG, PNG or WebP image.');
+      }
+
+      if (rule.maxBytes && request.body.length > rule.maxBytes) {
+        return fail(request, reply, 413, 'FILE_TOO_LARGE', `The photo must be smaller than ${Math.floor(rule.maxBytes / 1024 / 1024)} MB.`);
       }
 
       let owner = user.userId;

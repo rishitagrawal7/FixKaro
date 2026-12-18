@@ -1,12 +1,14 @@
 /**
  * Idempotency-Key for money routes (cash). A repeat of the same request, by the same person, with the same
  * key and body, gets the stored answer and does nothing twice. Two copies arriving at once: one runs, the
- * other waits for its answer.
+ * other waits for its answer. The same key with a DIFFERENT body (another booking, worker or amount) is
+ * refused with 409 and nothing runs: a key names one request.
  *
  * How: the first request claims a row in idempotency_records (unique key, status 0 = running). When the
  * answer is a success it is stored; any other answer (an error, a refusal, a crash) removes the claim, so
  * a corrected retry with the same key runs again. Keys are scoped to the route and the caller, so one
- * person's key can never replay another's answer.
+ * person's key can never replay another's answer. A fingerprint of the body is kept in the row's endpoint
+ * column ("scope:fingerprint"), so no schema change is needed.
  */
 import crypto from 'node:crypto';
 import { FastifyReply, FastifyRequest } from 'fastify';
@@ -31,8 +33,11 @@ export function headerIdempotencyKey(request: FastifyRequest): string | undefine
   return undefined;
 }
 
-const scopedKey = (scope: string, userId: string, key: string, body: unknown) =>
-  `idem:${scope}:${userId}:${crypto.createHash('sha256').update(`${key}|${JSON.stringify(body ?? null)}`).digest('hex')}`;
+const sha = (text: string) => crypto.createHash('sha256').update(text).digest('hex');
+const scopedKey = (scope: string, userId: string, key: string) => `idem:${scope}:${userId}:${sha(key)}`;
+/** What the request asked for. Key order does not matter. */
+const fingerprint = (body: unknown) =>
+  sha(JSON.stringify(body ?? null, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v))).slice(0, 32);
 
 const isUnique = (err: any) => err?.code === 'P2002' || String(err?.message ?? '').includes('Unique constraint');
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -46,13 +51,14 @@ export function idempotent(scope: string) {
     const userId = request.user?.userId;
     const prisma = prismaOf(request);
     if (!raw || !userId || typeof (prisma as any)?.idempotencyRecord?.create !== 'function') return;
-    const key = scopedKey(scope, userId, raw, request.body);
+    const key = scopedKey(scope, userId, raw);
+    const tag = `${scope}:${fingerprint(request.body)}`;
 
     const deadline = Date.now() + WAIT_MS;
     for (;;) {
       try {
         await prisma!.idempotencyRecord.create({
-          data: { key, userId, endpoint: scope, statusCode: 0, responseBody: '', expireAt: new Date(Date.now() + TTL_MS) }
+          data: { key, userId, endpoint: tag, statusCode: 0, responseBody: '', expireAt: new Date(Date.now() + TTL_MS) }
         });
         (request as any).idemClaim = { key } satisfies Claim;
         return;
@@ -64,6 +70,13 @@ export function idempotent(scope: string) {
       if (row.expireAt.getTime() <= Date.now()) {
         await prisma!.idempotencyRecord.deleteMany({ where: { key, expireAt: row.expireAt } });
         continue;
+      }
+      // The key was used for another request: refuse, change nothing
+      if (row.endpoint !== tag) {
+        return reply.status(409).send({
+          success: false,
+          error: { code: 'IDEMPOTENCY_KEY_REUSED', message: 'This Idempotency-Key was already used for a different request. Use a new key.', requestId: request.id }
+        });
       }
       // A claim whose request died (server stopped) must not block the key forever
       if (row.statusCode === 0 && Date.now() - row.createdAt.getTime() > STALE_CLAIM_MS) {
