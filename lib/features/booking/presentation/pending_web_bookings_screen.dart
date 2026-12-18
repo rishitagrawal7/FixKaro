@@ -102,13 +102,13 @@ class _PendingWebBookingsScreenState extends State<PendingWebBookingsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (final s in (hold['services'] as List? ?? const []))
-                            Text('${s['title']} × ${s['quantity']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            Text(tr('web_holds.service_line', {'title': '${s['title']}', 'quantity': '${s['quantity']}'}), style: const TextStyle(fontWeight: FontWeight.w700)),
                           Text(_when(hold['scheduledStartTime'])),
-                          Text('${hold['address'] ?? ''}'),
-                          if (hold['paymentMethod'] != null) Text('${tr('web_holds.payment')}: ${hold['paymentMethod']}', key: Key('web_hold_payment_${hold['id']}')),
+                          Text(tr('web_holds.address_line', {'address': '${hold['address'] ?? ''}'})),
+                          if (hold['paymentMethod'] != null) Text(tr('web_holds.payment_line', {'value': '${hold['paymentMethod']}'}), key: Key('web_hold_payment_${hold['id']}')),
                           if (hold['isExpress'] == true) Text(tr('web_holds.express'), key: Key('web_hold_express_${hold['id']}')),
-                          if (hold['couponCode'] != null) Text('${tr('web_holds.coupon')}: ${hold['couponCode']}'),
-                          if (hold['notes'] != null) Text('${tr('web_holds.notes')}: ${hold['notes']}'),
+                          if (hold['couponCode'] != null) Text(tr('web_holds.coupon_line', {'value': '${hold['couponCode']}'})),
+                          if (hold['notes'] != null) Text(tr('web_holds.notes_line', {'value': '${hold['notes']}'})),
                           const SizedBox(height: 10),
                           FilledButton(
                             key: Key('web_hold_confirm_${hold['id']}'),

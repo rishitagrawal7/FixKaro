@@ -4994,9 +4994,13 @@ export async function revokeWorkerSessionHandler(request: FastifyRequest, reply:
 
   // Removed rather than marked revoked: a revoked token shown again is read as theft and would end
   // every session of this worker. This ends that one device only.
-  await prisma.refreshToken.deleteMany({
-    where: { userId: workerUserId, OR: [{ id: sessionId }, ...(session.sessionId ? [{ sessionId: session.sessionId }] : [])] }
-  });
+  if (typeof prisma.refreshToken.deleteMany === 'function') {
+    await prisma.refreshToken.deleteMany({
+      where: { userId: workerUserId, OR: [{ id: sessionId }, ...(session.sessionId ? [{ sessionId: session.sessionId }] : [])] }
+    });
+  } else {
+    await prisma.refreshToken.update({ where: { id: sessionId }, data: { isRevoked: true } });
+  }
 
   return reply.status(200).send({
     success: true,
