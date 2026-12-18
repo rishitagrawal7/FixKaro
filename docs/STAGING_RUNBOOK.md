@@ -74,6 +74,17 @@ scp -r deploy\staging\web ubuntu@<static-ip>:~/fixkaro/deploy/staging/
 ```
 (For `scp`, download the instance's SSH key from Lightsail → *Account* → *SSH keys*, and add `-i <key.pem>`.)
 
+Release-grade build of the customer web with checks of the output (WebAssembly, renderer from our own host, API address
+inside the build; a live Razorpay key needs `-Production`):
+```powershell
+.\scripts\release\build_web.ps1 -ApiBaseUrl https://staging-api.<your-domain> -RazorpayKeyId rzp_test_xxxxxxxx -OutDir deploy\staging\web\customer
+```
+Caddy serves the folder from `/srv/customer` (`deploy/staging/Caddyfile`, snippet `flutter_web`): the app shell
+(`/`, `index.html`, `flutter_bootstrap.js`, `flutter_service_worker.js`, `version.json`) is `no-cache`; `.wasm`, `.mjs`, `.js`, images,
+fonts and `.json` files are cached for an hour; any other path falls back to `index.html` (single-page app); the CSP allows
+only this site, `wasm-unsafe-eval` for the WebAssembly app, and Razorpay checkout. *Not verified without Caddy running:* run the
+smoke check below after every upload.
+
 **9. First start: backup, migrate, start (server).**
 Auto-migrate on container boot is OFF by default (`AUTO_MIGRATE_ON_BOOT=false` in `backend/deployment/entrypoint.sh`) so destructive migrations never run without a fresh backup.
 ```bash
@@ -88,6 +99,17 @@ docker compose --env-file staging.env ps          # all "healthy" / "running" wi
 curl -fsS https://staging-api.<your-domain>/ready  # {"status":"ready",...}
 ```
 Caddy fetches HTTPS certificates on the first request; if that fails, DNS from step 4 is not ready yet.
+
+**Read-only smoke check of the deployed site** (no login, no writes), from your PC or the server:
+```powershell
+.\scripts\staging\smoke.ps1 -Domain <your-domain>        # on the server, from ~/fixkaro: bash scripts/staging/smoke.sh --domain <your-domain>
+```
+It checks the certificate and the http-to-https redirect, `/health` and `/ready`, security headers, CORS from the web
+origin, public endpoints (flags, app config, pincode), that protected routes refuse an unauthenticated caller, and the web
+app (shell, SPA fallback, `application/wasm` MIME, cache headers). Exit 0 = passed, 1 = failed (reasons printed),
+2 = a check could not run. Rate limits are not probed (no bursts); the script only reports whether rate-limit headers exist.
+Without a server, try it against the stand-in: `node scripts/staging/selftest/fake_staging.mjs` then
+`bash scripts/staging/smoke.sh --api http://127.0.0.1:18791 --web http://127.0.0.1:18792 --skip-tls` (self-test only, never a sign-off).
 
 **10. Your admin account.**
 1. Open `https://staging.<your-domain>`, sign in with your phone. Read the code on the server:
@@ -117,7 +139,7 @@ It must end with `SMOKE TEST PASSED` (login by OTP, booking, cancel).
 chmod +x backup.sh restore-test.sh && mkdir -p backups
 ./backup.sh            # first backup now
 ./restore-test.sh      # must end with RESTORE TEST PASSED
-crontab -e             # add the line below (02:30 IST daily)
+crontab -e             # add the line below (21:30 UTC = 03:00 IST daily)
 30 21 * * * cd /home/ubuntu/fixkaro/deploy/staging && ./backup.sh >> backups/backup.log 2>&1
 ```
 Run `./restore-test.sh` again once a week.
@@ -130,6 +152,12 @@ $env:GOOGLE_MAPS_API_KEY = '<your restricted Maps key>'
 .\deploy\staging\build-android.ps1 -Domain <your-domain> -RazorpayKeyId rzp_test_xxxxxxxx
 ```
 Install `build\app\outputs\flutter-apk\app-customer-release.apk` and `app-worker-release.apk` on the test phones.
+
+For Play Store bundles and a checked release (signing key from the environment or a prompt, never printed; prints only the
+certificate SHA-1 for Truecaller and Firebase; checks the merged manifests: camera only in the customer app), use
+`.\scripts\release\build_apks.ps1 -ApiBaseUrl https://staging-api.<your-domain> -RazorpayKeyId rzp_test_xxxxxxxx`.
+Add `-CheckOnly` first: it lists what blocks a build (Maps key, a `google-services.json` client for each app, signing key)
+and builds nothing.
 
 ## Updating staging
 

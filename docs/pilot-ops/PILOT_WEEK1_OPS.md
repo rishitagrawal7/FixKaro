@@ -16,7 +16,7 @@
 | **11:00 & 17:00** | Ops | Clear Admin **KYC Approvals** queue (`ADMIN_RUNBOOK.md:65-68`); never approve unmet/uncalled workers. |
 | **Real-time** | Ops / Founder | P0 SOS within **2 min** (`ADMIN_RUNBOOK.md:96`); P1 money tickets within **30 min**; P2 quality within **2 h** (`COMPLAINT_SOP.md:10-12`). |
 | **20:30** | Ops + Founder | Run Cash Collection reconciliation (`CASH_SOP.md:10-19`), verify refunds/payouts against bank, fill the daily row in `PILOT_DAY1.md` §5, and hold a 15-min debrief (`PILOT_DAY1.md:52-53`). |
-| **02:30 (cron)** | Automated | `deploy/staging/backup.sh` dumps Postgres to Lightsail bucket (`STAGING_RUNBOOK.md:105`); run `./restore-test.sh` weekly (`:108`). |
+| **03:00 (cron, 21:30 UTC)** | Automated | `deploy/staging/backup.sh` dumps Postgres to Lightsail bucket (`STAGING_RUNBOOK.md:105`); run `./restore-test.sh` weekly (`:108`). |
 
 ---
 

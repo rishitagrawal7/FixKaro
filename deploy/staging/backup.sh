@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Daily Postgres backup for FixKaro staging: dump -> deploy/staging/backups -> Lightsail bucket.
-# Run from deploy/staging. Cron (as the deploy user), every day at 02:30 IST:
+# Run from deploy/staging. Cron (as the deploy user), every day at 21:30 UTC (03:00 IST):
 #   30 21 * * * cd /home/ubuntu/fixkaro/deploy/staging && ./backup.sh >> backups/backup.log 2>&1
 set -euo pipefail
 cd "$(dirname "$0")"
