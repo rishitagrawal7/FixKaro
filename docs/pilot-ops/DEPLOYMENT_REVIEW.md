@@ -24,6 +24,7 @@
    - **Fix:** Stream `pg_dump` to stdout and redirect on host (`docker compose --env-file staging.env exec -T postgres pg_dump -U fixkaro -d fixkaro --format=custom --no-owner --no-privileges > "backups/${FILE}"`) or `chown 70:70 deploy/staging/backups`. Same ownership applies to `restore-test.sh:19,27`.
 
 4. **First-time Docker Compose `restore-test.sh` / `backup.sh` `pg_restore` vs `staging.env` / `go_nogo.ps1` release gate mismatches**
+   - **Status (later change):** this review is a snapshot; `go_nogo.ps1` is now read-only by default for non-local URLs and runs the booking run only with `-AllowWrites` (see `LAUNCH_DAY_RUNBOOK.md`). The line numbers below refer to the old script.
    - **Location:** `scripts/release/go_nogo.ps1:38-48,55-58`, `scripts/dev/pilot_check.ps1:8,35,42`, `scripts/release/preflight_release.ps1:123-151`
    - **Effect:**
      - `go_nogo.ps1:38-42` calls `scripts/dev/pilot_check.ps1` without `-Phone` when omitted, causing `pilot_check.ps1:42` to always `FAIL`.
