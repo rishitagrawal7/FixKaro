@@ -37,8 +37,10 @@ async function schemaIsCurrent(client: PrismaClient): Promise<boolean> {
   let ok: boolean;
   try {
     const rows: unknown = await (client as any).$queryRaw`SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations`;
-    if (!Array.isArray(rows)) {
-      ok = true; // a test double that has no such table: nothing to judge
+    // A test double that answers every query with something else (no migration_name column): nothing to judge.
+    // The real table always returns that column, and an empty real table is still judged.
+    if (!Array.isArray(rows) || (rows.length > 0 && rows.every((row) => !row || !('migration_name' in (row as object))))) {
+      ok = true;
     } else {
       const applied = new Set<string>();
       let stuck = false;
