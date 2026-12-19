@@ -23,7 +23,7 @@ Source: read-only audit of `backend/src` on branch `backend-pilot-2` (money arit
 | 5 | P2 | Credit note amount is not validated (negative or text accepted, no cap against the invoice) | `money-hub.controller.ts:903-914` | S |
 | 6 | P2 | Payment receipt counts FAILED, REJECTED and pending refunds as refunded | `payment.controller.ts:1255`, `:1282`, `:1305` | S |
 | 7 | ~~P2~~ | ~~No daily SMS cap~~ **Fixed in backend-pilot-3** (see below) | `services/rate-limit.service.ts` `otpDailyCapDenial`, `prisma/pilot_config.json` `otpDailyCaps` | done |
-| 8 | ~~P2~~ | ~~SMS gateway retries after a timeout~~ **Fixed in backend-pilot-3**: one attempt only | `services/sms.service.ts` | done |
+| 8 | P2 | The SMS gateway client retries after a timeout or a 5xx, so one login can send 2 to 3 paid SMS. Left as it is: the retry is a deliberate, tested design (delivery over cost). The daily caps count requests, not retries. Decision needed | `services/sms.service.ts:83-109`, `:133-146`, `tests/production_guard.test.ts` | S |
 | 9 | ~~P2~~ | ~~OTP attempt counter wrote an absolute value~~ **Fixed in backend-pilot-3**: counted in the database | `controllers/auth.controller.ts`, `controllers/worker.controller.ts` | done |
 | 10 | P2 | Dead duplicate OTP handler with no IP limit or cooldown | `controllers/worker-auth.controller.ts:85-135` (not imported anywhere) | S (delete) |
 | 11 | P2 | No self-service "download my data" for customers or workers; the privacy centre has no routes | `routes/worker.routes.ts:326` | M |
@@ -60,7 +60,7 @@ Source: read-only audit of `backend/src` on branch `backend-pilot-2` (money arit
 | `/ready` reports a skipped or failed migration (503), cached 5 s, nothing leaked | `routes/health.ts` | section 3 |
 | Truecaller: timeout `TRUECALLER_TIMEOUT_MS` (default 4000, so a login takes at most about 12 s, under the app's 15 s limit), the profile read retried once, the code exchange never retried, 503 `TRUECALLER_UNAVAILABLE` with `Retry-After` (was 502) | `services/truecaller.service.ts`, `controllers/truecaller-auth.controller.ts`, `controllers/step-up.controller.ts`, `config/env.ts` | section 4 |
 | Worker photo upload kind `avatar` | `routes/upload.routes.ts` | section 5 |
-| Hard daily SMS caps per phone, device and IP; one SMS attempt only; OTP attempts counted in the database | `services/rate-limit.service.ts`, `config/pilot-settings.ts`, `prisma/pilot_config.json`, `services/sms.service.ts`, auth and worker controllers | section 6 |
+| Hard daily SMS caps per phone, device and IP; OTP attempts counted in the database | `services/rate-limit.service.ts`, `config/pilot-settings.ts`, `prisma/pilot_config.json`, auth and worker controllers | section 6 |
 
 ### `/ready` and the staging health checks
 

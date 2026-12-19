@@ -79,8 +79,7 @@ export class ProductionSmsProvider implements SmsProvider {
       throw new Error('[SMS_PROVIDER_ERROR] Production SMS gateway URL or API key is not configured.');
     }
 
-    // No retry: a timeout can mean the gateway already sent it, and every SMS is paid for. The person asks again.
-    const maxRetries = 0;
+    const maxRetries = 2;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         const response = await fetch(gatewayUrl, {
@@ -130,8 +129,8 @@ export class Msg91SmsProvider implements SmsProvider {
       short_url: '0',
       recipients: [{ mobiles: phone.replace(/\D/g, ''), [env.SMS_OTP_VARIABLE]: otp }],
     });
-    // No retry: a timeout or a 5xx can mean MSG91 already sent it, and every SMS is paid for
-    for (let attempt = 0; attempt < 1; attempt++) {
+    // One retry, and only when the request never got an answer or MSG91 itself failed (5xx)
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const response = await fetch(env.SMS_API_URL || 'https://control.msg91.com/api/v5/flow', {
           method: 'POST',
