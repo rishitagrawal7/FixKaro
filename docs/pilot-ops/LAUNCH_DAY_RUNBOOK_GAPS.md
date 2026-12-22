@@ -65,7 +65,7 @@ test backend (line 99); the go/no-go line said nothing about the SMS stand-in th
 
 ## D. Scripts
 
-14. **`go_nogo.ps1` cannot say GO on a server with live SMS** (line 22). Its staging pilot check logs in through the stand-in on
+14. **Resolved by PR #37** (read-only by default; booking run needs `-AllowWrites`). Original finding: **`go_nogo.ps1` cannot say GO on a server with live SMS** (line 22). Its staging pilot check logs in through the stand-in on
     `127.0.0.1:8025` (`scripts/dev/pilot_check.ps1` header) and creates a test customer and a cancelled booking. On the pilot
     server (live SMS provider, real database) that check fails or writes test rows. `go_nogo.ps1` has no option to skip it
     (only `-IncludeLocalBackup` is optional). Suggest, as a follow-up change to `scripts/release/go_nogo.ps1`: a

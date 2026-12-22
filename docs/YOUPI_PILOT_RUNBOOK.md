@@ -6,7 +6,7 @@ Cash on service stays the default. UPI through YouPI is an extra choice, capped,
 The assessment (`YOUPI_PG_ASSESSMENT.md`) lists open risks the code cannot remove. Get these first:
 - Bank's written OK to confirm payments from SMS/e-mail alerts, and a merchant (P2M) UPI ID on a current account.
 - Lawyer and CA answers (assessment, section 10) and a written licence for YouPI.
-- `go_nogo` passes with UPI still **off** (the pilot check expects `payment_youpi_enabled` to be off).
+- `go_nogo` passes with UPI still **off** (the release preflight expects `payment_youpi_enabled` to be off).
 
 ## Server settings (environment only, never in the repo)
 | Name | Meaning |

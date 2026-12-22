@@ -22,7 +22,9 @@ The 4-week plan is in `docs/GWALIOR_LAUNCH_PLAN.md`.
 
 - [ ] `PILOT_CONFIRM_SHEET.md` fully ticked. Seed dry run reviewed, then seed applied to the pilot database.
 - [ ] Database backup taken **and a restore tested** (`docs/STAGING_RUNBOOK.md`).
-- [ ] `scripts\release\preflight_release.ps1` says READY and `scripts\dev\pilot_check.ps1` says PASS.
+- [ ] `scripts\release\preflight_release.ps1` says READY.
+- [ ] On staging, `scripts\dev\pilot_check.ps1 -BaseUrl <staging API> -Staging -Phone <test phone> -AllowWrites` says PASS (SMS stand-in over SSH; creates a test customer and a cancelled booking).
+- [ ] On the live server, `scripts\release\go_nogo.ps1` says `GO (READ-ONLY)` (it writes nothing; `docs/pilot-ops/LAUNCH_DAY_RUNBOOK.md`), and the things it lists as not verified are done by hand below.
 - [ ] `/health` and `/ready` return 200 on the pilot server. The smoke test passes.
 - [ ] Razorpay **live** keys are in the server env (not in git). A ₹1 live payment was made and refunded.
 - [ ] SMS/OTP provider is live. OTP reached a Jio, an Airtel and a Vi number.

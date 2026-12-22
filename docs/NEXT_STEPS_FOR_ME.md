@@ -76,14 +76,17 @@ powershell -ExecutionPolicy Bypass -File scripts\release\make_keystore.ps1 -Writ
   details in the app, KYC approval in admin, one practice booking each.
 
 ## 6. Go or no-go
-- [ ] **18. Run it** — **[go_nogo]**. On your PC, with the SMS stand-in reachable through SSH
+- [ ] **18. Run it** — **[go_nogo]**. On your PC. On staging, with the booking run, the SMS stand-in must be reachable through SSH
   (`ssh -L 8025:127.0.0.1:8025 ubuntu@<static-ip>` in a second window):
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.<your-domain> -ServerEnvFile D:\staging.env -Phone +91XXXXXXXXXX -ServerRestoreTested 2026-12-20
+powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.<your-domain> -WebUrl https://staging.<your-domain> -ServerEnvFile D:\staging.env -Phone +91XXXXXXXXXX -AllowWrites -ServerRestoreTested 2026-12-20
 ```
   `D:\staging.env` is a copy of the server's env file (keep it out of the repository and delete it after).
-  The date is the day step 7 passed. Every line must say PASS.
+  The date is the day step 7 passed. `-AllowWrites` creates a test customer and a cancelled booking; it works only on a local or staging host
+  (on any other host it refuses unless you type the exact host name). Every line must say PASS; only the local database backup may say SKIP.
+- On the **live** server run it without `-AllowWrites` and `-Phone` (read-only, the default): it ends `GO (READ-ONLY)` and lists what it did not
+  verify. A `localhost` address always ends NO-GO, because the preflight needs a real https address.
 
 ## Blocking go_nogo today
-Keystore and `key.properties` (8), Maps key (9), a staging server with an https address (4, 6) and its
-restore test (7).
+Keystore and `key.properties` (8), Maps key (9), a staging server with https API and web addresses (4, 6) and
+its restore test (7).
