@@ -4,6 +4,7 @@
   "otpDailyCaps": { "perPhone": 10, "perDevice": 20, "perIp": 300 },
   "pilotHealth": {
     "cashMismatchPerDay": 2,
+    "cashMismatchRupeesPerDay": 500,
     "cancelFailPctFirst20": 30,
     "cancelFailPctLast24h": 30,
     "cancelFailMinSample": 5,

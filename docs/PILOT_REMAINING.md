@@ -39,6 +39,64 @@ Source: read-only audit of `backend/src` on branch `backend-pilot-2` (money arit
 | Q3 | ~~Low~~ | ~~A broken limiter SQL fell back to the racy path outside production~~ **Fixed in backend-pilot-3**: it throws | `services/rate-limit.service.ts` | done |
 | Q4 | Low. A deletion refused after files were already removed (a blocker that appeared between the check and the transaction) used to answer 400, which gave the step-up proof back. **Fixed here:** it now answers 409, so the proof stays used. Not covered by a test, because it needs a race between the check and the transaction | `services/account-erasure.service.ts:271-304`, `controllers/customer-profile.controller.ts:271`, `controllers/worker.controller.ts:5111` | A test with an injected late blocker (needs a hook in `eraseAccount`) |
 
+## Added in backend-pilot-4 (pilot-day operability)
+
+### Item 0: session-refresh deadlock (VERIFIED, fixed)
+
+Reproduced on the code before the fix with `tests/refresh_deadlock_real_db.test.ts`: 50 rounds of 40 devices of one person refreshing at once, repeated. **Before: 2 of 6 runs failed** with a 500 (Postgres 40P01 in the "stolen token" sweep `refreshToken.updateMany({userId})`). **After: 0 of 12 runs** (24 000 refreshes). Cause: several statements that change many of one person's sessions locked the rows in different orders. Fix (`controllers/auth.controller.ts`): one helper `revokeAllRefreshTokens` and the session trim lock the rows in id order (`ORDER BY id FOR UPDATE`) and a deadlock victim is retried up to four times after a short random pause. The test is probabilistic on old code (about one run in three fails); it is a guard, not a deterministic proof.
+
+### Endpoints
+
+| Endpoint | Module (RBAC) | What it does |
+|---|---|---|
+| `GET /api/v1/admin/diagnostics/pilot-health` | dashboard | The runbook stop triggers as numbers: `triggers[]` with `key, label, value, unit, threshold, breached, window, note, sample`, plus `anyBreached`, `breachedKeys`, `info` (bookings, logins, ready history, cap hits, open tickets and SOS, pending web-booking holds) and the active `thresholds`. Read-only, counts only (no names, phones, ids or amounts). |
+| `GET /api/v1/admin/cash-collection/reconciliation?date=YYYY-MM-DD` (or `from`, `to`, at most 31 India days) `&format=json\|csv` | cash_collection | Per worker per India day: jobs completed, cash jobs, cash expected, customer-confirmed, worker-confirmed, mismatches (count, kinds, paise), worker-only confirmations, unconfirmed over 24 h, the worker's unsettled cash over 24 h. Phones masked; spreadsheet formulas escaped; a CSV download is written to the export log. |
+
+Both are admin or staff only; a customer or worker token is refused.
+
+### Config keys (`prisma/pilot_config.json` → `pilotHealth`; a missing or invalid value uses the default)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `cashMismatchPerDay` | 2 | Cash mismatches today above this trip `cash_mismatch_today` |
+| `cashMismatchRupeesPerDay` | 500 | Rupees of mismatch today above this trip `cash_mismatch_amount_today` (the runbook's "over 500 rupees") |
+| `cancelFailPctFirst20` | 30 | Cancelled plus payment-failed share of the first 20 real bookings |
+| `cancelFailPctLast24h` | 30 | The same, for bookings made in the last 24 hours |
+| `cancelFailMinSample` | 5 | Fewer bookings than this cannot trip the two cancel triggers |
+| `workerComplaintsPerDay` | 3 | Customer tickets about a booking plus disputes opened today |
+| `loginFailPct15m` | 20 | Truecaller and OTP failure rate over 15 minutes, each separately |
+| `loginMinAttempts15m` | 5 | Fewer attempts than this cannot trip a login trigger |
+| `cashUnconfirmedAfterHours` | 2 | A customer's "I handed over the cash" with no worker confirmation after this many hours counts as a mismatch |
+
+### Definitions (what each number counts)
+
+- **Failed booking:** status `PAYMENT_FAILED`. **Cancelled:** `CANCELLED`. Test bookings are excluded. "First 20" is the first 20 real bookings ever created.
+- **Cash mismatch:** a completed cash job where the worker-confirmed amount differs from what was due, or the customer pressed "handed over" (audit `CUSTOMER_CASH_HANDOVER_REQUESTED`) and the worker has not confirmed after `cashUnconfirmedAfterHours`. A worker confirmation with no customer confirmation ("worker-only") is **reported but not counted** as a mismatch, because many customers will never press the button; read it in the reconciliation report.
+- **Login failure, Truecaller:** audit `TRUECALLER_LOGIN_FAILED` against `TRUECALLER_LOGIN_SUCCEEDED`. **OTP:** codes sent in the last 15 minutes that were tried wrongly and are still open or used up by the attempt limit, against codes used correctly. This is an approximation from the OTP table (there is no per-attempt log). UNVERIFIED against a real SMS outage.
+- **Ready history:** `/ready` answers are kept in memory of the one server process (last 500). After a restart it starts empty; with several servers each shows its own.
+- **P0 trigger:** `p0_manual` is never breached by the code; it shows the open SOS count as a hint.
+
+### Runbook mapping: trigger, field to read, switch to flip (`docs/pilot-ops/PILOT_WEEK1_OPS.md` section 4, `LAUNCH_DAY_RUNBOOK.md`)
+
+| Runbook stop trigger | `pilot-health` field | What to do |
+|---|---|---|
+| Safety, double charge, data exposed | `p0_manual` (+ `info.support.openSos`) | `maintenance_mode` ON, or `new_bookings_enabled` OFF, hard stop `emergency_disable_bookings` ON |
+| Cash mismatch over 500 rupees | `cash_mismatch_amount_today` (and `cash_mismatch_today`) | Open the reconciliation report for the day; `new_bookings_enabled` OFF until it is explained (`docs/ops/CASH_SOP.md`) |
+| Cancellations over 25 to 30 percent | `cancel_fail_first20`, `cancel_fail_last24h` | Pause the affected pincode or `new_bookings_enabled` OFF; check payment failures (`online_payments_enabled` OFF, cash only) |
+| 3 or more worker complaints or no-shows a day | `worker_complaints_today` (no-shows in its `note`) | Pause the worker in Admin; review tickets |
+| Truecaller failing | `login_fail_truecaller_15m` | `login_truecaller_enabled` OFF (falls back to OTP) |
+| OTP failing over 15 minutes | `login_fail_otp_15m`, `info.otpDailyCapHits` | Check the SMS provider; if cap hits are high check abuse; WhatsApp fallback |
+| Server not ready | `info.ready` (`notReady`, `changes`) | Check migrations (`/ready` is 503 when one is missing) and the container logs |
+| Web login or step-up misbehaving | not measured here | `login_qr_web_enabled` or `login_step_up_enabled` OFF |
+
+### Concurrency tests (`tests/pilot4_races_real_db.test.ts`, VERIFIED on fixkaro_test_b)
+
+Two workers accepting one booking (20 rounds): exactly one wins, the other gets 409 `JOB_ALREADY_CLAIMED`. Cash confirmed four times at once: one record, one audit row. Three settlements with different keys that exceed the cash in hand: only 30 000 paise settled. Customer cancel against worker accept (40 rounds): never a 500, always one consistent end state. Expired web hold refused; a hold expiring right now never makes two bookings. Same booking key five times in parallel plus a retry: one booking. **None of these failed on the old code**: the protections already existed (row locks, atomic claims, idempotency). They are regression guards, and no race bug was found in these paths.
+
+### Answer: where SMS retries happen
+
+On the server, in `services/sms.service.ts` (generic gateway: up to 3 tries on a non-OK answer or a 5 s timeout; MSG91: 2 tries on a timeout or 5xx). If the gateway accepted the message but its answer was slow or a 5xx, the retry sends a second one, so one login can cost 2 to 3 messages. Flutter does not retry a timed-out request (`worker_api_client.dart:650-663` and `api_client.dart:130-140` retry only after a 401 token refresh); extra messages from the app are the person tapping "resend".
+
 ## Added in backend-pilot-3
 
 ### Open after the independent review of backend-pilot-3 (no blockers)

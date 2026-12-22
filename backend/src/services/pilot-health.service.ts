@@ -96,7 +96,9 @@ export async function computePilotHealth(prisma: PrismaClient, now: Date = new D
     byCapToday[cap] = (byCapToday[cap] ?? 0) + 1;
   }
 
-  const cashMismatchesToday = await cashMismatchesForDay(prisma, istDate(now), now, t.cashUnconfirmedAfterHours);
+  const cashToday = await cashMismatchesForDay(prisma, istDate(now), now, t.cashUnconfirmedAfterHours);
+  const cashMismatchesToday = cashToday.count;
+  const cashMismatchRupeesToday = Math.round(cashToday.paise / 100);
   const complaintsToday = complaintTickets + disputes;
 
   const first20Bad = first20Cancelled + first20Failed;
@@ -117,6 +119,11 @@ export async function computePilotHealth(prisma: PrismaClient, now: Date = new D
       key: 'cash_mismatch_today', label: 'Cash mismatches today', value: cashMismatchesToday, unit: 'count', threshold: t.cashMismatchPerDay,
       breached: cashMismatchesToday > t.cashMismatchPerDay, window: 'India calendar day',
       note: 'Completed cash jobs today where the confirmed amount differs from what was due, or the customer says the cash was handed over and the worker has not confirmed it after the configured hours. One-sided worker confirmations are in the reconciliation report, not counted here.',
+    },
+    {
+      key: 'cash_mismatch_amount_today', label: 'Cash that does not add up today, in rupees', value: cashMismatchRupeesToday, unit: 'count', threshold: t.cashMismatchRupeesPerDay,
+      breached: cashMismatchRupeesToday > t.cashMismatchRupeesPerDay, window: 'India calendar day',
+      note: 'The runbook money trigger (over 500 rupees): the amount differences plus the cash a customer says was handed over that the worker has not confirmed. Rupees, rounded.',
     },
     {
       key: 'cancel_fail_first20', label: 'Cancelled or failed share of the first 20 bookings', value: first20Pct, unit: 'percent', threshold: t.cancelFailPctFirst20,

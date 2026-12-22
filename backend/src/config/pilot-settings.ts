@@ -26,6 +26,8 @@ export const gstPercent = () => gstBasisPoints() / 100;
 
 export interface PilotHealthThresholds {
   cashMismatchPerDay: number;
+  /** The runbook's money stop trigger: cash that does not add up by more than this many rupees in a day */
+  cashMismatchRupeesPerDay: number;
   cancelFailPctFirst20: number;
   cancelFailPctLast24h: number;
   /** Fewer bookings than this: the percentage is shown but cannot trip the trigger (one cancel of two is not a signal) */
@@ -40,6 +42,7 @@ export interface PilotHealthThresholds {
 
 const DEFAULT_PILOT_HEALTH: PilotHealthThresholds = {
   cashMismatchPerDay: 2,
+  cashMismatchRupeesPerDay: 500,
   cancelFailPctFirst20: 30,
   cancelFailPctLast24h: 30,
   cancelFailMinSample: 5,

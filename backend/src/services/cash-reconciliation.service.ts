@@ -33,7 +33,7 @@ export interface ReconciliationRow {
   cashExpectedPaise: number;
   customerConfirmed: { count: number; paise: number };
   workerConfirmed: { count: number; paise: number };
-  mismatches: { count: number; amountDiffers: number; customerSaysPaidWorkerNotConfirmed: number };
+  mismatches: { count: number; amountDiffers: number; customerSaysPaidWorkerNotConfirmed: number; paise: number };
   workerOnlyConfirmations: number;
   unconfirmedOver24h: { count: number; paise: number };
   /** Cash the worker confirmed more than 24 hours ago that no admin has settled yet (the worker's whole balance, repeated on each row) */
@@ -45,7 +45,7 @@ export interface Reconciliation {
   to: string;
   generatedAt: string;
   rows: ReconciliationRow[];
-  totals: { jobsCompleted: number; cashJobs: number; cashExpectedPaise: number; customerConfirmedPaise: number; workerConfirmedPaise: number; mismatches: number; workerOnlyConfirmations: number; unconfirmedOver24hCount: number };
+  totals: { jobsCompleted: number; cashJobs: number; cashExpectedPaise: number; customerConfirmedPaise: number; workerConfirmedPaise: number; mismatches: number; mismatchPaise: number; workerOnlyConfirmations: number; unconfirmedOver24hCount: number };
 }
 
 export function isValidDay(day: unknown): day is string {
@@ -101,7 +101,7 @@ export async function buildCashReconciliation(
         day, workerId, workerName: p?.fullName ?? 'Unknown', workerPhone: maskPhone(p?.user?.phone ?? ''),
         jobsCompleted: 0, cashJobs: 0, cashExpectedPaise: 0,
         customerConfirmed: { count: 0, paise: 0 }, workerConfirmed: { count: 0, paise: 0 },
-        mismatches: { count: 0, amountDiffers: 0, customerSaysPaidWorkerNotConfirmed: 0 },
+        mismatches: { count: 0, amountDiffers: 0, customerSaysPaidWorkerNotConfirmed: 0, paise: 0 },
         workerOnlyConfirmations: 0, unconfirmedOver24h: { count: 0, paise: 0 },
         workerUnsettledOver24hPaise: Math.max(0, (confirmedOldByWorker.get(workerId) ?? 0) - (settledByWorker.get(workerId) ?? 0)),
       };
@@ -121,8 +121,8 @@ export async function buildCashReconciliation(
     if (workerConfirmed) { row.workerConfirmed.count++; row.workerConfirmed.paise += Number(cash!.amountPaise); }
     const amountDiffers = workerConfirmed && Number(cash!.amountPaise) !== due && due > 0;
     const customerSaysPaid = Boolean(customerWhen) && !workerConfirmed && now.getTime() - customerWhen!.getTime() > afterMs;
-    if (amountDiffers) { row.mismatches.count++; row.mismatches.amountDiffers++; }
-    if (customerSaysPaid) { row.mismatches.count++; row.mismatches.customerSaysPaidWorkerNotConfirmed++; }
+    if (amountDiffers) { row.mismatches.count++; row.mismatches.amountDiffers++; row.mismatches.paise += Math.abs(due - Number(cash!.amountPaise)); }
+    if (customerSaysPaid) { row.mismatches.count++; row.mismatches.customerSaysPaidWorkerNotConfirmed++; row.mismatches.paise += expected; }
     if (workerConfirmed && !customerWhen) row.workerOnlyConfirmations++;
     if (!workerConfirmed && !customerWhen && now.getTime() - (b.completedAt as Date).getTime() > DAY_MS) {
       row.unconfirmedOver24h.count++;
@@ -138,22 +138,23 @@ export async function buildCashReconciliation(
     customerConfirmedPaise: t.customerConfirmedPaise + r.customerConfirmed.paise,
     workerConfirmedPaise: t.workerConfirmedPaise + r.workerConfirmed.paise,
     mismatches: t.mismatches + r.mismatches.count,
+    mismatchPaise: t.mismatchPaise + r.mismatches.paise,
     workerOnlyConfirmations: t.workerOnlyConfirmations + r.workerOnlyConfirmations,
     unconfirmedOver24hCount: t.unconfirmedOver24hCount + r.unconfirmedOver24h.count,
-  }), { jobsCompleted: 0, cashJobs: 0, cashExpectedPaise: 0, customerConfirmedPaise: 0, workerConfirmedPaise: 0, mismatches: 0, workerOnlyConfirmations: 0, unconfirmedOver24hCount: 0 });
+  }), { jobsCompleted: 0, cashJobs: 0, cashExpectedPaise: 0, customerConfirmedPaise: 0, workerConfirmedPaise: 0, mismatches: 0, mismatchPaise: 0, workerOnlyConfirmations: 0, unconfirmedOver24hCount: 0 });
   return { from: input.from, to: input.to, generatedAt: now.toISOString(), rows, totals };
 }
 
 /** The number the pilot-health trigger uses: mismatches among the jobs completed on one India day. */
-export async function cashMismatchesForDay(prisma: PrismaClient, day: string, now: Date, unconfirmedAfterHours: number): Promise<number> {
+export async function cashMismatchesForDay(prisma: PrismaClient, day: string, now: Date, unconfirmedAfterHours: number): Promise<{ count: number; paise: number }> {
   const result = await buildCashReconciliation(prisma, { from: day, to: day, now, unconfirmedAfterHours });
-  return result.totals.mismatches;
+  return { count: result.totals.mismatches, paise: result.totals.mismatchPaise };
 }
 
 const CSV_COLUMNS = [
   'day', 'worker_id', 'worker_name', 'worker_phone_masked', 'jobs_completed', 'cash_jobs',
   'cash_expected_paise', 'cash_expected_rupees', 'customer_confirmed_count', 'customer_confirmed_paise',
-  'worker_confirmed_count', 'worker_confirmed_paise', 'mismatches', 'mismatch_amount_differs',
+  'worker_confirmed_count', 'worker_confirmed_paise', 'mismatches', 'mismatch_paise', 'mismatch_amount_differs',
   'mismatch_customer_paid_worker_not_confirmed', 'worker_only_confirmations',
   'unconfirmed_over_24h_count', 'unconfirmed_over_24h_paise', 'worker_unsettled_over_24h_paise',
 ] as const;
@@ -171,7 +172,7 @@ export function reconciliationToCsv(report: Reconciliation): string {
     lines.push([
       r.day, r.workerId, r.workerName, r.workerPhone, r.jobsCompleted, r.cashJobs,
       r.cashExpectedPaise, (r.cashExpectedPaise / 100).toFixed(2), r.customerConfirmed.count, r.customerConfirmed.paise,
-      r.workerConfirmed.count, r.workerConfirmed.paise, r.mismatches.count, r.mismatches.amountDiffers,
+      r.workerConfirmed.count, r.workerConfirmed.paise, r.mismatches.count, r.mismatches.paise, r.mismatches.amountDiffers,
       r.mismatches.customerSaysPaidWorkerNotConfirmed, r.workerOnlyConfirmations,
       r.unconfirmedOver24h.count, r.unconfirmedOver24h.paise, r.workerUnsettledOver24hPaise,
     ].map(csvCell).join(','));

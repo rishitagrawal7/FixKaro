@@ -146,7 +146,7 @@ describe('backend pilot 4', () => {
       expect(res.statusCode, res.body).toBe(200);
       const data = res.json().data;
       expect(data.triggers.map((t: any) => t.key)).toEqual([
-        'p0_manual', 'cash_mismatch_today', 'cancel_fail_first20', 'cancel_fail_last24h', 'worker_complaints_today', 'login_fail_truecaller_15m', 'login_fail_otp_15m',
+        'p0_manual', 'cash_mismatch_today', 'cash_mismatch_amount_today', 'cancel_fail_first20', 'cancel_fail_last24h', 'worker_complaints_today', 'login_fail_truecaller_15m', 'login_fail_otp_15m',
       ]);
       for (const t of data.triggers) {
         expect(t).toHaveProperty('threshold');
@@ -289,7 +289,7 @@ describe('backend pilot 4', () => {
         jobsCompleted: 5, cashJobs: 4, cashExpectedPaise: 50000 + 50000 + 50000 + 40000,
         customerConfirmed: { count: 3, paise: 50000 * 2 + 40000 },
         workerConfirmed: { count: 3, paise: 50000 + 50000 + 40000 },
-        mismatches: { count: 2, amountDiffers: 1, customerSaysPaidWorkerNotConfirmed: 1 },
+        mismatches: { count: 2, amountDiffers: 1, customerSaysPaidWorkerNotConfirmed: 1, paise: 10000 + 50000 },
         workerOnlyConfirmations: 1,
         unconfirmedOver24h: { count: 0, paise: 0 },
       });
@@ -308,7 +308,7 @@ describe('backend pilot 4', () => {
       expect(csv.headers['content-type']).toContain('text/csv');
       expect(csv.headers['content-disposition']).toContain('cash-reconciliation-');
       const lines = csv.body.trim().split('\r\n');
-      expect(lines[0]).toBe('day,worker_id,worker_name,worker_phone_masked,jobs_completed,cash_jobs,cash_expected_paise,cash_expected_rupees,customer_confirmed_count,customer_confirmed_paise,worker_confirmed_count,worker_confirmed_paise,mismatches,mismatch_amount_differs,mismatch_customer_paid_worker_not_confirmed,worker_only_confirmations,unconfirmed_over_24h_count,unconfirmed_over_24h_paise,worker_unsettled_over_24h_paise');
+      expect(lines[0]).toBe('day,worker_id,worker_name,worker_phone_masked,jobs_completed,cash_jobs,cash_expected_paise,cash_expected_rupees,customer_confirmed_count,customer_confirmed_paise,worker_confirmed_count,worker_confirmed_paise,mismatches,mismatch_paise,mismatch_amount_differs,mismatch_customer_paid_worker_not_confirmed,worker_only_confirmations,unconfirmed_over_24h_count,unconfirmed_over_24h_paise,worker_unsettled_over_24h_paise');
       const mine = lines.find((l) => l.includes(worker.profileId))!;
       expect(mine).toContain("'=Pilot4 Reco Worker");
       expect(mine).toContain(',190000,1900.00,');
@@ -337,6 +337,16 @@ describe('backend pilot 4', () => {
       config({ pilotHealth: { cashMismatchPerDay: base + 1 } });
       const after = await read();
       expect([after.value, after.breached]).toEqual([base + 2, true]);
+      // The rupee trigger: this scenario adds 600 rupees of mismatch (100 amount difference, 500 unconfirmed handover)
+      const rupees = async () => (await call('GET', '/api/v1/admin/diagnostics/pilot-health', adminToken)).json().data.triggers.find((t: any) => t.key === 'cash_mismatch_amount_today');
+      config({ pilotHealth: { cashMismatchRupeesPerDay: 100000 } });
+      const rupeesBase = (await rupees()).value as number;
+      await scenario();
+      config({ pilotHealth: { cashMismatchRupeesPerDay: rupeesBase + 599 } });
+      const loud = await rupees();
+      expect([loud.value, loud.breached]).toEqual([rupeesBase + 600, true]);
+      config({ pilotHealth: { cashMismatchRupeesPerDay: rupeesBase + 600 } });
+      expect((await rupees()).breached).toBe(false);
     });
   });
 });
