@@ -79,6 +79,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
     final totalAssignedJobs = (rawMetrics?['totalAssignedJobs'] as num?)?.toInt() ?? 0;
     final totalCancelledJobs = (rawMetrics?['totalCancelledJobs'] as num?)?.toInt() ?? 0;
     final totalReviews = (rawMetrics?['totalReviews'] as num?)?.toInt() ?? 0;
+    final ratingBreakdown = rawMetrics?['ratingBreakdown'] as Map<String, dynamic>?;
 
     return Scaffold(
       appBar: AppBar(
@@ -202,8 +203,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                     child: Column(
                       children: List.generate(5, (idx) {
                         final stars = 5 - idx;
-                        final breakdown = rawMetrics?['ratingBreakdown'] as Map<String, dynamic>?;
-                        final count = (breakdown?['$stars'] as num?)?.toInt() ?? 0;
+                        final count = (ratingBreakdown?['$stars'] as num?)?.toInt() ?? 0;
                         final ratio = totalReviews > 0 ? (count / totalReviews).clamp(0.0, 1.0) : 0.0;
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
