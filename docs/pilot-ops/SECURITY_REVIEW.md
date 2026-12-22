@@ -1,7 +1,7 @@
 # FixKaro security review (pre-pilot)
 
 - Date: 2026-12-22
-- Base: `origin/main` @ `ec616e0`
+- Base: `origin/main` @ `761db2b` (reviewed at `ec616e0`, then re-checked against PR #39; none of PR #39 touches a P1)
 - Branch: `security-review`
 - Scope: a read-only review of backend/ (Fastify + Prisma) and the Flutter apps.
 - Not done: no code was changed, no tests were run, no `.env` file was read, and no account or cloud action was taken.
@@ -33,7 +33,7 @@ Every P0/P1 below was re-traced in an independent second pass by a different rev
   - Two customers who check out in the same millisecond with the same item count collide. The second one gets the first one's booking back, and no booking of their own.
   - An attacker can also spray keys near "now" to read other customers' booking id, reference, schedule and totals.
 - **Fix:**
-  - Scope every key as `${userId}:${route}:${key}`, the same way `worker.controller.ts:3292` already does for payouts.
+  - Scope every key as `${userId}:${route}:${key}`, the same way `worker.controller.ts:3294` already does for payouts.
   - Treat a hit owned by another user as a miss.
   - Generate client keys with `Uuid().v4()`.
 
@@ -101,12 +101,12 @@ Every P0/P1 below was re-traced in an independent second pass by a different rev
 |---|---|---|---|
 | SR-08 | OPS wallet adjust has no cap, is self-approved, and writes a lost-update absolute balance. The balance is not spendable anywhere today, which is why this is P2. | `controllers/customers-360.controller.ts:306-372` | CONFIRMED |
 | SR-09 | The older idempotency service also runs before the ownership check on cancel and reschedule. Fixed together with SR-01. | `controllers/booking.controller.ts:1416,1753` | CONFIRMED |
-| SR-10 | Two concurrent cash-settlement voids write the DEBIT ledger row twice. Cash-in-hand is recomputed correctly. | `controllers/cash-collection.controller.ts:328-345` | CONFIRMED |
-| SR-11 | Payout destination change: step-up is enforced, but there is no cooling period, no notification and no audit. | `controllers/worker.controller.ts:2781-2911` | CONFIRMED |
+| SR-10 | Two concurrent cash-settlement voids write the DEBIT ledger row twice. Cash-in-hand is recomputed correctly. | `controllers/cash-collection.controller.ts:344-361` | CONFIRMED |
+| SR-11 | Payout destination change: step-up is enforced, but there is no cooling period, no notification and no audit. | `controllers/worker.controller.ts:2783-2913` | CONFIRMED |
 | SR-12 | OPS can verify a worker's bank method and release payout holds, with no maker-checker. | `controllers/workers-360.controller.ts:482,725` | CONFIRMED |
-| SR-13 | The job timeline returns raw audit `newState` to the worker, including admin adjustment reasons. | `controllers/worker.controller.ts:1830` | CONFIRMED |
-| SR-14 | KYC `documentUrl`, proof `fileUrl` and `photoUrl` are not checked against our bucket (`photoUrl` accepts http). | `controllers/worker.controller.ts:2506-2540, 3852-3920, 6705` | CONFIRMED |
-| SR-15 | A worker who was unassigned keeps access to expenses, proof and checklist, because `ADMIN_WORKER_UNASSIGNED` is not in the list. | `controllers/worker.controller.ts:3578-3597` | CONFIRMED |
+| SR-13 | The job timeline returns raw audit `newState` to the worker, including admin adjustment reasons. | `controllers/worker.controller.ts:1832` | CONFIRMED |
+| SR-14 | KYC `documentUrl`, proof `fileUrl` and `photoUrl` are not checked against our bucket (`photoUrl` accepts http). | `controllers/worker.controller.ts:2508-2542, 3854-3922, 6707` | CONFIRMED |
+| SR-15 | A worker who was unassigned keeps access to expenses, proof and checklist, because `ADMIN_WORKER_UNASSIGNED` is not in the list. | `controllers/worker.controller.ts:3580-3599` | CONFIRMED |
 | SR-16 | `GET /coupons` and `/coupons/validate` are unauthenticated and list targeted coupons. | `controllers/coupon.controller.ts:146-157,192` | CONFIRMED |
 | SR-17 | Inventory admin routes sit outside the admin hook, so SUPPORT and CONTENT can adjust stock. | `routes/inventory.routes.ts:13-18` | CONFIRMED |
 | SR-18 | The storage-URL hook signs any own-bucket path that appears in a JSON reply, which makes a signing oracle for a known path. | `utils/storage-urls.ts` (onSend) | CONFIRMED |
@@ -126,7 +126,7 @@ Every P0/P1 below was re-traced in an independent second pass by a different rev
 
 | ID | Finding | Where | Status |
 |---|---|---|---|
-| SR-25 | The full phone number is logged at info level. Redaction covers `body.phone` only. | `controllers/auth.controller.ts:246`, `controllers/worker.controller.ts:219` | CONFIRMED |
+| SR-25 | The full phone number is logged at info level. Redaction covers `body.phone` only. | `controllers/auth.controller.ts:252`, `controllers/worker.controller.ts:225` | CONFIRMED |
 | SR-26 | Backups keep erased users' PII for up to 12 months, and there is no step to re-apply erasures after a restore. | `backend/POSTGRES_BACKUP_RESTORE_RUNBOOK.md:98-100` | CONFIRMED |
 | SR-27 | CORS accepts any `http://localhost:*` origin in production. The API is bearer-only with no cookies, so the risk is low. | `app.ts:191-203` | CONFIRMED |
 | SR-28 | JWT verify errors are echoed to the client. | `middleware/auth.middleware.ts:222` | CONFIRMED |
@@ -261,7 +261,7 @@ No P0 survived.
    - Remove the hard-coded badges.
    - Add tests.
 6. **SR-25 / SR-28** (small).
-   - Log `phoneLast4`, not `phone`, in `auth.controller.ts:246` and `worker.controller.ts:219`.
+   - Log `phoneLast4`, not `phone`, in `auth.controller.ts:252` and `worker.controller.ts:225`.
    - Return a fixed "Authentication failed" message at `auth.middleware.ts:222`.
 
 ### Agent 1 (Flutter)
