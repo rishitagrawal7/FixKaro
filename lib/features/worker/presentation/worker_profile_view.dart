@@ -147,21 +147,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                       )
                     : null,
               ),
-              Positioned(
-                bottom: 8,
-                right: 8,
-                child: InkWell(
-                  onTap: () => _showPhotoPicker(context, profile, repository),
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: const BoxDecoration(
-                      color: FixKaroTheme.softFawn,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
-                  ),
-                ),
-              ),
+              // No camera badge: a profile photo cannot be uploaded yet (no avatar upload on the server),
+              // and a picker whose options do nothing is a dead end
             ],
           ),
           const SizedBox(height: 12),
@@ -236,13 +223,6 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
         label: tr('worker.common.add_address_city'),
         icon: Icons.home_outlined,
         onTap: () => _showEditProfileSheet(context, profile, repository),
-      ));
-    }
-    if (profile.avatarUrl.isEmpty) {
-      missingItems.add((
-        label: tr('worker.profile.upload_photo'),
-        icon: Icons.camera_alt_outlined,
-        onTap: () => _showPhotoPicker(context, profile, repository),
       ));
     }
     if (profile.serviceAreaCount == 0) {
@@ -840,6 +820,8 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     final cityController = TextEditingController(text: profile.currentCity);
     final pincodeController = TextEditingController(text: profile.pincode);
     var selectedServices = profile.selectedServices.toSet();
+    var savingProfile = false;
+    String? profileError;
 
     showModalBottomSheet(
       context: context,
@@ -930,25 +912,48 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                     });
                   },
                 ),
+                if (profileError != null) ...[
+                  const SizedBox(height: 12),
+                  Text(profileError!, key: const Key('worker_profile_save_error'),
+                      style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13)),
+                ],
                 const SizedBox(height: 20),
                 ElevatedButton(
-                  onPressed: () {
-                    repository.updateProfile(
-                      name: nameController.text.trim(),
-                      phone: phoneController.text.trim(),
-                      email: emailController.text.trim(),
-                      address: addressController.text.trim(),
-                      city: cityController.text.trim(),
-                      pincode: pincodeController.text.trim(),
-                      selectedServices: selectedServices.toList(),
-                    );
-                    Navigator.of(bottomCtx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                          content: Text(tr('worker.profile.profile_updated_successfully'))),
-                    );
-                  },
-                  child: Text(tr('worker.profile.save_changes')),
+                  key: const Key('worker_profile_save'),
+                  onPressed: savingProfile
+                      ? null
+                      : () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          setSheetState(() {
+                            savingProfile = true;
+                            profileError = null;
+                          });
+                          // Wait for the server: "updated" only when it really is
+                          final saved = await repository.updateProfile(
+                            name: nameController.text.trim(),
+                            phone: phoneController.text.trim(),
+                            email: emailController.text.trim(),
+                            address: addressController.text.trim(),
+                            city: cityController.text.trim(),
+                            pincode: pincodeController.text.trim(),
+                            selectedServices: selectedServices.toList(),
+                          );
+                          if (!bottomCtx.mounted) return;
+                          if (!saved) {
+                            setSheetState(() {
+                              savingProfile = false;
+                              profileError = tr('profile.not_saved_on_server');
+                            });
+                            return;
+                          }
+                          Navigator.of(bottomCtx).pop();
+                          messenger.showSnackBar(
+                            SnackBar(content: Text(tr('worker.profile.profile_updated_successfully'))),
+                          );
+                        },
+                  child: savingProfile
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(tr('worker.profile.save_changes')),
                 ),
               ],
             ),
@@ -1041,10 +1046,3 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
   }
 }
 
-  void _showPhotoPicker(BuildContext context, WorkerProfile profile, WorkerRepository repository) {
-    showModalBottomSheet(context: context, builder: (_) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      ListTile(leading: const Icon(Icons.camera_alt), title: Text(tr('worker.common.take_photo')), onTap: () => Navigator.pop(context)),
-      ListTile(leading: const Icon(Icons.photo_library), title: Text(tr('worker.common.choose_from_gallery')), onTap: () => Navigator.pop(context)),
-      ListTile(leading: const Icon(Icons.delete), title: Text(tr('worker.profile.remove_photo')), onTap: () => Navigator.pop(context)),
-    ])));
-  }

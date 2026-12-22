@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fixkaro_app/app.dart';
 import 'package:fixkaro_app/core/network/auth_repository.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
@@ -6,6 +8,8 @@ import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   final repository = BookingRepository.instance;
@@ -60,6 +64,9 @@ void main() {
   });
 
   testWidgets('Full Service Booking Flow: Home -> Details -> Address -> Schedule -> Summary -> Confirmation -> Bookings Tab', (WidgetTester tester) async {
+    // The address screen only continues for an address confirmed as served: answer that check, and fail
+    // every other call the way the test environment always has (400)
+    await http.runWithClient(() async {
     // Set a realistic mobile device screen size for testing
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
@@ -132,5 +139,8 @@ void main() {
     // Check that the booked service appears in the Bookings tab
     expect(find.text('Tap & Pipe Repair'), findsWidgets);
     expect(find.text('Confirmed'), findsWidgets);
+    }, () => MockClient((req) async => req.url.path.endsWith('/service-areas/check-eligibility')
+        ? http.Response(jsonEncode({'success': true, 'data': {'serviceAvailable': true}}), 200, headers: {'content-type': 'application/json'})
+        : http.Response('{"success":false}', 400, headers: {'content-type': 'application/json'})));
   });
 }

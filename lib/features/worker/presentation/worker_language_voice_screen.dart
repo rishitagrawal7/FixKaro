@@ -100,10 +100,11 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(ctx);
+                // Practice only: nothing is sent, so never a green "done"
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(tr('worker.language_voice.confirmed_triggered', {'label': command['label']})),
-                    backgroundColor: Colors.green,
+                    key: const Key('voice_practice_only'),
+                    content: Text(tr('voice.practice_only')),
                   ),
                 );
               },
@@ -226,8 +227,13 @@ class _WorkerLanguageVoiceScreenState extends State<WorkerLanguageVoiceScreen> {
                             decoration: InputDecoration(
                               labelText: tr('worker.language_voice.type_or_simulate_voice'),
                               hintText: tr('worker.language_voice.e_g_arrived_at'),
+                              helperText: tr('voice.typing_only'),
+                              helperMaxLines: 3,
+                              // No microphone: voice input is not built yet, so the button only checks the typed text
                               suffixIcon: IconButton(
-                                icon: const Icon(Icons.mic, color: Colors.indigo),
+                                key: const Key('voice_check_typed'),
+                                tooltip: tr('voice.check_typed'),
+                                icon: const Icon(Icons.keyboard_return_rounded, color: Colors.indigo),
                                 onPressed: () {
                                   if (_testCommandController.text.isNotEmpty) {
                                     _handleSimulateVoiceInput(

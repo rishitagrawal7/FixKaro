@@ -102,10 +102,19 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
   }
 
   Future<void> _payBalance() async {
+    if (_isBusy) return;
     setState(() => _isBusy = true);
-    await payOnlineForBooking(context, widget.booking, amount: _amountDuePaise / 100);
-    await _load();
-    if (mounted) setState(() => _isBusy = false);
+    try {
+      await payOnlineForBooking(context, widget.booking, amount: _amountDuePaise / 100);
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+      }
+    } finally {
+      // The button never stays disabled after a failed payment attempt
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
   static String _rupees(Object? paise) {
