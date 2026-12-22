@@ -41,6 +41,8 @@ gen JWT_SECRET "$(openssl rand -hex 32)"
 gen SMS_API_KEY "$(openssl rand -hex 16)"
 gen DATA_ENCRYPTION_KEY "$(openssl rand -base64 32)"
 
+# Compose fills in POSTGRES_PASSWORD itself: the heredoc writes a literal ${POSTGRES_PASSWORD}
+DOLLAR='$'
 cat > "${WORK}/override.yml" <<EOF
 services:
   postgres:
@@ -50,7 +52,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U fixkaro -d ${DB}"]
   backend:
     environment:
-      DATABASE_URL: postgresql://fixkaro:\${POSTGRES_PASSWORD}@postgres:5432/${DB}?sslmode=require&schema=public
+      DATABASE_URL: postgresql://fixkaro:${DOLLAR}{POSTGRES_PASSWORD}@postgres:5432/${DB}?sslmode=require&schema=public
     ports:
       - "127.0.0.1:${PORT}:3000"
   caddy:
