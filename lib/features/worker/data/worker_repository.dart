@@ -459,7 +459,7 @@ class WorkerRepository {
     }
   }
 
-  Future<void> updateProfile({
+  Future<bool> updateProfile({
     String? name,
     String? phone,
     String? email,
@@ -471,6 +471,7 @@ class WorkerRepository {
     String? pincode,
     List<String>? selectedServices,
   }) async {
+    // Returns whether the server has the change (or there is no server session). Kept on the phone either way.
     final updated = profileNotifier.value.copyWith(
       name: name,
       phone: phone != null ? WorkerValidators.formatMobile(phone) : null,
@@ -502,8 +503,10 @@ class WorkerRepository {
         await _persistProfile(merged);
       } catch (e) {
         debugPrint('WorkerRepository: updateProfile API call failed: $e');
+        return false;
       }
     }
+    return true;
   }
 
   /// Explicit testing helper — NEVER invoked automatically in runtime.
@@ -1564,7 +1567,8 @@ class WorkerRepository {
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchSupportTickets() async {
+  /// With [throwOnError] a failed fetch throws, so a screen can show an error and Retry instead of "no tickets".
+  Future<List<Map<String, dynamic>>> fetchSupportTickets({bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return [];
     try {
       final res = await _api.fetchSupportTickets();
@@ -1572,6 +1576,7 @@ class WorkerRepository {
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchSupportTickets failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }

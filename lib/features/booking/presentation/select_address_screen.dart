@@ -59,6 +59,11 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
       }
     });
     _loadAddresses();
+    // The address picked on open must be checked too, not only the ones tapped later
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final initial = _selectedAddress;
+      if (mounted && initial != null) _checkServiceability(initial);
+    });
   }
 
   @override
@@ -72,9 +77,13 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
   bool? _isServiceable;
   bool _isCheckingServiceability = false;
   String? _serviceabilityMessage;
+  // Bumped on every check, so an older answer cannot overwrite the one for the address now selected
+  int _serviceabilityCheck = 0;
+  bool _addressLoadFailed = false;
 
   Future<void> _checkServiceability(UserAddress address) async {
     if (!mounted) return;
+    final check = ++_serviceabilityCheck;
     setState(() {
       _isCheckingServiceability = true;
       _isServiceable = null;
@@ -89,7 +98,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
         latitude: address.latitude,
         longitude: address.longitude,
       );
-      if (!mounted) return;
+      if (!mounted || check != _serviceabilityCheck) return;
       if (result != null) {
         final serviceable = result['serviceAvailable'] as bool? ??
             result['isEligible'] as bool? ??
@@ -101,21 +110,21 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
           _isServiceable = serviceable;
           _serviceabilityMessage = serviceable
               ? tr('select_address.serviceable')
-              : tr('select_address.not_serviceable_msg');
+              : tr('area.outside');
           _isCheckingServiceability = false;
         });
       } else {
         setState(() {
           _isServiceable = null;
-          _serviceabilityMessage = tr('select_address.verify_failed');
+          _serviceabilityMessage = tr('area.check_failed');
           _isCheckingServiceability = false;
         });
       }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || check != _serviceabilityCheck) return;
       setState(() {
         _isServiceable = null;
-        _serviceabilityMessage = tr('select_address.verify_failed');
+        _serviceabilityMessage = tr('area.check_failed');
         _isCheckingServiceability = false;
       });
     }
@@ -128,6 +137,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
           _addresses.firstWhere((a) => a.isDefault, orElse: () => _addresses.first);
     }
     _repository.fetchAddressesFromBackend().then((list) {
+      if (mounted && _addressLoadFailed) setState(() => _addressLoadFailed = false);
       if (mounted && list.isNotEmpty) {
         setState(() {
           _addresses = list;
@@ -137,7 +147,10 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
           }
         });
       }
-    }).catchError((_) {});
+    }).catchError((Object _) {
+      // Offline: say so instead of showing "no addresses saved"
+      if (mounted && _addresses.isEmpty) setState(() => _addressLoadFailed = true);
+    });
   }
 
   Future<void> _showAddAddressModal({UserAddress? addressToEdit}) async {
@@ -150,6 +163,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
         _loadAddresses();
         _selectedAddress = result;
       });
+      _checkServiceability(result);
     }
   }
 
@@ -329,7 +343,21 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        if (_addresses.isEmpty)
+                        if (_addresses.isEmpty && _addressLoadFailed)
+                          FixKaroEmptyState(
+                            key: const Key('addresses_load_failed'),
+                            title: tr('addresses.load_failed'),
+                            description: tr('common.check_internet'),
+                            action: ElevatedButton(
+                              key: const Key('addresses_retry'),
+                              onPressed: () => setState(() {
+                                _addressLoadFailed = false;
+                                _loadAddresses();
+                              }),
+                              child: Text(tr('retry')),
+                            ),
+                          )
+                        else if (_addresses.isEmpty)
                           FixKaroEmptyState(
                             title: tr('select_address.no_addresses_saved'),
                             description: tr('select_address.add_address_desc'),
@@ -347,9 +375,11 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 padding: const EdgeInsets.only(bottom: 12),
                                 child: InkWell(
                                   onTap: () {
+                                    if (_selectedAddress?.id == address.id && _isServiceable != null) return;
                                     setState(() {
                                       _selectedAddress = address;
                                     });
+                                    _checkServiceability(address);
                                   },
                                   borderRadius: BorderRadius.circular(
                                     FixKaroDesignSystem.radiusLg,
@@ -559,6 +589,30 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                             ],
                           ),
                         )
+                      else if (_isServiceable == null && _serviceabilityMessage != null && !_isCheckingServiceability)
+                        Container(
+                          key: const Key('serviceability_check_failed'),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.wifi_off_rounded, size: 16, color: FixKaroTheme.carbonBlack),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(_serviceabilityMessage!, style: Theme.of(context).textTheme.bodySmall),
+                              ),
+                              TextButton(
+                                key: const Key('serviceability_retry'),
+                                onPressed: _selectedAddress == null ? null : () => _checkServiceability(_selectedAddress!),
+                                child: Text(tr('retry')),
+                              ),
+                            ],
+                          ),
+                        )
                       else if (_serviceabilityMessage != null && _isServiceable == true)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
@@ -586,9 +640,10 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton.icon(
+                          // Booking goes ahead only for an address we have confirmed we serve
                           onPressed: (_selectedAddress == null ||
                                   _isCheckingServiceability ||
-                                  _isServiceable == false ||
+                                  _isServiceable != true ||
                                   _isNavigating)
                               ? null
                               : () async {

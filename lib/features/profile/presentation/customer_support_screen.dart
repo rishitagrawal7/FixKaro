@@ -13,7 +13,10 @@ import '../../../core/services/localization_service.dart';
 import '../../../core/l10n/status_labels.dart';
 
 class CustomerSupportScreen extends StatelessWidget {
-  const CustomerSupportScreen({super.key});
+  const CustomerSupportScreen({super.key, this.loadTickets});
+
+  /// Fetches the tickets for "My tickets"; tests pass their own.
+  final Future<dynamic> Function()? loadTickets;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +35,7 @@ class CustomerSupportScreen extends StatelessWidget {
         body: TabBarView(
           children: [
             _buildHelpFaqTab(context),
-            _buildMyTicketsTab(context),
+            CustomerTicketsTab(loadTickets: loadTickets),
           ],
         ),
       ),
@@ -371,29 +374,85 @@ class CustomerSupportScreen extends StatelessWidget {
     );
   }
 
-  Future<dynamic> _fetchTicketsSafely() async {
-    try {
-      return await ApiClient().get(ApiConfig.customerSupportTickets);
-    } catch (_) {
-      return {'data': {'tickets': []}};
-    }
+}
+
+/// "My tickets": loads once, shows an error with Retry when it cannot, and can be pulled to refresh.
+class CustomerTicketsTab extends StatefulWidget {
+  const CustomerTicketsTab({super.key, this.loadTickets});
+
+  /// Fetches the tickets; tests pass their own. Errors are shown, never turned into an empty list.
+  final Future<dynamic> Function()? loadTickets;
+
+  @override
+  State<CustomerTicketsTab> createState() => _CustomerTicketsTabState();
+}
+
+class _CustomerTicketsTabState extends State<CustomerTicketsTab> {
+  late Future<dynamic> _tickets;
+
+  Future<dynamic> _load() => (widget.loadTickets ?? () => ApiClient().get(ApiConfig.customerSupportTickets))();
+
+  @override
+  void initState() {
+    super.initState();
+    _tickets = _load();
   }
 
-  Widget _buildMyTicketsTab(BuildContext context) {
+  void _reload() {
+    final next = _load();
+    setState(() {
+      _tickets = next;
+    });
+  }
+
+  /// Error and empty states can be pulled down to refresh too.
+  Widget _refreshable(Widget child) {
+    return RefreshIndicator(
+      onRefresh: () async {
+        _reload();
+        await _tickets.catchError((Object _) => null);
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight - 2 * FixKaroDesignSystem.spacingLg),
+            child: Center(child: child),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return FutureBuilder<dynamic>(
-      future: _fetchTicketsSafely(),
+      future: _tickets,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(
-            child: Column(
+          // Offline or the server failed: say so and offer Retry, never a false "no tickets"
+          return _refreshable(
+            Column(
+              key: const Key('tickets_error'),
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Icon(Icons.error_outline_rounded, size: 48, color: FixKaroDesignSystem.errorRose),
                 const SizedBox(height: 12),
-                Text(tr('customer_support.could_not_load_tickets'), style: Theme.of(context).textTheme.titleMedium),
+                Text(tr('customer_support.could_not_load_tickets'),
+                    style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+                const SizedBox(height: 6),
+                Text(tr('common.check_internet'), style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  key: const Key('tickets_retry'),
+                  onPressed: _reload,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(tr('retry')),
+                ),
               ],
             ),
           );
@@ -410,8 +469,8 @@ class CustomerSupportScreen extends StatelessWidget {
         }
 
         if (tickets.isEmpty) {
-          return Center(
-            child: Column(
+          return _refreshable(
+            Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Icon(Icons.inbox_rounded, size: 56, color: FixKaroTheme.mutedText),
@@ -424,7 +483,13 @@ class CustomerSupportScreen extends StatelessWidget {
           );
         }
 
-        return ListView.separated(
+        return RefreshIndicator(
+          onRefresh: () async {
+            _reload();
+            await _tickets.catchError((Object _) => null);
+          },
+          child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
           itemCount: tickets.length,
           separatorBuilder: (_, _) => const SizedBox(height: 12),
@@ -516,6 +581,7 @@ class CustomerSupportScreen extends StatelessWidget {
               ),
             );
           },
+        ),
         );
       },
     );

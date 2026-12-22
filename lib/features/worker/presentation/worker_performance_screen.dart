@@ -6,14 +6,17 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 
 class WorkerPerformanceScreen extends StatefulWidget {
-  const WorkerPerformanceScreen({super.key});
+  const WorkerPerformanceScreen({super.key, this.repository});
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerPerformanceScreen> createState() => _WorkerPerformanceScreenState();
 }
 
 class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = false;
   Map<String, dynamic>? _metrics;
 
@@ -27,8 +30,38 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
     setState(() => _isLoading = true);
     try {
       _metrics = await _repository.fetchPerformanceDashboard();
-    } catch (_) {}
+    } catch (_) {
+      _metrics = null;
+    }
     if (mounted) setState(() => _isLoading = false);
+  }
+
+  /// Shown when the scorecard could not be loaded: never made-up 100% or 5.0 figures.
+  Widget _loadFailed(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: _loadDashboard,
+      child: ListView(
+        key: const Key('performance_load_failed'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+        children: [
+          const SizedBox(height: 40),
+          FixKaroEmptyState(
+            title: tr('performance.load_failed'),
+            description: tr('common.check_internet'),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: ElevatedButton.icon(
+              key: const Key('performance_retry'),
+              onPressed: _loadDashboard,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(tr('retry')),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -36,10 +69,12 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
     // Backend returns data: { metrics: { totalCompletedJobs, totalAssignedJobs, completionRate, acceptanceRate, averageRating, totalReviews, ... } }
     final rawMetrics = _metrics?['metrics'] as Map<String, dynamic>? ?? _metrics;
 
-    final acceptanceRate = (rawMetrics?['acceptanceRate'] as num?)?.toDouble() ?? 100.0;
-    final completionRate = (rawMetrics?['completionRate'] as num?)?.toDouble() ?? 100.0;
-    final onTimeRate = (rawMetrics?['onTimeArrivalRate'] as num?)?.toDouble() ?? 95.0;
-    final averageRating = (rawMetrics?['averageRating'] as num?)?.toDouble() ?? 5.0;
+    // A figure the server did not send is shown as "-", never as a made-up 100% or 5.0
+    final acceptanceRate = (rawMetrics?['acceptanceRate'] as num?)?.toDouble();
+    final completionRate = (rawMetrics?['completionRate'] as num?)?.toDouble();
+    final onTimeRate = (rawMetrics?['onTimeArrivalRate'] as num?)?.toDouble();
+    final averageRating = (rawMetrics?['averageRating'] as num?)?.toDouble();
+    String pct(double? v) => v == null ? '-' : '${v.toStringAsFixed(1)}%';
     final totalCompletedJobs = (rawMetrics?['totalCompletedJobs'] as num?)?.toInt() ?? 0;
     final totalAssignedJobs = (rawMetrics?['totalAssignedJobs'] as num?)?.toInt() ?? 0;
     final totalCancelledJobs = (rawMetrics?['totalCancelledJobs'] as num?)?.toInt() ?? 0;
@@ -51,6 +86,8 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
+          : rawMetrics == null
+          ? _loadFailed(context)
           : RefreshIndicator(
               onRefresh: _loadDashboard,
               child: ListView(
@@ -70,7 +107,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                         const SizedBox(height: 4),
                         Text(
                           totalCompletedJobs > 0
-                              ? tr('worker.performance.completed_totalcompletedjobs_jobs_with', {'totalCompletedJobs': totalCompletedJobs, 'completionRate': completionRate, 'totalAssignedJobs': totalAssignedJobs})
+                              ? tr('worker.performance.completed_totalcompletedjobs_jobs_with', {'totalCompletedJobs': totalCompletedJobs, 'completionRate': completionRate?.toStringAsFixed(1) ?? '-', 'totalAssignedJobs': totalAssignedJobs})
                               : tr('worker.performance.ready_for_dispatches_accept'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
@@ -91,7 +128,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                       Expanded(
                         child: _buildKpiCard(
                           title: FixKaroLocalization.tr('worker_kpi_acceptance'),
-                          value: '${acceptanceRate.toStringAsFixed(1)}%',
+                          value: pct(acceptanceRate),
                           subtitle: tr('worker.performance.target_90'),
                           icon: Icons.check_circle_outline_rounded,
                           color: FixKaroDesignSystem.successGreen,
@@ -101,7 +138,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                       Expanded(
                         child: _buildKpiCard(
                           title: FixKaroLocalization.tr('worker_kpi_completion'),
-                          value: '${completionRate.toStringAsFixed(1)}%',
+                          value: pct(completionRate),
                           subtitle: tr('worker.performance.target_95'),
                           icon: Icons.task_alt_rounded,
                           color: FixKaroDesignSystem.successGreen,
@@ -115,7 +152,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                       Expanded(
                         child: _buildKpiCard(
                           title: FixKaroLocalization.tr('worker_kpi_ontime'),
-                          value: '${onTimeRate.toStringAsFixed(1)}%',
+                          value: pct(onTimeRate),
                           subtitle: tr('worker.performance.target_90'),
                           icon: Icons.timer_outlined,
                           color: FixKaroTheme.softFawn,
@@ -125,7 +162,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                       Expanded(
                         child: _buildKpiCard(
                           title: FixKaroLocalization.tr('worker_kpi_csat'),
-                          value: '${averageRating.toStringAsFixed(1)} ★',
+                          value: averageRating == null || totalReviews == 0 ? '-' : '${averageRating.toStringAsFixed(1)} ★',
                           subtitle: tr('worker.performance.totalreviews_customer_reviews', {'totalReviews': totalReviews}),
                           icon: Icons.sentiment_satisfied_alt_rounded,
                           color: FixKaroTheme.softFawn,
@@ -167,7 +204,7 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                         final stars = 5 - idx;
                         final breakdown = rawMetrics?['ratingBreakdown'] as Map<String, dynamic>?;
                         final count = (breakdown?['$stars'] as num?)?.toInt() ?? 0;
-                        final ratio = totalReviews > 0 ? (count / totalReviews).clamp(0.0, 1.0) : (stars == 5 ? 1.0 : 0.0);
+                        final ratio = totalReviews > 0 ? (count / totalReviews).clamp(0.0, 1.0) : 0.0;
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Row(

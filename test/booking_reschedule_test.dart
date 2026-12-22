@@ -404,6 +404,9 @@ void main() {
       expect(find.text('Reschedule Appointment'), findsOneWidget);
       expect(find.text('Confirm Appointment Reschedule'), findsOneWidget);
 
+      // The button can sit below the slot notice: scroll to it before tapping
+      await tester.ensureVisible(find.text('Confirm Appointment Reschedule'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Confirm Appointment Reschedule'));
       await tester.pumpAndSettle();
 

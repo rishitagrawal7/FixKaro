@@ -203,6 +203,7 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           OutlinedButton(
+            key: const Key('profile_edit_button'),
             onPressed: () => _showEditProfileSheet(context, profile, repository),
             child: Text(tr('profile.edit')),
           ),
@@ -506,7 +507,9 @@ class ProfileScreen extends StatelessWidget {
                 bottom: MediaQuery.of(context).viewInsets.bottom +
                     FixKaroDesignSystem.spacingXl,
               ),
-              child: Column(
+              // Scrolls when the keyboard and a large system font leave too little room (small phones)
+              child: SingleChildScrollView(
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -630,6 +633,7 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
               ),
             );
           },

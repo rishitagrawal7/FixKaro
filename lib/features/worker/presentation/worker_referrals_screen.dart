@@ -7,14 +7,17 @@ import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerReferralsScreen extends StatefulWidget {
-  const WorkerReferralsScreen({super.key});
+  const WorkerReferralsScreen({super.key, this.repository});
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerReferralsScreen> createState() => _WorkerReferralsScreenState();
 }
 
 class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   final TextEditingController _applyCodeController = TextEditingController();
   bool _isLoading = false;
   bool _isApplying = false;
@@ -43,7 +46,8 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
       } else if (data != null && data['code'] != null) {
         _referralCode = data['code'].toString();
       } else {
-        _referralCode = 'FIX${_repository.profileNotifier.value.workerCode.replaceAll(RegExp(r'\D'), '')}';
+        // Not loaded (offline): show that, never a made-up code that would not work
+        _referralCode = '';
       }
       _referralsData = data;
     } catch (_) {}
@@ -137,9 +141,10 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                                 children: [
                                   Text(tr('worker.referrals.your_referral_code'), style: TextStyle(fontSize: 10, color: FixKaroTheme.mutedText, fontWeight: FontWeight.bold)),
                                   Text(
-                                    _referralCode,
-                                    style: const TextStyle(
-                                      fontSize: 20,
+                                    _referralCode.isEmpty ? tr('referral.code_unavailable') : _referralCode,
+                                    key: const Key('worker_referral_code'),
+                                    style: TextStyle(
+                                      fontSize: _referralCode.isEmpty ? 13 : 20,
                                       fontWeight: FontWeight.bold,
                                       letterSpacing: 2,
                                       color: FixKaroTheme.carbonBlack,
@@ -148,9 +153,10 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                                 ],
                               ),
                                ElevatedButton.icon(
-                                icon: const Icon(Icons.copy_rounded, size: 16),
-                                label: Text(tr('worker.referrals.copy')),
-                                onPressed: () {
+                                key: const Key('worker_referral_copy'),
+                                icon: Icon(_referralCode.isEmpty ? Icons.refresh_rounded : Icons.copy_rounded, size: 16),
+                                label: Text(_referralCode.isEmpty ? tr('retry') : tr('worker.referrals.copy')),
+                                onPressed: _referralCode.isEmpty ? _loadReferralData : () {
                                   Clipboard.setData(ClipboardData(text: _referralCode));
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
@@ -166,7 +172,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                         const SizedBox(height: 10),
                         // Direct invite link action
                         OutlinedButton.icon(
-                          onPressed: () {
+                          onPressed: _referralCode.isEmpty ? null : () {
                             final link = 'https://fixkaro.in/join-partner?ref=$_referralCode';
                             Clipboard.setData(ClipboardData(text: link));
                             ScaffoldMessenger.of(context).showSnackBar(
