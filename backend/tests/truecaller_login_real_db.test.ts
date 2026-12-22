@@ -188,7 +188,7 @@ describe('Truecaller login', () => {
     expect([rejected.statusCode, rejected.json().error.code]).toEqual([401, 'TRUECALLER_VERIFICATION_FAILED']);
     exchangeResult = 'UNAVAILABLE';
     const down = await login('customer', await freshState());
-    expect([down.statusCode, down.json().error.code]).toEqual([502, 'TRUECALLER_UNAVAILABLE']);
+    expect([down.statusCode, down.json().error.code]).toEqual([503, 'TRUECALLER_UNAVAILABLE']);
     expect(await prisma.user.count({ where: { phone: phone('09') } })).toBe(0);
     expect(await prisma.auditLog.count({ where: { action: 'TRUECALLER_LOGIN_FAILED' } })).toBeGreaterThan(0);
   });
