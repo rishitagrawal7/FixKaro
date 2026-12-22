@@ -1,3 +1,4 @@
+import { revokeAllRefreshTokens, revokeRefreshTokensById } from './auth.controller.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
@@ -683,10 +684,7 @@ export async function adminUpdateStaffStatusHandler(request: FastifyRequest, rep
   });
 
   if (!isActive) {
-    await prisma.refreshToken.updateMany({
-      where: { userId: adminUser.userId, isRevoked: false },
-      data: { isRevoked: true }
-    }).catch(() => {});
+    await revokeAllRefreshTokens(prisma, adminUser.userId).catch(() => {});
     await (prisma as any).adminSession?.updateMany?.({
       where: { adminUserId: { in: [adminUser.id, adminUser.userId] }, isActive: true },
       data: { isActive: false }

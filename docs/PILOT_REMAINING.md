@@ -93,6 +93,18 @@ Both are admin or staff only; a customer or worker token is refused.
 
 Two workers accepting one booking (20 rounds): exactly one wins, the other gets 409 `JOB_ALREADY_CLAIMED`. Cash confirmed four times at once: one record, one audit row. Three settlements with different keys that exceed the cash in hand: only 30 000 paise settled. Customer cancel against worker accept (40 rounds): never a 500, always one consistent end state. Expired web hold refused; a hold expiring right now never makes two bookings. Same booking key five times in parallel plus a retry: one booking. **None of these failed on the old code**: the protections already existed (row locks, atomic claims, idempotency). They are regression guards, and no race bug was found in these paths.
 
+### Open after the independent review of backend-pilot-4 (no blockers)
+
+Fixed here: the money report asked the database once per job (now one grouped query); a customer who paid in full online and also in cash is now a mismatch; a range with more than 20 000 jobs says `truncated: true` instead of silently dropping the latest days; the other places that end several of one person's sessions (admin and staff login trims, worker login trim, staff deactivation, force-logout of a worker) now use the same ordered, retrying helpers as the refresh code.
+
+| # | Risk | Where | Suggested fix |
+|---|---|---|---|
+| P4-1 | Low. The CSV download is a GET with `format=csv`, so RBAC checks it as `cash_collection:view`, not `export`. Staff with a custom view-only permission set can bulk-download. The preset money roles already have every action | `routes/admin.routes.ts:142` (`resolveModuleAndAction`) | Treat `format=csv` on this path as the export action |
+| P4-2 | Low. No index on `otp_verifications.created_at` or `bookings.created_at / completed_at`; fine at pilot size | `services/pilot-health.service.ts`, `cash-reconciliation.service.ts` | Additive indexes in pilot 5 |
+| P4-3 | Low. The OTP failure rate counts a code tried wrongly and then replaced by a resend as a failure; a burst of typos can trip it once there are 5 attempts | `services/pilot-health.service.ts` | A per-attempt log, or count per phone |
+| P4-4 | Info. `cash_mismatch_amount_today` shows a rupee total to anyone with `dashboard:view` (an aggregate, no personal data) | `services/pilot-health.service.ts` | Accepted |
+| P4-5 | Info. The ready history keeps the last 500 answers: polled faster than every 2 s it covers less than 15 minutes | `services/readiness-history.ts` | Keep as is |
+
 ### Answer: where SMS retries happen
 
 On the server, in `services/sms.service.ts` (generic gateway: up to 3 tries on a non-OK answer or a 5 s timeout; MSG91: 2 tries on a timeout or 5xx). If the gateway accepted the message but its answer was slow or a 5xx, the retry sends a second one, so one login can cost 2 to 3 messages. Flutter does not retry a timed-out request (`worker_api_client.dart:650-663` and `api_client.dart:130-140` retry only after a 401 token refresh); extra messages from the app are the person tapping "resend".

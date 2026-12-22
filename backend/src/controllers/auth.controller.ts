@@ -83,14 +83,26 @@ async function retryOnDeadlock<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Ends the named sessions (the oldest ones, when a person is over the session limit), locking them in id order like revokeAllRefreshTokens. */
+export async function revokeRefreshTokensById(prisma: PrismaClient, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  if (typeof (prisma as any).$executeRaw !== 'function') {
+    if (typeof (prisma as any).refreshToken?.updateMany === 'function') await prisma.refreshToken.updateMany({ where: { id: { in: ids } }, data: { isRevoked: true } });
+    return;
+  }
+  await retryOnDeadlock(() => prisma.$executeRaw`
+    UPDATE refresh_tokens SET is_revoked = true
+    WHERE id IN (SELECT id FROM refresh_tokens WHERE id = ANY(${ids}::uuid[]) AND is_revoked = false ORDER BY id FOR UPDATE)`);
+}
+
 /**
  * Ends every live session of a person (the "stolen token" response). Every statement that changes several of one
  * person's sessions locks them in id order (ORDER BY id FOR UPDATE), so two of them running at once wait for each
  * other instead of deadlocking.
  */
-async function revokeAllRefreshTokens(prisma: PrismaClient, userId: string): Promise<void> {
+export async function revokeAllRefreshTokens(prisma: PrismaClient, userId: string): Promise<void> {
   if (typeof (prisma as any).$executeRaw !== 'function') {
-    await prisma.refreshToken.updateMany({ where: { userId }, data: { isRevoked: true } });
+    if (typeof (prisma as any).refreshToken?.updateMany === 'function') await prisma.refreshToken.updateMany({ where: { userId }, data: { isRevoked: true } });
     return;
   }
   await retryOnDeadlock(() => prisma.$executeRaw`

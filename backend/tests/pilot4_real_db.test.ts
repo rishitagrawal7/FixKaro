@@ -329,6 +329,18 @@ describe('backend pilot 4', () => {
       expect(after.workerUnsettledOver24hPaise).toBe(30000);
     });
 
+    it('a customer who paid in full online and also in cash is a mismatch, even though nothing is "due" any more', async () => {
+      const worker = await makeWorker();
+      const customer = await makeCustomer();
+      const bookingId = await makeBooking(customer, { status: 'COMPLETED', workerId: worker.profileId, completedAt: new Date() });
+      await prisma.payment.create({ data: { bookingId, amountPaise: 50000n, status: 'CAPTURED', gateway: 'RAZORPAY', gatewayOrderId: `dbl_${tag}_${seq}`, gatewayPaymentId: `dblp_${tag}_${seq}` } });
+      await prisma.cashCollection.create({ data: { bookingId, workerId: worker.profileId, amountPaise: 50000, status: 'CONFIRMED' } });
+      const res = await report(`?date=${today()}`);
+      expect(res.json().data.truncated).toBe(false);
+      const row = res.json().data.rows.find((r: any) => r.workerId === worker.profileId);
+      expect(row.mismatches).toMatchObject({ count: 1, amountDiffers: 1, paise: 50000 });
+    });
+
     it('feeds the pilot-health cash mismatch trigger', async () => {
       config({ pilotHealth: { cashMismatchPerDay: 100000 } });
       const read = async () => (await call('GET', '/api/v1/admin/diagnostics/pilot-health', adminToken)).json().data.triggers.find((t: any) => t.key === 'cash_mismatch_today');

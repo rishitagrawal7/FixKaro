@@ -13,13 +13,14 @@
  * Read-only. Phone numbers are masked.
  */
 import { PrismaClient } from '@prisma/client';
-import { getAmountDuePaise } from './worker-balance.service.js';
+import { PAID_ONLINE_STATUSES } from './worker-balance.service.js';
 import { maskPhone } from '../utils/crypto.js';
 import { istDate } from '../utils/ist.js';
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 3600_000;
 export const MAX_RECONCILIATION_DAYS = 31;
+const MAX_BOOKINGS = 20000;
 
 const dayStartUtc = (day: string) => new Date(new Date(`${day}T00:00:00.000Z`).getTime() - IST_OFFSET_MS);
 
@@ -45,6 +46,8 @@ export interface Reconciliation {
   to: string;
   generatedAt: string;
   rows: ReconciliationRow[];
+  /** True when more than MAX_BOOKINGS jobs were completed in the range: the latest ones are left out, so narrow the dates */
+  truncated: boolean;
   totals: { jobsCompleted: number; cashJobs: number; cashExpectedPaise: number; customerConfirmedPaise: number; workerConfirmedPaise: number; mismatches: number; mismatchPaise: number; workerOnlyConfirmations: number; unconfirmedOver24hCount: number };
 }
 
@@ -65,12 +68,16 @@ export async function buildCashReconciliation(
     where: { status: 'COMPLETED', isTestBooking: false, workerId: { not: null }, completedAt: { gte: start, lt: end } },
     select: { id: true, workerId: true, totalPaise: true, completedAt: true },
     orderBy: { completedAt: 'asc' },
-    take: 20000,
+    take: MAX_BOOKINGS + 1,
   });
+  const truncated = bookings.length > MAX_BOOKINGS;
+  if (truncated) bookings.length = MAX_BOOKINGS;
   const ids = bookings.map((b) => b.id);
   const workerIds = [...new Set(bookings.map((b) => b.workerId as string))];
 
-  const [collections, audits, profiles, settlements, confirmedOld] = await Promise.all([
+  const [onlinePaid, collections, audits, profiles, settlements, confirmedOld] = await Promise.all([
+    // One query for every booking's online payments (not one per job)
+    ids.length ? prisma.payment.groupBy({ by: ['bookingId'], where: { bookingId: { in: ids }, status: { in: PAID_ONLINE_STATUSES } }, _sum: { amountPaise: true } }) : [],
     ids.length ? prisma.cashCollection.findMany({ where: { bookingId: { in: ids } } }) : [],
     ids.length ? prisma.auditLog.findMany({ where: { entityId: { in: ids }, action: 'CUSTOMER_CASH_HANDOVER_REQUESTED' }, select: { entityId: true, createdAt: true } }) : [],
     workerIds.length ? prisma.workerProfile.findMany({ where: { id: { in: workerIds } }, select: { id: true, fullName: true, user: { select: { phone: true } } } }) : [],
@@ -79,6 +86,7 @@ export async function buildCashReconciliation(
   ]);
 
   const collectionByBooking = new Map(collections.map((c) => [c.bookingId, c]));
+  const onlineByBooking = new Map(onlinePaid.map((p) => [p.bookingId, Number(p._sum.amountPaise ?? 0)]));
   const customerAt = new Map<string, Date>();
   for (const a of audits) {
     if (!a.entityId) continue;
@@ -108,7 +116,8 @@ export async function buildCashReconciliation(
       rowsByKey.set(key, row);
     }
     row.jobsCompleted++;
-    const due = await getAmountDuePaise(prisma, b);
+    const online = onlineByBooking.get(b.id) ?? 0;
+    const due = Math.max(0, Number(b.totalPaise) - online);
     const cash = collectionByBooking.get(b.id);
     const workerConfirmed = cash?.status === 'CONFIRMED';
     // Cash that was confirmed counts as cash expected even if online money arrived later
@@ -120,8 +129,11 @@ export async function buildCashReconciliation(
     if (customerWhen) { row.customerConfirmed.count++; row.customerConfirmed.paise += expected; }
     if (workerConfirmed) { row.workerConfirmed.count++; row.workerConfirmed.paise += Number(cash!.amountPaise); }
     const amountDiffers = workerConfirmed && Number(cash!.amountPaise) !== due && due > 0;
+    // Paid in full online AND confirmed in cash: the customer paid twice, whatever the amount due says now
+    const paidTwice = !amountDiffers && workerConfirmed && online > 0 && online + Number(cash!.amountPaise) > Number(b.totalPaise);
     const customerSaysPaid = Boolean(customerWhen) && !workerConfirmed && now.getTime() - customerWhen!.getTime() > afterMs;
     if (amountDiffers) { row.mismatches.count++; row.mismatches.amountDiffers++; row.mismatches.paise += Math.abs(due - Number(cash!.amountPaise)); }
+    if (paidTwice) { row.mismatches.count++; row.mismatches.amountDiffers++; row.mismatches.paise += online + Number(cash!.amountPaise) - Number(b.totalPaise); }
     if (customerSaysPaid) { row.mismatches.count++; row.mismatches.customerSaysPaidWorkerNotConfirmed++; row.mismatches.paise += expected; }
     if (workerConfirmed && !customerWhen) row.workerOnlyConfirmations++;
     if (!workerConfirmed && !customerWhen && now.getTime() - (b.completedAt as Date).getTime() > DAY_MS) {
@@ -142,7 +154,7 @@ export async function buildCashReconciliation(
     workerOnlyConfirmations: t.workerOnlyConfirmations + r.workerOnlyConfirmations,
     unconfirmedOver24hCount: t.unconfirmedOver24hCount + r.unconfirmedOver24h.count,
   }), { jobsCompleted: 0, cashJobs: 0, cashExpectedPaise: 0, customerConfirmedPaise: 0, workerConfirmedPaise: 0, mismatches: 0, mismatchPaise: 0, workerOnlyConfirmations: 0, unconfirmedOver24hCount: 0 });
-  return { from: input.from, to: input.to, generatedAt: now.toISOString(), rows, totals };
+  return { from: input.from, to: input.to, generatedAt: now.toISOString(), rows, truncated, totals };
 }
 
 /** The number the pilot-health trigger uses: mismatches among the jobs completed on one India day. */
