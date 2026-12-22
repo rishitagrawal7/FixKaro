@@ -24,6 +24,51 @@ export function gstBasisPoints(): number {
 
 export const gstPercent = () => gstBasisPoints() / 100;
 
+export interface PilotHealthThresholds {
+  cashMismatchPerDay: number;
+  cancelFailPctFirst20: number;
+  cancelFailPctLast24h: number;
+  /** Fewer bookings than this: the percentage is shown but cannot trip the trigger (one cancel of two is not a signal) */
+  cancelFailMinSample: number;
+  workerComplaintsPerDay: number;
+  loginFailPct15m: number;
+  /** Fewer login attempts than this in 15 minutes cannot trip the login trigger */
+  loginMinAttempts15m: number;
+  /** A customer who says the cash was handed over, but the worker has not confirmed it after this many hours, counts as a mismatch */
+  cashUnconfirmedAfterHours: number;
+}
+
+const DEFAULT_PILOT_HEALTH: PilotHealthThresholds = {
+  cashMismatchPerDay: 2,
+  cancelFailPctFirst20: 30,
+  cancelFailPctLast24h: 30,
+  cancelFailMinSample: 5,
+  workerComplaintsPerDay: 3,
+  loginFailPct15m: 20,
+  loginMinAttempts15m: 5,
+  cashUnconfirmedAfterHours: 2,
+};
+
+/**
+ * The stop-trigger thresholds of the launch-day runbook, from pilot_config.json "pilotHealth". A missing or invalid
+ * value uses the default above. Read on every call, so an edit applies at once.
+ */
+export function pilotHealthThresholds(): PilotHealthThresholds {
+  const file = process.env.PILOT_CONFIG_PATH || path.resolve(process.cwd(), 'prisma', 'pilot_config.json');
+  let raw: Record<string, unknown> = {};
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8')).pilotHealth ?? {};
+  } catch {
+    raw = {};
+  }
+  const out = { ...DEFAULT_PILOT_HEALTH } as Record<string, number>;
+  for (const key of Object.keys(DEFAULT_PILOT_HEALTH) as (keyof PilotHealthThresholds)[]) {
+    const value = raw[key];
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100000) out[key] = value;
+  }
+  return out as unknown as PilotHealthThresholds;
+}
+
 export interface OtpDailyCaps { perPhone: number; perDevice: number; perIp: number }
 // A pilot area shares mobile-network addresses between many people, so the per-address cap is generous
 const DEFAULT_OTP_DAILY_CAPS: OtpDailyCaps = { perPhone: 10, perDevice: 20, perIp: 300 };
