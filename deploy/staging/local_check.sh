@@ -72,11 +72,15 @@ for i in $(seq 1 60); do
   curl -fsS "http://127.0.0.1:${PORT}/ready" 2>/dev/null | grep -q '"database":"connected"' && break
   [ "${i}" -lt 60 ] || { echo "FAIL: /ready never reported the database connected"; "${DC[@]}" logs --tail 80 backend; exit 1; }; sleep 3
 done
-curl -fsS "http://127.0.0.1:${PORT}/health" | grep -q '"status":"ok"' && echo "PASS  /health"
+curl -fsS "http://127.0.0.1:${PORT}/health" | grep -q '"status":"ok"' || { echo "FAIL: /health"; exit 1; }
+echo "PASS  /health"
 echo "PASS  /ready (database connected)"
 echo "== smoke (API only; web checks fail without the Flutter web build and Caddy)"
-set +e; bash ../../scripts/staging/smoke.sh --api "http://127.0.0.1:${PORT}" --web "http://127.0.0.1:${PORT}" --skip-tls; SMOKE_RC=$?; set -e
-echo "smoke exit code: ${SMOKE_RC} (web/TLS lines are expected to fail or skip locally; API lines must pass)"
+set +e; bash ../../scripts/staging/smoke.sh --api "http://127.0.0.1:${PORT}" --web "http://127.0.0.1:${PORT}" --skip-tls | tee "${WORK}/smoke.txt"; set -e
+# Web, CSP, cache and TLS lines need Caddy and the Flutter build; every other FAIL counts
+API_FAILS="$(grep '^FAIL' "${WORK}/smoke.txt" | grep -viE 'web|csp|cache|content-type|mime|tls|redirect|strict-transport|index|wasm|admin' || true)"
+if [ -n "${API_FAILS}" ]; then echo "FAIL: API smoke checks failed:"; echo "${API_FAILS}"; exit 1; fi
+echo "PASS  API smoke checks (web/TLS lines need Caddy and the web build: not judged here)"
 if [ "${KEEP}" = true ]; then
   echo "Left running. Remove with: cd deploy/staging && ${DC[*]} down -v && rm -rf staging.env ${WORK}"
 fi

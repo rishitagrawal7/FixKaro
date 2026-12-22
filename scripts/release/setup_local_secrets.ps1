@@ -70,10 +70,11 @@ function Read-Properties([string]$path) {
   return $map
 }
 
-# Writes text to a temp file in the same folder first, then copies it over the target (the temp file is always removed).
+# Writes text to a temp file outside the repository (never committable), then copies it over the target; the temp
+# file is always removed.
 # The file is then limited to the current user (best effort: icacls may be missing).
 function Write-PrivateFile([string]$path, [string]$text) {
-  $tmp = "$path.tmp-$PID"
+  $tmp = [IO.Path]::GetTempFileName()
   try {
     [IO.File]::WriteAllText($tmp, $text, (New-Object Text.UTF8Encoding $false))
     [IO.File]::Copy($tmp, $path, $true)
@@ -170,12 +171,13 @@ else {
       elseif ($sp -match '[\\\r\n]') { Say FAIL 'the keystore password contains a backslash or line break, which key.properties cannot hold safely; not written' }
       else {
         $r = Test-Keystore $keytool $KeystorePath $KeyAlias $sp $sp
-        if ($r.Ok -and -not $r.Pkcs12) {
+        # JKS: the listing worked; the key password may differ from the keystore password
+        if (-not $r.Pkcs12 -and $r.Sha1 -and ($r.Ok -or $r.Why -eq 'key password is wrong')) {
           # JKS keystores can have a separate key password
           $kpw = Read-Secret 'Key password (press Enter if it is the same as the keystore password)' $KeyPassword
           if (-not $kpw) { $kpw = $sp }
           if ($kpw -match '[\\\r\n]') { $r = @{ Ok = $false; Why = 'the key password contains a backslash or line break' } }
-          elseif ($kpw -cne $sp) { $r = Test-Keystore $keytool $KeystorePath $KeyAlias $sp $kpw }
+          elseif ($kpw -cne $sp -or -not $r.Ok) { $r = Test-Keystore $keytool $KeystorePath $KeyAlias $sp $kpw }
         } elseif ($r.Pkcs12 -and $KeyPassword -and ((ConvertTo-Plain $KeyPassword) -cne $sp)) {
           Say WARN 'PKCS12 keystore: the separate key password given is ignored (the keystore password is used, as keytool does)'
         }

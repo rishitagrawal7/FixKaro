@@ -135,7 +135,7 @@ if [ -f "${SCRIPT_DIR}/docker-compose.yml" ] && [ -d "${SCRIPT_DIR}/../../.git" 
 elif [ -d "${APP_DIR}/.git" ]; then
   ok "checkout exists: ${APP_DIR}"
 else
-  if ! git ls-remote --exit-code "${REPO_URL}" "${BRANCH}" >/dev/null 2>&1; then
+  if ! GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "${REPO_URL}" "${BRANCH}" >/dev/null 2>&1; then
     # Private repository: a read-only deploy key for this server only
     KEY="${HOME}/.ssh/fixkaro_deploy"
     mkdir -p "${HOME}/.ssh"; chmod 700 "${HOME}/.ssh"
@@ -144,7 +144,7 @@ else
     chmod 600 "${HOME}/.ssh/config"
     ssh-keyscan -t ed25519 github.com 2>/dev/null >> "${HOME}/.ssh/known_hosts"
     if [[ "${REPO_URL}" =~ ^https://github.com/(.+)$ ]]; then REPO_URL="git@github.com:${BASH_REMATCH[1]}"; fi
-    if ! git ls-remote --exit-code "${REPO_URL}" "${BRANCH}" >/dev/null 2>&1; then
+    if ! GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "${REPO_URL}" "${BRANCH}" >/dev/null 2>&1; then
       echo "The repository is private. Add this PUBLIC key on GitHub: repo > Settings > Deploy keys > Add (read-only):"
       cat "${KEY}.pub"
       die "then run this script again"
@@ -193,15 +193,20 @@ if [ ! -f staging.env ]; then
 fi
 chmod 600 staging.env
 
+OLD_DOMAIN="$(get_env STAGING_DOMAIN)"
 NEWVAL="${DOMAIN}"; set_env STAGING_DOMAIN
 NEWVAL="${EMAIL}"; set_env ACME_EMAIL
-if is_placeholder "$(get_env CORS_ORIGINS)"; then NEWVAL="https://staging.${DOMAIN},https://staging-admin.${DOMAIN}"; set_env CORS_ORIGINS; fi
+if is_placeholder "$(get_env CORS_ORIGINS)" || [ "$(get_env CORS_ORIGINS)" = "https://staging.${OLD_DOMAIN},https://staging-admin.${OLD_DOMAIN}" ]; then NEWVAL="https://staging.${DOMAIN},https://staging-admin.${DOMAIN}"; set_env CORS_ORIGINS; fi
 NEWVAL="production"; set_env NODE_ENV
 NEWVAL="1"; set_env TRUST_PROXY
 ok "STAGING_DOMAIN, ACME_EMAIL, CORS_ORIGINS, NODE_ENV=production, TRUST_PROXY=1"
+case "$(get_env CORS_ORIGINS)" in *"${DOMAIN}"*) ;; *) warn "CORS_ORIGINS in staging.env does not mention ${DOMAIN}: check it";; esac
 
 if is_placeholder "$(get_env POSTGRES_PASSWORD)" && DOCKER_RUN docker volume inspect fixkaro-staging_postgres_data >/dev/null 2>&1; then
   die "POSTGRES_PASSWORD is empty but a database volume already exists: put the old password back in staging.env"
+fi
+if is_placeholder "$(get_env DATA_ENCRYPTION_KEY)" && DOCKER_RUN docker volume inspect fixkaro-staging_postgres_data >/dev/null 2>&1; then
+  die "DATA_ENCRYPTION_KEY is empty but a database volume already exists: put the original key back in staging.env (a new key cannot read stored bank numbers)"
 fi
 NEWVAL="$(openssl rand -hex 24)"; fill_if_placeholder POSTGRES_PASSWORD
 NEWVAL="$(openssl rand -hex 32)"; fill_if_placeholder JWT_SECRET
@@ -250,6 +255,18 @@ if [ "${HAS_MIGRATIONS}" = t ]; then
   AADHAAR_DONE="$(DOCKER_RUN "${PSQL[@]}" -c "SELECT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name LIKE '%mask_aadhaar_numbers' AND finished_at IS NOT NULL)")"
 fi
 
+# Pending = migration folders in the checkout that are not recorded as finished in the database
+APPLIED=""
+if [ "${HAS_MIGRATIONS}" = t ]; then APPLIED="$(DOCKER_RUN "${PSQL[@]}" -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")"; fi
+PENDING=0
+for d in "${APP_DIR}"/backend/prisma/migrations/*/; do
+  name="$(basename "${d}")"
+  printf '%s\n' "${APPLIED}" | grep -qxF "${name}" || PENDING=$((PENDING+1))
+done
+ok "${PENDING} migration(s) pending"
+
+DUMP="(none: no migration pending)"
+if [ "${PENDING}" -gt 0 ]; then
 if [ "${ROWS}" -gt 0 ]; then
   warn "this database already holds data (${ROWS} users + bookings)."
   if [ "${AADHAAR_DONE}" != t ]; then
@@ -275,8 +292,9 @@ ok "pre-migration backup: ${STAGING}/${DUMP} ($(du -h "${DUMP}" | cut -f1))"
 if [ "${ROWS}" -gt 0 ]; then echo "  Copy it off the server before relying on it:  scp ubuntu@<ip>:${STAGING}/${DUMP} ."; fi
 
 DOCKER_RUN "${COMPOSE[@]}" build backend
-DOCKER_RUN ./migrate.sh
+DOCKER_RUN bash ./migrate.sh
 ok "migrations applied"
+fi
 
 # ---- 5. full stack ---------------------------------------------------------------------------------------------
 say "5/7 Backend + Caddy (HTTPS)"
@@ -311,13 +329,13 @@ if [ ! -f backup.env ] && interactive; then
 fi
 if [ -f backup.env ] && ! grep -q 'CHANGE_ME' backup.env; then
   chmod 600 backup.env
-  CRON_BACKUP="30 21 * * * cd ${STAGING} && ./backup.sh >> backups/backup.log 2>&1 # fixkaro-backup"
-  CRON_RESTORE="30 22 * * 0 cd ${STAGING} && ./restore-test.sh >> backups/restore-test.log 2>&1 # fixkaro-restore-test"
+  CRON_BACKUP="30 21 * * * cd ${STAGING} && bash ./backup.sh >> backups/backup.log 2>&1 # fixkaro-backup"
+  CRON_RESTORE="30 22 * * 0 cd ${STAGING} && bash ./restore-test.sh >> backups/restore-test.log 2>&1 # fixkaro-restore-test"
   { crontab -l 2>/dev/null | grep -v -e '# fixkaro-backup$' -e '# fixkaro-restore-test$' || true
     echo "${CRON_BACKUP}"; echo "${CRON_RESTORE}"; } | crontab -
   ok "cron: backup daily 21:30 UTC (03:00 IST), restore test Sundays 22:30 UTC"
-  if DOCKER_RUN ./backup.sh >> backups/backup.log 2>&1; then ok "first backup uploaded (backups/backup.log)"; else warn "first backup failed: read backups/backup.log"; fi
-  if DOCKER_RUN ./restore-test.sh >> backups/restore-test.log 2>&1; then ok "restore test passed (backups/restore-test.log)"; else warn "restore test failed: read backups/restore-test.log"; fi
+  if DOCKER_RUN bash ./backup.sh >> backups/backup.log 2>&1; then ok "first backup uploaded (backups/backup.log)"; else warn "first backup failed: read backups/backup.log"; fi
+  if DOCKER_RUN bash ./restore-test.sh >> backups/restore-test.log 2>&1; then ok "restore test passed (backups/restore-test.log)"; else warn "restore test failed: read backups/restore-test.log"; fi
 else
   warn "backup.env missing or still has CHANGE_ME: no cron installed. cp backup.env.example backup.env, fill it, re-run this script"
 fi

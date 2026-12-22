@@ -52,6 +52,7 @@ public deploy key: add it on GitHub → repo → Settings → Deploy keys (read-
   that DNS is not ready yet / web not uploaded: finish steps 3 and 10, then re-run the smoke command below).
 - Verify: `PS> curl.exe -s https://staging-api.<domain>/ready` → `"database":"connected"`.
 - Re-running is safe: secrets already set are kept, and a database with data is never migrated without typing `MIGRATE <domain>`.
+  After the first run, re-run the repo copy so updates apply: `bash ~/fixkaro/deploy/staging/bootstrap_server.sh --domain <domain> --email <your-email> --update`.
 
 ### 6. Back up the data encryption key (5 min, do not skip)
 ```bash
