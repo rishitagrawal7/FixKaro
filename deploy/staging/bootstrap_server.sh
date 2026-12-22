@@ -354,7 +354,8 @@ if [ "${SKIP_SMOKE}" = true ]; then warn "smoke skipped (--skip-smoke)"
 elif [ "${DNS_OK}" = false ]; then warn "DNS does not point here yet: add the A records, wait, then run: bash ${SMOKE} --domain ${DOMAIN}"
 else
   sleep 20   # first certificate issue
-  set +e; bash "${SMOKE}" --domain "${DOMAIN}"; SMOKE_RC=$?; set -e
+  # "|| SMOKE_RC=$?": with an ERR trap, set +e alone would still stop the script on a failing smoke
+  SMOKE_RC=0; bash "${SMOKE}" --domain "${DOMAIN}" || SMOKE_RC=$?
 fi
 
 say "Summary"

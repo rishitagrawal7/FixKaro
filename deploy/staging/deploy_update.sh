@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# FixKaro staging: one-command update with automatic rollback. Run on the server as the deploy user (ubuntu):
+#   bash ~/fixkaro/deploy/staging/deploy_update.sh                 # newest origin/main
+#   bash ~/fixkaro/deploy/staging/deploy_update.sh --ref v0.4.1    # a tag, branch or commit
+# Options:
+#   --ref R                    what to deploy (default: main). Resolved to one commit and pinned.
+#   --watch-minutes N          how long the new version must stay healthy (default 5)
+#   --yes                      never prompt (stops wherever a confirmation is needed)
+#   --confirm-data-migration   with --yes: allow pending data-changing migrations on a database with data
+#   --no-rollback              leave a failed version running (for debugging; prints how to roll back)
+#
+# Order: lock -> refuse a dirty checkout -> record current commit + image -> baseline smoke -> verified DB backup ->
+# fetch + pin the commit -> build (a failed build changes nothing) -> data-migration guard -> migrate.sh
+# (prisma migrate deploy) -> restart -> watch /ready + smoke for N minutes -> on failure: previous image and commit
+# back automatically. The database is never restored automatically (see docs/pilot-ops/ROLLBACK_AND_RESTORE.md).
+# Exit: 0 deployed (or nothing to do), 1 failed and rolled back / stopped before changing anything, 2 failed and
+# rollback also failed or was skipped: act now.
+set -Eeuo pipefail
+set +x
+umask 077
+
+# bash reads a script while running it, and this script checks out other commits: run from a private copy
+if [ -z "${FIXKARO_OPS_COPY:-}" ]; then
+  __src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  __tmp="$(mktemp -d "${TMPDIR:-/tmp}/fixkaro-ops.XXXXXX")"
+  cp "${__src}/$(basename "${BASH_SOURCE[0]}")" "${__src}/ops_lib.sh" "${__tmp}/"
+  FIXKARO_OPS_COPY="${__tmp}" FIXKARO_STAGING="${__src}" exec bash "${__tmp}/$(basename "${BASH_SOURCE[0]}")" "$@"
+fi
+trap 'rm -rf "${FIXKARO_OPS_COPY}"' EXIT
+
+REF="main"; WATCH_MIN=5; ASSUME_YES=false; CONFIRM_DATA=false; ROLLBACK=true
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --ref|--watch-minutes) [ $# -ge 2 ] || { echo "$1 needs a value"; exit 64; };;&
+    --ref) REF="$2"; shift 2;;
+    --watch-minutes) WATCH_MIN="$2"; shift 2;;
+    --yes) ASSUME_YES=true; shift;;
+    --confirm-data-migration) CONFIRM_DATA=true; shift;;
+    --no-rollback) ROLLBACK=false; shift;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0;;
+    *) echo "unknown option: $1"; exit 64;;
+  esac
+done
+[[ "${WATCH_MIN}" =~ ^[0-9]+$ ]] && [ "${WATCH_MIN}" -ge 1 ] && [ "${WATCH_MIN}" -le 60 ] || { echo "--watch-minutes must be 1-60"; exit 64; }
+[[ "${REF}" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "--ref has unexpected characters"; exit 64; }
+
+STAGING="${FIXKARO_STAGING}"
+APP_DIR="$(cd "${STAGING}/../.." && pwd)"
+cd "${STAGING}"
+# shellcheck source=deploy/staging/ops_lib.sh
+. "${FIXKARO_OPS_COPY}/ops_lib.sh"
+trap 'die "stopped at line ${LINENO}"' ERR
+
+[ -f staging.env ] || die "staging.env missing: run bootstrap_server.sh first"
+docker info >/dev/null 2>&1 || die "docker is not reachable for $(id -un) (log out and in once after bootstrap, or use sudo -iu $(id -un))"
+DOMAIN="$(env_value STAGING_DOMAIN)"
+[ -n "${DOMAIN}" ] && [[ "${DOMAIN}" != *CHANGE_ME* ]] || die "STAGING_DOMAIN is not set in staging.env"
+take_lock
+LOG="${STATE_DIR}/deploy-$(date -u +%Y%m%dT%H%M%SZ).log"
+exec > >(tee -a "${LOG}") 2>&1
+echo "Log: ${LOG}"
+
+# ---- 1. preconditions -------------------------------------------------------------------------------------
+say "1/8 Preconditions"
+DIRTY="$(git -C "${APP_DIR}" status --porcelain --untracked-files=no)"
+[ -z "${DIRTY}" ] || { echo "${DIRTY}"; die "the checkout has local changes to tracked files: commit, stash or discard them first"; }
+PREV_COMMIT="$(git -C "${APP_DIR}" rev-parse HEAD)"
+PREV_IMAGE="$(docker image inspect -f '{{.Id}}' "${IMAGE}" 2>/dev/null || true)"
+[ -n "${PREV_IMAGE}" ] || die "no ${IMAGE} image yet: run bootstrap_server.sh first"
+[ "$(container_health backend)" = healthy ] || warn "backend is not healthy before the update ($(container_health backend))"
+ok "current: commit ${PREV_COMMIT:0:12}, image ${PREV_IMAGE:7:12}"
+
+# ---- 2. what to deploy ------------------------------------------------------------------------------------
+say "2/8 Fetch and pin ${REF}"
+git -C "${APP_DIR}" fetch --quiet --tags origin
+NEW_COMMIT=""
+for cand in "origin/${REF}" "refs/tags/${REF}" "${REF}"; do
+  NEW_COMMIT="$(git -C "${APP_DIR}" rev-parse --verify --quiet "${cand}^{commit}" || true)"
+  [ -n "${NEW_COMMIT}" ] && break
+done
+[ -n "${NEW_COMMIT}" ] || die "cannot resolve ${REF} to a commit"
+ok "target: ${NEW_COMMIT:0:12} ($(git -C "${APP_DIR}" log -1 --format='%s' "${NEW_COMMIT}" | cut -c1-70))"
+if [ "${NEW_COMMIT}" = "${PREV_COMMIT}" ]; then
+  ok "already running ${NEW_COMMIT:0:12}: nothing to deploy"
+  exit 0
+fi
+
+# Record the way back before anything changes (also used by rollback.sh)
+ROLLBACK_TAG="fixkaro-backend:rollback-${PREV_COMMIT:0:12}"
+docker tag "${PREV_IMAGE}" "${ROLLBACK_TAG}"
+docker tag "${PREV_IMAGE}" "fixkaro-backend:previous"
+{
+  echo "PREV_COMMIT=${PREV_COMMIT}"; echo "PREV_IMAGE=${PREV_IMAGE}"; echo "ROLLBACK_TAG=${ROLLBACK_TAG}"
+  echo "NEW_COMMIT=${NEW_COMMIT}"; echo "STARTED=$(date -u +%FT%TZ)"
+} > "${STATE_DIR}/last_deploy.env"
+ok "rollback point saved: ${ROLLBACK_TAG} (${STATE_DIR}/last_deploy.env)"
+
+# ---- 3. baseline smoke (so only NEW failures count) ----------------------------------------------------------
+say "3/8 Baseline smoke (before)"
+SMOKE="${APP_DIR}/scripts/staging/smoke.sh"
+cp "${SMOKE}" "${STATE_DIR}/smoke.sh"   # the copy from the running version is used for both runs
+# "|| RC=$?" keeps a failing smoke from firing the ERR trap (set +e would not stop it)
+BEFORE_RC=0; bash "${STATE_DIR}/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-before.txt" 2>&1 || BEFORE_RC=$?
+smoke_fail_names "${STATE_DIR}/smoke-before.txt" > "${STATE_DIR}/smoke-before.fails"
+ok "baseline smoke exit ${BEFORE_RC}, $(wc -l < "${STATE_DIR}/smoke-before.fails") failing check(s) already"
+
+# ---- 4. backup -----------------------------------------------------------------------------------------------
+say "4/8 Database backup"
+DUMP="$(take_backup)"
+ok "backup: ${STAGING}/${DUMP} ($(du -h "${DUMP}" | cut -f1))"
+echo "BACKUP=${STAGING}/${DUMP}" >> "${STATE_DIR}/last_deploy.env"
+
+restore_code() {  # put the previous commit back in the checkout
+  git -C "${APP_DIR}" checkout --quiet --detach "${PREV_COMMIT}"
+}
+
+# ---- 5. checkout + build -----------------------------------------------------------------------------------
+say "5/8 Checkout and build"
+git -C "${APP_DIR}" checkout --quiet --detach "${NEW_COMMIT}"
+if ! "${COMPOSE[@]}" build backend; then
+  restore_code
+  docker tag "${PREV_IMAGE}" "${IMAGE}"
+  die "build failed: checkout and image put back to ${PREV_COMMIT:0:12}; nothing else changed"
+fi
+ok "built ${IMAGE} for ${NEW_COMMIT:0:12}"
+
+# ---- 6. migrations -------------------------------------------------------------------------------------------
+say "6/8 Migrations (prisma migrate deploy)"
+mapfile -t PENDING < <(pending_migrations)
+if [ "${#PENDING[@]}" -eq 0 ]; then ok "no pending migration"
+else
+  printf '  pending: %s\n' "${PENDING[@]}"
+  ROWS="$(data_rows)"
+  mapfile -t DESTRUCTIVE < <(destructive_migrations "${PENDING[@]}")
+  if [ "${ROWS}" -gt 0 ] && [ "${#DESTRUCTIVE[@]}" -gt 0 ]; then
+    warn "DATA-CHANGING migration(s) on a database with ${ROWS} users + bookings:"
+    printf '  - %s\n' "${DESTRUCTIVE[@]}"
+    printf '%s\n' "${DESTRUCTIVE[@]}" | grep -q mask_aadhaar_numbers && \
+      echo "  mask_aadhaar_numbers keeps only the last 4 Aadhaar digits; the full numbers survive only in backups."
+    echo "  Backup taken: ${STAGING}/${DUMP}. An image rollback does NOT undo a migration."
+    if [ "${ASSUME_YES}" = true ]; then
+      [ "${CONFIRM_DATA}" = true ] || { restore_code; docker tag "${PREV_IMAGE}" "${IMAGE}"; die "not confirmed (--confirm-data-migration): put back to ${PREV_COMMIT:0:12}, nothing migrated"; }
+    else
+      read -r -p "Type MIGRATE ${DOMAIN} to apply them: " ANSWER
+      [ "${ANSWER}" = "MIGRATE ${DOMAIN}" ] || { restore_code; docker tag "${PREV_IMAGE}" "${IMAGE}"; die "not confirmed: put back to ${PREV_COMMIT:0:12}, nothing migrated"; }
+    fi
+  fi
+  if ! bash ./migrate.sh; then
+    restore_code; docker tag "${PREV_IMAGE}" "${IMAGE}"
+    echo "  The old version is still running. If a migration stopped half-way, read migrate status and see"
+    echo "  docs/pilot-ops/ROLLBACK_AND_RESTORE.md (restore from ${STAGING}/${DUMP})."
+    exit 2
+  fi
+  ok "migrations applied"
+fi
+
+# ---- 7. restart + watch ------------------------------------------------------------------------------------
+say "7/8 Restart and watch for ${WATCH_MIN} min"
+CADDY_CHANGED=false
+git -C "${APP_DIR}" diff --quiet "${PREV_COMMIT}" "${NEW_COMMIT}" -- deploy/staging/Caddyfile || CADDY_CHANGED=true
+"${COMPOSE[@]}" up -d --no-build
+if [ "${CADDY_CHANGED}" = true ]; then
+  "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile && ok "Caddyfile reloaded" || warn "Caddy reload failed"
+fi
+
+FAILURE=""
+START=$(date +%s); DEADLINE=$(( START + WATCH_MIN * 60 ))
+if ! wait_backend_healthy $(( WATCH_MIN * 60 )); then
+  FAILURE="backend never became healthy with /ready ok within ${WATCH_MIN} min"
+else
+  ok "backend healthy after $(( $(date +%s) - START ))s"
+  AFTER_RC=0; bash "${STATE_DIR}/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-after.txt" 2>&1 || AFTER_RC=$?
+  smoke_fail_names "${STATE_DIR}/smoke-after.txt" > "${STATE_DIR}/smoke-after.fails"
+  NEW_FAILS="$(comm -13 "${STATE_DIR}/smoke-before.fails" "${STATE_DIR}/smoke-after.fails")"
+  if [ -n "${NEW_FAILS}" ]; then
+    FAILURE="smoke checks that passed before now fail: $(echo "${NEW_FAILS}" | paste -sd ';' -)"
+  else
+    ok "smoke exit ${AFTER_RC}: no new failing check"
+    # Keep watching /ready until the window ends
+    while [ "$(date +%s)" -lt "${DEADLINE}" ]; do
+      if ! ready_ok; then sleep 10; ready_ok || { FAILURE="/ready failed during the watch window"; break; }; fi
+      sleep 15
+    done
+  fi
+fi
+
+# ---- 8. result / automatic rollback --------------------------------------------------------------------------
+say "8/8 Result"
+if [ -z "${FAILURE}" ]; then
+  echo "RESULT=deployed" >> "${STATE_DIR}/last_deploy.env"
+  echo "DEPLOYED ${NEW_COMMIT:0:12} (was ${PREV_COMMIT:0:12}). Backup: ${STAGING}/${DUMP}"
+  echo "To undo: bash ${STAGING}/rollback.sh"
+  exit 0
+fi
+warn "FAILED: ${FAILURE}"
+"${COMPOSE[@]}" logs --tail 60 backend 2>&1 | sed -e 's/^/  backend| /' | tail -60 || true
+if [ "${ROLLBACK}" = false ]; then
+  echo "RESULT=failed-no-rollback" >> "${STATE_DIR}/last_deploy.env"
+  echo "NOT ROLLED BACK (--no-rollback). Roll back with: bash ${STAGING}/rollback.sh"
+  exit 2
+fi
+echo "Rolling back to ${PREV_COMMIT:0:12} ..."
+restore_code
+docker tag "${ROLLBACK_TAG}" "${IMAGE}"
+"${COMPOSE[@]}" up -d --no-build
+[ "${CADDY_CHANGED}" = true ] && { "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true; }
+if wait_backend_healthy 300; then
+  echo "RESULT=rolled-back" >> "${STATE_DIR}/last_deploy.env"
+  echo "ROLLED BACK to ${PREV_COMMIT:0:12}: healthy again. Migrations applied in step 6 (if any) were NOT undone."
+  echo "Why it failed is in ${LOG}. Fix, then deploy again."
+  exit 1
+fi
+echo "RESULT=rollback-failed" >> "${STATE_DIR}/last_deploy.env"
+echo "ROLLBACK DID NOT BECOME HEALTHY. Turn bookings off (scripts/ops/kill_switch.ps1 -Action stop) and follow"
+echo "docs/pilot-ops/ROLLBACK_AND_RESTORE.md: restore ${STAGING}/${DUMP} with rollback.sh --restore-db."
+exit 2
