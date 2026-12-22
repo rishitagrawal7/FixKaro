@@ -97,8 +97,9 @@ export function truecallerHandlers(app: TruecallerApp) {
     } catch (error) {
       const unreachable = error instanceof TruecallerError && error.kind === 'UNAVAILABLE';
       await audit(prisma, request, app, 'TRUECALLER_LOGIN_FAILED', null, { reason: unreachable ? 'PROVIDER_UNAVAILABLE' : 'CODE_REJECTED' });
+      if (unreachable) reply.header('Retry-After', '30');
       return unreachable
-        ? fail(reply, 502, 'TRUECALLER_UNAVAILABLE', 'Truecaller could not be reached. Please use your phone number instead.', request.id)
+        ? fail(reply, 503, 'TRUECALLER_UNAVAILABLE', 'Truecaller is not responding right now. Please use your phone number instead.', request.id)
         : fail(reply, 401, 'TRUECALLER_VERIFICATION_FAILED', 'Truecaller could not verify you. Please use your phone number instead.', request.id);
     }
 

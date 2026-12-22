@@ -87,6 +87,10 @@ const envSchema = z.object({
   // The login stays unavailable until the flag login_truecaller_enabled is on and the app's ID is set
   TRUECALLER_CLIENT_ID_CUSTOMER: z.string().optional(),
   TRUECALLER_CLIENT_ID_WORKER: z.string().optional(),
+  // Truecaller's server and how long to wait for it (tests point the base at a local stand-in)
+  TRUECALLER_API_BASE: z.string().url().optional(),
+  // Worst case for one login: exchange + profile read + one retry = 3 waits, kept under the app's 15 s limit
+  TRUECALLER_TIMEOUT_MS: z.coerce.number().int().min(200).max(15000).default(4000),
 
   // YouPI-PG (observer-based UPI): a local sandbox, or a capped pilot; see services/youpi.service.ts
   YOUPI_BASE_URL: z.string().url().optional(),

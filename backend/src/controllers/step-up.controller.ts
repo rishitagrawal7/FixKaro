@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { getEnv } from '../config/env.js';
 import { constantTimeCompare, generateOtp, hashValue } from '../utils/crypto.js';
-import { consumeDbRateLimit, checkOtpResendCooldown } from '../services/rate-limit.service.js';
+import { consumeDbRateLimit, checkOtpResendCooldown, otpDailyCapDenial } from '../services/rate-limit.service.js';
 import { getSmsProvider } from '../services/sms.service.js';
 import { TruecallerError, checkState, clientIdFor, consumeState, getTruecallerClient, issueState, truecallerAvailable } from '../services/truecaller.service.js';
 import { PROOF_HEADER, STEP_UP_TTL_SECONDS, auditStepUp, isPurpose, issueProof, stepUpEnabled } from '../services/step-up.service.js';
@@ -110,7 +110,7 @@ export async function stepUpTruecallerVerifyHandler(request: FastifyRequest, rep
     const unreachable = error instanceof TruecallerError && error.kind === 'UNAVAILABLE';
     await auditStepUp(ctx.prisma, request, 'STEP_UP_FAILED', ctx.userId, { purpose: ctx.purpose, method: 'TRUECALLER', reason: unreachable ? 'PROVIDER_UNAVAILABLE' : 'CODE_REJECTED' });
     return unreachable
-      ? fail(reply, 502, 'TRUECALLER_UNAVAILABLE', 'Truecaller could not be reached. Please confirm with an OTP instead.', request.id)
+      ? fail(reply, 503, 'TRUECALLER_UNAVAILABLE', 'Truecaller is not responding right now. Please confirm with an OTP instead.', request.id)
       : fail(reply, 401, 'TRUECALLER_VERIFICATION_FAILED', 'Truecaller could not verify you.', request.id);
   }
 
@@ -154,6 +154,11 @@ export async function stepUpOtpRequestHandler(request: FastifyRequest, reply: Fa
   if (!cooldown.allowed) {
     reply.header('Retry-After', cooldown.retryAfter.toString());
     return fail(reply, 429, 'OTP_RESEND_COOLDOWN', `Please wait ${cooldown.retryAfter}s before asking for another OTP.`, request.id);
+  }
+  const dayCap = await otpDailyCapDenial(ctx.prisma, { phone: owner.phone, ip: request.ip, deviceId: request.headers['x-device-id'] });
+  if (dayCap) {
+    reply.header('Retry-After', String(dayCap.retryAfter));
+    return fail(reply, 429, 'DAILY_OTP_LIMIT', dayCap.message, request.id);
   }
   const env = getEnv();
   const otp = generateOtp();

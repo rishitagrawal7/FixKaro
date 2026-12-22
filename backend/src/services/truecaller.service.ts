@@ -33,13 +33,21 @@ export class TruecallerError extends Error {
   }
 }
 
-const API_BASE = 'https://oauth-account-noneu.truecaller.com';
+const DEFAULT_API_BASE = 'https://oauth-account-noneu.truecaller.com';
+// A different server is for tests; in production only an https one is accepted, so tokens are never sent in clear
+const apiBase = () => {
+  const override = getEnv().TRUECALLER_API_BASE;
+  const usable = override && (process.env.NODE_ENV !== 'production' || override.startsWith('https://'));
+  return (usable ? override : DEFAULT_API_BASE).replace(/\/$/, '');
+};
+const RETRY_PAUSE_MS = 200;
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class HttpTruecallerClient implements TruecallerClient {
   private async call(url: string, init: RequestInit): Promise<unknown> {
     let res: Response;
     try {
-      res = await fetch(url, { ...init, signal: AbortSignal.timeout(8000) });
+      res = await fetch(url, { ...init, signal: AbortSignal.timeout(getEnv().TRUECALLER_TIMEOUT_MS) });
     } catch {
       throw new TruecallerError('UNAVAILABLE');
     }
@@ -54,7 +62,8 @@ export class HttpTruecallerClient implements TruecallerClient {
 
   async exchangeCode({ clientId, code, codeVerifier }: { clientId: string; code: string; codeVerifier: string }) {
     const body = new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, code, code_verifier: codeVerifier });
-    const json = (await this.call(`${API_BASE}/v1/token`, {
+    // One try only: an authorization code is single use, and a timeout may mean Truecaller already took it
+    const json = (await this.call(`${apiBase()}/v1/token`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body
@@ -64,7 +73,15 @@ export class HttpTruecallerClient implements TruecallerClient {
   }
 
   async fetchUserInfo(accessToken: string) {
-    return (await this.call(`${API_BASE}/v1/userinfo`, { headers: { authorization: `Bearer ${accessToken}` } })) as TruecallerUserInfo;
+    // A read, safe to repeat: one more try if Truecaller was unreachable or slow, never more
+    const request = () => this.call(`${apiBase()}/v1/userinfo`, { headers: { authorization: `Bearer ${accessToken}` } });
+    try {
+      return (await request()) as TruecallerUserInfo;
+    } catch (error) {
+      if (!(error instanceof TruecallerError) || error.kind !== 'UNAVAILABLE') throw error;
+      await pause(RETRY_PAUSE_MS);
+      return (await request()) as TruecallerUserInfo;
+    }
   }
 }
 

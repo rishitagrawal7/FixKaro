@@ -213,6 +213,22 @@ const settleCashSchema = z.object({
   reason: z.string().min(1, 'Reason is required')
 });
 
+/** The same key with the same request returns the first settlement; with another worker, amount or method it is refused. */
+async function replaySettlement(
+  prisma: any, reply: FastifyReply, request: FastifyRequest, existing: any,
+  asked: { workerId: string; amountPaise: number; method: string }
+) {
+  const worker = await findWorker(prisma, asked.workerId);
+  const sameWorker = [asked.workerId, worker?.id, worker?.userId].filter(Boolean).includes(existing.workerId);
+  if (!sameWorker || Number(existing.amountPaise) !== asked.amountPaise || existing.method !== asked.method) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'IDEMPOTENCY_KEY_REUSED', message: 'This idempotency key was already used for a different settlement. Use a new key.', requestId: request.id }
+    });
+  }
+  return reply.status(200).send({ success: true, data: existing, idempotent: true });
+}
+
 export async function adminSettleCashHandler(request: FastifyRequest, reply: FastifyReply) {
   const prisma = (request as any).server?.prisma || (request as any).prisma;
   // The key may come in the Idempotency-Key header (as the apps send it) or in the body
@@ -231,7 +247,7 @@ export async function adminSettleCashHandler(request: FastifyRequest, reply: Fas
     // Check idempotency first
     const existing = await prisma.cashSettlement.findUnique({ where: { idempotencyKey } });
     if (existing) {
-      return reply.status(200).send({ success: true, data: existing, idempotent: true });
+      return replaySettlement(prisma, reply, request, existing, { workerId, amountPaise, method });
     }
 
     const result = await prisma.$transaction(async (tx: any) => {
@@ -296,7 +312,7 @@ export async function adminSettleCashHandler(request: FastifyRequest, reply: Fas
     // Two copies with the same key at once: the loser gets the winner's settlement, never a second one
     if (err?.code === 'P2002') {
       const winner = await prisma.cashSettlement.findUnique({ where: { idempotencyKey } }).catch(() => null);
-      if (winner) return reply.status(200).send({ success: true, data: winner, idempotent: true });
+      if (winner) return replaySettlement(prisma, reply, request, winner, { workerId, amountPaise, method });
     }
     if (err.message && err.message.startsWith('OVER_SETTLEMENT')) {
       return reply.status(400).send({ success: false, error: { code: 'OVER_SETTLEMENT', message: err.message } });
