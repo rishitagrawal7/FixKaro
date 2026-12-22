@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import fs from 'node:fs';
+import { recordReadiness } from '../services/readiness-history.js';
 import path from 'node:path';
 
 let prismaClient: PrismaClient | null = null;
@@ -106,6 +107,7 @@ async function readinessHandler(_request: FastifyRequest, reply: FastifyReply) {
 
   // Reachable is not enough: the schema must be the one this build was written for
   if (isReady && !(await schemaIsCurrent(client))) {
+    recordReadiness(false);
     return reply.status(503).send({
       status: 'not_ready',
       service: 'fixkaro-backend',
@@ -114,6 +116,7 @@ async function readinessHandler(_request: FastifyRequest, reply: FastifyReply) {
   }
 
   if (!isReady) {
+    recordReadiness(false);
     return reply.status(503).send({
       status: 'not_ready',
       service: 'fixkaro-backend',
@@ -123,6 +126,7 @@ async function readinessHandler(_request: FastifyRequest, reply: FastifyReply) {
     });
   }
 
+  recordReadiness(true);
   return reply.status(200).send({
     status: 'ready',
     service: 'fixkaro-backend',

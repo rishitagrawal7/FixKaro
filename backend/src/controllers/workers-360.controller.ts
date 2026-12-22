@@ -1,3 +1,4 @@
+import { revokeAllRefreshTokens } from './auth.controller.js';
 import { publicKycDocument } from '../utils/kyc-number.js';
 import { decryptField, last4, maskAccount } from '../utils/data-encryption.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
@@ -748,7 +749,7 @@ export function registerWorkers360Routes(fastify: FastifyInstance) {
     try {
       const worker = await prisma.workerProfile.findUnique({ where: { id } });
       if (!worker) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Worker not found' } });
-      await prisma.refreshToken.updateMany({ where: { userId: worker.userId }, data: { isRevoked: true } }).catch(() => {});
+      await revokeAllRefreshTokens(prisma, worker.userId).catch(() => {});
       await (prisma as any).auditLog?.create?.({
         data: { actorId: (req as any).user?.userId, action: 'WORKER_FORCE_LOGOUT', entityType: 'WorkerProfile', entityId: id, reason },
       }).catch(() => {});

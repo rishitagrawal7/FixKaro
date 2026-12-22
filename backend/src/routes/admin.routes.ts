@@ -1,3 +1,4 @@
+import { getPilotHealthHandler, getCashReconciliationHandler } from '../controllers/pilot-health.controller.js';
 import { idempotent } from '../services/request-idempotency.service.js';
 import { oweUpiAfterOverride } from '../services/youpi.service.js';
 import { registerPilotOpsRoutes } from '../controllers/pilot-ops.controller.js';
@@ -538,6 +539,9 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.get('/api/v1/admin/incidents', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (adminGetIncidentsHandler as any));
   fastify.patch('/api/v1/admin/incidents/:id', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (adminResolveIncidentHandler as any));
   fastify.get('/api/v1/admin/diagnostics', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminDiagnosticsHandler as any));
+  // Pilot launch: the runbook stop triggers as counts, and the daily cash reconciliation (both read-only)
+  fastify.get('/api/v1/admin/diagnostics/pilot-health', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, getPilotHealthHandler as any);
+  fastify.get('/api/v1/admin/cash-collection/reconciliation', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, getCashReconciliationHandler as any);
   fastify.get('/api/v1/admin/queue/metrics', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminQueueMetricsHandler as any));
   fastify.get('/api/v1/admin/queue/dlq', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (getAdminQueueDlqHandler as any));
   fastify.post('/api/v1/admin/queue/dlq/:id/retry', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, (adminRetryQueueDlqJobHandler as any));

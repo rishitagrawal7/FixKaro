@@ -1,3 +1,4 @@
+import { revokeRefreshTokensById } from './auth.controller.js';
 import { storableDocumentNumber, publicKycDocument } from '../utils/kyc-number.js';
 import { eraseAccount } from '../services/account-erasure.service.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
@@ -424,12 +425,7 @@ export async function signInWorkerByPhone(prisma: PrismaClient, env: ReturnType<
     });
     if (activeTokens.length >= 5) {
       const toRevoke = activeTokens.slice(0, activeTokens.length - 4);
-      if (typeof prisma.refreshToken?.updateMany === 'function') {
-        await prisma.refreshToken.updateMany({
-          where: { id: { in: toRevoke.map(t => t.id) } },
-          data: { isRevoked: true }
-        });
-      }
+      await revokeRefreshTokensById(prisma, toRevoke.map(t => t.id));
     }
   }
 

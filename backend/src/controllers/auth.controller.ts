@@ -68,6 +68,48 @@ function getPrisma(): PrismaClient {
   return prismaClient;
 }
 
+/** Runs a statement again after a short random pause if Postgres stopped it as a deadlock victim (40P01). */
+async function retryOnDeadlock<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await run();
+    } catch (err: any) {
+      if (attempt < 4 && String(err?.meta?.code ?? err?.code) === '40P01') {
+        await new Promise((resolve) => setTimeout(resolve, 5 + Math.floor(Math.random() * 25)));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+/** Ends the named sessions (the oldest ones, when a person is over the session limit), locking them in id order like revokeAllRefreshTokens. */
+export async function revokeRefreshTokensById(prisma: PrismaClient, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  if (typeof (prisma as any).$executeRaw !== 'function') {
+    if (typeof (prisma as any).refreshToken?.updateMany === 'function') await prisma.refreshToken.updateMany({ where: { id: { in: ids } }, data: { isRevoked: true } });
+    return;
+  }
+  await retryOnDeadlock(() => prisma.$executeRaw`
+    UPDATE refresh_tokens SET is_revoked = true
+    WHERE id IN (SELECT id FROM refresh_tokens WHERE id = ANY(${ids}::uuid[]) AND is_revoked = false ORDER BY id FOR UPDATE)`);
+}
+
+/**
+ * Ends every live session of a person (the "stolen token" response). Every statement that changes several of one
+ * person's sessions locks them in id order (ORDER BY id FOR UPDATE), so two of them running at once wait for each
+ * other instead of deadlocking.
+ */
+export async function revokeAllRefreshTokens(prisma: PrismaClient, userId: string): Promise<void> {
+  if (typeof (prisma as any).$executeRaw !== 'function') {
+    if (typeof (prisma as any).refreshToken?.updateMany === 'function') await prisma.refreshToken.updateMany({ where: { userId }, data: { isRevoked: true } });
+    return;
+  }
+  await retryOnDeadlock(() => prisma.$executeRaw`
+    UPDATE refresh_tokens SET is_revoked = true
+    WHERE id IN (SELECT id FROM refresh_tokens WHERE user_id = ${userId}::uuid AND is_revoked = false ORDER BY id FOR UPDATE)`);
+}
+
 /**
  * Stores a new refresh token (retiring the one it replaces, if any), then revokes all but the
  * newest `maxSessions`. Each step is one statement, with no lock held across them: a lock on the
@@ -98,7 +140,7 @@ export async function issueRefreshToken(
       RETURNING id`;
     if (issued.length === 0) {
       // Already used: treat it as stolen and end every session
-      await prisma.refreshToken.updateMany({ where: { userId: data.userId }, data: { isRevoked: true } });
+      await revokeAllRefreshTokens(prisma, data.userId);
       return false;
     }
   } else if (replaces) {
@@ -106,7 +148,7 @@ export async function issueRefreshToken(
       ? await prisma.refreshToken.updateMany({ where: { id: replaces.id, tokenHash: replaces.tokenHash, isRevoked: false }, data: { isRevoked: true } })
       : (await prisma.refreshToken.update({ where: { id: replaces.id }, data: { isRevoked: true } }), { count: 1 });
     if (rotated.count === 0) {
-      await prisma.refreshToken.updateMany({ where: { userId: data.userId }, data: { isRevoked: true } });
+      await revokeAllRefreshTokens(prisma, data.userId);
       return false;
     }
     await prisma.refreshToken.create({ data });
@@ -117,23 +159,24 @@ export async function issueRefreshToken(
   if (typeof (prisma as any).$executeRaw !== 'function') return true;
   // Keep the newest few. Every login runs this after its own insert, so the last one to run sees
   // them all; two at once that lock the same rows in another order make Postgres stop one (40P01)
+  // The rows to retire are locked in id order (ORDER BY id FOR UPDATE), so two of these running at once take the
+  // same locks in the same order and wait for each other instead of deadlocking. If Postgres still stops one
+  // (40P01), it is run again after a short random pause.
   const trim = () => prisma.$executeRaw`
     UPDATE refresh_tokens SET is_revoked = true
-    WHERE user_id = ${data.userId}::uuid AND is_revoked = false AND id NOT IN (
+    WHERE id IN (
       SELECT id FROM refresh_tokens
-      WHERE user_id = ${data.userId}::uuid AND is_revoked = false AND expires_at > NOW()
-      ORDER BY created_at DESC, id DESC
-      LIMIT ${maxSessions}
+      WHERE user_id = ${data.userId}::uuid AND is_revoked = false AND id NOT IN (
+        SELECT id FROM refresh_tokens
+        WHERE user_id = ${data.userId}::uuid AND is_revoked = false AND expires_at > NOW()
+        ORDER BY created_at DESC, id DESC
+        LIMIT ${maxSessions}
+      )
+      ORDER BY id
+      FOR UPDATE
     )`;
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await trim();
-      return true;
-    } catch (err: any) {
-      if (attempt < 2 && String(err?.meta?.code ?? err?.code) === '40P01') continue;
-      throw err;
-    }
-  }
+  await retryOnDeadlock(trim);
+  return true;
 }
 
 export async function requestOtpHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -514,10 +557,7 @@ export async function refreshTokenHandler(request: FastifyRequest, reply: Fastif
     });
     if (revokedRecord) {
       // Security breach: Revoke all active refresh tokens for this user immediately!
-      await prisma.refreshToken.updateMany({
-        where: { userId: revokedRecord.userId },
-        data: { isRevoked: true }
-      });
+      await revokeAllRefreshTokens(prisma, revokedRecord.userId);
       return reply.status(401).send({
         success: false,
         error: {

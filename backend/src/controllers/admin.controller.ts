@@ -1,3 +1,4 @@
+import { revokeRefreshTokensById } from './auth.controller.js';
 import { publicKycDocument } from '../utils/kyc-number.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { sendFcmNotificationToWorker } from './worker.controller.js';
@@ -5888,10 +5889,7 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
   });
   if (activeTokens.length >= 5) {
     const toRevoke = activeTokens.slice(0, activeTokens.length - 4);
-    await prisma.refreshToken.updateMany({
-      where: { id: { in: toRevoke.map(t => t.id) } },
-      data: { isRevoked: true }
-    });
+    await revokeRefreshTokensById(prisma, toRevoke.map(t => t.id));
   }
 
   const rawRefreshToken = generateRandomToken();
