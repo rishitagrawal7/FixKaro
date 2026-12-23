@@ -2,11 +2,28 @@
 
 Date: 2026-12-24, against `origin/main` @ `6de36a4`. Details per ID: `API_CONTRACT_AUDIT.md`, `LAUNCH_BLOCKERS_TRACKER.csv`, `PR64_FINAL_REVIEW.md`.
 
-Order: **Agent 2** S1, S2, S3 (S3 may run alongside), S4, S5, S6. **Agent 1** B-01 alone first, then F1, F2, F3, F4, F5. **Agent 3** T1.
+Order: **Agent 2** S0, S1, S2, S3, S4, S5, S6. **Agent 1** B-01 alone first, then F1, F2, F3, F4, F5. **Agent 3** T1.
 
 **DEFERRED (web only, do not fix for the pilot):** UX1-11, UX2-9, UX1-1, UX2-12, PJ-40, UX1-42, UX2-3, A-02, B-05, A-11, A-12, A-15, B-11.
 
 ## Agent 2
+
+### S0 (FIRST): admin can sign in (LA-02) and admin web can reach the API (A-01)
+
+```text
+Branch fix-s0 from latest origin/main. You are Agent 2 (backend only; no Flutter or Caddy change is needed). Launch blocker, do before S1.
+
+1) A-01 (P0). Admin web (https://staging-admin.<domain>) calls https://staging-api.<domain> cross-origin. The app sends x-device-id and x-device-label on every request (lib/core/network/api_client.dart:66-68) and x-step-up-proof after step-up; backend/src/app.ts:216-226 allowedHeaders lacks all three, so the browser preflight fails before sign-in. CORS_ORIGINS already lists the admin origin (deploy/staging/bootstrap_server.sh:241): do not change env or add "*".
+   Fix: add 'x-device-id', 'x-device-label', 'x-step-up-proof' to allowedHeaders.
+   Test: app.inject OPTIONS /api/v1/admin/auth/login with an allowed Origin, access-control-request-method POST and access-control-request-headers "content-type,x-request-id,x-device-id,x-device-label,x-step-up-proof"; expect 204 and every requested header in access-control-allow-headers. Also a disallowed Origin gets no access-control-allow-origin.
+
+2) LA-02 (P0). On an empty production database no first admin can be created: assign-super-admin.ts needs an existing user and never sets User.role; set-admin-password.ts lists only ADMIN/STAFF; login accepts only ADMIN/STAFF (admin.controller.ts:5757); seed_gwalior_pilot.ts refuses NODE_ENV=production (keep that guard).
+   Fix: backend/scripts/assign-super-admin.ts, given a phone: create the user if missing; set role ADMIN and isActive; keep the AdminUser + SUPER_ADMIN linking; refuse a phone that is a WORKER account or a CUSTOMER with bookings (that number could no longer use the customer app). Print no secrets. Keep set-admin-password.ts as is. Update docs/STAGING_RUNBOOK.md step 10: no OTP sign-in needed first; use a number that is not your customer/worker number.
+   Test (local test DB only; confirm DATABASE_URL is local without printing it): empty DB, run the assign logic, set a password, POST /api/v1/admin/auth/login returns 200 with permissions ["*"]; then /api/v1/admin/governance/totp/setup and /verify succeed and the next login without a code returns 403 TOTP_REQUIRED.
+
+Files: backend/src/app.ts, backend/scripts/assign-super-admin.ts, backend/tests/admin_password_auth.test.ts (plus one CORS test), docs/STAGING_RUNBOOK.md.
+Minimal diff, existing patterns. No schema change or migration. No deploy. No merge. Auth change: needs relevant tests and one QA review. Report changed files, checks run, risks.
+```
 
 ### S1: Approvals: one backend PR (M-05, N-01..N-03, M-02, with M-09 and N-11)
 
@@ -42,17 +59,15 @@ Files: backend/src/controllers/money-hub.controller.ts, backend/src/controllers/
 Minimal diff, existing patterns, one regression test per fix using the real server response shape. No schema change or migration without approval. No deploy. No merge. Booking, payment or cash changes need relevant tests and one QA review. Report changed files, checks run, risks.
 ```
 
-### S3: Pilot access: first admin sign-in and admin web
+### S3: Retry-After header for admin web
 
 ```text
-Branch fix-s3 from latest origin/main. You are Agent 2. Launch blockers, no file overlap with S1/S2: may run alongside. A-01 needs an OPTIONS preflight test.
+Branch fix-s3 from latest origin/main. You are Agent 2. Small; rebase on S0 (same file).
 
 Fix, in this order (re-read file:line first; skip and report any already fixed):
-- LA-02 (P0) No admin can ever sign in on a production database. Fix: Let the assign script create the first ADMIN (or set role ADMIN) so password login works on an empty production database.
-- A-01 (P0) CORS preflight does not allow x-device-id, x-device-label, x-step-up-proof. Fix: Add the three headers to allowedHeaders; add an OPTIONS preflight test.
 - X-01 (P2) CORS does not expose Retry-After to web clients. Fix: Add Retry-After to exposedHeaders.
 
-Files: backend/scripts/assign-super-admin.ts, backend/scripts/set-admin-password.ts, backend/src/app.ts (plus their tests).
+Files: backend/src/app.ts (plus its test).
 Minimal diff, existing patterns, one regression test per fix using the real server response shape. No schema change or migration without approval. No deploy. No merge. Booking, payment or cash changes need relevant tests and one QA review. Report changed files, checks run, risks.
 ```
 
