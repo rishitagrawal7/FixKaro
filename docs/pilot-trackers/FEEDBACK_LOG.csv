@@ -1,0 +1,3 @@
+﻿date,booking_ref,from_customer_or_worker,channel,rating_1_to_5,went_well,went_wrong,would_use_again_Y_N,follow_up_Y_N,follow_up_by,notes
+2000-01-01,FAKE-BK-1,customer,phone,5,time पर आए,,Y,N,,"FAKE उदाहरण, delete करें"
+2000-01-02,FAKE-BK-2,worker,in person,3,,पता ढूँढने में देर,Y,Y,FAKE Ops,"FAKE उदाहरण, delete करें"
