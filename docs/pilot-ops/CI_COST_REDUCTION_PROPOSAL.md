@@ -11,7 +11,7 @@ request, so a branch in that list with an open PR pays twice.
 | Change | Saves | Trade-off |
 |---|---|---|
 | `push` only on `main` (branches are checked by their PR) | the duplicate run | a branch with no PR gets no CI: open a draft PR, or run `scripts\ci\local_evidence.ps1` |
-| `concurrency` with cancel-in-progress for PRs | runs replaced by a newer push | `main` runs are never cancelled |
+| `concurrency` with cancel-in-progress for PRs | runs replaced by a newer push | `main` runs are never cancelled or dropped from the queue |
 | Flutter pinned to 3.50.4 | no surprise "stable" upgrade mid-pilot | upgrade on purpose (change the one line) |
 | `cache` / `pub-cache` for Flutter (npm is already cached) | ~30-60 s per run (**UNVERIFIED**) | counts against the 10 GB cache quota |
 | `timeout-minutes` per job | a hung job cannot burn hours | raise it if tests grow |
@@ -33,8 +33,10 @@ under `docs/` (but not `docs/ops/`, which `backend/tests/ops_price_card.test.ts`
 always runs. Safety rules built in: anything that is not a pull request runs everything; if the gate job fails, both test
 jobs still run (`!cancelled()` condition).
 - A docs-only PR costs ~2 minutes instead of ~15.
-- Limit: a test that starts reading another file under `docs/` must be added to the exception in the gate (today only
-  `docs/ops/` is read, found by searching the tests). `ci.yml.proposed` is itself under `docs/`, so editing it alone
+- The repo secret-pattern test reads every tracked .md/.yml/.json file, so the same patterns also run in the always-on
+  gitleaks job (gitleaks alone does not catch a database URL with a password).
+- Limit: a test that starts depending on another file under `docs/` must be added to the exception in the gate (today
+  only `docs/ops/` is read by name, found by searching the tests). `ci.yml.proposed` is itself under `docs/`, so editing it alone
   runs no tests.
 
 **Recommendation:** variant B, if docs-only PRs stay as frequent as in December; otherwise A.

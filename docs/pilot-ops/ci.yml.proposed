@@ -14,8 +14,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # A new push to a PR cancels the run it replaces. Runs on main are never cancelled.
+  # Pull requests share a group per PR; every other run has its own, so no run on main is cancelled or dropped
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  # A new push to a PR cancels the run it replaces.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -129,6 +130,28 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The same patterns as backend/tests/no_hardcoded_secrets.test.ts, here so that docs-only PRs are checked too
+      - name: Repo secret patterns
+        run: |
+          node <<'EOF'
+          const { execFileSync } = require('node:child_process');
+          const { readFileSync } = require('node:fs');
+          const placeholder = /^([a-z]|pass|password|postgres|postgres_ci_password|secret\w*|test|[*<[$].*|.*(example|placeholder|your|change|super|strong|s3cr3t|p%40ss).*)$/i;
+          const found = [];
+          for (const file of execFileSync('git', ['ls-files', '-z'], { maxBuffer: 1 << 26 }).toString().split('\0')) {
+            if (!/\.(ts|js|mjs|cjs|dart|ps1|sh|ya?ml|md|py|json|toml|example)$/.test(file) || file.endsWith('package-lock.json')) continue;
+            let text; try { text = readFileSync(file, 'utf8'); } catch { continue; }
+            text.split('\n').forEach((line, i) => {
+              for (const m of line.matchAll(/postgres(?:ql)?:\/\/[^:/\s'"`]+:([^\s'"`/]+)@/g))
+                if (!placeholder.test(m[1]) && !/:\/\/(myuser|invalid_user):/.test(m[0])) found.push(`${file}:${i + 1} database password`);
+              if (/-----BEGIN (RSA |EC )?PRIVATE KEY-----(\\n)?[A-Za-z0-9+/]{40}/.test(line)) found.push(`${file}:${i + 1} private key`);
+              if (/rzp_live_[A-Za-z0-9]{14}/.test(line)) found.push(`${file}:${i + 1} live Razorpay key`);
+            });
+          }
+          for (const f of found) console.log(`::error::${f}`);
+          console.log(`repo secret patterns: ${found.length} finding(s)`);
+          process.exit(found.length ? 1 : 0);
+          EOF
       - name: Install gitleaks
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks

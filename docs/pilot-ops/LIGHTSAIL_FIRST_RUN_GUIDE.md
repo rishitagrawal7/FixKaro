@@ -85,16 +85,17 @@ powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseU
 scp -i <key.pem> -r deploy\staging\web ubuntu@<ip>:~/fixkaro/deploy/staging/
 ssh -i <key.pem> ubuntu@<ip> "bash ~/fixkaro/scripts/staging/smoke.sh --domain <domain>"
 ```
-Expect `BUILD_ALL OK`, then a list of `PASS` lines and exit 0.
-`FAIL  pincode 474001 ...` means the pilot area is not set up yet: add it in the Admin panel (needs an admin account).
+Expect `BUILD_ALL OK`, then a list of `PASS` lines. Until the pilot area is set up, one line
+`FAIL  pincode 474001 ...` remains and smoke exits **1**: that is expected. Add the area in the Admin panel (needs an
+admin account), then smoke exits 0. Any other `FAIL` line is a real problem.
 **Admin sign-in on a fresh database is a known open issue** (LAUNCH_AUTOMATION_REVIEW LA-02, backend scripts).
 
 ## 7. Backups and monitoring
 ```bash
 cd ~/fixkaro/deploy/staging
 bash backup.sh && bash restore-test.sh
-sudo bash /usr/local/lib/fixkaro-monitor/monitor.sh --status
-sudo bash /usr/local/lib/fixkaro-monitor/monitor.sh --self-test
+sudo FIXKARO_STAGING="$HOME/fixkaro/deploy/staging" bash /usr/local/lib/fixkaro-monitor/monitor.sh --status
+sudo FIXKARO_STAGING="$HOME/fixkaro/deploy/staging" bash /usr/local/lib/fixkaro-monitor/monitor.sh --self-test
 bash server_env_check.sh
 ```
 Expect `backup ok: s3://...`, `RESTORE TEST PASSED`, seven `ok` lines, `self-test sent` (needs a Telegram or email value
@@ -128,7 +129,7 @@ Expect `==== 1/8 Preconditions ====` through `==== 8/8 Result ====`, ending `DEP
 | 14 | `FAIL  POSTGRES_PASSWORD is empty but a database volume already exists` (same for `DATA_ENCRYPTION_KEY`) | `staging.env` lost or replaced | restore the old values from your password manager; do not generate new ones | bootstrap refuses |
 | 15 | `FAIL  backup.sh failed (read .../backups/backup.log)` | wrong bucket name, region or key | fix `backup.env` (`chmod 600`), then `bash backup.sh`; re-run bootstrap | bootstrap, `backup.sh` |
 | 16 | `FAIL: ... is mode 644 (readable by others): chmod 600 ...` | env file copied or edited with loose permissions | `chmod 600 staging.env backup.env` | every script refuses |
-| 17 | migration step fails; `could not read the migration status`, `P1001`, or a failed migration | database down, or a migration stopped half-way | `$C logs postgres`; `bash migrate.sh --dry-run`; with data, see ROLLBACK_AND_RESTORE.md. Never `migrate dev` | `migrate.sh`, `deploy_update.sh` |
+| 17 | migration step fails; `could not read the migration status`, `P1001`, or a failed migration | database down, or a migration stopped half-way | `$C logs postgres`; once Postgres is healthy, `bash backup.sh` then `bash migrate.sh --dry-run` (it refuses without a backup under 60 min old); with data, see ROLLBACK_AND_RESTORE.md. Never `migrate dev` | `migrate.sh`, `deploy_update.sh` |
 | 18 | `FAIL  backend did not become healthy` or `/ready does not report the database connected` (`/ready` 503) | database unreachable, a migration missing, or the server refused to start | `$C logs --tail 100 backend`. `Refusing to start:` lists each bad setting (`JWT_SECRET`, `CORS_ORIGINS`, `DATA_ENCRYPTION_KEY`, `TRUST_PROXY=true`, ...); fix `staging.env`, `$C up -d backend` | bootstrap; backend production guard |
 | 19 | no OTP SMS arrives | `SMS_ADAPTER=gateway` (the stand-in: nothing reaches a phone) | testers: read it on the server with `curl "http://127.0.0.1:8025/last?to=%2B91XXXXXXXXXX"`. Real users: re-run with `--mode pilot` (MSG91, docs/SMS_SETUP.md) | bootstrap `--mode`; `server_env_check.sh` |
 | 20 | every user shares one rate limit, or logs show the proxy's address | wrong `TRUST_PROXY` (must be the number of proxies: 1 with Caddy only) | keep the compose value `1`; never `true` (the server refuses to start); use 2 only if you add a CDN | compose forces 1; bootstrap refuses `true` |

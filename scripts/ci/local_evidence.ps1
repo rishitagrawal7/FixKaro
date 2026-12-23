@@ -60,7 +60,8 @@ function ConvertTo-GlobRegex([string]$glob) {
 }
 
 # ---- 1. git --------------------------------------------------------------------------------------------------
-if (-not $NoFetch) {
+if ($NoFetch) { Add-Result 'git fetch origin main' 'INCOMPLETE' '-NoFetch: origin/main may be stale' }
+else {
   $f = Invoke-Git @('fetch', '--quiet', 'origin', 'main')
   if ($f.Rc -ne 0) { Add-Result 'git fetch origin main' 'INCOMPLETE' 'fetch failed: the comparison below uses a possibly old origin/main' }
 }
@@ -74,8 +75,8 @@ $dirty = @((Invoke-Git @('status', '--porcelain', '--untracked-files=normal')).O
 if ($dirty.Count -eq 0) { Add-Result 'clean tree' 'PASS' 'what is tested is exactly the head commit' }
 else { Add-Result 'clean tree' 'FAIL' "$($dirty.Count) uncommitted or untracked file(s): the evidence would not match the head SHA" }
 
-$changed = @((Invoke-Git @('diff', '--name-only', 'origin/main...HEAD')).Out | Where-Object { $_ })
-$stat = @((Invoke-Git @('diff', '--stat', 'origin/main...HEAD')).Out)
+$changed = @((Invoke-Git @('diff', '--no-renames', '--name-only', 'origin/main...HEAD')).Out | Where-Object { $_ })
+$stat = @((Invoke-Git @('diff', '--no-renames', '--stat', 'origin/main...HEAD')).Out)
 $patterns = @($AllowedPaths | ForEach-Object { ConvertTo-GlobRegex $_ })
 $outside = @($changed | Where-Object { $p = $_; -not ($patterns | Where-Object { $p -cmatch $_ }) })
 if ($outside.Count -eq 0) { Add-Result 'scope' 'PASS' "$($changed.Count) changed file(s), all inside: $($AllowedPaths -join ' ')" }
@@ -94,9 +95,17 @@ function Find-SecretsInLine([string]$line) {
 $gitleaks = Get-Command gitleaks -ErrorAction SilentlyContinue
 if ($gitleaks) {
   $r = Invoke-Native $gitleaks.Source @('detect', '--redact', '--no-banner', '-c', '.gitleaks.toml', '--log-opts=origin/main..HEAD')
-  $last = ($r.Out | Where-Object { $_ } | Select-Object -Last 1) -replace '\x1b\[[0-9;]*m', ''
-  if ($r.Rc -eq 0) { Add-Result 'secret scan (gitleaks, commits not on main)' 'PASS' 'no leaks found' }
-  else { Add-Result 'secret scan (gitleaks, commits not on main)' 'FAIL' "gitleaks exit $($r.Rc): $last" }
+  $text = @($r.Out | ForEach-Object { $_ -replace '\x1b\[[0-9;]*m', '' } | Where-Object { $_ })
+  $last = $text | Select-Object -Last 1
+  # A git error inside gitleaks can still exit 0 with nothing scanned: require the commit count it reports
+  $scanned = -1
+  foreach ($l in $text) { if ($l -match '(\d+) commits scanned') { $scanned = [int]$Matches[1] } }
+  $expected = [int]((Invoke-Git @('rev-list', '--count', '--no-merges', 'origin/main..HEAD')).Out | Select-Object -First 1)
+  $errored = @($text | Where-Object { $_ -cmatch '\bERR\b|fatal:' }).Count -gt 0
+  $label = 'secret scan (gitleaks, commits not on main)'
+  if ($r.Rc -ne 0) { Add-Result $label 'FAIL' "gitleaks exit $($r.Rc): $last" }
+  elseif ($errored -or $scanned -lt 0 -or ($scanned -eq 0 -and $expected -gt 0)) { Add-Result $label 'INCOMPLETE' "the scan did not run properly ($scanned commits scanned, $expected expected)" }
+  else { Add-Result $label 'PASS' "no leaks found, $scanned commit(s) scanned" }
 } else {
   $added = @((Invoke-Git @('diff', '-U0', 'origin/main...HEAD')).Out | Where-Object { $_ -cmatch '^\+(?!\+\+)' })
   $hits = @($added | ForEach-Object { Find-SecretsInLine $_.Substring(1) })
@@ -126,7 +135,10 @@ if ($SkipFlutter) { Add-Result 'flutter analyze + test' 'INCOMPLETE' '-SkipFlutt
 elseif ($dirty.Count -gt 0) { Add-Result 'flutter analyze + test' 'INCOMPLETE' 'not run on a dirty tree (restoring generated files would discard your changes)' }
 elseif ((Get-FlutterVersionOf $flutterHome) -ne $flutterInfo.Version) {
   Add-Result 'flutter analyze + test' 'INCOMPLETE' "Flutter $($flutterInfo.Version) not installed. Run: powershell -ExecutionPolicy Bypass -File scripts\dev\install_ci_flutter.ps1"
+} elseif (@((Invoke-Git @('status', '--porcelain', '--untracked-files=normal')).Out | Where-Object { $_ }).Count -gt 0) {
+  Add-Result 'flutter analyze + test' 'INCOMPLETE' 'the tree changed while the script was running: run it again'
 } else {
+  if (-not $ReportDir) { $ReportDir = Join-Path $env:TEMP 'fixkaro-evidence' }
   $script:notes.Add("Flutter $($flutterInfo.Version) from $($flutterInfo.Source); this is Windows, CI is Linux.")
   try {
     $r = Invoke-Native $flutter @('pub', 'get')
@@ -147,16 +159,24 @@ elseif ((Get-FlutterVersionOf $flutterHome) -ne $flutterInfo.Version) {
       }
     }
   } finally {
-    # The tree was clean before: put generated files back (only these paths, only tracked content)
+    # The tree was clean before: put generated files back (only these paths, only tracked content). Their changes are
+    # saved first, in case something else edited one of them during the run.
+    if ((Invoke-Git (@('diff', '--quiet', '--') + $restore)).Rc -ne 0) {
+      New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
+      $patch = Join-Path ([IO.Path]::GetFullPath($ReportDir)) ('restored-{0}.patch' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+      [void](Invoke-Git (@('diff', '--binary', "--output=$patch", '--') + $restore))
+      $script:notes.Add("Files rewritten by the run were restored; what was discarded is saved in $patch")
+    }
     foreach ($p in $restore) { [void](Invoke-Git @('checkout', '--quiet', '--', $p)) }
   }
   $after = @((Invoke-Git @('status', '--porcelain', '--untracked-files=normal')).Out | Where-Object { $_ })
-  if ($after.Count -gt 0) { $script:notes.Add("The test run left changes (not removed): $(($after | Select-Object -First 5) -join '; ')") }
+  if ($after.Count -gt 0) { Add-Result 'tree unchanged by the run' 'FAIL' "left changes (not removed): $(($after | Select-Object -First 5) -join '; ')" }
 }
 
 # ---- 4. backend ----------------------------------------------------------------------------------------------
 $backend = Join-Path $root 'backend'
-$touchesBackend = [bool](@($changed | Where-Object { $_ -like 'backend/*' }).Count)
+# Backend tests also read these files outside backend/
+$touchesBackend = [bool](@($changed | Where-Object { $_ -like 'backend/*' -or $_ -like 'docs/ops/*' -or $_ -like 'test/fixtures/*' -or $_ -eq '.gitignore' }).Count)
 $cannot = if ($touchesBackend) { 'INCOMPLETE' } else { 'NOT RUN' }
 $why = if ($touchesBackend) { '' } else { ' (no backend file changed on this branch)' }
 if (-not (Test-Path (Join-Path $backend 'node_modules'))) { Add-Result 'backend typecheck' $cannot "backend/node_modules missing: run npm ci in backend$why" }
@@ -199,6 +219,7 @@ else {
 }
 
 # ---- report --------------------------------------------------------------------------------------------------
+if ((Invoke-Git @('rev-parse', 'HEAD')).Out[0] -ne $head) { Add-Result 'head unchanged during the run' 'FAIL' 'HEAD moved while the checks ran: run again' }
 $failed = @($script:rows | Where-Object { $_.Status -eq 'FAIL' })
 $incomplete = @($script:rows | Where-Object { $_.Status -eq 'INCOMPLETE' })
 $code = if ($failed.Count) { 1 } elseif ($incomplete.Count) { 2 } else { 0 }
@@ -221,6 +242,7 @@ foreach ($l in $stat) { $md.Add($l) }
 $md.Add('```')
 $md.Add('')
 $md.Add('CI NOT run: this is local evidence only.')
+if (@($script:rows | Where-Object { $_.Name -eq 'backend tests' -and $_.Status -eq 'NOT RUN' }).Count) { $md.Add('Backend tests were NOT run.') }
 $md.Add($(if ($code -eq 0) { 'RESULT: PASS' } elseif ($code -eq 1) { "RESULT: FAIL ($($failed.Count) check(s) failed)" } else { "RESULT: FAIL (incomplete: $(($incomplete | ForEach-Object { $_.Name }) -join ', '))" }))
 
 if (-not $ReportDir) { $ReportDir = Join-Path $env:TEMP 'fixkaro-evidence' }
