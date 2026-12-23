@@ -8,16 +8,16 @@ Ye kaam ki list hai, result ka vaada nahi. Sheets: [`docs/pilot-trackers/`](../p
 
 Sab "haan" hone chahiye, warna date aage badhao:
 
-- [ ] [`LAUNCH_BLOCKERS_TRACKER.md`](LAUNCH_BLOCKERS_TRACKER.md) ke launch blockers band hain ya founder ne likh kar accept kiye hain (2026-12-24 par usme SOS, account deletion, pehla admin khule the).
+- [ ] [`LAUNCH_BLOCKERS_TRACKER.md`](LAUNCH_BLOCKERS_TRACKER.md) ke launch blockers band hain ya founder ne likh kar accept kiye hain. (2026-12-24: tracker mein SOS, account deletion, pehla admin khule likhe hain; SOS fix PR #67 se merge hua hai, phone par test baaki.)
 - [ ] [`LAUNCH_DAY_RUNBOOK.md`](LAUNCH_DAY_RUNBOOK.md) ke checks aur `PILOT_DAY1.md` §1 poore.
 - [ ] Policies approve: `PILOT_POLICIES.md` ke boxes tick.
-- [ ] Har worker ko bataya: emergency mein **112**; SOS button kisi ko call nahi karta.
+- [ ] Har phone par naya build, aur har worker ko bataya: emergency mein **112**; SOS button khud kisi ko call ya alert nahi karta.
 
 ## Roz ke 3 checks
 
 | Time | Check |
 |---|---|
-| **9 am** | `pilot_daily.ps1` (triggers), Admin Safety/SOS screen, `/ready`, kal ka backup, aaj ke workers online |
+| **9 am** | `pilot_daily.ps1` (triggers), support phone ke missed calls / WhatsApp, Admin Safety/SOS screen, `/ready`, kal ka backup, aaj ke workers online |
 | **12 pm** | Triggers, bina worker wali aur late jobs, payment / OTP failure, naye complaints |
 | **9 pm** | `BOOKINGS_DAILY_LOG`, `DAILY_CASH_RECON` (har rupaya), refunds, `ISSUES_LOG`, `FEEDBACK_LOG`, kal ka plan |
 

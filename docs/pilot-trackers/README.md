@@ -19,7 +19,7 @@ Paise aur time ke rules (cancel, no-show, refund, rounding, credits) **sirf** [`
 | 9 pm | Din ka total, cash milaan, feedback | `BOOKINGS_DAILY_LOG`, `DAILY_CASH_RECON`, `FEEDBACK_LOG` |
 | Jab bhi ho | Naya worker / customer / problem | `WORKER_PIPELINE`, `CUSTOMER_LIST`, `ISSUES_LOG` |
 
-**SOS:** app ka SOS button kisi ko call ya message nahi karta. Alert sirf Admin ke Safety/SOS screen par dikhta hai, isliye har check par screen kholo. Workers aur customers ko batao: **emergency mein 112**. (`fix-sos` merge hone ke baad ye line update karo.)
+**SOS:** app ka SOS button kisi ko alert nahi bhejta. Naye build mein wo sirf 112 call, support call aur location share ke options deta hai, aur Admin screen par kuch **nahi** aata (purana build ab bhi alert bana sakta hai). Isliye `openSos = 0` ka matlab "sab safe" nahi: emergency phone / WhatsApp se hi pata chalegi, support phone chalu rakho. Workers aur customers ko batao: **emergency mein 112**.
 
 ## Numbers kahan se aayenge
 
