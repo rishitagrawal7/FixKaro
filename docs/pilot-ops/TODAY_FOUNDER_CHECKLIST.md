@@ -19,17 +19,39 @@ Type the keystore password, the Maps key and (if you have them) the Truecaller c
   `AA:D9:3E:2D:FF:83:CD:B5:A4:3B:E9:A4:A8:AA:55:63:47:78:11:AF`.
 - Verify: `PS> powershell -ExecutionPolicy Bypass -File scripts\release\setup_local_secrets.ps1 -CheckOnly` → exit 0, `READY`.
 
-### 2. Lightsail instance (15 min)
-Lightsail console → Create instance → Region **Mumbai (ap-south-1)** → Linux/Unix → OS only → **Ubuntu 24.04 LTS** →
-plan with **at least 2 GB RAM** (the backend image is built on the box) → name `fixkaro-staging` → Create.
-Then: Networking → **Create static IP** → attach to the instance. Instance → Networking → IPv4 firewall: **SSH 22
-restricted to your own IP**, HTTP 80, **HTTPS 443**, nothing else (this firewall is the real boundary; bootstrap asks you
-to confirm it). Account → SSH keys → download the default key (`<key.pem>`).
-- Expected: instance Running, static IP attached, firewall shows 22, 80, 443.
-- Verify: `PS> ssh -i <key.pem> ubuntu@<ip> "lsb_release -ds"` → `Ubuntu 24.04... LTS`.
+### 2. AWS account, budget alert and Lightsail server (20 min)
+**2a. Once:** follow [AWS_SETUP_MINIMAL.md](AWS_SETUP_MINIMAL.md) sections 1-4 (root MFA, AWS CLI, IAM user, `aws configure --profile fixkaro`).
+- Verify: `PS> aws sts get-caller-identity --profile fixkaro` → `Arn` ends `user/fixkaro-ops`.
+
+**2b. Budget alert:**
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\cloud\budget_alert.ps1 -Email <your-email> -Apply
+```
+Type the last 4 digits of the account when asked.
+- Expected: `created.` (or `already exists`). AWS may send a confirmation mail.
+
+**2c. Dry run, read it, then create the server:**
+```powershell
+$ip = (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
+powershell -ExecutionPolicy Bypass -File scripts\cloud\lightsail_create.ps1 -SshCidr "$ip/32" -Domain <domain>
+powershell -ExecutionPolicy Bypass -File scripts\cloud\lightsail_create.ps1 -SshCidr "$ip/32" -Domain <domain> -Apply
+```
+The first command changes nothing: it prints every `aws` command and the plan (region, size, firewall, cost). The
+second asks you to type the account's last 4 digits, `ap-south-1` and `fixkaro-staging`, then a passphrase for the new
+SSH key (saved only in `%USERPROFILE%\fixkaro-keys\`; put the passphrase in your password manager and back the key up).
+- Expected: `verified: 22:22:tcp:<your-ip>/32  443:...  80:...`, then `Public IP:`, three DNS records and the `ssh` command.
+- Verify: `PS> ssh -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging ubuntu@<ip> "lsb_release -ds"` → `Ubuntu 24.04... LTS`.
+- Stops with `STOPPED: ...`: nothing further was changed; fix what it says and run the same command again (safe to repeat).
+- Your home IP changed later (ssh times out): run the `-Apply` command again with the new `$ip`; only the firewall changes.
+- **Rollback (throwaway or broken server):** `powershell -ExecutionPolicy Bypass -File scripts\cloud\lightsail_destroy.ps1 -InstanceName fixkaro-staging`
+  (dry run), then add `-Apply` and type the name twice. It takes a final snapshot first, prints the restore command, and
+  never deletes without a finished snapshot. **After real data exists, do not use it as a "reset".**
+- **Restore from a snapshot:** run the `aws lightsail create-instances-from-snapshot ...` line it printed (or console →
+  Snapshots → Create new instance), then `lightsail_create.ps1 ... -Apply` to set the firewall and static IP. The restored
+  server needs its `staging.env` (it is inside the snapshot).
 
 ### 3. DNS A records (5 min, then up to an hour to propagate)
-At your domain registrar add three **A** records, all to `<ip>`: `staging`, `staging-admin`, `staging-api`.
+At your domain registrar add the three **A** records the script printed, all to `<ip>`: `staging`, `staging-admin`, `staging-api`.
 - Expected: three A records, TTL 300–3600.
 - Verify: `PS> Resolve-DnsName staging-api.<domain> -Type A` (and `staging.`, `staging-admin.`) → `<ip>`.
 
@@ -41,8 +63,8 @@ Permissions → **Create access key**. Keep the key ID and secret in your passwo
 
 ### 5. Server bootstrap (20–30 min, mostly waiting)
 ```powershell
-scp -i <key.pem> deploy\staging\bootstrap_server.sh ubuntu@<ip>:~
-ssh -i <key.pem> ubuntu@<ip>
+scp -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging deploy\staging\bootstrap_server.sh ubuntu@<ip>:~
+ssh -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging ubuntu@<ip>
 ```
 ```bash
 bash bootstrap_server.sh --domain <domain> --email <your-email> --mode staging
@@ -113,8 +135,8 @@ Firebase console → Project settings → Your apps → `in.fixkaro.customer` �
 ### 10. Build everything and upload the web apps (30–40 min, mostly waiting)
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours>
-scp -i <key.pem> -r deploy\staging\web ubuntu@<ip>:~/fixkaro/deploy/staging/
-ssh -i <key.pem> ubuntu@<ip> "bash ~/fixkaro/scripts/staging/smoke.sh --domain <domain>"
+scp -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging -r deploy\staging\web ubuntu@<ip>:~/fixkaro/deploy/staging/
+ssh -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging ubuntu@<ip> "bash ~/fixkaro/scripts/staging/smoke.sh --domain <domain>"
 ```
 - Expected: `BUILD_ALL OK`, both APKs with package `in.fixkaro.customer` / `in.fixkaro.worker` and SHA-1 `AA:D9:...:11:AF`;
   smoke ends with exit 0.
