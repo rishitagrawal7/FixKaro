@@ -1,0 +1,169 @@
+# PROPOSAL ONLY - not active. To apply on or after 1 Jan: read CI_COST_REDUCTION_PROPOSAL.md, pick variant A or B,
+# then copy this file over .github/workflows/ci.yml (variant A: delete the "changes" job and every line marked [B]).
+# Keeps the same three jobs and the same job names, so existing required status checks keep matching.
+name: FixKaro CI
+
+on:
+  push:
+    # Only main: every other branch is checked by its pull request (the old list ran each push twice)
+    branches: [main]
+  pull_request:
+    branches: [main, security-hardening, admin-complete]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Pull requests share a group per PR; every other run has its own, so no run on main is cancelled or dropped
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  # A new push to a PR cancels the run it replaces.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes: # [B]
+    name: Detect changes # [B]
+    runs-on: ubuntu-24.04 # [B]
+    timeout-minutes: 5 # [B]
+    outputs: # [B]
+      code: ${{ steps.diff.outputs.code }} # [B]
+    steps: # [B]
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 [B]
+        with: # [B]
+          fetch-depth: 0 # [B]
+          persist-credentials: false # [B]
+      - name: Is anything other than docs changed? # [B]
+        id: diff # [B]
+        env: # [B]
+          EVENT: ${{ github.event_name }} # [B]
+          BASE_SHA: ${{ github.event.pull_request.base.sha }} # [B]
+        run: | # [B]
+          code=true # [B]
+          # Docs-only = every changed file is under docs/ (NOT docs/ops/: a backend test reads it) or is a top-level # [B]
+          # *.md. Anything doubtful runs the tests. --no-renames: moving code into docs/ still counts as a code change. # [B]
+          if [ "$EVENT" = pull_request ] && files="$(git diff --no-renames --name-only "$BASE_SHA"...HEAD)" && [ -n "$files" ]; then # [B]
+            if ! grep -qvE '^(docs/|[^/]+\.md$)' <<<"$files" && ! grep -q '^docs/ops/' <<<"$files"; then code=false; fi # [B]
+          fi # [B]
+          echo "code=$code" >> "$GITHUB_OUTPUT" # [B]
+          echo "code=$code" # [B]
+
+  flutter-checks:
+    name: Flutter Analyze & Test
+    needs: changes # [B]
+    # !cancelled() matters: without it a FAILED gate job would skip this one, and a skipped job counts as passed. [B]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }} # [B]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4 # the version the last green run used; scripts/ci/local_evidence.ps1 reads this line
+          cache: true
+          pub-cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Run flutter analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Run flutter test
+        run: flutter test
+
+  backend-checks:
+    name: Backend Migrations & Tests
+    needs: changes # [B]
+    # !cancelled() matters: without it a FAILED gate job would skip this one, and a skipped job counts as passed. [B]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }} # [B]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: fixkaro_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/fixkaro_ci?schema=public
+      JWT_SECRET: ci_test_jwt_secret_minimum_32_characters_long_12345
+      FIELD_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SIGNED_URL_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  # gitleaks:allow (CI-only dummy value)
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        run: npm ci
+      - name: Generate Prisma Client
+        run: npx prisma generate
+      - name: Run Prisma migrations on fresh Postgres
+        run: npx prisma migrate deploy
+      - name: Typecheck backend
+        run: npm run typecheck
+      - name: Run full backend test suite
+        run: npx vitest run --fileParallelism=false
+
+  # The secret scan always runs, docs-only changes included: it costs seconds
+  secrets:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The same patterns as backend/tests/no_hardcoded_secrets.test.ts, here so that docs-only PRs are checked too
+      - name: Repo secret patterns
+        run: |
+          node <<'EOF'
+          const { execFileSync } = require('node:child_process');
+          const { readFileSync } = require('node:fs');
+          const placeholder = /^([a-z]|pass|password|postgres|postgres_ci_password|secret\w*|test|[*<[$].*|.*(example|placeholder|your|change|super|strong|s3cr3t|p%40ss).*)$/i;
+          const found = [];
+          for (const file of execFileSync('git', ['ls-files', '-z'], { maxBuffer: 1 << 26 }).toString().split('\0')) {
+            if (!/\.(ts|js|mjs|cjs|dart|ps1|sh|ya?ml|md|py|json|toml|example)$/.test(file) || file.endsWith('package-lock.json')) continue;
+            let text; try { text = readFileSync(file, 'utf8'); } catch { continue; }
+            text.split('\n').forEach((line, i) => {
+              for (const m of line.matchAll(/postgres(?:ql)?:\/\/[^:/\s'"`]+:([^\s'"`/]+)@/g))
+                if (!placeholder.test(m[1]) && !/:\/\/(myuser|invalid_user):/.test(m[0])) found.push(`${file}:${i + 1} database password`);
+              if (/-----BEGIN (RSA |EC )?PRIVATE KEY-----(\\n)?[A-Za-z0-9+/]{40}/.test(line)) found.push(`${file}:${i + 1} private key`);
+              if (/rzp_live_[A-Za-z0-9]{14}/.test(line)) found.push(`${file}:${i + 1} live Razorpay key`);
+            });
+          }
+          for (const f of found) console.log(`::error::${f}`);
+          console.log(`repo secret patterns: ${found.length} finding(s)`);
+          process.exit(found.length ? 1 : 0);
+          EOF
+      - name: Install gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks version
+      - name: Scan every commit not yet on main
+        run: |
+          git fetch --no-tags origin main
+          # On main itself, scan the newest commit; elsewhere, everything this branch adds over main
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then RANGE="HEAD~1..HEAD"; else RANGE="origin/main..HEAD"; fi
+          ./gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path gitleaks.json --log-opts="${RANGE}" .
+          # One annotation per finding (file, line, rule, commit), never the secret itself
+          jq -r '.[] | "::error file=\(.File),line=\(.StartLine),title=gitleaks \(.RuleID)::\(.RuleID) in commit \(.Commit[0:7])"' gitleaks.json
+          COUNT=$(jq length gitleaks.json)
+          echo "gitleaks findings: ${COUNT}"
+          [ "${COUNT}" -eq 0 ]
