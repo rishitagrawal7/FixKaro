@@ -12,6 +12,10 @@
 set -Eeuo pipefail
 set +x
 umask 077
+# Report path is made absolute before the cd below
+if [ -n "${FIXKARO_REPORT:-}" ]; then
+  case "${FIXKARO_REPORT}" in /*) ;; *) FIXKARO_REPORT="$(pwd)/${FIXKARO_REPORT}";; esac
+fi
 cd "$(dirname "$0")"
 KEEP=false; IMAGE_CHECKS=false
 for a in "$@"; do
@@ -29,7 +33,9 @@ docker info >/dev/null 2>&1 || { echo "FAIL: docker is not running"; exit 1; }
 WORK="$(mktemp -d)"
 REPORT="${FIXKARO_REPORT:-}"
 # Everything below is also kept in a log; the report keeps only the result lines (no generated value is ever printed)
+exec 3>&1 4>&2
 exec > >(tee "${WORK}/run.log") 2>&1
+TEE_PID=$!
 write_report() {
   local rc="$1"
   [ -n "${REPORT}" ] || return 0
@@ -48,7 +54,9 @@ write_report() {
 }
 cleanup() {
   local rc=$?
-  write_report "${rc}"
+  # Let tee finish writing run.log before the report greps it
+  exec 1>&3 2>&4; wait "${TEE_PID}" 2>/dev/null || true
+  write_report "${rc}" || echo "WARN  could not write the report to ${REPORT}"
   if [ "${KEEP}" = false ]; then
     docker compose -p "${PROJECT}" --env-file staging.env -f docker-compose.yml -f "${WORK}/override.yml" down -v --remove-orphans >/dev/null 2>&1 || true
     rm -f staging.env
@@ -114,7 +122,9 @@ cat "${WORK}/smoke.txt"
 # Web, CSP, cache and TLS lines need Caddy and the Flutter build; every other FAIL counts
 # The pilot pincode is served only after seeding pilot data; this database is empty on purpose
 grep -qE '^FAIL  pincode [0-9]{6} ' "${WORK}/smoke.txt" && echo "NOTE  pilot pincode not serviceable: expected on an empty throwaway database (needs seeded data)"
-API_FAILS="$(grep '^FAIL' "${WORK}/smoke.txt" | grep -viE 'web|csp|cache|content-type|mime|tls|redirect|strict-transport|index|wasm|admin' | grep -vE '^FAIL  pincode [0-9]{6} ' || true)"
+# Only checks that need Caddy, TLS or the Flutter web build are excluded, by their label at the start of the line, so an
+# API failure that merely mentions "web" or "admin" (an admin route open without login, CORS) still fails the run
+API_FAILS="$(grep '^FAIL' "${WORK}/smoke.txt" | grep -vE '^FAIL  (customer web|admin web|TLS |redirect http->https |certificate |API HSTS)' | grep -vE '^FAIL  pincode [0-9]{6} ' || true)"
 if [ -n "${API_FAILS}" ]; then echo "FAIL: API smoke checks failed:"; echo "${API_FAILS}"; exit 1; fi
 echo "PASS  API smoke checks (web/TLS lines need Caddy and the web build: not judged here)"
 if [ "${IMAGE_CHECKS}" = true ]; then

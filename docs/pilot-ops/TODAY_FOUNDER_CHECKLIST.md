@@ -151,11 +151,13 @@ server exists. It never runs by itself (manual workflow only) and uses no reposi
    - Green tick = PASS. Red cross = FAIL. Open the run: the **Summary** page shows the report (also downloadable as the
      `docker-smoke-report` artifact, kept 14 days).
    - Each line is `PASS` / `FAIL` / `NOTE`. These two are **expected** on its empty throwaway database and do not fail the
-     run: `FAIL  pincode 474001` (+ the `NOTE` under it: needs seeded pilot data) and `FAIL  web index` / web or TLS lines
+     run: `FAIL  pincode 474001` (+ the `NOTE` under it: needs seeded pilot data) and lines starting `FAIL  customer web`
      (no Flutter web build and no Caddy in this test).
    - A run fails on anything else: a migration error, `/health` or `/ready`, an API smoke check (CORS, headers, public
      flags), or an image check (`runs as root`, `found in the image: ...` = a secret/.git/test file got into the image,
-     `not readable by the image user` = LAUNCH_AUTOMATION_REVIEW LA-01, `publishes a port` = Postgres/Redis exposed).
+     `not readable by the image user` = files the app needs are unreadable, `publishes a port` = Postgres/Redis exposed).
+     Limit: GitHub's checkout always gives readable files, so a green run does not prove the server-side umask case
+     (LA-01); `bootstrap_server.sh` and `deploy_update.sh` handle that with umask 022 checkouts.
    - On FAIL: send the run link to the developer; do not bootstrap a server from that commit.
 - Same check on any PC with Docker: `bash deploy/staging/local_check.sh --image-checks`.
 

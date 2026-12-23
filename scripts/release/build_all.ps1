@@ -136,14 +136,21 @@ if ($ServerEnvFile) {
   #   bash ~/fixkaro/deploy/staging/server_env_check.sh
   $allowed = 'NODE_ENV', 'TRUST_PROXY', 'DEV_SKIP_OTP', 'ADVANCED_MODULES'
   if (-not (Test-Path -LiteralPath $ServerEnvFile)) { Stop-Run "-ServerEnvFile not found: $ServerEnvFile" }
-  $keys = @(Get-Content -LiteralPath $ServerEnvFile | Where-Object { $_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=' } | ForEach-Object { $Matches[1] })
-  $extra = @($keys | Where-Object { $allowed -notcontains $_ })
+  # Every non-blank, non-comment line must be one of the 4 keys (an "export X=", "X: y" or PEM line counts as extra)
+  $keyLine = '^\s*(' + ($allowed -join '|') + ')\s*='
+  $extra = @(Get-Content -LiteralPath $ServerEnvFile | Where-Object { $_.Trim() -and $_ -notmatch '^\s*#' -and $_ -notmatch $keyLine })
   if ($extra.Count -gt 0) {
-    Stop-Run ("-ServerEnvFile holds more than the 4 non-secret keys ($($allowed -join ', ')): $($extra.Count) other key(s), names not shown. " +
+    Stop-Run ("-ServerEnvFile holds more than the 4 non-secret keys ($($allowed -join ', ')): $($extra.Count) other line(s), not shown. " +
       'Delete that copy from this laptop, run deploy/staging/server_env_check.sh on the server, and pass a redacted file (or none).')
   }
   # Checked here (preflight would also demand DATA_ENCRYPTION_KEY, which a redacted file must not hold)
-  $v = @{}; foreach ($line in Get-Content -LiteralPath $ServerEnvFile) { if ($line -match '^\s*([A-Za-z_]+)\s*=\s*"?([^"]*)"?\s*$') { $v[$Matches[1]] = $Matches[2] } }
+  $v = @{}
+  foreach ($line in Get-Content -LiteralPath $ServerEnvFile) {
+    if ($line -match '^\s*([A-Za-z_]+)\s*=(.*)$') {
+      $val = ($Matches[2] -replace '\s+#.*$', '').Trim().Trim('"', "'").Trim()
+      $v[$Matches[1]] = $val.ToLowerInvariant()
+    }
+  }
   $envBad = @()
   if ($v.ContainsKey('NODE_ENV') -and $v['NODE_ENV'] -ne 'production') { $envBad += 'NODE_ENV is not production' }
   if ($v.ContainsKey('TRUST_PROXY') -and $v['TRUST_PROXY'] -notmatch '^[1-9]$') { $envBad += 'TRUST_PROXY is not a hop count (1)' }

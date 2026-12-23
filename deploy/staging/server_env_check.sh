@@ -10,9 +10,12 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 FAILED=0
 pass() { printf 'PASS  %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; FAILED=$((FAILED+1)); }
-get() { awk -v k="$1" 'index($0, k"=")==1 { v=substr($0, length(k)+2); gsub(/^["'"'"']|["'"'"']$/, "", v); print v; exit }' staging.env; }
+# The LAST copy of a key wins, as for compose; duplicates are a failure of their own (below)
+get() { awk -v k="$1" 'index($0, k"=")==1 { v=substr($0, length(k)+2); gsub(/^["'"'"']|["'"'"']$/, "", v) } END { print v }' staging.env; }
 check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
 
+dups="$(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' staging.env | cut -d= -f1 | sort | uniq -d | wc -l)"
+check "no key is set twice in staging.env (${dups} duplicated; names not shown)" '[ "${dups}" -eq 0 ]'
 mode="$(stat -c %a staging.env)"
 check "staging.env is readable by its owner only (mode ${mode})" '[ $(( 8#${mode} & 8#077 )) -eq 0 ]'
 if [ -f backup.env ]; then bmode="$(stat -c %a backup.env)"; check "backup.env is readable by its owner only (mode ${bmode})" '[ $(( 8#${bmode} & 8#077 )) -eq 0 ]'; else fail "backup.env missing (off-box backups)"; fi

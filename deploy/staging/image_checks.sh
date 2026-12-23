@@ -8,7 +8,8 @@ IMAGE="${1:?image}"; PROJECT="${2:?compose project}"
 FAILED=0
 pass() { printf 'PASS  %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; FAILED=$((FAILED+1)); }
-in_image() { docker run --rm --entrypoint sh "${IMAGE}" -c "$1"; }   # runs as the image's own user
+in_image() { docker run --rm --entrypoint sh "${IMAGE}" -c "$1"; }            # as the image's own user
+in_image_root() { docker run --rm --user 0 --entrypoint sh "${IMAGE}" -c "$1"; }  # as root: scans see every folder
 
 # 1. Non-root
 cfg_user="$(docker image inspect -f '{{.Config.User}}' "${IMAGE}")"
@@ -17,18 +18,19 @@ if [ -n "${cfg_user}" ] && [ "${cfg_user}" != root ] && [ "${cfg_user}" != 0 ] &
 else fail "image runs as root (USER '${cfg_user}', uid ${uid})"; fi
 
 # 2. Nothing secret or test-only inside the app folder (dependencies in node_modules are not ours: skipped)
-leaks="$(in_image 'find / -xdev \( -path /proc -o -path /sys -o -path /app/node_modules -o -path /usr/local/lib/node_modules \) -prune -o \
+leaks="$(in_image_root 'find / -xdev \( -path /proc -o -path /sys -o -path /app/node_modules -o -path /usr/local/lib/node_modules \) -prune -o \
   \( -name .env -o \( -name ".env.*" ! -name .env.example \) -o -name "*.jks" -o -name "*.keystore" -o -name "*.p12" -o -name "*.pem" \
      -o -name key.properties -o -name google-services.json -o -name .git -o -name "*.dump" \) -print 2>/dev/null' | grep -v '^/etc/ssl/' || true)"
 if [ -z "${leaks}" ]; then pass "no .env, keystore, key, .git or dump file in the image"
 else fail "found in the image: $(echo "${leaks}" | head -5 | paste -sd ' ' -)"; fi
-tests="$(in_image 'find /app \( -path /app/node_modules \) -prune -o \( -type d \( -name tests -o -name __tests__ -o -name fixtures \) -o -name "*.test.ts" -o -name "*.test.js" -o -name "*.spec.ts" \) -print 2>/dev/null' || true)"
+tests="$(in_image_root 'find /app \( -path /app/node_modules \) -prune -o \( -type d \( -name tests -o -name __tests__ -o -name fixtures \) -o -name "*.test.ts" -o -name "*.test.js" -o -name "*.spec.ts" \) -print 2>/dev/null' || true)"
 if [ -z "${tests}" ]; then pass "no test folders, fixtures or *.test files in /app"
 else fail "test files in the image: $(echo "${tests}" | head -5 | paste -sd ' ' -)"; fi
 
 # 3. Files the app needs are readable by the image user (LAUNCH_AUTOMATION_REVIEW LA-01)
-unreadable="$(in_image 'for f in $(find /app/dist /app/prisma /app/package.json /app/entrypoint.sh -type f 2>/dev/null); do [ -r "$f" ] || echo "$f"; done; [ -r /app/prisma/schema.prisma ] || echo /app/prisma/schema.prisma; [ -x /app/entrypoint.sh ] || echo "/app/entrypoint.sh (not executable)"')"
-if [ -z "${unreadable}" ]; then pass "dist, prisma, package.json and entrypoint are readable by the image user"
+# Note: CI checkouts are 0644, so this proves the image layout, not the server umask case (git_pub covers that)
+unreadable="$(in_image 'for f in $(find /app/dist /app/prisma /app/scripts /app/src /app/package.json /app/entrypoint.sh -type f 2>/dev/null); do [ -r "$f" ] || echo "$f"; done; [ -r /app/prisma/schema.prisma ] || echo /app/prisma/schema.prisma; [ -x /app/entrypoint.sh ] || echo "/app/entrypoint.sh (not executable)"')"
+if [ -z "${unreadable}" ]; then pass "dist, prisma, scripts, src, package.json and entrypoint are readable by the image user"
 else fail "not readable by the image user: $(echo "${unreadable}" | head -5 | paste -sd ' ' -)"; fi
 writable="$(in_image 'find /app -path /app/node_modules -prune -o -type f -perm -o+w -print 2>/dev/null | head -5')"
 if [ -z "${writable}" ]; then pass "no world-writable files in /app"; else fail "world-writable: $(echo "${writable}" | paste -sd ' ' -)"; fi
