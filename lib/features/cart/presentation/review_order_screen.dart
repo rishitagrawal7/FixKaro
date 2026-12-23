@@ -196,6 +196,17 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
             : responseMap;
         bookingId = data['id'] as String? ?? '';
       } catch (apiError) {
+        // The earlier attempt's booking is cancelled or failed: say so, and the next tap makes a new one
+        if (apiError is ApiException && apiError.code == BookingRepository.replayClosedCode) {
+          _cartRepository.clearCheckoutKey();
+          if (mounted) {
+            setState(() {
+              _isSubmitting = false;
+              _submissionError = userMessage(apiError);
+            });
+          }
+          return;
+        }
         final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
             WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
         final errStr = apiError.toString();
