@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/network/api_client.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_service_model.dart';
 import '../domain/worker_validators.dart';
@@ -15,13 +17,69 @@ import 'worker_service_selection_grid.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerRegistrationScreen extends StatefulWidget {
-  const WorkerRegistrationScreen({super.key, required this.phone});
+  const WorkerRegistrationScreen({
+    super.key,
+    required this.phone,
+    this.repository,
+    this.readPhoto,
+    this.initialPhotoPath,
+  });
 
   final String phone;
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
+
+  /// Reads the picked photo's bytes; tests pass their own. Default: the file at that path.
+  final Future<Uint8List> Function(String path)? readPhoto;
+
+  /// A photo already picked (tests only; the app picks with the gallery).
+  final String? initialPhotoPath;
 
   @override
   State<WorkerRegistrationScreen> createState() =>
       _WorkerRegistrationScreenState();
+}
+
+/// Uploads the picked photo (kind `avatar`). Returns its server URL, or null and the text key that explains why it
+/// was not saved. Never throws: a failed photo must not block the registration.
+Future<(String?, String?)> uploadWorkerPhoto(
+  WorkerRepository repository,
+  String path,
+  Future<Uint8List> Function(String path) readPhoto,
+) async {
+  if (path.isEmpty) return (null, null);
+  try {
+    final url = await repository.uploadAvatar(await readPhoto(path));
+    return url.startsWith('http') ? (url, null) : (null, 'avatar.not_saved');
+  } on ApiException catch (e) {
+    return (null, avatarProblemKey(e));
+  } catch (_) {
+    return (null, 'avatar.not_saved');
+  }
+}
+
+/// The text key for a refused photo upload, from the server's documented codes.
+String avatarProblemKey(ApiException e) {
+  switch (e.code) {
+    case 'FILE_TOO_LARGE':
+      return 'avatar.too_large';
+    case 'UNSUPPORTED_FILE':
+      return 'avatar.unsupported';
+    case 'FORBIDDEN':
+      return 'avatar.not_allowed';
+    case 'UPLOADS_UNAVAILABLE':
+      return 'avatar.uploads_unavailable';
+    case 'NETWORK_ERROR':
+    case 'NETWORK_TIMEOUT':
+    case 'NO_INTERNET':
+      return 'avatar.offline';
+  }
+  if (e.statusCode == 413) return 'avatar.too_large';
+  if (e.statusCode == 415) return 'avatar.unsupported';
+  if (e.statusCode == 429) return 'avatar.too_many';
+  if (e.statusCode == 503) return 'avatar.uploads_unavailable';
+  return 'avatar.not_saved';
 }
 
 class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
@@ -35,7 +93,12 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
 
   DateTime? _dateOfBirth;
   String? _gender;
-  String _avatarPath = '';
+  late String _avatarPath = widget.initialPhotoPath ?? '';
+
+  /// The server URL of [_avatarPath] once uploaded, so a retried registration does not upload the same photo again.
+  String? _uploadedAvatarUrl;
+  String? _uploadedAvatarFor;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   Set<String> _selectedServiceIds = {};
   bool _isSubmitting = false;
 
@@ -108,16 +171,34 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
 
     setState(() => _isSubmitting = true);
 
+    // The photo goes to the server first; a failed photo never blocks the registration itself
+    final String? avatarUrl;
+    final String? photoProblem;
+    if (_uploadedAvatarUrl != null && _uploadedAvatarFor == _avatarPath) {
+      (avatarUrl, photoProblem) = (_uploadedAvatarUrl, null);
+    } else {
+      (avatarUrl, photoProblem) = await uploadWorkerPhoto(
+        _repository,
+        _avatarPath,
+        widget.readPhoto ?? (String path) => File(path).readAsBytes(),
+      );
+      if (avatarUrl != null) {
+        _uploadedAvatarUrl = avatarUrl;
+        _uploadedAvatarFor = _avatarPath;
+      }
+    }
+    if (!mounted) return;
+
     try {
       final serviceNames = _selectedServiceIds
           .map((id) => WorkerServiceCategory.byId(id)?.name ?? id)
           .toList();
 
-      final success = await WorkerRepository.instance.completeRegistration(
+      final success = await _repository.completeRegistration(
         name: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
         email: _emailController.text.trim(),
-        avatarUrl: _avatarPath,
+        avatarUrl: avatarUrl ?? '',
         dateOfBirth: _dateOfBirth!,
         gender: _gender!,
         address: _addressController.text.trim(),
@@ -129,6 +210,11 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
       if (!mounted) return;
 
       if (success) {
+        if (photoProblem != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(key: const Key('worker_registration_photo_problem'), content: Text(tr(photoProblem))),
+          );
+        }
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const WorkerMainNavigation()),
           (_) => false,
@@ -136,7 +222,7 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
       } else {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(WorkerRepository.instance.lastActionError ?? tr('worker.registration.registration_failed_please_try'))),
+          SnackBar(content: Text(_repository.lastActionError ?? tr('worker.registration.registration_failed_please_try'))),
         );
       }
     } catch (_) {
@@ -212,15 +298,6 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
                 child: Text(
                   tr('worker.registration.tap_to_add_profile'),
                   style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText),
-                ),
-              ),
-              // The server has no place for a profile photo yet, so say so instead of dropping it silently
-              if (_avatarPath.isNotEmpty) Center(
-                child: Text(
-                  tr('worker.registration.photo_not_saved_yet'),
-                  key: const Key('worker_registration_photo_note'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: FixKaroTheme.mutedText),
                 ),
               ),
               const SizedBox(height: 20),

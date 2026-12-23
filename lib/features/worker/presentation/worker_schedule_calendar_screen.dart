@@ -5,7 +5,10 @@ import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerScheduleCalendarScreen extends StatefulWidget {
-  const WorkerScheduleCalendarScreen({super.key});
+  const WorkerScheduleCalendarScreen({super.key, this.repository});
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerScheduleCalendarScreen> createState() =>
@@ -14,7 +17,7 @@ class WorkerScheduleCalendarScreen extends StatefulWidget {
 
 class _WorkerScheduleCalendarScreenState
     extends State<WorkerScheduleCalendarScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = false;
 
   final Map<String, bool> _workingDays = {
@@ -49,6 +52,11 @@ class _WorkerScheduleCalendarScreenState
           }
         });
       }
+      // Saved hours too, or saving again would reset them to 09:00-18:00
+      final start = _parseTime(res?['startTime']);
+      final end = _parseTime(res?['endTime']);
+      if (start != null) _startTime = start;
+      if (end != null) _endTime = end;
     } catch (_) {
       // Fallback to defaults
     } finally {
@@ -58,15 +66,37 @@ class _WorkerScheduleCalendarScreenState
     }
   }
 
+  static TimeOfDay? _parseTime(Object? value) {
+    final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(value?.toString() ?? '');
+    if (m == null) return null;
+    final h = int.parse(m.group(1)!), min = int.parse(m.group(2)!);
+    if (h > 23 || min > 59) return null;
+    return TimeOfDay(hour: h, minute: min);
+  }
+
   Future<void> _saveSchedule() async {
+    // Retry can be tapped on a snackbar after this screen has closed
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
-      await _repository.updateWeeklySchedule({
+      final saved = await _repository.updateWeeklySchedule({
         'days': _workingDays,
         'startTime': '${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}',
         'endTime': '${_endTime.hour.toString().padLeft(2, '0')}:${_endTime.minute.toString().padLeft(2, '0')}',
       });
       if (!mounted) return;
+      if (!saved) {
+        // Offline or refused: never a green "updated"
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            key: const Key('schedule_not_saved'),
+            content: Text(tr('schedule.not_saved')),
+            backgroundColor: FixKaroDesignSystem.errorRose,
+            action: SnackBarAction(label: tr('retry'), textColor: Colors.white, onPressed: _saveSchedule),
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(tr('worker.schedule_calendar.weekly_working_schedule_updated')),

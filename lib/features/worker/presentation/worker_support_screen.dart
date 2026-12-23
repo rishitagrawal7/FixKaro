@@ -10,15 +10,19 @@ import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerSupportScreen extends StatefulWidget {
-  const WorkerSupportScreen({super.key});
+  const WorkerSupportScreen({super.key, this.repository});
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerSupportScreen> createState() => _WorkerSupportScreenState();
 }
 
 class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = false;
+  bool _ticketsFailed = false;
   List<Map<String, dynamic>> _tickets = [];
 
   @override
@@ -29,10 +33,18 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
 
   Future<void> _loadTickets() async {
     setState(() => _isLoading = true);
+    var failed = false;
     try {
-      _tickets = await _repository.fetchSupportTickets();
-    } catch (_) {}
-    if (mounted) setState(() => _isLoading = false);
+      _tickets = await _repository.fetchSupportTickets(throwOnError: true);
+    } catch (_) {
+      failed = true;
+    }
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+        _ticketsFailed = failed;
+      });
+    }
   }
 
   void _showCreateTicketSheet() {
@@ -45,6 +57,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
     final List<String> uploadedPhotoUrls = [];
     bool isUploadingPhoto = false;
     bool isSubmittingTicket = false;
+    String? ticketError;
     String? uploadError;
 
     showModalBottomSheet(
@@ -294,18 +307,30 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                     ],
                   ),
 
+                  if (ticketError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(ticketError!, key: const Key('worker_ticket_error'),
+                        style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13)),
+                  ],
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
+                      key: const Key('worker_ticket_submit'),
                       onPressed: (isUploadingPhoto || isSubmittingTicket)
                           ? null
                           : () async {
                               final subj = subjectController.text.trim();
                               final rawDesc = descController.text.trim();
-                              if (subj.isEmpty || rawDesc.isEmpty) return;
+                              if (subj.isEmpty || rawDesc.isEmpty) {
+                                setSheetState(() => ticketError = tr('form.fill_subject_and_details'));
+                                return;
+                              }
 
-                              setSheetState(() => isSubmittingTicket = true);
+                              setSheetState(() {
+                                isSubmittingTicket = true;
+                                ticketError = null;
+                              });
 
                               // Append photo URLs cleanly to ticket description so operations staff has direct proof
                               String finalDesc = rawDesc;
@@ -313,16 +338,32 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                                 finalDesc = '$rawDesc\n\n--- Attachments ---\n${uploadedPhotoUrls.map((u) => '[Photo Attachment]: $u').join('\n')}';
                               }
 
+                              // Close the sheet only once the ticket is saved: offline, it stays open with what was typed
+                              Map<String, dynamic>? created;
+                              try {
+                                created = await _repository.createSupportTicket(
+                                  category: category,
+                                  subject: subj,
+                                  description: finalDesc,
+                                  bookingId: bookingIdController.text.trim().isNotEmpty
+                                      ? bookingIdController.text.trim()
+                                      : null,
+                                  priority: priority,
+                                );
+                              } catch (_) {
+                                created = null;
+                              }
+                              if (!ctx.mounted) return;
+                              if (created == null) {
+                                setSheetState(() {
+                                  isSubmittingTicket = false;
+                                  ticketError = tr('ticket.not_sent');
+                                });
+                                return;
+                              }
                               Navigator.of(ctx).pop();
-                              await _repository.createSupportTicket(
-                                category: category,
-                                subject: subj,
-                                description: finalDesc,
-                                bookingId: bookingIdController.text.trim().isNotEmpty
-                                    ? bookingIdController.text.trim()
-                                    : null,
-                                priority: priority,
-                              );
+                              if (!mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('ticket.sent'))));
                               _loadTickets();
                             },
                       child: isSubmittingTicket
@@ -433,11 +474,34 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
+          : RefreshIndicator(
+              onRefresh: _loadTickets,
+              child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
               children: [
                 _buildQuickHelpAndFaqSection(context),
-                if (_tickets.isEmpty)
+                if (_tickets.isEmpty && _ticketsFailed)
+                  Padding(
+                    key: const Key('worker_tickets_error'),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Column(
+                      children: [
+                        FixKaroEmptyState(
+                          title: tr('tickets.load_failed'),
+                          description: tr('common.check_internet'),
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          key: const Key('worker_tickets_retry'),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: Text(tr('retry')),
+                          onPressed: _loadTickets,
+                        ),
+                      ],
+                    ),
+                  )
+                else if (_tickets.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Column(
@@ -491,21 +555,25 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                   }),
               ],
             ),
+            ),
     );
   }
 }
 
 class WorkerTicketDetailScreen extends StatefulWidget {
-  const WorkerTicketDetailScreen({super.key, required this.ticket});
+  const WorkerTicketDetailScreen({super.key, required this.ticket, this.repository});
 
   final Map<String, dynamic> ticket;
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerTicketDetailScreen> createState() => _WorkerTicketDetailScreenState();
 }
 
 class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   final TextEditingController _msgController = TextEditingController();
   bool _isLoading = false;
   bool _isSending = false;
@@ -538,15 +606,23 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
     if (text.isEmpty || ticketId.isEmpty || _isSending) return;
 
     setState(() => _isSending = true);
-    _msgController.clear();
 
+    var success = false;
     try {
-      final success = await _repository.addSupportTicketMessage(ticketId, text);
+      success = await _repository.addSupportTicketMessage(ticketId, text);
       if (success) {
+        // Cleared only once sent, so a failed message is not lost
+        _msgController.clear();
         await _loadMessages();
       }
-    } catch (_) {}
-    if (mounted) setState(() => _isSending = false);
+    } catch (_) {
+      success = false;
+    }
+    if (!mounted) return;
+    setState(() => _isSending = false);
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('message.not_sent'))));
+    }
   }
 
   @override

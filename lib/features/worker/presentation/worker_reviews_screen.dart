@@ -131,11 +131,12 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                     )
                   else
                     ..._reviews.map((r) {
-                      final customerName = r['customerName'] ?? r['userName'] ?? 'Verified Customer';
-                      final serviceName = r['serviceName'] ?? 'Home Service';
-                      final comment = r['comment'] ?? r['review'] ?? 'Excellent service quality and punctuality.';
-                      final rating = (r['rating'] as num?)?.toDouble() ?? 5.0;
-                      final dateStr = r['createdAt']?.toString().split('T').first ?? 'Recent';
+                      // Only what the customer actually wrote: no made-up praise, name or 5.0 rating
+                      final customerName = (r['customerName'] ?? r['userName'] ?? tr('reviews.customer')).toString();
+                      final serviceName = (r['serviceName'] ?? '').toString();
+                      final comment = (r['comment'] ?? r['review'] ?? '').toString().trim();
+                      final rating = (r['rating'] as num?)?.toDouble() ?? 0.0;
+                      final dateStr = r['createdAt']?.toString().split('T').first ?? '';
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 12),
@@ -159,7 +160,7 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                                       const Icon(Icons.star_rounded, size: 16, color: FixKaroTheme.softFawn),
                                       const SizedBox(width: 4),
                                       Text(
-                                        rating.toStringAsFixed(1),
+                                        rating > 0 ? rating.toStringAsFixed(1) : '-',
                                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                       ),
                                     ],
@@ -171,11 +172,13 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                                 tr('worker.reviews.servicename_datestr', {'serviceName': serviceName, 'dateStr': dateStr}),
                                 style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
                               ),
-                              const SizedBox(height: 10),
-                              Text(
-                                comment,
-                                style: const TextStyle(fontSize: 13),
-                              ),
+                              if (comment.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  comment,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ],
                             ],
                           ),
                         ),

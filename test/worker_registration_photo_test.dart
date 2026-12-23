@@ -1,16 +1,14 @@
 import 'dart:io';
 
-import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The registration photo is not sent to the server (it has no place to keep it yet), and the worker is told.
+/// The registration photo is uploaded (kind `avatar`) and only its server URL is sent; a photo that is only on
+/// this phone is never sent as if it were an address on the server. Behaviour tests: flutter_contracts_test.dart.
 void main() {
-  test('the registration screen says the photo will not be saved, in both languages', () {
+  test('the registration screen uploads the photo instead of saying it cannot be saved', () {
     final source = File('lib/features/worker/presentation/worker_registration_screen.dart').readAsStringSync();
-    expect(source.contains("tr('worker.registration.photo_not_saved_yet')"), isTrue);
-    expect(source.contains("Key('worker_registration_photo_note')"), isTrue);
-    expect(source.contains('if (_avatarPath.isNotEmpty) Center('), isTrue);
-    expect(tr('worker.registration.photo_not_saved_yet'), isNot('worker.registration.photo_not_saved_yet'));
+    expect(source.contains("tr('worker.registration.photo_not_saved_yet')"), isFalse);
+    expect(source.contains('await uploadWorkerPhoto('), isTrue);
   });
 
   test('a photo that is only on this phone is never sent as if it were an address on the server', () {

@@ -18,6 +18,12 @@ fi
 
 MAX_AGE_MIN="${BACKUP_MAX_AGE_MINUTES:-60}"
 [ -f staging.env ] || { echo "FAIL: staging.env missing"; exit 1; }
+# Secrets files must be readable by this user only (DEPLOY_REVIEW_2 D-13)
+for f in backup.env staging.env; do
+  [ -f "$f" ] || continue
+  m="$(stat -c %a "$f")"
+  [ $(( 8#$m & 8#077 )) -eq 0 ] || { echo "FAIL: $f is mode $m (readable by others): chmod 600 $f"; exit 1; }
+done
 [ -d backups ] || { echo "FAIL: backups/ missing. Run ./backup.sh first (create it as this user before the first 'docker compose up': mkdir -p backups)"; exit 1; }
 [ -r backups ] && [ -x backups ] || { echo "FAIL: ./backups is not readable by $(id -un) (Docker probably created it as root): sudo chown -R $(id -un):$(id -gn) backups"; exit 1; }
 

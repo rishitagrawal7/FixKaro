@@ -10,7 +10,11 @@ class WorkerMaterialRequestsScreen extends StatefulWidget {
     super.key,
     required this.jobId,
     required this.taskNumber,
+    this.repository,
   });
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   final String jobId;
   final String taskNumber;
@@ -20,7 +24,7 @@ class WorkerMaterialRequestsScreen extends StatefulWidget {
 }
 
 class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = true;
   List<Map<String, dynamic>> _requests = [];
 
@@ -55,7 +59,10 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
+      builder: (ctx) {
+        var saving = false;
+        String? sheetError;
+        return StatefulBuilder(builder: (ctx, setSheetState) => Container(
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
           left: 20,
@@ -130,15 +137,23 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                onPressed: () async {
+                key: const Key('worker_material_submit'),
+                onPressed: saving ? null : () async {
                   final item = itemController.text.trim();
                   final qty = int.tryParse(qtyController.text.trim()) ?? 1;
                   final cost = double.tryParse(costController.text.trim()) ?? 0;
                   final just = justController.text.trim();
 
-                  if (item.isEmpty || cost <= 0) return;
+                  if (item.isEmpty || cost <= 0) {
+                    setSheetState(() => sheetError = tr('form.fill_required_fields'));
+                    return;
+                  }
+                  setSheetState(() {
+                    saving = true;
+                    sheetError = null;
+                  });
 
-                  Navigator.pop(ctx);
+                  // Close only once sent: on failure the sheet stays open with what was typed
                   final res = await _repository.createMaterialRequest(
                     widget.jobId,
                     itemName: item,
@@ -146,21 +161,31 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                     estimatedCostRupees: cost,
                     justification: just,
                   );
+                  if (!ctx.mounted) return;
                   if (res != null) {
+                    Navigator.pop(ctx);
                     _loadRequests();
-                  } else if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text(tr('worker.action_not_saved')),
-                      backgroundColor: FixKaroDesignSystem.errorRose,
-                    ));
+                  } else {
+                    // Shown in the sheet: a snackbar would be hidden behind it
+                    setSheetState(() {
+                      saving = false;
+                      sheetError = tr('worker.action_not_saved');
+                    });
                   }
                 },
-                child: Text(tr('worker.material_requests.submit_material_request'), style: TextStyle(fontWeight: FontWeight.bold)),
+                child: saving
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(tr('worker.material_requests.submit_material_request'), style: TextStyle(fontWeight: FontWeight.bold)),
               ),
+              if (sheetError != null) ...[
+                const SizedBox(height: 10),
+                Text(sheetError!, key: const Key('worker_material_error'), style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13)),
+              ],
             ],
           ),
         ),
-      ),
+      ));
+      },
     );
   }
 

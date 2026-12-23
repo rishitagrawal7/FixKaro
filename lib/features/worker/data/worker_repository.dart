@@ -157,6 +157,9 @@ class WorkerRepository {
   /// Why the last sign-in was refused, when the server said (for example the number belongs to a customer).
   String? lastLoginErrorCode;
 
+  /// The full refusal from the last Truecaller sign-in (status, code, Retry-After), so the screen can explain it.
+  ApiException? lastLoginError;
+
   Future<bool> verifyOtp({
     required String phone,
     required String otp,
@@ -206,6 +209,10 @@ class WorkerRepository {
 
   Future<String> truecallerState() => _api.truecallerState();
 
+  /// Uploads a profile photo (kind `avatar`) and returns the URL to send as `avatarUrl`. Throws [ApiException]
+  /// on refusal (413 FILE_TOO_LARGE, 415 UNSUPPORTED_FILE, 403 FORBIDDEN, 503 UPLOADS_UNAVAILABLE, 429) or offline.
+  Future<String> uploadAvatar(Uint8List bytes) => _api.uploadFile('avatar', bytes);
+
   Future<Map<String, dynamic>> stepUpPost(String url, Map<String, dynamic> body) => _api.stepUpPost(url, body);
 
   /// Truecaller 1-tap sign-in. Sets up the session the same way [verifyOtp] does.
@@ -215,6 +222,7 @@ class WorkerRepository {
     required String codeVerifier,
   }) async {
     lastLoginErrorCode = null;
+    lastLoginError = null;
     try {
       final data = await _api.truecallerVerify(authorizationCode: authorizationCode, state: state, codeVerifier: codeVerifier);
       final tokensJson = data['tokens'] as Map<String, dynamic>;
@@ -236,6 +244,7 @@ class WorkerRepository {
     } on ApiException catch (e) {
       debugPrint('WorkerRepository: Truecaller sign-in failed: ${e.code}');
       lastLoginErrorCode = e.code;
+      lastLoginError = e;
       return false;
     }
   }
@@ -459,7 +468,7 @@ class WorkerRepository {
     }
   }
 
-  Future<void> updateProfile({
+  Future<bool> updateProfile({
     String? name,
     String? phone,
     String? email,
@@ -471,6 +480,7 @@ class WorkerRepository {
     String? pincode,
     List<String>? selectedServices,
   }) async {
+    // Returns whether the server has the change (or there is no server session). Kept on the phone either way.
     final updated = profileNotifier.value.copyWith(
       name: name,
       phone: phone != null ? WorkerValidators.formatMobile(phone) : null,
@@ -502,8 +512,10 @@ class WorkerRepository {
         await _persistProfile(merged);
       } catch (e) {
         debugPrint('WorkerRepository: updateProfile API call failed: $e');
+        return false;
       }
     }
+    return true;
   }
 
   /// Explicit testing helper — NEVER invoked automatically in runtime.
@@ -1564,7 +1576,8 @@ class WorkerRepository {
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchSupportTickets() async {
+  /// With [throwOnError] a failed fetch throws, so a screen can show an error and Retry instead of "no tickets".
+  Future<List<Map<String, dynamic>>> fetchSupportTickets({bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return [];
     try {
       final res = await _api.fetchSupportTickets();
@@ -1572,6 +1585,7 @@ class WorkerRepository {
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchSupportTickets failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }

@@ -6,7 +6,10 @@ import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerCertificatesScreen extends StatefulWidget {
-  const WorkerCertificatesScreen({super.key});
+  const WorkerCertificatesScreen({super.key, this.repository});
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerCertificatesScreen> createState() =>
@@ -14,7 +17,7 @@ class WorkerCertificatesScreen extends StatefulWidget {
 }
 
 class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = false;
   List<Map<String, dynamic>> _certificates = [];
 
@@ -43,14 +46,18 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
+      builder: (ctx) {
+        var saving = false;
+        String? error;
+        return StatefulBuilder(builder: (ctx, setSheetState) => Padding(
         padding: EdgeInsets.only(
           left: 20,
           right: 20,
           top: 20,
           bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
         ),
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -82,26 +89,61 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
                 hintText: tr('worker.certificates.e_g_nsdc_2024'),
               ),
             ),
+            if (error != null) ...[
+              const SizedBox(height: 12),
+              Text(error!, key: const Key('worker_certificate_error'),
+                  style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13)),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () async {
-                  if (titleController.text.trim().isEmpty) return;
-                  Navigator.of(ctx).pop();
-                  await _repository.createCertificate({
-                    'title': titleController.text.trim(),
-                    'issuingAuthority': authorityController.text.trim(),
-                    'certificateNumber': certNumController.text.trim(),
-                  });
-                  _loadCertificates();
-                },
-                child: Text(tr('worker.certificates.submit_for_verification')),
+                key: const Key('worker_certificate_submit'),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (titleController.text.trim().isEmpty) {
+                          setSheetState(() => error = tr('form.fill_certificate_title'));
+                          return;
+                        }
+                        setSheetState(() {
+                          saving = true;
+                          error = null;
+                        });
+                        // Close only once saved: offline, the sheet stays open with what was typed
+                        Map<String, dynamic>? saved;
+                        try {
+                          saved = await _repository.createCertificate({
+                            'title': titleController.text.trim(),
+                            'issuingAuthority': authorityController.text.trim(),
+                            'certificateNumber': certNumController.text.trim(),
+                          });
+                        } catch (_) {
+                          saved = null;
+                        }
+                        if (!ctx.mounted) return;
+                        if (saved == null) {
+                          setSheetState(() {
+                            saving = false;
+                            error = tr('certificate.not_saved');
+                          });
+                          return;
+                        }
+                        Navigator.of(ctx).pop();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('certificate.saved'))));
+                        _loadCertificates();
+                      },
+                child: saving
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : Text(tr('worker.certificates.submit_for_verification')),
               ),
             ),
           ],
         ),
-      ),
+        ),
+      ));
+      },
     );
   }
 

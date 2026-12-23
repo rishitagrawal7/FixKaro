@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../../core/network/user_message.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -14,10 +16,24 @@ class RescheduleBookingModal extends StatefulWidget {
     super.key,
     required this.booking,
     required this.onRescheduled,
+    this.loadSlots,
+    this.checkAvailability,
+    this.reschedule,
   });
 
   final BookingModel booking;
   final VoidCallback onRescheduled;
+
+  /// Network calls, replaceable in tests. Default: BookingRepository.
+  final Future<Map<String, dynamic>?> Function(String bookingId)? loadSlots;
+  final Future<Map<String, dynamic>> Function(String date, String slot)? checkAvailability;
+  final Future<bool> Function(String date, String slot, String reason)? reschedule;
+
+  /// The spinner never waits longer than this; after it the person sees an error and can retry.
+  static const timeout = Duration(seconds: 25);
+
+  /// For the change itself. The API client's own limit normally ends it first.
+  static const writeTimeout = Duration(seconds: 90);
 
   @override
   State<RescheduleBookingModal> createState() => _RescheduleBookingModalState();
@@ -31,6 +47,7 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
   String _selectedSlot = '09:00 AM - 11:00 AM';
   bool _isSubmitting = false;
   bool _isLoadingSlots = false;
+  bool _slotsFailed = false;
   String? _errorMessage;
 
   List<String> _availableSlots = [
@@ -52,11 +69,22 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
   }
 
   Future<void> _fetchBackendAvailability() async {
-    setState(() => _isLoadingSlots = true);
-    final data = await _repository.fetchBookingAvailableSlots(widget.booking.id);
+    setState(() {
+      _isLoadingSlots = true;
+      _slotsFailed = false;
+    });
+    Map<String, dynamic>? data;
+    try {
+      final load = widget.loadSlots ?? _repository.fetchBookingAvailableSlots;
+      data = await load(widget.booking.id).timeout(RescheduleBookingModal.timeout);
+    } catch (_) {
+      data = null;
+    }
     if (!mounted) return;
     setState(() {
       _isLoadingSlots = false;
+      // No answer: say so, keep the standard slots (the server checks the slot again on confirm)
+      _slotsFailed = data == null;
       if (data != null) {
         if (data['availableSlots'] is List) {
           final slots = (data['availableSlots'] as List).map((e) => e.toString()).toList();
@@ -99,29 +127,38 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
       _errorMessage = null;
     });
 
-    final preCheck = await _repository.checkBookingAvailability(
-      date: _selectedDate,
-      slot: _selectedSlot,
-      bookingId: widget.booking.id,
-      technicianId: widget.booking.assignedProfessional?.id,
-    );
-
-    if (preCheck['hasConflict'] == true) {
-      if (!mounted) return;
-      setState(() {
-        _isSubmitting = false;
-        _errorMessage = tr('reschedule_booking.slot_conflict');
-      });
-      return;
-    }
-
     try {
-      final success = await _repository.rescheduleBooking(
-        widget.booking.id,
-        newScheduledDate: _selectedDate,
-        newScheduledSlot: _selectedSlot,
-        reason: _reasonController.text.trim(),
-      );
+      // Inside the try, so a network error or timeout here clears the spinner too
+      final preCheck = await (widget.checkAvailability != null
+              ? widget.checkAvailability!(_selectedDate, _selectedSlot)
+              : _repository.checkBookingAvailability(
+                  date: _selectedDate,
+                  slot: _selectedSlot,
+                  bookingId: widget.booking.id,
+                  technicianId: widget.booking.assignedProfessional?.id,
+                ))
+          .timeout(RescheduleBookingModal.timeout);
+
+      if (preCheck['hasConflict'] == true) {
+        if (!mounted) return;
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = tr('reschedule_booking.slot_conflict');
+        });
+        return;
+      }
+
+      final reason = _reasonController.text.trim();
+      final success = await (widget.reschedule != null
+              ? widget.reschedule!(_selectedDate, _selectedSlot, reason)
+              : _repository.rescheduleBooking(
+                  widget.booking.id,
+                  newScheduledDate: _selectedDate,
+                  newScheduledSlot: _selectedSlot,
+                  reason: reason,
+                ))
+          // The write gets longer: cutting it short could report "failed" for a change the server still makes
+          .timeout(RescheduleBookingModal.writeTimeout);
 
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -146,12 +183,15 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
         _isSubmitting = false;
         _errorMessage = userMessage(e);
       });
+    } on TimeoutException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = userMessage(e));
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _isSubmitting = false;
-        _errorMessage = tr('reschedule_booking.failed');
-      });
+      setState(() => _errorMessage = tr('reschedule_booking.failed'));
+    } finally {
+      // Whatever happened, the button never stays spinning
+      if (mounted && _isSubmitting) setState(() => _isSubmitting = false);
     }
   }
 
@@ -258,6 +298,22 @@ class _RescheduleBookingModalState extends State<RescheduleBookingModal> {
                   ),
               ],
             ),
+            if (_slotsFailed) ...[
+              Row(
+                key: const Key('reschedule_slots_failed'),
+                children: [
+                  Expanded(
+                    child: Text(tr('reschedule.slots_failed'),
+                        style: const TextStyle(fontSize: 12, color: FixKaroDesignSystem.errorRose)),
+                  ),
+                  TextButton(
+                    key: const Key('reschedule_slots_retry'),
+                    onPressed: _isLoadingSlots ? null : _fetchBackendAvailability,
+                    child: Text(tr('retry')),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,

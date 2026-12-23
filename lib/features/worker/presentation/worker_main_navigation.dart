@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'worker_pending_sync_banner.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../l10n/app_localizations.dart';
@@ -369,6 +371,8 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
               );
             },
           ),
+          // Actions saved offline and still waiting to reach the server (or refused by it), with Retry
+          const WorkerPendingSyncBanner(),
           ValueListenableBuilder<WorkerGpsTelemetry>(
             valueListenable: WorkerLocationService.instance.telemetryNotifier,
             builder: (context, telemetry, _) {

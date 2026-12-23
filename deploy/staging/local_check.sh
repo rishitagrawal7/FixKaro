@@ -51,6 +51,8 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fixkaro -d ${DB}"]
   backend:
+    # Own image tag: never replaces fixkaro-backend:staging if this is run on the server by mistake (LA-12)
+    image: fixkaro-backend:localcheck
     environment:
       DATABASE_URL: postgresql://fixkaro:${DOLLAR}{POSTGRES_PASSWORD}@postgres:5432/${DB}?sslmode=require&schema=public
     ports:
@@ -78,7 +80,9 @@ curl -fsS "http://127.0.0.1:${PORT}/health" | grep -q '"status":"ok"' || { echo 
 echo "PASS  /health"
 echo "PASS  /ready (database connected)"
 echo "== smoke (API only; web checks fail without the Flutter web build and Caddy)"
-set +e; bash ../../scripts/staging/smoke.sh --api "http://127.0.0.1:${PORT}" --web "http://127.0.0.1:${PORT}" --skip-tls | tee "${WORK}/smoke.txt"; set -e
+# "|| true": smoke exits 1 for the web/TLS lines it cannot pass locally; the ERR trap must not stop us here
+bash ../../scripts/staging/smoke.sh --api "http://127.0.0.1:${PORT}" --web "http://127.0.0.1:${PORT}" --skip-tls > "${WORK}/smoke.txt" 2>&1 || true
+cat "${WORK}/smoke.txt"
 # Web, CSP, cache and TLS lines need Caddy and the Flutter build; every other FAIL counts
 API_FAILS="$(grep '^FAIL' "${WORK}/smoke.txt" | grep -viE 'web|csp|cache|content-type|mime|tls|redirect|strict-transport|index|wasm|admin' || true)"
 if [ -n "${API_FAILS}" ]; then echo "FAIL: API smoke checks failed:"; echo "${API_FAILS}"; exit 1; fi

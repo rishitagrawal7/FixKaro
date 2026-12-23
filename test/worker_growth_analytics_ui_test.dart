@@ -5,12 +5,36 @@ import 'package:fixkaro_app/features/worker/presentation/worker_incentives_scree
 import 'package:fixkaro_app/features/worker/presentation/worker_referrals_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_profile_view.dart';
 import 'package:fixkaro_app/core/theme/fixkaro_theme.dart';
+import 'dart:convert';
+
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
+import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// A signed-in repository whose server answers every call with [data]. Offline, these screens now show an error and
+/// Retry instead of invented figures or codes, so "renders" needs a server that answered.
+Future<WorkerRepository> _answering(WidgetTester tester, Map<String, dynamic> data) async =>
+    (await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      await FixKaroStorageService.instance.init();
+      await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'token-for-test');
+      final r = WorkerRepository.forTesting(WorkerApiClient(httpClient: MockClient((_) async => http.Response(
+            jsonEncode({'success': true, 'data': data}), 200, headers: {'content-type': 'application/json'}))));
+      r.isLoggedInNotifier.value = true;
+      return r;
+    }))!;
 
 void main() {
   testWidgets('WorkerPerformanceScreen renders score card and operational KPIs', (tester) async {
+    final repo = await _answering(tester, {
+      'metrics': {'totalCompletedJobs': 12, 'totalAssignedJobs': 13, 'completionRate': 92.3, 'acceptanceRate': 88.0, 'averageRating': 4.6, 'totalReviews': 9},
+    });
     await tester.pumpWidget(
-      const MaterialApp(
-        home: WorkerPerformanceScreen(),
+      MaterialApp(
+        home: WorkerPerformanceScreen(repository: repo),
       ),
     );
     await tester.pumpAndSettle();
@@ -43,9 +67,10 @@ void main() {
   });
 
   testWidgets('WorkerReferralsScreen renders invite code and copy action', (tester) async {
+    final repo = await _answering(tester, {'referralCode': 'FIXAB12', 'referredList': <Object>[]});
     await tester.pumpWidget(
-      const MaterialApp(
-        home: WorkerReferralsScreen(),
+      MaterialApp(
+        home: WorkerReferralsScreen(repository: repo),
       ),
     );
     await tester.pumpAndSettle();

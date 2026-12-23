@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -27,6 +29,30 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
   TruecallerSdkStatus? _status;
   bool _busy = false;
   String? _messageKey;
+
+  /// After a 503 TRUECALLER_UNAVAILABLE the button waits this long (the server's Retry-After) before it can be tapped.
+  int _waitSeconds = 0;
+  Timer? _waitTimer;
+
+  /// Without a Retry-After header, wait this long; never longer than [_maxWait].
+  static const _defaultWait = 30;
+  static const _maxWait = 300;
+
+  void _startWait(int? seconds) {
+    _waitTimer?.cancel();
+    _waitSeconds = (seconds ?? _defaultWait).clamp(1, _maxWait);
+    _waitTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return timer.cancel();
+      setState(() => _waitSeconds -= 1);
+      if (_waitSeconds <= 0) timer.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _waitTimer?.cancel();
+    super.dispose();
+  }
 
   bool get _supportedPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   bool get _flagOn => FeatureFlagService.instance.isEnabled(truecallerFlagKey, defaultValue: false);
@@ -63,6 +89,10 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
         _messageKey = 'truecaller.not_available';
       case TruecallerRejected():
         _messageKey = 'truecaller.rejected';
+      case TruecallerUnavailable():
+        // Truecaller is down, not "could not verify you": say so, point to OTP, and wait before another try
+        _messageKey = 'truecaller.unavailable';
+        _startWait(outcome.retryAfterSeconds);
       case TruecallerNumberIsCustomer():
         _messageKey = 'truecaller.customer_number';
       case TruecallerNumberIsWorker():
@@ -100,11 +130,11 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
         const SizedBox(height: 12),
         OutlinedButton.icon(
           key: const Key('continue_with_truecaller_btn'),
-          onPressed: _busy ? null : _tap,
+          onPressed: (_busy || _waitSeconds > 0) ? null : _tap,
           icon: _busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.verified_user_outlined, size: 18),
-          label: Text(tr('truecaller.button')),
+              : Icon(_waitSeconds > 0 ? Icons.hourglass_top_rounded : Icons.verified_user_outlined, size: 18),
+          label: Text(_waitSeconds > 0 ? tr('truecaller.retry_in', {'seconds': _waitSeconds}) : tr('truecaller.button')),
         ),
         if (widget.showConsent) _note('truecaller.consent', widgetKey: 'truecaller_consent'),
         if (_messageKey != null) _note(_messageKey!, widgetKey: 'truecaller_error_message', color: FixKaroDesignSystem.errorRose),

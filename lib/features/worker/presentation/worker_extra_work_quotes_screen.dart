@@ -10,7 +10,11 @@ class WorkerExtraWorkQuotesScreen extends StatefulWidget {
     super.key,
     required this.jobId,
     required this.taskNumber,
+    this.repository,
   });
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   final String jobId;
   final String taskNumber;
@@ -20,7 +24,7 @@ class WorkerExtraWorkQuotesScreen extends StatefulWidget {
 }
 
 class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = true;
   List<Map<String, dynamic>> _quotes = [];
 
@@ -55,7 +59,10 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
+      builder: (ctx) {
+        var saving = false;
+        String? sheetError;
+        return StatefulBuilder(builder: (ctx, setSheetState) => Container(
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
           left: 20,
@@ -131,15 +138,23 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                onPressed: () async {
+                key: const Key('worker_quote_submit'),
+                onPressed: saving ? null : () async {
                   final title = titleController.text.trim();
                   final desc = descController.text.trim();
                   final parts = double.tryParse(partsController.text.trim()) ?? 0;
                   final labor = double.tryParse(laborController.text.trim()) ?? 0;
 
-                  if (title.isEmpty || desc.isEmpty || (parts + labor) <= 0) return;
+                  if (title.isEmpty || desc.isEmpty || (parts + labor) <= 0) {
+                    setSheetState(() => sheetError = tr('form.fill_required_fields'));
+                    return;
+                  }
+                  setSheetState(() {
+                    saving = true;
+                    sheetError = null;
+                  });
 
-                  Navigator.pop(ctx);
+                  // Close only once sent: on failure the sheet stays open with what was typed
                   final quote = await _repository.createExtraWorkQuote(
                     widget.jobId,
                     title: title,
@@ -147,20 +162,31 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                     partsCostRupees: parts,
                     laborCostRupees: labor,
                   );
+                  if (!ctx.mounted) return;
                   if (quote != null) {
+                    Navigator.pop(ctx);
                     _loadQuotes();
-                  } else if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(tr('worker.extra_work_quotes.quote_not_sent_please'))),
-                    );
+                  } else {
+                    // Shown in the sheet: a snackbar would be hidden behind it
+                    setSheetState(() {
+                      saving = false;
+                      sheetError = tr('worker.extra_work_quotes.quote_not_sent_please');
+                    });
                   }
                 },
-                child: Text(tr('worker.extra_work_quotes.send_quote_to_customer'), style: TextStyle(fontWeight: FontWeight.bold)),
+                child: saving
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(tr('worker.extra_work_quotes.send_quote_to_customer'), style: TextStyle(fontWeight: FontWeight.bold)),
               ),
+              if (sheetError != null) ...[
+                const SizedBox(height: 10),
+                Text(sheetError!, key: const Key('worker_quote_error'), style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13)),
+              ],
             ],
           ),
         ),
-      ),
+      ));
+      },
     );
   }
 
