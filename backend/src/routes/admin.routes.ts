@@ -1604,30 +1604,43 @@ export async function adminRoutes(fastify: FastifyInstance) {
         const bookingId = payload.bookingId || payload.entityId;
         const amountPaise = Number(payload.amountPaise || 0);
         const reason = payload.reason || 'Approved adjustment';
-        if (prisma?.financialLedger?.create) {
+        // 'executed' only when the ledger row really exists
+        try {
+          if (!bookingId || amountPaise <= 0) throw new Error('NO_BOOKING_OR_AMOUNT');
           await prisma.financialLedger.create({
             data: {
-              bookingId: bookingId || '00000000-0000-0000-0000-000000000000',
+              bookingId,
               accountType: payload.type?.includes('REFUND') ? 'REFUND' : 'WORKER_EARNING',
               entryType: payload.type?.includes('REFUND') ? 'DEBIT' : 'CREDIT',
               amountPaise: BigInt(amountPaise),
               description: `Approved Financial Adjustment: ${reason}`
             }
-          }).catch(() => {});
+          });
+          executed = true;
+          executionDetails = { action: 'PAYOUT_ADJUSTMENT_EXECUTED', amountPaise };
+        } catch (err) {
+          request.log.error({ err, approvalId: id }, 'Approved adjustment could not be written');
+          finalApprovalStatus = 'APPROVED_PENDING';
+          executionDetails = { action: 'ADJUSTMENT_NOT_APPLIED', amountPaise, next: 'Nothing was recorded. Make the adjustment again.' };
         }
-        executed = true;
-        executionDetails = { action: 'PAYOUT_ADJUSTMENT_EXECUTED', amountPaise };
       } else if (entityType === 'ADJUST_PRICE') {
         const bookingId = payload.bookingId || payload.entityId;
         const newTotalPaise = payload.newTotalPaise;
-        if (bookingId && newTotalPaise !== undefined && prisma?.booking?.update && !(await isCashConfirmed(prisma, bookingId))) {
+        try {
+          if (!bookingId || newTotalPaise === undefined) throw new Error('NO_BOOKING_OR_PRICE');
+          if (await isCashConfirmed(prisma, bookingId)) throw new Error('CASH_ALREADY_CONFIRMED');
           await prisma.booking.update({
             where: { id: bookingId },
             data: { totalPaise: BigInt(newTotalPaise) }
-          }).catch(() => {});
+          });
+          executed = true;
+          executionDetails = { action: 'PRICE_ADJUSTMENT_EXECUTED', newTotalPaise };
+        } catch (err: any) {
+          request.log.error({ err, approvalId: id }, 'Approved price change could not be written');
+          finalApprovalStatus = 'APPROVED_PENDING';
+          const next = err?.message === 'CASH_ALREADY_CONFIRMED' ? 'The cash for this booking is already confirmed, so the price stays.' : 'The price was not changed. Request the change again.';
+          executionDetails = { action: 'PRICE_NOT_CHANGED', newTotalPaise, next };
         }
-        executed = true;
-        executionDetails = { action: 'PRICE_ADJUSTMENT_EXECUTED', newTotalPaise };
       }
     }
 

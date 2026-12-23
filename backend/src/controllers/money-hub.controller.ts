@@ -1,4 +1,5 @@
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
+import { refundNeedsFounder } from '../services/refund-approval.service.js';
 import { PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { decryptField, batchAccountFields, publicBatchItem } from '../utils/data-encryption.js';
@@ -452,6 +453,13 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       // Claims the request, so it is decided once: a second click or a paid refund gets a 409
       const payment = await prisma.$transaction(async (tx) => {
         await lockPayment(tx, rec.paymentId);
+        // The same founder limit as every other refund, counted on everything already refunded on this payment
+        if (decision === 'APPROVE') {
+          const others = await tx.paymentRefund.aggregate({ where: { paymentId: rec.paymentId, status: { in: ['PROCESSED', 'PENDING'] }, id: { not: id } }, _sum: { amountPaise: true } });
+          if (await refundNeedsFounder(tx as unknown as PrismaClient, actorId!, rec.amountPaise, others._sum.amountPaise ?? 0n)) {
+            throw new MoneyHubOperationError(403, 'FOUNDER_APPROVAL_REQUIRED', 'This refund is over the limit: only the founder can approve it. It stays waiting for approval.');
+          }
+        }
         const claimed = await tx.paymentRefund.updateMany({
           where: { id, status: 'PENDING_APPROVAL' },
           data: { status: decision === 'APPROVE' ? 'PENDING' : 'REJECTED', approvedBy: actorId, approvedByName: actorName },
