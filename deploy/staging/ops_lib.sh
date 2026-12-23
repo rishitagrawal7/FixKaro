@@ -8,6 +8,10 @@ ok()   { printf 'OK    %s\n' "$*"; }
 warn() { printf 'WARN  %s\n' "$*"; }
 die()  { printf 'FAIL  %s\n' "$*" >&2; exit 1; }
 
+# Repository files must stay world-readable (umask 022): the backend image is built from them and runs as uid 1001.
+# Under this script's umask 077 a checkout would write 0600 files the container cannot read (LAUNCH_AUTOMATION_REVIEW LA-01).
+git_pub() { ( umask 022; git "$@" ); }
+
 # Where deploy state lives: outside the repository, private to this user
 STATE_DIR="${FIXKARO_STATE_DIR:-${HOME}/.fixkaro-deploy}"
 mkdir -p "${STATE_DIR}"; chmod 700 "${STATE_DIR}"

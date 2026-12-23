@@ -80,7 +80,7 @@ ok "current: commit ${PREV_COMMIT:0:12}, image ${PREV_IMAGE:7:12}"
 
 # ---- 2. what to deploy ------------------------------------------------------------------------------------
 say "2/8 Fetch and pin ${REF}"
-git -C "${APP_DIR}" fetch --quiet --tags origin
+git_pub -C "${APP_DIR}" fetch --quiet --tags origin
 NEW_COMMIT=""
 for cand in "origin/${REF}" "refs/tags/${REF}" "${REF}"; do
   NEW_COMMIT="$(git -C "${APP_DIR}" rev-parse --verify --quiet "${cand}^{commit}" || true)"
@@ -129,7 +129,7 @@ ok "backup: ${STAGING}/${DUMP} ($(du -h "${DUMP}" | cut -f1))"
 echo "BACKUP=${STAGING}/${DUMP}" >> "${STATE_DIR}/last_deploy.env"
 
 restore_code() {  # put the previous commit back in the checkout
-  git -C "${APP_DIR}" checkout --quiet --detach "${PREV_COMMIT}"
+  git_pub -C "${APP_DIR}" checkout --quiet --detach "${PREV_COMMIT}"
 }
 
 # Start only the services that changed, with a time limit: "up -d" on the whole project would wait for the backend
@@ -168,7 +168,7 @@ on_unexpected() {
 # ---- 5. checkout + build -----------------------------------------------------------------------------------
 say "5/8 Checkout and build"
 trap 'on_unexpected ${LINENO}' ERR
-git -C "${APP_DIR}" checkout --quiet --detach "${NEW_COMMIT}"
+git_pub -C "${APP_DIR}" checkout --quiet --detach "${NEW_COMMIT}"
 if ! "${COMPOSE[@]}" build backend; then
   restore_code
   docker tag "${PREV_IMAGE}" "${IMAGE}"

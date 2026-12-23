@@ -84,12 +84,12 @@ if [ "${MODE}" = image ]; then
   CADDY_CHANGED=false
   git -C "${APP_DIR}" diff --quiet "${TARGET}" "${CURRENT}" -- deploy/staging/Caddyfile deploy/staging/sms-stub.mjs || CADDY_CHANGED=true
   docker tag "${CURRENT_IMAGE}" "fixkaro-backend:rollback-${CURRENT:0:12}"   # so this can be undone too
-  git -C "${APP_DIR}" checkout --quiet --detach "${TARGET}"
+  git_pub -C "${APP_DIR}" checkout --quiet --detach "${TARGET}"
   if docker image inspect "${TAG}" >/dev/null 2>&1; then
     docker tag "${TAG}" "${IMAGE}"; ok "using saved image ${TAG}"
   else
     warn "no saved image for ${TARGET:0:12}: rebuilding it"
-    "${COMPOSE[@]}" build backend || { git -C "${APP_DIR}" checkout --quiet --detach "${CURRENT}"; docker tag "${CURRENT_IMAGE}" "${IMAGE}"; die "build failed: nothing changed"; }
+    "${COMPOSE[@]}" build backend || { git_pub -C "${APP_DIR}" checkout --quiet --detach "${CURRENT}"; docker tag "${CURRENT_IMAGE}" "${IMAGE}"; die "build failed: nothing changed"; }
   fi
   # Only the backend (and Caddy when its file changed): a whole-project "up" waits on backend health and can hang
   timeout 300 "${COMPOSE[@]}" up -d --no-build --no-deps backend || warn "compose up for the backend failed or timed out"

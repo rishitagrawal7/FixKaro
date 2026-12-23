@@ -51,6 +51,8 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fixkaro -d ${DB}"]
   backend:
+    # Own image tag: never replaces fixkaro-backend:staging if this is run on the server by mistake (LA-12)
+    image: fixkaro-backend:localcheck
     environment:
       DATABASE_URL: postgresql://fixkaro:${DOLLAR}{POSTGRES_PASSWORD}@postgres:5432/${DB}?sslmode=require&schema=public
     ports:

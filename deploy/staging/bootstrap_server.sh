@@ -67,6 +67,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# Repository files must stay world-readable (umask 022): the backend image is built from them and runs as uid 1001.
+# Under this script's umask 077 a checkout would write 0600 files the container cannot read (LAUNCH_AUTOMATION_REVIEW LA-01).
+git_pub() { ( umask 022; git "$@" ); }
 say()  { printf '\n==== %s ====\n' "$*"; }
 ok()   { printf 'OK    %s\n' "$*"; }
 warn() { printf 'WARN  %s\n' "$*"; }
@@ -98,7 +101,7 @@ DOMAIN="${DOMAIN,,}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%/}"
 [[ "${DOMAIN}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "not a domain name: ${DOMAIN}"
 [[ "${DOMAIN}" != *example.* ]] || die "use your real domain, not ${DOMAIN}"
 if [ -z "${EMAIL}" ]; then ask EMAIL "Email for Let's Encrypt certificate notices"; fi
-[[ "${EMAIL}" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "not an email address: ${EMAIL}"
+[[ "${EMAIL}" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || die "not a plain email address: ${EMAIL}"
 STATE_DIR="${HOME}/.fixkaro-deploy"; mkdir -p "${STATE_DIR}"; chmod 700 "${STATE_DIR}"
 [ -n "${MODE}" ] || MODE="$(cat "${STATE_DIR}/mode" 2>/dev/null || true)"
 if [ -z "${MODE}" ]; then ask MODE "Is this 'staging' (testers only) or 'pilot' (real users)?"; fi
@@ -169,7 +172,14 @@ else
     [ -f "${KEY}" ] || ssh-keygen -q -t ed25519 -N "" -C "fixkaro-staging-deploy" -f "${KEY}"
     grep -q 'fixkaro_deploy' "${HOME}/.ssh/config" 2>/dev/null || printf 'Host github.com\n  IdentityFile %s\n  IdentitiesOnly yes\n' "${KEY}" >> "${HOME}/.ssh/config"
     chmod 600 "${HOME}/.ssh/config"
-    ssh-keyscan -t ed25519 github.com 2>/dev/null >> "${HOME}/.ssh/known_hosts"
+    # GitHub's published ed25519 fingerprint (docs.github.com "GitHub's SSH key fingerprints"); refuse anything else
+    GH_FP="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
+    if ! ssh-keygen -F github.com -f "${HOME}/.ssh/known_hosts" >/dev/null 2>&1; then
+      GH_KEY="$(ssh-keyscan -t ed25519 github.com 2>/dev/null | grep -v '^#' | head -1)"
+      [ "$(printf '%s\n' "${GH_KEY}" | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')" = "${GH_FP}" ] \
+        || die "github.com answered with an unexpected host key: not trusting it (network interception?)"
+      printf '%s\n' "${GH_KEY}" >> "${HOME}/.ssh/known_hosts"
+    fi
     if [[ "${REPO_URL}" =~ ^https://github.com/(.+)$ ]]; then REPO_URL="git@github.com:${BASH_REMATCH[1]}"; fi
     if ! GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "${REPO_URL}" "${BRANCH}" >/dev/null 2>&1; then
       echo "The repository is private. Add this PUBLIC key on GitHub: repo > Settings > Deploy keys > Add (read-only):"
@@ -177,12 +187,12 @@ else
       die "then run this script again"
     fi
   fi
-  git clone --branch "${BRANCH}" "${REPO_URL}" "${APP_DIR}"
+  git_pub clone --branch "${BRANCH}" "${REPO_URL}" "${APP_DIR}"
   ok "cloned ${BRANCH} into ${APP_DIR}"
 fi
 if [ "${UPDATE}" = true ]; then
   git -C "${APP_DIR}" diff --quiet || die "the checkout has local changes: not pulling"
-  git -C "${APP_DIR}" pull --ff-only
+  git_pub -C "${APP_DIR}" pull --ff-only
 fi
 ok "commit $(git -C "${APP_DIR}" rev-parse --short HEAD) ($(git -C "${APP_DIR}" rev-parse --abbrev-ref HEAD))"
 STAGING="${APP_DIR}/deploy/staging"
@@ -296,7 +306,7 @@ ok "staging.env is mode $(stat -c %a staging.env), owner $(stat -c %U staging.en
 DEK_FP="$(get_env DATA_ENCRYPTION_KEY | sha256sum | cut -c1-12)"
 if [ "$(cat "${STATE_DIR}/dek_confirmed" 2>/dev/null)" != "${DEK_FP}" ]; then
   echo "BACK UP DATA_ENCRYPTION_KEY NOW: it is the DATA_ENCRYPTION_KEY line of ${STAGING}/staging.env on this server."
-  echo "  In a private terminal: grep ^DATA_ENCRYPTION_KEY= ${STAGING}/staging.env"
+  echo "  In a private terminal: grep ^DATA_ENCRYPTION_KEY= ${STAGING}/staging.env ; then run: clear (scrollback)"
   echo "  Put it in your password manager plus 2 offline copies (docs/DATA_ENCRYPTION.md), NOT next to the backups."
   echo "  Without it, stored bank numbers can never be read again."
   if [ "${ASSUME_YES}" = true ]; then
@@ -321,6 +331,9 @@ if [ ! -f backup.env ]; then
   ask_secret AKID "Bucket access key ID (hidden)"
   ask_secret ASK "Bucket secret access key (hidden)"
   [ -n "${BUCKET}" ] && [ -n "${AKID}" ] && [ -n "${ASK}" ] || die "bucket name and both keys are needed"
+  [[ "${BUCKET}" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || die "not a valid bucket name (lowercase letters, digits, dots, dashes)"
+  [[ "${AKID}" =~ ^[A-Z0-9]{16,128}$ ]] || die "the access key ID does not look like one (16+ capital letters/digits)"
+  [[ "${ASK}" =~ ^[A-Za-z0-9/+=]{20,128}$ ]] || die "the secret key has unexpected characters"
   ( umask 077; sed -e "s|^BACKUP_BUCKET=.*|BACKUP_BUCKET=${BUCKET}|" backup.env.example \
       | K1="${AKID}" K2="${ASK}" awk '/^AWS_ACCESS_KEY_ID=/{print "AWS_ACCESS_KEY_ID=" ENVIRON["K1"]; next}
                                        /^AWS_SECRET_ACCESS_KEY=/{print "AWS_SECRET_ACCESS_KEY=" ENVIRON["K2"]; next} {print}' > backup.env )
