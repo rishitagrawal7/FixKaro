@@ -16,7 +16,10 @@
 | #51 `launch-automation-3` | already merged (`1dc580d`) | **Keep, fix forward** (4 fixes). No revert |
 | #52 `ux-pilot-fixes-4` | already merged (`ef74711`) | **Keep, fix forward** (3 fixes). No revert |
 | #33 `launch-day-runbook` (`cb0794c`) | open | **DO-NOT-MERGE**: close it |
+| #54 `launch-automation-4` (added below) | merged (`363869c`) | **Keep, fix forward** (5 fixes). No revert |
 | `backend-journey-1`, `flutter-release-readiness` | not on origin when checked | not reviewed |
+
+**Update at `main` @ `d264ae8`:** #54 reviewed; #49 is still open at `21fb0b9`; #33 was not re-checked; all four #51 fix-forwards are **still open**.
 
 No PR earned a plain MERGE. A second reviewer tried to overturn every verdict and required fix: all held, with one correction to #49's first fix (included below).
 
@@ -173,6 +176,49 @@ flutter analyze --no-fatal-infos
 flutter test test/ux4_fixes_test.dart test/ux3_fixes_test.dart test/l10n_test.dart test/customer_safety_test.dart test/worker_app_test.dart test/flutter_contracts_test.dart
 flutter test
 ```
+
+## PR #54 launch-automation-4 (merged, `363869c`): keep, fix forward
+
+Read-only. The three `.ps1` files parse cleanly; no script, test or Docker run. This section had one reviewer and no second pass.
+
+| Question | Answer |
+|---|---|
+| Can `local_evidence.ps1` print PASS when a step failed? | No failed or crashed command gives a PASS step. There is **no timeout**, so a hang produces no report. Overall PASS is still possible when gitleaks is missing (weaker fallback scores PASS, `:109-113`) or `backend/prisma` changed (migrations never applied, `:217`) |
+| Can it run against a non-allowlisted database? | No direct route found: only local `fixkaro_test_b`, redirecting URL keys refused (`:198-206`). Limits: an SSH tunnel on localhost looks local; one test creates sibling `fixkaro_test_b_*` databases |
+| Does the report always say CI did not run? | Yes, in every report it produces (`:227, 244`). Crash paths produce no report and no overall PASS |
+| Flutter version and restore steps | 3.50.4 fits `pubspec.lock` and the steps match `ci.yml`; CI itself is unpinned. Restore needs a clean tree and saves a patch first |
+| Does `ci.yml.proposed` variant B skip the price-card test? | No: `docs/ops/` is excluded from skipping (`:44`). It does drop the tracked-`.env` name check on docs-only PRs (`:136-154`) |
+
+### Required fix-forward (Agent 3)
+
+1. `scripts/ci/local_evidence.ps1:112`: gitleaks missing must give INCOMPLETE, not PASS.
+2. `:189-219`: if `backend/prisma/**` changed, add an INCOMPLETE row "migrations on a fresh database"; correct the note at `:217`.
+3. `:222`: fail if the working tree is dirty at the end, not only if HEAD moved.
+4. Validate `-ReportDir` (`:250`) before any check.
+5. `docs/pilot-ops/ci.yml.proposed:141-150`: fail on tracked `.env*` except `*.example`.
+
+**Fix prompt for Agent 3:**
+
+> New branch from `main`. In `scripts/ci/local_evidence.ps1`: (1) gitleaks missing gives INCOMPLETE; (2) `backend/prisma` changes give INCOMPLETE "migrate deploy not run", and fix the migrations note; (3) FAIL if the tree is dirty at the end; (4) validate `-ReportDir` before any check. In `docs/pilot-ops/ci.yml.proposed` add the tracked-`.env` name check. Do not edit `ci.yml`. Parse-check the script. Then land #51 items 1-4 from `OPEN_PR_REVIEWS.md`.
+
+### #51 fix-forwards on current `main`
+
+| Item | Status | Where |
+|---|---|---|
+| 1 full env needed for GO | STILL-OPEN | `go_nogo.ps1:93`; `preflight_release.ps1:155-157, 202` |
+| 2 false "IMAGE CHECKS OK" | STILL-OPEN | `image_checks.sh:16-36` |
+| 3 aborted smoke counted as PASS | STILL-OPEN | `local_check.sh:120, 127-129` |
+| 4 unknown mode treated as staging | STILL-OPEN | `server_env_check.sh:34-42` |
+
+### Owner commands (on the fix branch)
+
+```powershell
+git fetch origin
+gitleaks version
+powershell -ExecutionPolicy Bypass -File scripts\ci\local_evidence.ps1 -AllowedPaths 'scripts/**','docs/pilot-ops/**'
+```
+
+The report must show the gitleaks scan, not `FALLBACK`. For a Prisma change, also run `npx prisma migrate deploy` on an empty local throwaway database.
 
 ## PR #33 launch-day-runbook: DO-NOT-MERGE
 
