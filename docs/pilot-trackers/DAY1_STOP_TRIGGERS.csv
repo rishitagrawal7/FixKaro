@@ -1,0 +1,20 @@
+﻿trigger_key,trigger,action,threshold_on_2026-12-24,source,today_value,breached_Y_N,checked_at,notes
+p0_manual,"Safety incident, double charge, leaked data or key",STOP,any one,pilot-health threshold; pilot_config.json pilotHealth,,,,
+cash_mismatch_today,Cash mismatches today,STOP,more than 2,pilot-health threshold; pilot_config.json pilotHealth,,,,
+cash_mismatch_amount_today,Cash that does not add up today,STOP,more than 500 rupees,pilot-health threshold; pilot_config.json pilotHealth,,,,
+cancel_fail_first20,Cancelled or failed share of first 20 bookings,PAUSE,more than 30% (min 5 bookings),pilot-health threshold; pilot_config.json pilotHealth,,,,
+cancel_fail_last24h,"Cancelled or failed share, last 24 hours",PAUSE,more than 30% (min 5 bookings),pilot-health threshold; pilot_config.json pilotHealth,,,,
+worker_complaints_today,Complaints about professionals today,PAUSE,more than 3,pilot-health threshold; pilot_config.json pilotHealth,,,,
+login_fail_truecaller_15m,Truecaller login failure rate,SWITCH OFF login_truecaller_enabled,more than 20% (min 5 attempts),pilot-health threshold; pilot_config.json pilotHealth,,,,
+login_fail_otp_15m,OTP login failure rate,CHECK SMS provider,more than 20% (min 5 attempts),pilot-health threshold; pilot_config.json pilotHealth,,,,
+runbook_safety,"Any safety incident (assault, injury, theft, harassment, active SOS)",STOP,any one,PILOT_WEEK1_OPS.md §4; PILOT_DAY1.md §3,,,,
+runbook_money,"Double charge, refund lost, worker paid wrong, or cash mismatch",STOP,any one; cash over 500 rupees,PILOT_WEEK1_OPS.md §4; PILOT_DAY1.md §3,,,,
+runbook_down,"App or server down, or login/OTP failing",STOP,down over 30 min; login over 15 min,PILOT_WEEK1_OPS.md §4; PILOT_DAY1.md §3,,,,
+runbook_data,"Customer data seen by someone else, or leaked key",STOP,any one,PILOT_WEEK1_OPS.md §4; PILOT_DAY1.md §3,,,,
+runbook_no_shows,Worker no-shows in a day,PAUSE trade or pincode,3 or more,PILOT_WEEK1_OPS.md §4; PILOT_DAY1.md §3,,,,
+runbook_completion,Completion rate,PAUSE trade or pincode,below 70% for 2 days,PILOT_WEEK1_OPS.md §4; PILOT_DAY1.md §3,,,,
+runbook_cancel,Cancellation rate,PAUSE,above 25%,PILOT_WEEK1_OPS.md §4; PILOT_DAY1.md §3,,,,
+runbook_rating,Average rating,PAUSE,below 3.5 for 2 days,PILOT_WEEK1_OPS.md §4; PILOT_DAY1.md §3,,,,
+runbook_complaints,Complaints against bookings in a day,PAUSE,above 10%,PILOT_WEEK1_OPS.md §4; PILOT_DAY1.md §3,,,,
+FAKE_example_1,FAKE उदाहरण,PAUSE,more than 3,FAKE,1,N,09:00,delete करें
+FAKE_example_2,FAKE उदाहरण,STOP,any one,FAKE,1,Y,21:00,delete करें
