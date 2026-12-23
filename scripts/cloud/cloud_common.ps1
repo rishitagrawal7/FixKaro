@@ -47,8 +47,13 @@ function Format-AwsCommand([string[]]$arguments) {
   return Protect-Text ('aws ' + ($shown -join ' '))
 }
 
-function Invoke-AwsJson([string[]]$arguments) {
-  $r = Invoke-AwsProcess (Get-AwsArguments $arguments)
+function Invoke-AwsJson([string[]]$arguments, [int]$attempts = 1) {
+  for ($n = 1; ; $n++) {
+    $r = Invoke-AwsProcess (Get-AwsArguments $arguments)
+    if ($r.Rc -eq 0 -or $n -ge $attempts) { break }
+    Write-Host "  aws failed (exit $($r.Rc)), trying again ($n of $attempts) ..." -ForegroundColor Yellow
+    Start-Sleep -Seconds 3
+  }
   if ($r.Rc -ne 0) { Stop-Cloud "aws failed (exit $($r.Rc)): $(Protect-Text ($r.Err + ' ' + $r.Out).Trim())" }
   if (-not $r.Out.Trim()) { return $null }
   try { return ($r.Out | ConvertFrom-Json) } catch { Stop-Cloud 'aws did not answer with JSON' }
@@ -57,12 +62,13 @@ function Invoke-AwsJson([string[]]$arguments) {
 function Invoke-AwsRead([string[]]$arguments, [switch]$Quiet) {
   if ($arguments.Count -lt 2 -or $arguments[1] -cnotmatch '^(get|describe)-') { throw "not a read-only command: $($arguments -join ' ')" }
   if (-not $Quiet) { Write-Host "  read : $(Format-AwsCommand $arguments)" -ForegroundColor DarkGray }
-  return Invoke-AwsJson $arguments
+  return Invoke-AwsJson $arguments 3
 }
 
 function Enable-Changes { $script:ChangesAllowed = $true }
 
-function Invoke-AwsChange([string[]]$arguments, [string]$what) {
+# -Attempts above 1 only for commands that are safe to repeat
+function Invoke-AwsChange([string[]]$arguments, [string]$what, [int]$Attempts = 1) {
   if (-not $script:ChangesAllowed) {
     Write-Host "  DRY-RUN, would $what" -ForegroundColor Yellow
     Write-Host "         $(Format-AwsCommand $arguments)"
@@ -70,7 +76,7 @@ function Invoke-AwsChange([string[]]$arguments, [string]$what) {
   }
   Write-Host "  RUN  : $what" -ForegroundColor Green
   Write-Host "         $(Format-AwsCommand $arguments)" -ForegroundColor DarkGray
-  return Invoke-AwsJson $arguments
+  return Invoke-AwsJson $arguments $Attempts
 }
 
 # Who the CLI profile is. Returns the account id (kept in memory only); prints its last 4 digits and the user name.
@@ -84,6 +90,21 @@ function Confirm-Identity([string]$expectLast4) {
   if ("$($id.Arn)" -match ':root$') { Stop-Cloud 'this profile is the ROOT user. Use the dedicated IAM user (docs/pilot-ops/AWS_SETUP_MINIMAL.md).' }
   if ($expectLast4 -and $expectLast4 -ne $last4) { Stop-Cloud "wrong account: expected one ending $expectLast4" }
   return $account
+}
+
+# The private key file: a fresh ACL with no inheritance and one entry (the current user), then read back
+function Protect-KeyFile([string]$path) {
+  $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+  $acl = New-Object System.Security.AccessControl.FileSecurity
+  $acl.SetAccessRuleProtection($true, $false)
+  $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'Allow')))
+  try {
+    [System.IO.File]::SetAccessControl($path, $acl)
+    $rules = @((Get-Acl -LiteralPath $path).GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+  } catch { Stop-Cloud "could not restrict $path to your user: fix its permissions (Properties > Security), then run again" }
+  if (@($rules | Where-Object { $_.IdentityReference.Value -ne $sid.Value }).Count -or $rules.Count -lt 1) {
+    Stop-Cloud "$path is still readable by other accounts: fix its permissions, then run again"
+  }
 }
 
 # The operator types the exact value; anything else (or no console) stops before any change

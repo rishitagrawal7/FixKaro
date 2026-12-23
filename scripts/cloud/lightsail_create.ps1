@@ -50,7 +50,12 @@ if ($SshCidr -notmatch '^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(/(\d{1,2}))?
 $octets = @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3], [int]$Matches[4])
 $prefix = if ($Matches[6]) { [int]$Matches[6] } else { 32 }
 if (@($octets | Where-Object { $_ -gt 255 }).Count -or $prefix -gt 32) { Stop-Cloud '-SshCidr is not a valid IPv4 CIDR' }
+$value = ([uint32]$octets[0] * 16777216) + ([uint32]$octets[1] * 65536) + ([uint32]$octets[2] * 256) + [uint32]$octets[3]
+$block = [uint64][Math]::Pow(2, 32 - $prefix)
+$net = [uint64]$value - ([uint64]$value % $block)
+$netText = (@(24, 16, 8, 0) | ForEach-Object { [Math]::Floor($net / [Math]::Pow(2, $_)) % 256 }) -join '.'
 $SshCidr = ($octets -join '.') + "/$prefix"
+if ($net -ne [uint64]$value) { Stop-Cloud "-SshCidr $SshCidr has host bits set: use $netText/$prefix, or your own address with /32" }
 if ($prefix -lt 24 -and -not $AllowOpenSsh) { Stop-Cloud "-SshCidr $SshCidr opens SSH to very many addresses. Use your own address (/32), or add -AllowOpenSsh if you really mean it." }
 if (-not $KeyDir) { $KeyDir = Join-Path $env:USERPROFILE 'fixkaro-keys' }
 $KeyDir = [IO.Path]::GetFullPath($KeyDir)
@@ -125,20 +130,22 @@ if (-not $instance) {
       Write-Host '  ssh-keygen now asks for a passphrase (recommended; it is not shown and not stored):'
       & ssh-keygen -q -t rsa -b 4096 -C $keyPairName -f $keyPath
       if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $keyPath)) { Stop-Cloud 'ssh-keygen failed: nothing was sent to AWS' }
-      $me = "$env:USERDOMAIN\$env:USERNAME"
-      & icacls $keyPath /inheritance:r /grant:r "${me}:(F)" | Out-Null
-      if ($LASTEXITCODE -ne 0) { Stop-Cloud "could not restrict $keyPath to your user (icacls): fix its permissions, then re-run" }
-      Write-Host "  private key saved, readable by $me only: $keyPath"
+      Protect-KeyFile $keyPath
+      Write-Host "  private key saved, readable by your user only: $keyPath"
     } else { Write-Host "  DRY-RUN, would generate an RSA key pair at $keyPath and restrict it to your user" -ForegroundColor Yellow }
-  } else { Write-Host "  using the existing key at $keyPath" }
+  } else { Write-Host "  using the existing key at $keyPath"; if ($Apply) { Protect-KeyFile $keyPath } }
   if (-not $keyPair) { $null = Invoke-AwsChange @('lightsail', 'import-key-pair', '--key-pair-name', $keyPairName, '--public-key-base64', "file://$keyPath.pub") 'upload the PUBLIC key' }
   else { Write-Host "  key pair '$keyPairName' already in Lightsail" }
-} else { Write-Host '  instance exists: key left as it is' }
+} else { Write-Host '  instance exists: key left as it is'; if ($Apply -and $haveKey) { Protect-KeyFile $keyPath } }
 
+# From here until the firewall is verified, ANY way out (error, Ctrl+C) must say that SSH may be open to everyone
+$script:SshExposed = $false
+try {
 # ---- 4. instance ------------------------------------------------------------------------------------------------
 Say-Step '4. Instance'
 function Get-Instance { return @((Invoke-AwsRead @('lightsail', 'get-instances') -Quiet).instances) | Where-Object { $_.name -ceq $InstanceName } | Select-Object -First 1 }
 if (-not $instance) {
+  if ($Apply) { $script:SshExposed = $true }
   $null = Invoke-AwsChange @('lightsail', 'create-instances', '--instance-names', $InstanceName, '--availability-zone', $Zone,
     '--blueprint-id', $BlueprintId, '--bundle-id', $BundleId, '--key-pair-name', $keyPairName, '--ip-address-type', 'ipv4',
     '--tags', 'key=fixkaro,value=managed', '--add-ons', "addOnType=AutoSnapshot,autoSnapshotAddOnRequest={snapshotTimeOfDay=$SnapshotTimeUtc}") 'create the instance'
@@ -165,16 +172,25 @@ function Get-Rules {
     } | Sort-Object)
 }
 $current = @(); if ($instance) { $current = @(Get-Rules) }
+if ($Apply -and @($current | Where-Object { $_ -match '^22:' -and $_ -match '(0\.0\.0\.0/0|::/0)' }).Count -and $prefix -ge 24) { $script:SshExposed = $true }
 if ($instance -and (($current -join ' ') -eq ($wanted -join ' '))) { Write-Host '  already as wanted' }
 else {
   if ($instance) { Write-Host "  now    : $($current -join '  ')"; Write-Host "  wanted : $($wanted -join '  ')" }
   $null = Invoke-AwsChange @('lightsail', 'put-instance-public-ports', '--instance-name', $InstanceName, '--port-infos',
     "fromPort=22,toPort=22,protocol=tcp,cidrs=$SshCidr", 'fromPort=80,toPort=80,protocol=tcp,cidrs=0.0.0.0/0',
-    'fromPort=443,toPort=443,protocol=tcp,cidrs=0.0.0.0/0') 'replace the firewall rules'
+    'fromPort=443,toPort=443,protocol=tcp,cidrs=0.0.0.0/0') 'replace the firewall rules' -Attempts 3
   if ($Apply) {
     $after = @(Get-Rules)
     if (($after -join ' ') -ne ($wanted -join ' ')) { Stop-Cloud "the firewall is NOT as wanted: $($after -join '  '). Fix it in the console (Networking) before using the server." }
     Write-Host "  verified: $($after -join '  ')" -ForegroundColor Green
+  }
+}
+$script:SshExposed = $false
+} finally {
+  if ($script:SshExposed) {
+    Write-Host ''
+    Write-Host "WARNING: the firewall of '$InstanceName' is NOT confirmed: SSH (22) may be OPEN TO EVERYONE." -ForegroundColor Red
+    Write-Host '  Run this same command again now, or restrict port 22 in the console (instance > Networking).' -ForegroundColor Red
   }
 }
 

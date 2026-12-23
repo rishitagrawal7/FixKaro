@@ -41,14 +41,15 @@ second asks you to type the account's last 4 digits, `ap-south-1` and `fixkaro-s
 SSH key (saved only in `%USERPROFILE%\fixkaro-keys\`; put the passphrase in your password manager and back the key up).
 - Expected: `verified: 22:22:tcp:<your-ip>/32  443:...  80:...`, then `Public IP:`, three DNS records and the `ssh` command.
 - Verify: `PS> ssh -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging ubuntu@<ip> "lsb_release -ds"` → `Ubuntu 24.04... LTS`.
-- Stops with `STOPPED: ...`: nothing further was changed; fix what it says and run the same command again (safe to repeat).
+- Stops with `STOPPED: ...`: fix what it says and run the same command again (safe to repeat). If it also prints
+  `WARNING: ... SSH (22) may be OPEN TO EVERYONE`, do that now, or restrict port 22 in the console (instance → Networking).
 - Your home IP changed later (ssh times out): run the `-Apply` command again with the new `$ip`; only the firewall changes.
 - **Rollback (throwaway or broken server):** `powershell -ExecutionPolicy Bypass -File scripts\cloud\lightsail_destroy.ps1 -InstanceName fixkaro-staging`
   (dry run), then add `-Apply` and type the name twice. It takes a final snapshot first, prints the restore command, and
   never deletes without a finished snapshot. **After real data exists, do not use it as a "reset".**
-- **Restore from a snapshot:** run the `aws lightsail create-instances-from-snapshot ...` line it printed (or console →
-  Snapshots → Create new instance), then `lightsail_create.ps1 ... -Apply` to set the firewall and static IP. The restored
-  server needs its `staging.env` (it is inside the snapshot).
+- **Restore from a snapshot:** run exactly the `aws lightsail create-instances-from-snapshot ...` line it printed (it keeps
+  the tag and IPv4 only; do not create it from the console), then **at once** `lightsail_create.ps1 ... -Apply`: until then
+  the restored server accepts SSH from anywhere. Its `staging.env` is inside the snapshot.
 
 ### 3. DNS A records (5 min, then up to an hour to propagate)
 At your domain registrar add the three **A** records the script printed, all to `<ip>`: `staging`, `staging-admin`, `staging-api`.

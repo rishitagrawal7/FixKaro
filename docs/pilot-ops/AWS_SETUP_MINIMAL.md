@@ -40,6 +40,7 @@ Console → IAM → **Policies** → Create policy → JSON → paste → name `
         "lightsail:CreateInstancesFromSnapshot",
         "lightsail:PutInstancePublicPorts",
         "lightsail:EnableAddOn",
+        "lightsail:DisableAddOn",
         "lightsail:AllocateStaticIp",
         "lightsail:AttachStaticIp",
         "lightsail:ReleaseStaticIp",

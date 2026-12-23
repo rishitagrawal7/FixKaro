@@ -36,10 +36,19 @@ Initialize-Aws $AwsProfile $Region
 Say-Step '1. Account and target'
 $account = Confirm-Identity $ExpectAccountLast4
 $instance = @((Invoke-AwsRead @('lightsail', 'get-instances')).instances) | Where-Object { $_.name -ceq $InstanceName } | Select-Object -First 1
-if (-not $instance) { Write-Host "  no instance '$InstanceName' in ${Region}: nothing to do (a static IP '$InstanceName-ip' left over is released only together with its instance; check the console)"; exit 0 }
+if (-not $instance) {
+  Write-Host "  no instance '$InstanceName' in ${Region}: nothing to do"
+  $left = @((Invoke-AwsRead @('lightsail', 'get-static-ips')).staticIps) | Where-Object { $_.name -ceq "$InstanceName-ip" -and -not $_.isAttached } | Select-Object -First 1
+  if ($left) {
+    Write-Host "  WARNING: the static IP '$InstanceName-ip' still exists, unattached and BILLED. To release it:" -ForegroundColor Yellow
+    Write-Host "    aws lightsail release-static-ip --static-ip-name $InstanceName-ip --profile $AwsProfile --region $Region"
+  }
+  exit 0
+}
 if (-not (@($instance.tags) | Where-Object { $_.key -ceq 'fixkaro' -and $_.value -ceq 'managed' })) { Stop-Cloud "'$InstanceName' has no tag fixkaro=managed (not created by lightsail_create.ps1): not touching it" }
 $ipName = "$InstanceName-ip"
-$ip = @((Invoke-AwsRead @('lightsail', 'get-static-ips')).staticIps) | Where-Object { $_.name -ceq $ipName -and $_.attachedTo -ceq $InstanceName } | Select-Object -First 1
+$ip = @((Invoke-AwsRead @('lightsail', 'get-static-ips')).staticIps) | Where-Object { $_.name -ceq $ipName } | Select-Object -First 1
+if ($ip -and $ip.isAttached -and $ip.attachedTo -cne $InstanceName) { Write-Host "  static IP '$ipName' is attached to '$($ip.attachedTo)': it is left alone" -ForegroundColor Yellow; $ip = $null }
 $snapshot = "$InstanceName-final-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 
 Say-Step '2. Plan'
@@ -75,7 +84,11 @@ $null = Invoke-AwsChange @('lightsail', 'delete-instance', '--instance-name', $I
 if ($ip -and -not $KeepStaticIp) { $null = Invoke-AwsChange @('lightsail', 'release-static-ip', '--static-ip-name', $ipName) "release the static IP $ipName" }
 
 Say-Step '5. Restore, if you need it back'
+if (-not $Apply) { Write-Host '  (the restore command is printed after a real run, with the name of the snapshot that was taken)' }
+else {
 Write-Host "  aws lightsail create-instances-from-snapshot --instance-snapshot-name $snapshot --instance-names $InstanceName --availability-zone ${Region}a --bundle-id $($instance.bundleId) --key-pair-name $InstanceName-key --ip-address-type ipv4 --tags key=fixkaro,value=managed --profile $AwsProfile --region $Region"
-Write-Host "  then: scripts\cloud\lightsail_create.ps1 -InstanceName $InstanceName -SshCidr <your-ip>/32 -Apply   (firewall, static IP, snapshots)"
+Write-Host '  A restored server has SSH OPEN TO EVERYONE until you run, straight away:' -ForegroundColor Yellow
+Write-Host "  scripts\cloud\lightsail_create.ps1 -InstanceName $InstanceName -SshCidr <your-ip>/32 -Apply   (firewall, static IP, snapshots)"
+}
 if (-not $Apply) { Write-Host ''; Write-Host 'DRY-RUN finished: nothing was changed. Add -Apply to do it.' -ForegroundColor Yellow }
 exit 0
