@@ -242,6 +242,7 @@ describe('Batch 12: Operations & People Console (Mock DB)', () => {
       },
     },
     payment: {
+      findFirst: async () => ({ id: 'pay_1', status: 'CREATED' }),
       updateMany: async ({ where, data }: any) => ({ count: 1 }),
     },
     customerSupportTicket: {

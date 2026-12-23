@@ -1,3 +1,4 @@
+import { RefundOutcomeUnknownError } from './refund-outcome.js';
 import crypto from 'node:crypto';
 import { getEnv } from '../config/env.js';
 
@@ -141,8 +142,11 @@ export class RazorpayPaymentGateway implements PaymentGateway {
     const env = getEnv();
     const authHeader = 'Basic ' + Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64');
     let lastError: Error | null = null;
+    // Set once any attempt ended without a clear answer: from then on a refusal proves nothing about the first one
+    let unclear = false;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      let refused = false;
       try {
         const response = await fetch(`https://api.razorpay.com/v1/payments/${gatewayPaymentId}/refund`, {
           method: 'POST',
@@ -159,6 +163,8 @@ export class RazorpayPaymentGateway implements PaymentGateway {
         });
 
         if (!response.ok) {
+          // Only a clear client error means the gateway refused; timeout, conflict, rate limit and 5xx do not
+          refused = response.status >= 400 && response.status < 500 && ![408, 409, 425, 429].includes(response.status);
           const errText = await response.text();
           throw new Error(`Razorpay Refund API error (${response.status}): ${errText}`);
         }
@@ -167,12 +173,11 @@ export class RazorpayPaymentGateway implements PaymentGateway {
         return { gatewayRefundId: data.id };
       } catch (err: any) {
         lastError = err;
-        if (attempt === maxRetries) {
-          throw lastError;
-        }
+        if (refused && !unclear) throw lastError;
+        unclear = true;
       }
     }
-    throw lastError || new Error('Razorpay createRefund failed');
+    throw new RefundOutcomeUnknownError(lastError?.message ?? 'Razorpay createRefund gave no answer');
   }
 }
 
