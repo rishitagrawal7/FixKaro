@@ -11,7 +11,11 @@ import '../data/referral_repository.dart';
 import '../../../core/services/localization_service.dart';
 
 class RewardsWalletScreen extends StatefulWidget {
-  const RewardsWalletScreen({super.key});
+  const RewardsWalletScreen({super.key, this.loadReferral, this.loadPaymentHistory});
+
+  /// Network calls, replaceable in tests. Default: ReferralRepository / BookingRepository.
+  final Future<ReferralData> Function()? loadReferral;
+  final Future<List<Map<String, dynamic>>> Function()? loadPaymentHistory;
 
   @override
   State<RewardsWalletScreen> createState() => _RewardsWalletScreenState();
@@ -25,6 +29,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
   String? _errorMessage;
   ReferralData? _referralData;
   List<Map<String, dynamic>> _paymentHistory = [];
+  bool _historyFailed = false;
 
   @override
   void initState() {
@@ -42,26 +47,29 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
     ReferralData? referralData;
     List<Map<String, dynamic>> paymentHistory = [];
 
+    var referralFailed = false;
+    var historyFailed = false;
     try {
-      referralData = await _referralRepo.fetchMyReferral();
+      referralData = await (widget.loadReferral ?? _referralRepo.fetchMyReferral)();
     } catch (_) {
-      // Referral fetch failure is non-fatal (backend may be down / no session).
-      // Leave referralData = null → all ?? fallbacks show zero/empty state.
+      referralFailed = true;
     }
 
     try {
-      paymentHistory = await _bookingRepo.fetchPaymentHistory();
+      paymentHistory = await (widget.loadPaymentHistory ?? _bookingRepo.fetchPaymentHistory)();
     } catch (_) {
-      // Payment history failure is non-fatal; show empty list.
+      historyFailed = true;
     }
 
     if (mounted) {
       setState(() {
         _referralData = referralData;
         _paymentHistory = paymentHistory;
+        _historyFailed = historyFailed;
         _isLoading = false;
-        // Never show a full-screen error — sections individually show empty state.
-        _errorMessage = null;
+        // The balance comes from the referral data: without it the screen would show a made-up Rs 0,
+        // so say it could not load (with Retry) instead
+        _errorMessage = referralFailed ? tr('common.check_internet') : null;
       });
     }
   }
@@ -124,6 +132,7 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
                       child: FixKaroEmptyState(
+                        key: const Key('wallet_load_failed'),
                         title: tr('rewards_wallet.unable_to_load_wallet'),
                         description: _errorMessage!,
                         action: ElevatedButton.icon(
@@ -445,6 +454,18 @@ class _RewardsWalletScreenState extends State<RewardsWalletScreen> {
   }
 
   Widget _buildTransactionsList() {
+    if (_historyFailed) {
+      return FixKaroSectionCard(
+        key: const Key('wallet_history_failed'),
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Expanded(child: Text(tr('wallet.history_failed'))),
+            TextButton(onPressed: _loadWalletData, child: Text(tr('retry'))),
+          ],
+        ),
+      );
+    }
     final refundTxs = _paymentHistory
         .where((tx) =>
             (tx['status'] as String? ?? '').toUpperCase() == 'REFUNDED' ||

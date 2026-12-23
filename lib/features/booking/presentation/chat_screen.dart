@@ -8,6 +8,14 @@ import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
 import '../../../core/services/localization_service.dart';
 
+/// "HH:mm" in local time for a message's createdAt; empty when it is missing or not a date (never a crash).
+String chatTimeLabel(Object? createdAt) {
+  final parsed = DateTime.tryParse(createdAt?.toString() ?? '');
+  if (parsed == null) return '';
+  final t = parsed.toLocal();
+  return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+}
+
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
@@ -140,12 +148,13 @@ class _ChatScreenState extends State<ChatScreen> {
     if (text.isEmpty || _isSending) return;
 
     setState(() => _isSending = true);
-    _textController.clear();
 
     try {
       final success = await _bookingRepo.sendJobChatMessage(widget.booking.id, text);
       if (mounted) {
         if (success) {
+          // Cleared only once sent: a failed message stays in the box to send again
+          _textController.clear();
           _resetPollBackoff(); // immediate re-poll + reset backoff
           await _loadMessages(silent: true);
           _scrollToBottom();
@@ -302,7 +311,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 (msg['senderType'] == 'customer') ||
                                 (msg['isCustomer'] == true);
                             final text = msg['messageText'] ?? msg['text'] ?? '';
-                            final timeStr = msg['createdAt']?.toString().split('T').last.substring(0, 5) ?? '';
+                            final timeStr = chatTimeLabel(msg['createdAt']);
 
                             return Align(
                               alignment: isSenderCustomer

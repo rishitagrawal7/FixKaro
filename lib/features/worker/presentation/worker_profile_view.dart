@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -24,6 +25,7 @@ import 'worker_service_selection_grid.dart';
 import 'worker_support_screen.dart';
 import 'worker_accessibility_screen.dart';
 import 'worker_language_voice_screen.dart';
+import 'worker_registration_screen.dart' show uploadWorkerPhoto;
 import 'worker_tax_document_screen.dart';
 import '../../../core/config/admin_feature_flags.dart';
 
@@ -37,6 +39,32 @@ class WorkerProfileView extends StatefulWidget {
 }
 
 class _WorkerProfileViewState extends State<WorkerProfileView> {
+  bool _uploadingPhoto = false;
+
+  /// Picks a photo, uploads it (kind `avatar`) and saves the returned URL on the profile. Says what happened.
+  Future<void> _changePhoto(WorkerRepository repository) async {
+    if (_uploadingPhoto) return;
+    final messenger = ScaffoldMessenger.of(context);
+    XFile? file;
+    try {
+      file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, imageQuality: 85);
+    } catch (_) {
+      // Permission refused or the gallery failed: say so instead of nothing happening
+      messenger.showSnackBar(SnackBar(content: Text(tr('avatar.profile_failed'))));
+      return;
+    }
+    if (file == null || !mounted) return;
+    final picked = file;
+    setState(() => _uploadingPhoto = true);
+    final (url, problem) = await uploadWorkerPhoto(repository, picked.path, (_) => picked.readAsBytes());
+    final saved = url != null && await repository.updateProfile(avatarUrl: url);
+    if (!mounted) return;
+    setState(() => _uploadingPhoto = false);
+    // The upload's own reason when it was refused (too large, wrong type, uploads off), else the general one
+    final key = saved ? 'avatar.profile_saved' : (problem != null ? '$problem.profile' : 'avatar.profile_failed');
+    messenger.showSnackBar(SnackBar(content: Text(tr(key))));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -147,8 +175,26 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                       )
                     : null,
               ),
-              // No camera badge: a profile photo cannot be uploaded yet (no avatar upload on the server),
-              // and a picker whose options do nothing is a dead end
+              Positioned(
+                bottom: 0,
+                right: 0,
+                child: Material(
+                  color: FixKaroTheme.softFawn,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    key: const Key('worker_profile_photo_btn'),
+                    customBorder: const CircleBorder(),
+                    onTap: _uploadingPhoto ? null : () => _changePhoto(repository),
+                    child: Padding(
+                      // 48dp tap target
+                      padding: const EdgeInsets.all(12),
+                      child: _uploadingPhoto
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : Icon(Icons.camera_alt_rounded, size: 18, color: Colors.white, semanticLabel: tr('avatar.change_photo')),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),

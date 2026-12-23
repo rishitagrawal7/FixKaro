@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/answering_worker_repo.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_service_areas_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_profile_view.dart';
 import 'package:fixkaro_app/core/theme/fixkaro_theme.dart';
 
 void main() {
   testWidgets('WorkerServiceAreasScreen renders header, empty state and add action', (tester) async {
+    final repo = await answeringWorkerRepo(tester, <Object>[]);
     await tester.pumpWidget(
-      const MaterialApp(
-        home: WorkerServiceAreasScreen(),
+      MaterialApp(
+        home: WorkerServiceAreasScreen(repository: repo),
       ),
     );
     await tester.pumpAndSettle();

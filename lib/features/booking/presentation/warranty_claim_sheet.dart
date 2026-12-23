@@ -12,9 +12,13 @@ class WarrantyClaimSheet extends StatefulWidget {
   const WarrantyClaimSheet({
     super.key,
     required this.booking,
+    this.checkEligibility,
   });
 
   final BookingModel booking;
+
+  /// Asks the server whether the job is still covered; tests pass their own.
+  final Future<Map<String, dynamic>> Function(String bookingId)? checkEligibility;
 
   static Future<void> show(BuildContext context, BookingModel booking) {
     return showModalBottomSheet(
@@ -33,6 +37,8 @@ class WarrantyClaimSheet extends StatefulWidget {
 
 class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
   bool _isLoading = true;
+  // The check itself failed (offline): not the same as "not covered"
+  bool _checkFailed = false;
   bool _isSubmitting = false;
   bool _isEligible = false;
   String? _ineligibleReason;
@@ -73,11 +79,16 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
   }
 
   Future<void> _checkEligibility() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _checkFailed = false;
+    });
     try {
-      final data = await ApiClient().get(
-        '${ApiConfig.bookingById(widget.booking.id)}/warranty-eligibility',
-      ) as Map<String, dynamic>;
+      final data = widget.checkEligibility != null
+          ? await widget.checkEligibility!(widget.booking.id)
+          : await ApiClient().get(
+              '${ApiConfig.bookingById(widget.booking.id)}/warranty-eligibility',
+            ) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
         _isEligible = data['isEligible'] == true;
@@ -89,6 +100,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
       if (!mounted) return;
       setState(() {
         _isEligible = false;
+        _checkFailed = true;
         _ineligibleReason = userMessage(e, fallbackKey: 'warranty_claim.could_not_check_your_warranty');
         _isLoading = false;
       });
@@ -104,6 +116,7 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
       return;
     }
 
+    if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
     try {
       final claim = await ApiClient().post(
@@ -257,6 +270,18 @@ class _WarrantyClaimSheetState extends State<WarrantyClaimSheet> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (_checkFailed) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      key: const Key('warranty_retry'),
+                      onPressed: _checkEligibility,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: Text(tr('retry')),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(

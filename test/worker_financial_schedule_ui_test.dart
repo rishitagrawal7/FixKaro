@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/answering_worker_repo.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_earnings_payout_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_schedule_calendar_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_certificates_screen.dart';
@@ -23,9 +24,10 @@ void main() {
   });
 
   testWidgets('WorkerScheduleCalendarScreen renders working days and hours', (tester) async {
+    final repo = await answeringWorkerRepo(tester, {'weeklySchedules': [{'dayOfWeek': 1, 'isWorkingDay': true, 'startTime': '09:00', 'endTime': '18:00'}], 'blockedDates': [], 'customAvailabilities': []});
     await tester.pumpWidget(
-      const MaterialApp(
-        home: WorkerScheduleCalendarScreen(),
+      MaterialApp(
+        home: WorkerScheduleCalendarScreen(repository: repo),
       ),
     );
     await tester.pumpAndSettle();
