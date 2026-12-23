@@ -32,9 +32,15 @@ env so that an unregistered setup cannot go live.
 
 ## Staging and local
 
-Staging keeps the stand-in gateway (`deploy/staging/sms-stub.mjs`): `DEPLOY_ENV=staging`,
-`SMS_ADAPTER=gateway`, already set in `deploy/staging/docker-compose.yml`. Local development uses
-`SMS_PROVIDER=dev` or `dev_test`.
+Staging uses the stand-in gateway (`deploy/staging/sms-stub.mjs`). `docker-compose.yml` forces
+`SMS_PROVIDER=production`, `DEPLOY_ENV=staging` and `SMS_GATEWAY_URL` (the stub). It does **not** set `SMS_ADAPTER`:
+that comes from `deploy/staging/staging.env` (`SMS_ADAPTER=gateway` in `staging.env.example`; the backend default is
+also `gateway`). With `gateway`, codes go to the stub and never reach a phone, so **real users cannot sign in by OTP**.
+
+For a real-user pilot on the same stack, set in `staging.env`: `SMS_ADAPTER=msg91`, `SMS_API_KEY` = the MSG91 authkey,
+and the four `SMS_*` IDs above. `bootstrap_server.sh --mode pilot` asks for them and refuses to finish without them.
+(`DEPLOY_ENV=staging` stays, so the production guard does not force msg91 by itself: the bootstrap check does.)
+Local development uses `SMS_PROVIDER=dev` or `dev_test`.
 
 ## First live test
 
