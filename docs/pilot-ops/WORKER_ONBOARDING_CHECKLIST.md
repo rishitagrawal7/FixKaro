@@ -41,5 +41,13 @@
 - [ ] **Go Online Check:** Worker taps **Go Online** (`ADMIN_RUNBOOK.md:68,122`) and appears in Admin **Live Dispatch** eligible picker for their trade & pincodes.
 - [ ] **First Test Job (`WORKER_RECRUITMENT_AND_ONBOARDING.md:30`, `GWALIOR_LAUNCH_PLAN.md:46`):**
   - Run 1 supervised test booking (founder/ops as customer): **Accept → On the way → Arrived (within 300 m) → Start OTP → Complete (`AFTER_PHOTO` + PIN) → Cash Confirm**.
-  - Verify worker's 80% share + ₹8/km travel allowance and ₹0 variance in Admin Money Hub / Cash Collection.
+  - Verify the worker's 80% share plus today's flat **₹49.60** travel allowance (₹8/km × a fixed 6.2 km; policy [`PILOT_POLICIES.md`](PILOT_POLICIES.md) P11) and ₹0 variance in Admin **Cash Collection**. Not Money Hub, whose cash totals read ₹0 (PJ-13).
+- [ ] **Job-alert check (T25, [`FCM_SETUP_AND_T25.md`](FCM_SETUP_AND_T25.md)):** with the worker's app open and then locked, a new test job must alert the phone within 30 s. If it does not, the worker is on the **phone-call dispatch list** (workaround W-01 in [`PILOT_KNOWN_ISSUES_WORKAROUNDS.md`](PILOT_KNOWN_ISSUES_WORKAROUNDS.md)) until it does.
+- [ ] **Explain the pilot rules in Hindi** from [`WORKER_TRAINING_HI.md`](WORKER_TRAINING_HI.md) §5:
+  - the ₹50, ₹100 and ₹150 credits
+  - no money penalty for a no-show
+  - the 7-day pause on a second no-show
+  - the 30-min grace
+
+  All of these come from `PILOT_POLICIES.md` P2-P5 and P12, and are DEFAULT-PENDING-FOUNDER-APPROVAL.
 - [ ] **First 3 Real Jobs:** Ops calls the worker after each of their first 3 real customer jobs (`WORKER_RECRUITMENT_AND_ONBOARDING.md:31`).

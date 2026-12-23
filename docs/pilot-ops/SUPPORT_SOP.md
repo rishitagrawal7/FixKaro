@@ -1,6 +1,8 @@
 # FixKaro Support & Escalation SOP
 
 > **Related SOPs (do not duplicate):** [`docs/ops/COMPLAINT_SOP.md`](../ops/COMPLAINT_SOP.md), [`docs/ops/CASH_SOP.md`](../ops/CASH_SOP.md), [`docs/ops/WHATSAPP_TEMPLATES_HI.md`](../ops/WHATSAPP_TEMPLATES_HI.md), [`docs/ADMIN_RUNBOOK.md`](../ADMIN_RUNBOOK.md) §4–§5 & §7.
+>
+> **Pilot money and time rules** (fees, no-shows, refunds, disputes, grace periods) come from [`PILOT_POLICIES.md`](PILOT_POLICIES.md) only: quote the policy ID (P1-P12), not a number from memory. For known app gaps and their day-1 manual steps, see [`PILOT_KNOWN_ISSUES_WORKAROUNDS.md`](PILOT_KNOWN_ISSUES_WORKAROUNDS.md).
 
 ---
 
@@ -30,7 +32,9 @@
   - Never pay a refund in cash from your pocket (`COMPLAINT_SOP.md:23`).
   - Go to Admin **Money Hub → Refunds → Cash refunds** → record amount owed → transfer from **company UPI** (`[[FILL: company UPI ID]]`, `PILOT_DAY1.md:16`) → **Mark paid** with date and UPI reference (`COMPLAINT_SOP.md:19`).
   - Refunds above **₹2,000** require a senior admin's approval (`pilot_config.json:52`, `COMPLAINT_SOP.md:19`).
-  - Cancellation after `WORKER_EN_ROUTE` triggers the **₹99** cancellation fee (`pilot_config.json:50`); waive only with a logged reason (`ADMIN_RUNBOOK.md:87`).
+  - Cancellation and no-show money: follow [`PILOT_POLICIES.md`](PILOT_POLICIES.md) **P2-P5**. Today a cash customer pays **₹0** on cancel (the ₹99 `cancellationFeePaise` is added to a cash customer's next booking only if `late_fee_cash_enabled` is ON, which is OFF by default). Worker trip and visit credits under P2/P3 are paid manually (W-07 and W-08 in the workarounds page).
+  - Cash disputes: decide within the **P7** window. There is no admin "void cash" button yet: use workaround **W-03**, and never write a fake settlement.
+  - Refund payout time: **P6**.
 - **30-day rework warranty:** If the same issue recurs within 30 days, offer a free labor redo before refunding (`PRICE_CARD_AND_FAQ.md:34`, `COMPLAINT_SOP.md:19`).
 
 ---
@@ -43,7 +47,7 @@
 ---
 
 ## 5. Daily CSV Reconciliation (20:30 IST)
-1. Export/review daily bookings, payments, refunds, and payouts from Admin (`ADMIN_RUNBOOK.md:38`, `PILOT_DAY1.md:52`).
+1. Export/review daily bookings, payments, refunds, and payouts from Admin (`ADMIN_RUNBOOK.md:38`, `PILOT_DAY1.md:52`). **Do not use Money Hub's "cash collected / commission / margin" figures**, which read ₹0 for cash bookings (PJ-13). Use the Admin **Cash Collection** screen and the hand-filled table in [`DAY1_FOUNDER_SHEET.md`](DAY1_FOUNDER_SHEET.md) (workaround W-05).
 2. Verify **Cash SOP (`CASH_SOP.md:10-19`)**:
    - Completed cash jobs today = recorded cash collections.
    - Recorded cash settlements = physical cash in box + company UPI credits verified in bank statement.
