@@ -2454,7 +2454,7 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
     const gatewayResult = await getPaymentGateway().createRefund(
       payment.gatewayPaymentId,
       pendingRefund.amountPaise,
-      reason.trim(),
+      pendingRefund.reason ?? reason.trim(),
       pendingRefund.id
     );
     gatewayRefundId = gatewayResult.gatewayRefundId;
@@ -5087,7 +5087,7 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       ({ gatewayRefundId } = await getPaymentGateway().createRefund(
         payment.gatewayPaymentId,
         pendingRefund.amountPaise,
-        reason.trim(),
+        pendingRefund.reason ?? reason.trim(),
         pendingRefund.id
       ));
     } catch (error) {
@@ -5507,7 +5507,7 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
       ({ gatewayRefundId } = await getPaymentGateway().createRefund(
         capturedPayment.gatewayPaymentId!,
         pendingRefund.amountPaise,
-        `Admin Cancellation: ${reason.trim()}`,
+        pendingRefund.reason ?? `Admin Cancellation: ${reason.trim()}`,
         pendingRefund.id
       ));
     } catch (error) {

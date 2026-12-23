@@ -800,7 +800,7 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
   let gatewayRefundId: string;
   try {
     const gateway = getPaymentGateway();
-    const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, reason, pendingRefundRecord.id);
+    const gwRes = await gateway.createRefund(capturedPayment.gatewayPaymentId, refundPaise, pendingRefundRecord.reason ?? reason, pendingRefundRecord.id);
     gatewayRefundId = gwRes.gatewayRefundId;
   } catch (gwErr: unknown) {
     const failureReason = gwErr instanceof Error ? gwErr.message : 'Payment gateway refund failed';
@@ -1201,7 +1201,18 @@ export async function razorpayWebhookHandler(request: FastifyRequest, reply: Fas
                   },
                   orderBy: { createdAt: 'desc' }
                 });
-              if (own) await refunds.update({ where: { id: own.id }, data: { status: 'PROCESSED', gatewayRefundId: gwRefundId } });
+              if (own) {
+                await refunds.update({ where: { id: own.id }, data: { status: 'PROCESSED', gatewayRefundId: gwRefundId, failureReason: null } });
+                // An unconfirmed refund has nobody else left to book it (the request that sent it has already answered)
+                if (own.failureReason?.startsWith('PENDING_RECONCILE')) {
+                  await (tx as any).financialLedger.create({
+                    data: {
+                      bookingId: paymentRecord.bookingId, accountType: 'CUSTOMER_PAYMENT', entryType: 'DEBIT', amountPaise: own.amountPaise,
+                      description: `Reconciled Refund (Refund ID: ${gwRefundId}): ${own.reason ?? 'Refund'}`
+                    }
+                  });
+                }
+              }
               else await refunds.create({ data: refundRow });
             } else {
               await refunds.upsert({ where: { gatewayRefundId: gwRefundId }, update: { status: 'PROCESSED' }, create: refundRow });

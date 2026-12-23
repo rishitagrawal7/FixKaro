@@ -516,6 +516,31 @@ describe('security 1', () => {
     spy.mockRestore();
   }, 60000);
 
+  it('a customer cancellation whose refund times out keeps it pending, and the webhook books it once', async () => {
+    const c = await makeCustomer();
+    const bookingId = await makeBooking(c, 100000n);
+    const payment = await makePayment(bookingId, 100000n);
+    const spy = vi.spyOn(gatewayModule, 'getPaymentGateway').mockReturnValue({ createRefund: timeout, verifyWebhookSignature: () => true } as any);
+    const res = await call('POST', `/api/v1/bookings/${bookingId}/cancel`, c.token, { reason: 'changed my mind' });
+    expect(res.statusCode, res.body).toBe(409);
+    expect(res.json().error.code).toBe('REFUND_PENDING_RECONCILE');
+    const [row] = await prisma.paymentRefund.findMany({ where: { paymentId: payment.id } });
+    expect(row.status).toBe('PENDING');
+    const refundId = `rfnd_wh_${tag}_${row.id.slice(0, 8)}`;
+    const hook = () => app.inject({
+      method: 'POST', url: '/api/v1/payments/razorpay/webhook',
+      headers: { 'x-razorpay-signature': 'sig', 'x-razorpay-event-id': `evt_${row.id}`, 'x-forwarded-for': ip() },
+      payload: { event: 'refund.processed', payload: { refund: { entity: { id: refundId, amount: Number(row.amountPaise) } }, payment: { entity: { id: payment.gatewayPaymentId, order_id: payment.gatewayOrderId } } } },
+    });
+    expect((await hook()).statusCode).toBe(200);
+    await hook();
+    expect((await prisma.paymentRefund.findUnique({ where: { id: row.id } }))?.status).toBe('PROCESSED');
+    expect(await prisma.financialLedger.count({ where: { bookingId, description: { contains: refundId } } })).toBe(1);
+    spy.mockRestore();
+    await prisma.webhookEventLog.deleteMany({ where: { eventId: `evt_${row.id}` } });
+    await prisma.paymentEvent.deleteMany({ where: { paymentId: payment.id } }).catch(() => {});
+  }, 60000);
+
   it('the Razorpay gateway calls only a clear refusal a failure', async () => {
     const gateway = new gatewayModule.RazorpayPaymentGateway();
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
