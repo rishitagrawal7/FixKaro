@@ -75,7 +75,9 @@ describe('First admin from the server CLI', () => {
     expect(await code(createFirstAdmin(prisma, { ...input(phones[1]), totpCode: 'abcdef' }, { addAnother: true }))).toBe('INVALID_TOTP');
     expect(await code(createFirstAdmin(prisma, { ...input(phones[1]), password: 'short' }, { addAnother: true }))).toBe('INVALID_INPUT');
     expect(await prisma.user.count({ where: { phone: phones[1] } })).toBe(0);
-    await prisma.user.create({ data: { phone: phones[1], role: 'CUSTOMER' } });
+    await prisma.user.create({ data: { phone: phones[1], role: 'STAFF', isActive: false } });
+    expect(await code(createFirstAdmin(prisma, input(phones[1]), { addAnother: true }))).toBe('PHONE_IN_USE');
+    await prisma.user.update({ where: { phone: phones[1] }, data: { role: 'CUSTOMER', isActive: true } });
     expect(await code(createFirstAdmin(prisma, input(phones[1]), { addAnother: true }))).toBe('PHONE_IN_USE');
   });
 });

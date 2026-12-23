@@ -1,4 +1,5 @@
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
+import { isSuperAdmin } from '../services/platform-control.service.js';
 import { refundNeedsFounder } from '../services/refund-approval.service.js';
 import { PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
@@ -535,6 +536,14 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         const found = UUID_RE.test(id) ? await tx.paymentRefund.findUnique({ where: { id } }) : null;
         if (!found) throw new MoneyHubOperationError(404, 'NOT_FOUND', 'Refund not found');
         await lockPayment(tx, found.paymentId);
+        // A retry sends money too: the same limit applies, unless the founder approved this very refund
+        const others = await tx.paymentRefund.aggregate({ where: { paymentId: found.paymentId, status: { in: ['PROCESSED', 'PENDING'] }, id: { not: id } }, _sum: { amountPaise: true } });
+        if (
+          !(found.approvedBy && (await isSuperAdmin(found.approvedBy, tx as unknown as PrismaClient))) &&
+          (await refundNeedsFounder(tx as unknown as PrismaClient, getActorId(req)!, found.amountPaise, others._sum.amountPaise ?? 0n))
+        ) {
+          throw new MoneyHubOperationError(403, 'FOUNDER_APPROVAL_REQUIRED', 'This refund is over the limit: only the founder can retry it.');
+        }
         const claimed = await tx.paymentRefund.updateMany({ where: { id, status: 'FAILED' }, data: { status: 'PENDING', failureReason: null } });
         if (claimed.count === 0) throw new MoneyHubOperationError(409, 'NOT_FAILED', 'Only a failed refund can be retried');
         await writeAuditLog(tx, req, 'REFUND_RETRIED', 'PaymentRefund', id, { amountPaise: Number(found.amountPaise) });

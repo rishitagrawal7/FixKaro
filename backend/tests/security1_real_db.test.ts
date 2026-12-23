@@ -587,6 +587,32 @@ describe('security 1', () => {
     spy.mockRestore();
   }, 60000);
 
+  it('retrying a failed Money Hub refund cannot get past the limit another refund has since used', async () => {
+    const limit = BigInt((await getPlatformControls(prisma)).refundApprovalLimitPaise);
+    const maker = await makeStaff('ADMIN');
+    const checker = await makeStaff('ADMIN');
+    const founder = await makeStaff('SUPER_ADMIN');
+    const c = await makeCustomer();
+    const bookingId = await makeBooking(c, limit * 3n);
+    await makePayment(bookingId, limit * 3n);
+    const spy = gatewayAnswers(async () => { throw new Error('Razorpay Refund API error (400): refused'); });
+    const request = async () => (await call('POST', '/api/v1/admin/money-hub/refunds/request', maker.token, { bookingId, amountPaise: Number(limit), reason: 'sec1 money hub' })).json().data.id as string;
+    const approve = (id: string) => call('POST', `/api/v1/admin/money-hub/refunds/${id}/approve`, checker.token, { decision: 'APPROVE', reason: 'checked it' });
+    const retry = (id: string, token: string) => call('POST', `/api/v1/admin/money-hub/refunds/${id}/retry`, token, {});
+
+    const first = await request();
+    await approve(first);
+    expect((await prisma.paymentRefund.findUnique({ where: { id: first } }))?.status).toBe('FAILED');
+    let n = 0;
+    spy.mockReturnValue({ createRefund: async () => ({ gatewayRefundId: `rfnd_rt_${tag}_${n++}` }) } as any);
+    expect((await approve(await request())).statusCode).toBe(200);
+    const refused = await retry(first, checker.token);
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect((await prisma.paymentRefund.findUnique({ where: { id: first } }))?.status).toBe('FAILED');
+    expect((await retry(first, founder.token)).statusCode).toBe(200);
+    spy.mockRestore();
+  }, 60000);
+
   it('an approved adjustment or price change that cannot be written is never reported as executed', async () => {
     const maker = await makeStaff('ADMIN');
     const founder = await makeStaff('SUPER_ADMIN');

@@ -56,6 +56,8 @@ export async function createFirstAdmin(prisma: PrismaClient, input: FirstAdminIn
       throw new FirstAdminError('ADMIN_EXISTS', 'An admin who can sign in already exists. Use --add-another only if you really mean to add one more.');
     }
     const existing = await tx.user.findUnique({ where: { phone }, include: { adminUser: true } });
+    // A switched-off staff account stays off: a mistyped number must not revive it as a founder
+    if (existing && !existing.isActive) throw new FirstAdminError('PHONE_IN_USE', 'That mobile number belongs to a deactivated account. Use another number.');
     // Never turns a customer or professional into an admin, and never overwrites a working admin's password
     if (existing && (!['ADMIN', 'STAFF'].includes(existing.role) || existing.adminUser?.passwordHash)) {
       throw new FirstAdminError('PHONE_IN_USE', 'That mobile number already belongs to an account. Use another number.');

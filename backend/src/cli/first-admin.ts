@@ -23,7 +23,7 @@ async function main() {
     throw new Error('Run this in an interactive terminal: the authenticator key must not end up in a log or a file.');
   }
   const prisma = new PrismaClient();
-  const rl = readline.createInterface({ input: process.stdin, output, terminal: true });
+  const rl = readline.createInterface({ input: process.stdin, output, terminal: true, historySize: 0 });
   const ask = (question: string, secret = false) =>
     new Promise<string>((resolve) => {
       rl.question(question, (answer) => {
