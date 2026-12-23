@@ -12,6 +12,7 @@ import '../services/worker_location_service.dart';
 import '../services/worker_job_poller.dart';
 import '../services/worker_offline_sync_service.dart';
 import 'worker_task_details_screen.dart';
+import 'widgets/worker_emergency_sheet.dart';
 import 'widgets/worker_permission_dialog.dart';
 import 'worker_activity_view.dart';
 import 'worker_dashboard_view.dart';
@@ -31,7 +32,6 @@ class WorkerMainNavigation extends StatefulWidget {
 class _WorkerMainNavigationState extends State<WorkerMainNavigation> with WidgetsBindingObserver {
   int _currentIndex = 0;
   final WorkerRepository _repository = WorkerRepository.instance;
-  bool _isSosSubmitting = false;
 
   /// PJ-01 / PJ-03: new offers, cancels, moves and reschedules reach the worker without push
   late final WorkerJobPoller _poller = WorkerJobPoller(
@@ -118,118 +118,16 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> with Widget
   // Signing out flips isLoggedInNotifier, and _onSessionChanged opens sign-in
   Future<void> _handleLogout() => _repository.logout();
 
-  void _showSosDialog(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) => Container(
-          decoration: const BoxDecoration(
-            color: FixKaroDesignSystem.cardSurface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.warning_amber_rounded,
-                  color: FixKaroDesignSystem.errorRose,
-                  size: 44,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                FixKaroLocalization.tr('worker_sos_confirm'),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                FixKaroLocalization.tr('worker_sos_desc'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 13),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: FixKaroDesignSystem.errorRose,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  icon: _isSosSubmitting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : const Icon(Icons.emergency_rounded, size: 20),
-                  label: Text(
-                    _isSosSubmitting ? tr('worker.main_navigation.sending_alert') : tr('worker.main_navigation.trigger_emergency_sos'),
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                  ),
-                  onPressed: _isSosSubmitting
-                      ? null
-                      : () async {
-                          setSheetState(() => _isSosSubmitting = true);
-                          final activeJobId = WorkerLocationService.instance.activeTrackingJobId;
+  // Honest SOS: call 112 / support / share location. Nothing is sent or claimed (TEST_GAP_AUDIT D1)
+  void _showSosDialog(BuildContext context) =>
+      showWorkerEmergencySheet(context, bookingRef: _activeJobNumber());
 
-                          final res = await _repository.triggerSos(
-                            bookingId: activeJobId,
-                            latitude: null, // GPS gathered automatically or via platform
-                            longitude: null,
-                            reason: 'Emergency trigger from Worker App',
-                          );
-
-                          if (sheetCtx.mounted) {
-                            Navigator.of(sheetCtx).pop();
-                          }
-                          setSheetState(() => _isSosSubmitting = false);
-
-                          if (context.mounted) {
-                            if (res != null) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(tr('worker.main_navigation.emergency_alert_sent_operations')),
-                                  backgroundColor: FixKaroDesignSystem.errorRose,
-                                  duration: Duration(seconds: 6),
-                                ),
-                              );
-                            } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(tr('worker.main_navigation.failed_to_transmit_sos')),
-                                  backgroundColor: FixKaroDesignSystem.errorRose,
-                                ),
-                              );
-                            }
-                          }
-                        },
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextButton(
-                onPressed: () => Navigator.of(sheetCtx).pop(),
-                child: Text(FixKaroLocalization.tr('worker_sos_cancel')),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  /// The booking number people can read (FK-...), not the internal id
+  String? _activeJobNumber() {
+    final id = WorkerLocationService.instance.activeTrackingJobId;
+    if (id == null) return null;
+    final task = _repository.getTaskById(id);
+    return (task?.taskNumber.isNotEmpty ?? false) ? task!.taskNumber : null;
   }
 
   void _showResolveSosDialog(BuildContext context, String incidentId) {

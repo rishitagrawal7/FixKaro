@@ -282,7 +282,7 @@ class AppConfigService {
     'geofenceRadiusMeters': 200,
     'requireSelfieCheckIn': true,
     'blockMockLocation': true,
-    'sosPhone': '1800-419-7700',
+    'sosPhone': '', // never a made-up number: the SOS sheet uses the published support phone
     'liveLocationIntervalSec': 15,
     'lateThresholdMinutes': 15,
     'noShowThresholdMinutes': 30,
