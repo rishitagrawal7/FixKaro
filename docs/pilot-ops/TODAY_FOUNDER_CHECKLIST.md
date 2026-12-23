@@ -22,8 +22,9 @@ Type the keystore password, the Maps key and (if you have them) the Truecaller c
 ### 2. Lightsail instance (15 min)
 Lightsail console → Create instance → Region **Mumbai (ap-south-1)** → Linux/Unix → OS only → **Ubuntu 24.04 LTS** →
 plan with **at least 2 GB RAM** (the backend image is built on the box) → name `fixkaro-staging` → Create.
-Then: Networking → **Create static IP** → attach to the instance. Instance → Networking → IPv4 firewall → add **HTTPS (443)**
-(SSH 22 and HTTP 80 are there by default). Account → SSH keys → download the default key (`<key.pem>`).
+Then: Networking → **Create static IP** → attach to the instance. Instance → Networking → IPv4 firewall: **SSH 22
+restricted to your own IP**, HTTP 80, **HTTPS 443**, nothing else (this firewall is the real boundary; bootstrap asks you
+to confirm it). Account → SSH keys → download the default key (`<key.pem>`).
 - Expected: instance Running, static IP attached, firewall shows 22, 80, 443.
 - Verify: `PS> ssh -i <key.pem> ubuntu@<ip> "lsb_release -ds"` → `Ubuntu 24.04... LTS`.
 
@@ -44,17 +45,22 @@ scp -i <key.pem> deploy\staging\bootstrap_server.sh ubuntu@<ip>:~
 ssh -i <key.pem> ubuntu@<ip>
 ```
 ```bash
-bash bootstrap_server.sh --domain <domain> --email <your-email>
+bash bootstrap_server.sh --domain <domain> --email <your-email> --mode staging
 ```
-It asks (hidden) for the Razorpay **test** keys and the bucket name/keys; Enter skips. If the repo is private it prints a
-public deploy key: add it on GitHub → repo → Settings → Deploy keys (read-only), then run the same command again.
+`--mode staging` = testers only (OTP codes go to the in-box stub, no real SMS). `--mode pilot` = real users: it then asks
+for the MSG91 values (docs/SMS_SETUP.md) and your payment decision (`cash` or Razorpay `test`; live keys never go on this
+stack). It asks you to type `FIREWALL-OK` (step 2), `SAVED` once the `DATA_ENCRYPTION_KEY` is stored offline (step 6),
+the bucket name/keys from step 4 (backups must upload before the database is touched) and, hidden, the Razorpay **test**
+keys (Enter skips). It also installs monitoring and asks for a Telegram bot token / email for alerts (Enter skips; see
+SERVER_RUNBOOK_MIN.md). If the repo is private it prints a public deploy key: add it on GitHub → repo → Settings →
+Deploy keys (read-only), then run the same command again.
 - Expected: `==== Summary ====`, `backend healthy: /health ok, /ready database connected`, `Smoke: 0` (or a note
   that DNS is not ready yet / web not uploaded: finish steps 3 and 10, then re-run the smoke command below).
 - Verify: `PS> curl.exe -s https://staging-api.<domain>/ready` → `"database":"connected"`.
 - Re-running is safe: secrets already set are kept, and a database with data is never migrated without typing `MIGRATE <domain>`.
   After the first run, re-run the repo copy so updates apply: `bash ~/fixkaro/deploy/staging/bootstrap_server.sh --domain <domain> --email <your-email> --update`.
 
-### 6. Back up the data encryption key (5 min, do not skip)
+### 6. Back up the data encryption key (5 min, do not skip; bootstrap waits for it)
 ```bash
 grep ^DATA_ENCRYPTION_KEY= ~/fixkaro/deploy/staging/staging.env
 ```
