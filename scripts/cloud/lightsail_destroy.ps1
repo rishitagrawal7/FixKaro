@@ -19,6 +19,7 @@ param(
   [string]$AwsProfile = 'fixkaro',
   [string]$ExpectAccountLast4,
   [int]$SnapshotWaitMinutes = 30,
+  [int]$DeleteWaitMinutes = 5,
   [switch]$KeepStaticIp,
   [switch]$ForceProd,
   [switch]$Apply
@@ -35,7 +36,8 @@ Initialize-Aws $AwsProfile $Region
 
 Say-Step '1. Account and target'
 $account = Confirm-Identity $ExpectAccountLast4
-$instance = @((Invoke-AwsRead @('lightsail', 'get-instances')).instances) | Where-Object { $_.name -ceq $InstanceName } | Select-Object -First 1
+$all = @((Invoke-AwsRead @('lightsail', 'get-instances')).instances)
+$instance = $all | Where-Object { $_.name -ceq $InstanceName } | Select-Object -First 1
 if (-not $instance) {
   Write-Host "  no instance '$InstanceName' in ${Region}: nothing to do"
   $left = @((Invoke-AwsRead @('lightsail', 'get-static-ips')).staticIps) | Where-Object { $_.name -ceq "$InstanceName-ip" -and -not $_.isAttached } | Select-Object -First 1
@@ -43,6 +45,7 @@ if (-not $instance) {
     Write-Host "  WARNING: the static IP '$InstanceName-ip' still exists, unattached and BILLED. To release it:" -ForegroundColor Yellow
     Write-Host "    aws lightsail release-static-ip --static-ip-name $InstanceName-ip --profile $AwsProfile --region $Region"
   }
+  if ($Apply) { Stop-Cloud "nothing was deleted: there is no '$InstanceName' in $Region. Instances there: $((@($all | ForEach-Object { $_.name }) -join ', ')). Check the name and -Region." }
   exit 0
 }
 if (-not (@($instance.tags) | Where-Object { $_.key -ceq 'fixkaro' -and $_.value -ceq 'managed' })) { Stop-Cloud "'$InstanceName' has no tag fixkaro=managed (not created by lightsail_create.ps1): not touching it" }
@@ -82,6 +85,16 @@ if ($Apply) {
 Say-Step '4. Delete'
 $null = Invoke-AwsChange @('lightsail', 'delete-instance', '--instance-name', $InstanceName, '--force-delete-add-ons') 'DELETE the instance'
 if ($ip -and -not $KeepStaticIp) { $null = Invoke-AwsChange @('lightsail', 'release-static-ip', '--static-ip-name', $ipName) "release the static IP $ipName" }
+
+if ($Apply) {
+  $deadline = (Get-Date).AddMinutes($DeleteWaitMinutes)
+  while (@((Invoke-AwsRead @('lightsail', 'get-instances') -Quiet).instances) | Where-Object { $_.name -ceq $InstanceName }) {
+    if ((Get-Date) -gt $deadline) { Stop-Cloud "'$InstanceName' still exists after $DeleteWaitMinutes minutes: check the console. The final snapshot is $snapshot." }
+    Start-Sleep -Seconds 5
+  }
+  Write-Host "  confirmed: the instance is gone" -ForegroundColor Green
+  if ($ip -and -not $KeepStaticIp -and (@((Invoke-AwsRead @('lightsail', 'get-static-ips') -Quiet).staticIps) | Where-Object { $_.name -ceq $ipName })) { Stop-Cloud "the static IP '$ipName' still exists (billed): release it in the console" }
+}
 
 Say-Step '5. Restore, if you need it back'
 if (-not $Apply) { Write-Host '  (the restore command is printed after a real run, with the name of the snapshot that was taken)' }

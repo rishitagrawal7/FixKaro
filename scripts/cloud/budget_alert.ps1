@@ -30,11 +30,29 @@ $amount = $AmountUsd.ToString([Globalization.CultureInfo]::InvariantCulture)
 Write-Host "FixKaro budget alert - $(if ($Apply) { 'APPLY' } else { 'DRY-RUN (nothing will change)' })" -ForegroundColor Cyan
 # AWS Budgets is a global service served from us-east-1
 Initialize-Aws $AwsProfile 'us-east-1'
+# What is wrong with an existing budget compared with what was asked for (empty = it really does alert $Email)
+function Get-BudgetProblems($budget, [string]$account) {
+  $problems = @()
+  if ([decimal]::Parse("$($budget.BudgetLimit.Amount)", [Globalization.CultureInfo]::InvariantCulture) -ne $AmountUsd) { $problems += "limit is $($budget.BudgetLimit.Amount) USD, not $amount" }
+  $notes = @((Invoke-AwsRead @('budgets', 'describe-notifications-for-budget', '--account-id', $account, '--budget-name', $BudgetName) -Quiet).Notifications)
+  foreach ($w in @(@('ACTUAL', 50), @('ACTUAL', 100), @('FORECASTED', 100))) {
+    $n = $notes | Where-Object { $_ -and $_.NotificationType -eq $w[0] -and [decimal]"$($_.Threshold)" -eq $w[1] } | Select-Object -First 1
+    if (-not $n) { $problems += "no $($w[0]) alert at $($w[1]) %"; continue }
+    $subs = @((Invoke-AwsRead @('budgets', 'describe-subscribers-for-notification', '--account-id', $account, '--budget-name', $BudgetName,
+          '--notification', "NotificationType=$($w[0]),ComparisonOperator=GREATER_THAN,Threshold=$($w[1]),ThresholdType=PERCENTAGE") -Quiet).Subscribers)
+    if (-not ($subs | Where-Object { $_ -and $_.Address -ieq $Email })) { $problems += "the $($w[0]) $($w[1]) % alert does not mail $Email" }
+  }
+  return $problems
+}
+$amount = $AmountUsd.ToString([Globalization.CultureInfo]::InvariantCulture)
 Say-Step '1. Account and existing budgets'
 $account = Confirm-Identity $ExpectAccountLast4
 $existing = @((Invoke-AwsRead @('budgets', 'describe-budgets', '--account-id', $account)).Budgets) | Where-Object { $_.BudgetName -ceq $BudgetName } | Select-Object -First 1
 if ($existing) {
-  Write-Host "  budget '$BudgetName' already exists (limit $($existing.BudgetLimit.Amount) $($existing.BudgetLimit.Unit)): not creating another. Change it in the console if needed." -ForegroundColor Yellow
+  Write-Host "  budget '$BudgetName' already exists: not creating another" -ForegroundColor Yellow
+  $problems = @(Get-BudgetProblems $existing $account)
+  if ($problems.Count) { Stop-Cloud "the existing budget does not do what you asked: $($problems -join '; '). Fix it in the Billing console, or use another -BudgetName." }
+  Write-Host "  verified: USD $amount, three alerts, all to $Email" -ForegroundColor Green
   exit 0
 }
 
@@ -63,6 +81,12 @@ try {
     '--notifications-with-subscribers', "file://$(Join-Path $work 'notifications.json')") 'create the budget and its three e-mail alerts'
 } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 
+if ($Apply) {
+  $made = @((Invoke-AwsRead @('budgets', 'describe-budgets', '--account-id', $account) -Quiet).Budgets) | Where-Object { $_.BudgetName -ceq $BudgetName } | Select-Object -First 1
+  if (-not $made) { Stop-Cloud "the budget '$BudgetName' is not listed after creating it: check the Billing console. No alert should be assumed." }
+  $problems = @(Get-BudgetProblems $made $account)
+  if ($problems.Count) { Stop-Cloud "the budget was created but its alerts are not right: $($problems -join '; ')" }
+}
 if ($Apply) { Write-Host "  created. AWS may send a confirmation mail to $Email." -ForegroundColor Green }
 else { Write-Host ''; Write-Host 'DRY-RUN finished: nothing was changed. Add -Apply to do it.' -ForegroundColor Yellow }
 exit 0

@@ -14,7 +14,7 @@
 # fetch + pin the commit -> build (a failed build changes nothing) -> data-migration guard -> migrate.sh
 # (prisma migrate deploy) -> restart -> watch /ready + smoke for N minutes -> on failure: previous image and commit
 # back automatically. The database is never restored automatically (see docs/pilot-ops/ROLLBACK_AND_RESTORE.md).
-# Exit: 0 deployed (or nothing to do), 1 failed and rolled back / stopped before changing anything, 2 failed and
+# Exit: 3 deployed but the smoke test is failing or incomplete (as it was before). 0 deployed (or nothing to do), 1 failed and rolled back / stopped before changing anything, 2 failed and
 # rollback also failed or was skipped: act now.
 set -Eeuo pipefail
 set +x
@@ -88,9 +88,29 @@ for cand in "origin/${REF}" "refs/tags/${REF}" "${REF}"; do
 done
 [ -n "${NEW_COMMIT}" ] || die "cannot resolve ${REF} to a commit"
 ok "target: ${NEW_COMMIT:0:12} ($(git -C "${APP_DIR}" log -1 --format='%s' "${NEW_COMMIT}" | cut -c1-70))"
+# What the last run of this script recorded (the last value of a key wins)
+rec() { awk -F= -v k="$1" '$1==k { v=substr($0, length(k)+2) } END { print v }' "${STATE_DIR}/last_deploy.env" 2>/dev/null || true; }
+LAST_RESULT="$(rec RESULT)"
 if [ "${NEW_COMMIT}" = "${PREV_COMMIT}" ]; then
-  ok "already running ${NEW_COMMIT:0:12}: nothing to deploy"
-  exit 0
+  # HEAD alone proves nothing: a killed run can leave the new checkout with the old container. Skip only when the last
+  # run recorded this commit as deployed, its image is the one running, and it is healthy and ready now.
+  if [ "$(rec NEW_COMMIT)" = "${NEW_COMMIT}" ] && [ "${LAST_RESULT}" = deployed ] && [ "$(rec DEPLOYED_IMAGE)" = "${PREV_IMAGE}" ] \
+     && [ "$(container_health backend)" = healthy ] && ready_ok; then
+    AGAIN_RC=0; timeout 600 bash "${APP_DIR}/scripts/staging/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-after.txt" 2>&1 || AGAIN_RC=$?
+    if [ "${AGAIN_RC}" -ne 0 ] || [ -z "$(smoke_skipped "${STATE_DIR}/smoke-after.txt")" ]; then
+      echo "ALREADY DEPLOYED ${NEW_COMMIT:0:12}, BUT SMOKE IS NOT PASSING (exit ${AGAIN_RC}): see ${STATE_DIR}/smoke-after.txt"
+      exit 3
+    fi
+    ok "already running ${NEW_COMMIT:0:12} and the smoke test passes: nothing to deploy"
+    exit 0
+  fi
+  warn "the checkout is at ${NEW_COMMIT:0:12}, but that it is what runs is not proven: deploying it again"
+fi
+# A run that stopped half-way left HEAD on its target: the way back is still what that run had recorded
+if [ "$(rec NEW_COMMIT)" = "${PREV_COMMIT}" ] && [ "${LAST_RESULT}" != deployed ] && [ -n "$(rec PREV_COMMIT)" ] \
+   && docker image inspect "$(rec PREV_IMAGE)" >/dev/null 2>&1; then
+  warn "the previous run did not finish: keeping its rollback point $(rec PREV_COMMIT | cut -c1-12)"
+  PREV_COMMIT="$(rec PREV_COMMIT)"; PREV_IMAGE="$(rec PREV_IMAGE)"
 fi
 
 # Record the way back before anything changes (also used by rollback.sh)
@@ -108,7 +128,9 @@ say "3/8 Baseline smoke (before)"
 SMOKE="${APP_DIR}/scripts/staging/smoke.sh"
 cp "${SMOKE}" "${STATE_DIR}/smoke.sh"   # the copy from the running version is used for both runs
 # "|| RC=$?" keeps a failing smoke from firing the ERR trap (set +e would not stop it)
-BEFORE_RC=0; bash "${STATE_DIR}/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-before.txt" 2>&1 || BEFORE_RC=$?
+BEFORE_RC=0; timeout 600 bash "${STATE_DIR}/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-before.txt" 2>&1 || BEFORE_RC=$?
+BEFORE_SKIPPED="$(smoke_skipped "${STATE_DIR}/smoke-before.txt")"
+[ -n "${BEFORE_SKIPPED}" ] || die "the smoke test did not finish (exit ${BEFORE_RC}, no Summary line in ${STATE_DIR}/smoke-before.txt): without a baseline a broken update could pass. Nothing changed."
 smoke_fail_names "${STATE_DIR}/smoke-before.txt" > "${STATE_DIR}/smoke-before.fails"
 ok "baseline smoke exit ${BEFORE_RC}, $(wc -l < "${STATE_DIR}/smoke-before.fails") failing check(s) already"
 
@@ -219,10 +241,15 @@ elif ! wait_backend_healthy $(( WATCH_MIN * 60 )); then
   FAILURE="backend never became healthy with /ready ok within ${WATCH_MIN} min"
 else
   ok "backend healthy after $(( $(date +%s) - START ))s"
-  AFTER_RC=0; bash "${STATE_DIR}/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-after.txt" 2>&1 || AFTER_RC=$?
+  AFTER_RC=0; timeout 600 bash "${STATE_DIR}/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-after.txt" 2>&1 || AFTER_RC=$?
+  AFTER_SKIPPED="$(smoke_skipped "${STATE_DIR}/smoke-after.txt")"
   smoke_fail_names "${STATE_DIR}/smoke-after.txt" > "${STATE_DIR}/smoke-after.fails"
   NEW_FAILS="$(comm -13 "${STATE_DIR}/smoke-before.fails" "${STATE_DIR}/smoke-after.fails")"
-  if [ -n "${NEW_FAILS}" ]; then
+  if [ -z "${AFTER_SKIPPED}" ]; then
+    FAILURE="the smoke test did not finish after the update (exit ${AFTER_RC}, no Summary line)"
+  elif [ "${AFTER_SKIPPED}" -gt "${BEFORE_SKIPPED}" ]; then
+    FAILURE="smoke skipped more checks than before the update (${BEFORE_SKIPPED} -> ${AFTER_SKIPPED})"
+  elif [ -n "${NEW_FAILS}" ]; then
     FAILURE="smoke checks that passed before now fail: $(echo "${NEW_FAILS}" | paste -sd ';' -)"
   else
     ok "smoke exit ${AFTER_RC}: no new failing check"
@@ -238,12 +265,19 @@ fi
 say "8/8 Result"
 if [ -z "${FAILURE}" ]; then
   echo "RESULT=deployed" >> "${STATE_DIR}/last_deploy.env"
+  echo "DEPLOYED_IMAGE=$(docker inspect -f '{{.Image}}' "$("${COMPOSE[@]}" ps -q backend)" 2>/dev/null || true)" >> "${STATE_DIR}/last_deploy.env"
   # Disk (D-09): dangling images and old build cache go; only the 3 newest rollback images are kept
   docker image ls --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' fixkaro-backend | grep ':rollback-' | sort -r | tail -n +4 \
     | cut -d'|' -f2 | xargs -r docker image rm >/dev/null 2>&1 || true
   docker image prune -f >/dev/null 2>&1 || true
   docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
   ok "pruned old images and build cache (disk now $(df -P / | awk 'NR==2{print $5}') used)"
+  if [ "${AFTER_RC}" -ne 0 ]; then
+    # Nothing got WORSE, so no rollback; but a failing or incomplete smoke test is not a successful deploy
+    echo "DEPLOYED, BUT SMOKE IS NOT PASSING (exit ${AFTER_RC}): $(paste -sd ';' "${STATE_DIR}/smoke-after.fails") ${NEW_COMMIT:0:12}. Fix it before relying on this server."
+    echo "To undo: bash ${STAGING}/rollback.sh"
+    exit 3
+  fi
   echo "DEPLOYED ${NEW_COMMIT:0:12} (was ${PREV_COMMIT:0:12}). Backup: ${STAGING}/${DUMP}"
   echo "To undo: bash ${STAGING}/rollback.sh"
   exit 0
@@ -260,9 +294,10 @@ if do_rollback; then
   # /ready on the old image only proves ITS migrations exist: after a migration the old code can still break,
   # so the smoke test runs again and must show no failure that was not there before the update
   if [ "${#PENDING[@]}" -gt 0 ]; then
-    RB_RC=0; bash "${STATE_DIR}/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-rollback.txt" 2>&1 || RB_RC=$?
+    RB_RC=0; timeout 600 bash "${STATE_DIR}/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-rollback.txt" 2>&1 || RB_RC=$?
     smoke_fail_names "${STATE_DIR}/smoke-rollback.txt" > "${STATE_DIR}/smoke-rollback.fails"
     RB_NEW="$(comm -13 "${STATE_DIR}/smoke-before.fails" "${STATE_DIR}/smoke-rollback.fails")"
+    [ -n "$(smoke_skipped "${STATE_DIR}/smoke-rollback.txt")" ] || RB_NEW="smoke did not finish after the rollback"
     if [ -n "${RB_NEW}" ] || [ "${#DESTRUCTIVE[@]}" -gt 0 ]; then
       echo "RESULT=rolled-back-schema-changed" >> "${STATE_DIR}/last_deploy.env"
       echo "ROLLED BACK to ${PREV_COMMIT:0:12}, BUT migrations from this update stay applied$( [ "${#DESTRUCTIVE[@]}" -gt 0 ] && echo ' (including data-changing ones)')."

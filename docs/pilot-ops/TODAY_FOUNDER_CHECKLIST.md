@@ -135,7 +135,7 @@ Firebase console → Project settings → Your apps → `in.fixkaro.customer` �
 
 ### 10. Build everything and upload the web apps (30–40 min, mostly waiting)
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours>
+powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours> -ServerEnvChecked -ServerSshKey $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging -ExpectMode staging
 scp -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging -r deploy\staging\web ubuntu@<ip>:~/fixkaro/deploy/staging/
 ssh -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging ubuntu@<ip> "bash ~/fixkaro/scripts/staging/smoke.sh --domain <domain>"
 ```

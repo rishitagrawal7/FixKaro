@@ -6,10 +6,10 @@ Never `cat staging.env` / `backup.env` on a shared screen; never paste their lin
 | Task | Command | Expect |
 |---|---|---|
 | Status | `$C ps` · `sudo bash /usr/local/lib/fixkaro-monitor/monitor.sh --status` | all `running (healthy)`; all checks `ok` |
-| Restart backend | `$C restart backend` | healthy in ~60 s |
+| Restart backend | `$C restart backend` (does NOT reread `staging.env`: after an edit use `$C up -d backend`) | healthy in ~60 s |
 | Restart everything | `$C up -d` (never `down -v`: `-v` deletes the database) | all healthy |
 | Logs | `$C logs --tail 200 backend` · `$C logs --tail 100 caddy` · `tail -50 backups/backup.log` · `sudo tail -50 /var/log/fixkaro-monitor.log` | |
-| Update | `bash deploy_update.sh` (`--ref <tag>`) | `DEPLOYED ...` or `ROLLED BACK ...` |
+| Update | `bash deploy_update.sh` (`--ref <tag>`) | `DEPLOYED ...` or `ROLLED BACK ...`; exit 3 = `... SMOKE IS NOT PASSING` |
 | Roll back | `bash rollback.sh` (`--list`, `--to <commit>`) | `ROLLED BACK ... healthy` |
 | Restore DB (data loss) | stop bookings, then `bash rollback.sh --restore-db backups/<file>.dump` | ROLLBACK_AND_RESTORE.md |
 | Server env check (go/no-go; staging.env never leaves the box) | `bash server_env_check.sh` | `SERVER ENV OK` |

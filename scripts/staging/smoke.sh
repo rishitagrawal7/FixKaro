@@ -91,17 +91,23 @@ if [ "${SKIP_TLS}" = true ]; then skip "API Strict-Transport-Security" "skipped 
   hsts="$(header strict-transport-security)"
   case "${hsts}" in *max-age=*) age="${hsts#*max-age=}"; age="${age%%;*}"; if [ "${age:-0}" -ge 15552000 ] 2>/dev/null; then pass "API HSTS (${age}s)"; else fail "API HSTS" "max-age ${age} is under 180 days"; fi;; *) fail "API HSTS" "Strict-Transport-Security missing";; esac
 fi
-srv="$(header server)"; [ -z "${srv}" ] && pass "API hides the Server header" || fail "API Server header" "reveals '${srv}'"
-[ -z "$(header x-powered-by)" ] && pass "API hides X-Powered-By" || fail "API X-Powered-By" "present"
+if [ "${CODE}" != 200 ]; then fail "API Server header" "not checked: /health answered ${CODE}"; fail "API X-Powered-By" "not checked: /health answered ${CODE}"
+else
+  srv="$(header server)"; [ -z "${srv}" ] && pass "API hides the Server header" || fail "API Server header" "reveals '${srv}'"
+  [ -z "$(header x-powered-by)" ] && pass "API hides X-Powered-By" || fail "API X-Powered-By" "present"
+fi
 
 # 4. CORS preflight from the web origin, and refusal for a stranger
 http OPTIONS "${API}/api/v1/config/flags" "Origin: ${WEB}" "Access-Control-Request-Method: GET" "Access-Control-Request-Headers: authorization,content-type"
 acao="$(header access-control-allow-origin)"
 case "${CODE}" in 2??) ;; *) fail "CORS preflight from ${WEB}" "answered ${CODE}";; esac
-if [ "${acao}" = "${WEB}" ]; then pass "CORS allows ${WEB}"; elif [ "${acao}" = "*" ]; then fail "CORS" "wildcard origin allowed"; else fail "CORS" "web origin not allowed (Access-Control-Allow-Origin='${acao}')"; fi
+if [ "${acao}" = "${WEB}" ]; then pass "CORS allows ${WEB}"; elif [ "${acao}" = "*" ]; then fail "CORS wildcard" "wildcard origin allowed"; else fail "CORS web origin" "web origin not allowed (Access-Control-Allow-Origin='${acao}')"; fi
 http OPTIONS "${API}/api/v1/config/flags" "Origin: https://evil.example" "Access-Control-Request-Method: GET"
 acao="$(header access-control-allow-origin)"
-if [ -z "${acao}" ]; then pass "CORS refuses a stranger origin"; else fail "CORS" "stranger origin got Access-Control-Allow-Origin='${acao}'"; fi
+case "${CODE}" in
+  000|5??) fail "CORS stranger" "stranger origin check not answered (${CODE})";;
+  *) if [ -z "${acao}" ]; then pass "CORS refuses a stranger origin"; else fail "CORS stranger" "stranger origin got Access-Control-Allow-Origin='${acao}'"; fi;;
+esac
 
 # 5. Rate limiting: reported only. The backend sends Retry-After on a 429; it does not send x-ratelimit-* on normal replies,
 # and this script never sends a burst, so the limit itself is not tested here.
@@ -144,7 +150,7 @@ web_checks() { # base label
   [ "$(header x-frame-options | tr 'a-z' 'A-Z')" = "DENY" ] && pass "${label} X-Frame-Options DENY" || fail "${label} X-Frame-Options" "not DENY"
   csp="$(header content-security-policy)"
   case "${csp}" in *"wasm-unsafe-eval"*"frame-ancestors 'none'"*|*"frame-ancestors 'none'"*"wasm-unsafe-eval"*) pass "${label} CSP allows WebAssembly and blocks framing";; *) fail "${label} CSP" "missing wasm-unsafe-eval or frame-ancestors 'none'";; esac
-  case "${csp}" in *"www.gstatic.com"*|*unpkg.com*) fail "${label} CSP" "allows an outside script host; the renderer must be self-hosted";; *) pass "${label} CSP has no outside script host";; esac
+  case "${csp}" in "") fail "${label} CSP" "no Content-Security-Policy: outside script hosts not restricted";; *"www.gstatic.com"*|*unpkg.com*) fail "${label} CSP" "allows an outside script host; the renderer must be self-hosted";; *) pass "${label} CSP has no outside script host";; esac
   [ -n "$(header referrer-policy)" ] && pass "${label} Referrer-Policy" || fail "${label} Referrer-Policy" "missing"
   http GET "${base}/some/deep/link/that-is-not-a-file"
   ct="$(header content-type)"
