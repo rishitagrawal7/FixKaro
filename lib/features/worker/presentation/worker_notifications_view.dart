@@ -160,7 +160,7 @@ class WorkerNotificationsView extends StatelessWidget {
   String _formatDate(DateTime dt) {
     final now = DateTime.now();
     if (dt.day == now.day && dt.month == now.month && dt.year == now.year) {
-      return 'Today';
+      return tr('time.today');
     }
     return '${dt.day}/${dt.month}/${dt.year}';
   }

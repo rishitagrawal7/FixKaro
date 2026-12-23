@@ -58,6 +58,8 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
   double _currentZoom = 16.0;
   bool _isDetecting = false;
   bool _isGeocoding = false;
+  // The address lookup failed (offline or slow): offer Retry instead of silently showing only coordinates
+  bool _geocodeFailed = false;
   String? _geocodedAddress;
   String? _detectedCity;
   String? _detectedState;
@@ -124,7 +126,10 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
   }
 
   Future<void> _reverseGeocode(double lat, double lon) async {
-    setState(() => _isGeocoding = true);
+    setState(() {
+      _isGeocoding = true;
+      _geocodeFailed = false;
+    });
     try {
       final uri = Uri.parse('https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lon&format=json');
       final response = await http.get(uri, headers: {
@@ -153,6 +158,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
     if (mounted) {
       setState(() {
         _isGeocoding = false;
+        _geocodeFailed = true;
         _geocodedAddress = tr('map_location_picker.selected_coordinates', {'lat': _latitude.toStringAsFixed(4), 'lng': _longitude.toStringAsFixed(4)});
       });
     }
@@ -408,6 +414,13 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                                 tr('map_location_picker.lat_lon', {'_latitude': _latitude.toStringAsFixed(5), '_longitude': _longitude.toStringAsFixed(5)}),
                                 style: const TextStyle(fontSize: 11, color: Colors.grey),
                               ),
+                              if (_geocodeFailed && !_isGeocoding)
+                                TextButton.icon(
+                                  key: const Key('map_geocode_retry'),
+                                  onPressed: () => _reverseGeocode(_latitude, _longitude),
+                                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                                  label: Text(tr('map.address_lookup_failed_retry')),
+                                ),
                             ],
                           ),
                         ),
@@ -419,7 +432,8 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
-                        onPressed: _confirmLocation,
+                        // Not while the address is still being looked up
+                        onPressed: _isGeocoding ? null : _confirmLocation,
                         icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
                         label: Text(tr('map_location_picker.confirm_service_location')),
                       ),

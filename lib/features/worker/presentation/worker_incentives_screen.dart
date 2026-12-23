@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -6,7 +7,10 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 
 class WorkerIncentivesScreen extends StatefulWidget {
-  const WorkerIncentivesScreen({super.key});
+  const WorkerIncentivesScreen({super.key, this.repository});
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerIncentivesScreen> createState() => _WorkerIncentivesScreenState();
@@ -14,8 +18,9 @@ class WorkerIncentivesScreen extends StatefulWidget {
 
 class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = false;
+  bool _loadFailed = false;
   List<Map<String, dynamic>> _activeIncentives = [];
   List<Map<String, dynamic>> _history = [];
 
@@ -34,10 +39,13 @@ class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with Si
 
   Future<void> _loadIncentives() async {
     setState(() => _isLoading = true);
+    _loadFailed = false;
     try {
-      _activeIncentives = await _repository.fetchIncentives();
-      _history = await _repository.fetchIncentiveHistory();
-    } catch (_) {}
+      _activeIncentives = await _repository.fetchIncentives(throwOnError: true);
+      _history = await _repository.fetchIncentiveHistory(throwOnError: true);
+    } catch (_) {
+      _loadFailed = true;
+    }
     if (mounted) setState(() => _isLoading = false);
   }
 
@@ -56,6 +64,8 @@ class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with Si
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+          ? LoadFailedView(onRetry: _loadIncentives)
           : TabBarView(
               controller: _tabController,
               children: [

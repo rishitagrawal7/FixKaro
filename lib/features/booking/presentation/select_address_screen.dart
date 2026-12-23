@@ -136,7 +136,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
       _selectedAddress =
           _addresses.firstWhere((a) => a.isDefault, orElse: () => _addresses.first);
     }
-    _repository.fetchAddressesFromBackend().then((list) {
+    _repository.fetchAddressesFromBackend(throwOnError: true).then((list) {
       if (mounted && _addressLoadFailed) setState(() => _addressLoadFailed = false);
       if (mounted && list.isNotEmpty) {
         setState(() {

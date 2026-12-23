@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
 
 import 'package:fixkaro_app/core/services/storage_service.dart';
@@ -68,16 +72,45 @@ void main() {
     });
 
     group('Registration', () {
+      // Registration counts only once the server has it: a signed-in repository whose server accepts it
+      Future<WorkerRepository> registeredOnServer() async {
+        await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'token-for-test');
+        final r = WorkerRepository.forTesting(WorkerApiClient(httpClient: MockClient((req) async => http.Response(
+              jsonEncode({'success': true, 'data': {'fullName': 'Test Worker', 'selectedServices': ['Plumber'], 'address': '123 Test Street', 'city': 'Delhi', 'pincode': '110001', 'gender': 'Male', 'dateOfBirth': '1995-05-15T00:00:00.000Z', 'email': 'worker@test.com', 'avatarUrl': 'https://cdn.example.test/avatars/w1/a.jpg'}}),
+              200,
+              headers: {'content-type': 'application/json'}))))
+          ..isLoggedInNotifier.value = true;
+        final ok = await r.completeRegistration(
+          name: 'Test Worker', phone: '9876512345', email: 'worker@test.com', avatarUrl: '',
+          dateOfBirth: DateTime(1995, 5, 15), gender: 'Male', address: '123 Test Street', city: 'Delhi',
+          pincode: '110001', selectedServices: const ['Plumber'],
+        );
+        expect(ok, isTrue);
+        return r;
+      }
+
       test('completeRegistration marks worker as registered', () async {
-        await loginRegisteredWorker();
-        expect(repo.isRegistered, isTrue);
-        expect(repo.profileNotifier.value.name, equals('Test Worker'));
-        expect(repo.profileNotifier.value.selectedServices, contains('Plumber'));
+        final r = await registeredOnServer();
+        expect(r.isRegistered, isTrue);
+        expect(r.profileNotifier.value.name, equals('Test Worker'));
+        expect(r.profileNotifier.value.selectedServices, contains('Plumber'));
       });
 
       test('profileCompletionPercent increases after registration', () async {
-        await loginRegisteredWorker();
-        expect(repo.profileCompletionPercent, greaterThan(80));
+        final r = await registeredOnServer();
+        expect(r.profileCompletionPercent, greaterThan(80));
+      });
+
+      test('signed out: not registered and not reported as success', () async {
+        final r = WorkerRepository.forTesting(WorkerApiClient(httpClient: MockClient((_) async => http.Response('{}', 500))))
+          ..isLoggedInNotifier.value = false;
+        final ok = await r.completeRegistration(
+          name: 'Test Worker', phone: '9876512345', email: 'worker@test.com', avatarUrl: '',
+          dateOfBirth: DateTime(1995, 5, 15), gender: 'Male', address: '123 Test Street', city: 'Delhi',
+          pincode: '110001', selectedServices: const ['Plumber'],
+        );
+        expect(ok, isFalse);
+        expect(r.lastActionError, isNotNull);
       });
     });
 

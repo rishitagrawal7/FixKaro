@@ -379,7 +379,10 @@ class WorkerRepository {
         return false;
       }
     } else {
-      await _persistProfile(profile);
+      // Not signed in: nothing reaches the server, so this is not a registration. It used to save the profile
+      // on this phone only and report success.
+      lastActionError = tr('registration.sign_in_first');
+      return false;
     }
     await _storage.setString(_keyRegistered, 'true');
 
@@ -1185,25 +1188,35 @@ class WorkerRepository {
     }
   }
 
-  Future<Map<String, dynamic>?> fetchKycStatus() async {
-    if (!isLoggedInNotifier.value) return null;
+  /// With [throwOnError] a failed fetch throws, so the screen can say so instead of showing an empty list.
+  Future<Map<String, dynamic>?> fetchKycStatus({bool throwOnError = false}) async {
+    if (!isLoggedInNotifier.value) {
+      if (throwOnError) throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
+      return null;
+    }
     try {
       final res = await _api.fetchKycStatus();
       return res['data'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('WorkerRepository: fetchKycStatus failed: $e');
+      if (throwOnError) rethrow;
       return null;
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchServiceAreas() async {
-    if (!isLoggedInNotifier.value) return [];
+  /// With [throwOnError] a failed fetch throws, so the screen can say so instead of showing an empty list.
+  Future<List<Map<String, dynamic>>> fetchServiceAreas({bool throwOnError = false}) async {
+    if (!isLoggedInNotifier.value) {
+      if (throwOnError) throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
+      return [];
+    }
     try {
       final res = await _api.fetchServiceAreas();
       final list = res['data'] as List<dynamic>? ?? [];
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchServiceAreas failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }
@@ -1234,14 +1247,19 @@ class WorkerRepository {
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchPayouts() async {
-    if (!isLoggedInNotifier.value) return [];
+  /// With [throwOnError] a failed fetch throws, so the screen can say so instead of showing an empty list.
+  Future<List<Map<String, dynamic>>> fetchPayouts({bool throwOnError = false}) async {
+    if (!isLoggedInNotifier.value) {
+      if (throwOnError) throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
+      return [];
+    }
     try {
       final res = await _api.fetchPayouts();
       final list = res['data'] as List<dynamic>? ?? [];
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchPayouts failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }
@@ -1625,12 +1643,15 @@ class WorkerRepository {
   }
 
   // Analytics & Earnings (Feature 2)
+  /// With [throwOnError] a failed fetch throws, so the screen can say so instead of showing an empty list.
   Future<Map<String, dynamic>?> fetchAnalyticsDashboard({
     String? period,
     DateTime? startDate,
-    DateTime? endDate,
-  }) async {
-    if (!isLoggedInNotifier.value) return null;
+    DateTime? endDate, bool throwOnError = false}) async {
+    if (!isLoggedInNotifier.value) {
+      if (throwOnError) throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
+      return null;
+    }
     try {
       final res = await _api.fetchPerformanceDashboard(
         period: period,
@@ -1640,6 +1661,7 @@ class WorkerRepository {
       return res['data'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('WorkerRepository: fetchAnalyticsDashboard failed: $e');
+      if (throwOnError) rethrow;
       return null;
     }
   }
@@ -1719,14 +1741,19 @@ class WorkerRepository {
   }
 
   // Incentives & Bonuses
-  Future<List<Map<String, dynamic>>> fetchIncentives() async {
-    if (!isLoggedInNotifier.value) return [];
+  /// With [throwOnError] a failed fetch throws, so the screen can say so instead of showing an empty list.
+  Future<List<Map<String, dynamic>>> fetchIncentives({bool throwOnError = false}) async {
+    if (!isLoggedInNotifier.value) {
+      if (throwOnError) throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
+      return [];
+    }
     try {
       final res = await _api.fetchIncentives();
       final list = res['data'] as List<dynamic>? ?? [];
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchIncentives failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }
@@ -1742,27 +1769,37 @@ class WorkerRepository {
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchIncentiveHistory() async {
-    if (!isLoggedInNotifier.value) return [];
+  /// With [throwOnError] a failed fetch throws, so the screen can say so instead of showing an empty list.
+  Future<List<Map<String, dynamic>>> fetchIncentiveHistory({bool throwOnError = false}) async {
+    if (!isLoggedInNotifier.value) {
+      if (throwOnError) throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
+      return [];
+    }
     try {
       final res = await _api.fetchIncentiveHistory();
       final list = res['data'] as List<dynamic>? ?? [];
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchIncentiveHistory failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }
 
   // Account & Security Management
-  Future<List<Map<String, dynamic>>> fetchSessions() async {
-    if (!isLoggedInNotifier.value) return [];
+  /// With [throwOnError] a failed fetch throws, so the screen can say so instead of showing an empty list.
+  Future<List<Map<String, dynamic>>> fetchSessions({bool throwOnError = false}) async {
+    if (!isLoggedInNotifier.value) {
+      if (throwOnError) throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
+      return [];
+    }
     try {
       final res = await _api.fetchSessions();
       final list = res['data'] as List<dynamic>? ?? [];
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchSessions failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }
@@ -1899,13 +1936,18 @@ class WorkerRepository {
   }
 
   // Detailed Schedule & Calendar
-  Future<Map<String, dynamic>?> fetchSchedule() async {
-    if (!isLoggedInNotifier.value) return null;
+  /// With [throwOnError] a failed fetch throws, so the screen never shows default days and hours as if saved.
+  Future<Map<String, dynamic>?> fetchSchedule({bool throwOnError = false}) async {
+    if (!isLoggedInNotifier.value) {
+      if (throwOnError) throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
+      return null;
+    }
     try {
       final res = await _api.fetchSchedule();
       return res['data'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('WorkerRepository: fetchSchedule failed: $e');
+      if (throwOnError) rethrow;
       return null;
     }
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/answering_worker_repo.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_task_details_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_security_sessions_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_profile_view.dart';
@@ -48,7 +49,8 @@ void main() {
   });
 
   testWidgets('WorkerSecuritySessionsScreen renders active device and revocation action', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: WorkerSecuritySessionsScreen()));
+    final repo = await answeringWorkerRepo(tester, <Object>[]);
+    await tester.pumpWidget(MaterialApp(home: WorkerSecuritySessionsScreen(repository: repo)));
     await tester.pumpAndSettle();
 
     expect(find.text('Active Devices & Security'), findsOneWidget);

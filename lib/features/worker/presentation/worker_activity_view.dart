@@ -45,6 +45,7 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
   final WorkerRepository _repository = WorkerRepository.instance;
   ActivityFilter _selectedFilter = ActivityFilter.all;
   bool _isLoading = false;
+  bool _payoutsFailed = false;
 
   List<Map<String, dynamic>> _payouts = [];
 
@@ -57,14 +58,16 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
   Future<void> _loadActivityData() async {
     setState(() => _isLoading = true);
     try {
-      final p = await _repository.fetchPayouts();
+      final p = await _repository.fetchPayouts(throwOnError: true);
       if (mounted) {
         setState(() {
           _payouts = p;
+          _payoutsFailed = false;
         });
       }
     } catch (_) {
-      // Graceful fallback
+      // Offline: say so in the payouts tab, never "no payouts"
+      if (mounted) setState(() => _payoutsFailed = true);
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -180,6 +183,19 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
                 ),
               ),
 
+              if (_payoutsFailed)
+                Container(
+                  key: const Key('activity_payouts_failed'),
+                  width: double.infinity,
+                  color: FixKaroDesignSystem.warningAmber.withValues(alpha: 0.12),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(tr('activity.payouts_failed'), style: const TextStyle(fontSize: 12))),
+                      TextButton(onPressed: _loadActivityData, child: Text(tr('retry'))),
+                    ],
+                  ),
+                ),
               // Activity timeline list
               Expanded(
                 child: filteredItems.isEmpty
@@ -334,11 +350,11 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
     final diff = now.difference(dt);
 
     if (diff.inMinutes < 60) {
-      return '${diff.inMinutes}m ago';
+      return tr('time.minutes_ago', {'n': diff.inMinutes});
     } else if (diff.inHours < 24) {
-      return '${diff.inHours}h ago';
+      return tr('time.hours_ago', {'n': diff.inHours});
     } else if (diff.inDays < 7) {
-      return '${diff.inDays}d ago';
+      return tr('time.days_ago', {'n': diff.inDays});
     }
     return '${dt.day}/${dt.month}/${dt.year}';
   }
