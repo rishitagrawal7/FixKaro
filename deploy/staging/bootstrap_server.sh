@@ -23,6 +23,9 @@
 #   --dek-backed-up     with --yes: you already saved DATA_ENCRYPTION_KEY offline (otherwise asked, interactive)
 #   --ufw               also enable ufw (22/80/443). Optional: the Lightsail firewall is the real boundary.
 #
+# Before the first run: GitHub > Actions > "Docker smoke (manual)" > Run workflow (on main) should be green; how to read
+# it: docs/pilot-ops/TODAY_FOUNDER_CHECKLIST.md ("Docker smoke test"). Do not bootstrap from a commit whose run failed.
+#
 # What it does (each step is skipped when already done). Requirements: docs/pilot-ops/DEPLOY_REVIEW_2.md (end):
 #   1. apt packages, Docker Engine + compose plugin, unattended security upgrades; checks you set the Lightsail firewall
 #   2. clones the repo (prints a read-only deploy key to add on GitHub if the repo is private)

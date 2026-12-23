@@ -6,11 +6,17 @@
 #
 #   bash deploy/staging/local_check.sh            # from the repo root, Git Bash / Linux / macOS
 #   bash deploy/staging/local_check.sh --keep     # leave the stack running for a look (remove: see the end)
+#   bash deploy/staging/local_check.sh --image-checks   # also: non-root, no secrets/tests/.git in the image, file
+#                                                       # permissions, Postgres/Redis not published (image_checks.sh)
+# FIXKARO_REPORT=<file>: a short PASS/FAIL report is written there (no values; used by .github/workflows/docker-smoke.yml)
 set -Eeuo pipefail
 set +x
 umask 077
 cd "$(dirname "$0")"
-KEEP=false; [ "${1:-}" = "--keep" ] && KEEP=true
+KEEP=false; IMAGE_CHECKS=false
+for a in "$@"; do
+  case "${a}" in --keep) KEEP=true;; --image-checks) IMAGE_CHECKS=true;; *) echo "unknown option: ${a}"; exit 64;; esac
+done
 
 PROJECT=fixkaro-localcheck
 DB=fixkaro_localcheck_tmp
@@ -21,7 +27,28 @@ docker info >/dev/null 2>&1 || { echo "FAIL: docker is not running"; exit 1; }
 [ ! -e staging.env ] || { echo "FAIL: deploy/staging/staging.env exists here; move it away first (this check writes a throwaway one)"; exit 1; }
 
 WORK="$(mktemp -d)"
+REPORT="${FIXKARO_REPORT:-}"
+# Everything below is also kept in a log; the report keeps only the result lines (no generated value is ever printed)
+exec > >(tee "${WORK}/run.log") 2>&1
+write_report() {
+  local rc="$1"
+  [ -n "${REPORT}" ] || return 0
+  {
+    echo "# FixKaro docker smoke"
+    echo
+    echo "- result: $( [ "${rc}" -eq 0 ] && echo PASS || echo "FAIL (exit ${rc})")"
+    echo "- commit: ${GITHUB_SHA:-$(git -C ../.. rev-parse HEAD 2>/dev/null || echo unknown)}"
+    echo "- date (UTC): $(date -u +%FT%TZ)"
+    echo "- throwaway database: ${DB} (compose project ${PROJECT}, deleted afterwards)"
+    echo
+    echo '```'
+    grep -E '^(==|PASS|FAIL|NOTE|SKIP|WARN|LOCAL CHECK|IMAGE CHECKS)' "${WORK}/run.log" | cut -c1-200 || true
+    echo '```'
+  } > "${REPORT}"
+}
 cleanup() {
+  local rc=$?
+  write_report "${rc}"
   if [ "${KEEP}" = false ]; then
     docker compose -p "${PROJECT}" --env-file staging.env -f docker-compose.yml -f "${WORK}/override.yml" down -v --remove-orphans >/dev/null 2>&1 || true
     rm -f staging.env
@@ -71,6 +98,7 @@ done
 echo "== prisma migrate deploy (throwaway database ${DB})"
 "${DC[@]}" run --rm --no-deps --entrypoint npx backend prisma migrate deploy
 "${DC[@]}" run --rm --no-deps --entrypoint npx backend prisma migrate status
+echo "PASS  migrations: prisma migrate deploy applied all, migrate status reports none pending"
 echo "== start backend"; "${DC[@]}" up -d backend
 for i in $(seq 1 60); do
   curl -fsS "http://127.0.0.1:${PORT}/ready" 2>/dev/null | grep -q '"database":"connected"' && break
@@ -84,9 +112,15 @@ echo "== smoke (API only; web checks fail without the Flutter web build and Cadd
 bash ../../scripts/staging/smoke.sh --api "http://127.0.0.1:${PORT}" --web "http://127.0.0.1:${PORT}" --skip-tls > "${WORK}/smoke.txt" 2>&1 || true
 cat "${WORK}/smoke.txt"
 # Web, CSP, cache and TLS lines need Caddy and the Flutter build; every other FAIL counts
-API_FAILS="$(grep '^FAIL' "${WORK}/smoke.txt" | grep -viE 'web|csp|cache|content-type|mime|tls|redirect|strict-transport|index|wasm|admin' || true)"
+# The pilot pincode is served only after seeding pilot data; this database is empty on purpose
+grep -qE '^FAIL  pincode [0-9]{6} ' "${WORK}/smoke.txt" && echo "NOTE  pilot pincode not serviceable: expected on an empty throwaway database (needs seeded data)"
+API_FAILS="$(grep '^FAIL' "${WORK}/smoke.txt" | grep -viE 'web|csp|cache|content-type|mime|tls|redirect|strict-transport|index|wasm|admin' | grep -vE '^FAIL  pincode [0-9]{6} ' || true)"
 if [ -n "${API_FAILS}" ]; then echo "FAIL: API smoke checks failed:"; echo "${API_FAILS}"; exit 1; fi
 echo "PASS  API smoke checks (web/TLS lines need Caddy and the web build: not judged here)"
+if [ "${IMAGE_CHECKS}" = true ]; then
+  echo "== image and stack security checks"
+  bash ./image_checks.sh fixkaro-backend:localcheck "${PROJECT}" || { echo "FAIL: image checks (see FAIL lines above)"; exit 1; }
+fi
 if [ "${KEEP}" = true ]; then
   echo "Left running. Remove with: cd deploy/staging && ${DC[*]} down -v && rm -rf staging.env ${WORK}"
 fi

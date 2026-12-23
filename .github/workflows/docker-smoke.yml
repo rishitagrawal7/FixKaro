@@ -1,0 +1,55 @@
+# FixKaro: Docker smoke test of the staging stack. MANUAL ONLY (Actions tab -> "Docker smoke (manual)" -> Run workflow):
+# it never runs on push or pull requests, so it costs no Actions minutes until someone starts it.
+#
+# What it does: builds the backend image, runs deploy/staging/local_check.sh --image-checks against a THROWAWAY database
+# (fixkaro_localcheck_tmp in its own compose project, deleted at the end): migrations, /health, /ready, API smoke, then
+# image checks (non-root, no .env/keystore/.git/tests in the image, file permissions, Postgres/Redis not published).
+# Every value it needs is generated inside the job; it uses no repository secrets. A short report is uploaded.
+name: Docker smoke (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  docker-smoke:
+    name: Build image + throwaway stack checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Tools
+        run: |
+          docker version --format 'docker {{.Server.Version}}'
+          docker compose version
+
+      - name: Local check with image checks (throwaway database)
+        env:
+          FIXKARO_REPORT: ${{ runner.temp }}/docker-smoke-report.md
+        run: bash deploy/staging/local_check.sh --image-checks
+
+      - name: Job summary
+        if: always()
+        env:
+          REPORT: ${{ runner.temp }}/docker-smoke-report.md
+        run: |
+          if [ -f "$REPORT" ]; then cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"; else echo "No report was written (the check stopped before it started)." >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: docker-smoke-report
+          path: ${{ runner.temp }}/docker-smoke-report.md
+          if-no-files-found: warn
+          retention-days: 14
