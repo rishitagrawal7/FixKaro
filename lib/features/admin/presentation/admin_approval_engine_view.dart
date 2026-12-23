@@ -128,10 +128,18 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
       if (confirmed != true || !mounted) return;
     }
 
-    final ok = await _repository.processApprovalRequest(id, decision: decision, rejectionReason: reasonCtrl.text.trim());
+    final status = await _repository.processApprovalRequest(id, decision: decision, rejectionReason: reasonCtrl.text.trim());
     if (mounted) {
-      if (ok) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Request marked $decision.'), backgroundColor: FixKaroDesignSystem.successGreen));
+      if (status == 'APPROVED_PENDING') {
+        // Approved, but the refund/payout did not go through: never shown as done (TG-26)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          key: Key('approval_not_paid'),
+          content: Text('Approved, but NOT paid yet: the payment did not go through. It stays in the list to retry.'),
+          backgroundColor: FixKaroDesignSystem.warningAmber,
+        ));
+        _loadApprovals();
+      } else if (status != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Request marked $status.'), backgroundColor: FixKaroDesignSystem.successGreen));
         _loadApprovals();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Self-approval denied or request already processed.'), backgroundColor: FixKaroDesignSystem.errorRose));
@@ -141,8 +149,10 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
 
   @override
   Widget build(BuildContext context) {
-    final pending = _approvalRequests.where((r) => r['status'] == 'PENDING').toList();
-    final resolved = _approvalRequests.where((r) => r['status'] != 'PENDING').toList();
+    // The server says PENDING_APPROVAL (older rows: PENDING); either needs a decision
+    bool isPending(Map<String, dynamic> r) => const {'PENDING', 'PENDING_APPROVAL'}.contains(r['status']);
+    final pending = _approvalRequests.where(isPending).toList();
+    final resolved = _approvalRequests.where((r) => !isPending(r)).toList();
 
     return Column(
       children: [
@@ -285,7 +295,12 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                   final action = req['actionType']?.toString() ?? '';
                                   final amt = req['amountRupees'] ?? 0;
 
-                                  Color statusColor = status == 'APPROVED' ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose;
+                                  // APPROVED_PENDING: approved but not paid yet, never shown as done
+                                  final Color statusColor = status == 'APPROVED'
+                                      ? FixKaroDesignSystem.successGreen
+                                      : status == 'APPROVED_PENDING'
+                                          ? FixKaroDesignSystem.warningAmber
+                                          : FixKaroDesignSystem.errorRose;
 
                                   return FixKaroSectionCard(
                                     padding: const EdgeInsets.all(16),
@@ -303,7 +318,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                             ],
                                           ),
                                         ),
-                                        FixKaroStatusBadge(label: status, color: statusColor),
+                                        FixKaroStatusBadge(label: status == 'APPROVED_PENDING' ? 'APPROVED - NOT PAID' : status, color: statusColor),
                                       ],
                                     ),
                                   );

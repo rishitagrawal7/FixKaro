@@ -59,6 +59,11 @@ class PaymentRepository {
   }
 
   final List<PaymentTransaction> _transactions = [];
+  /// Tests only: stands in for the Razorpay sheet (returns the gateway answer, or null when closed).
+  /// The server's create-order and verify calls still run, so a test exercises the real flow.
+  @visibleForTesting
+  static Future<({String paymentId, String orderId, String signature})?> Function(Map<String, Object?> options)? checkoutForTesting;
+
   Razorpay? _razorpay;
   Completer<PaymentResult>? _activeCompleter;
   String? _activeTxId;
@@ -300,28 +305,7 @@ class PaymentRepository {
       final amountPaise = orderRes?['amountPaise'] as num?;
 
       if (gatewayOrderId == null || gatewayOrderId.isEmpty || amountPaise == null) {
-        final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-            WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-        if (!kReleaseMode && isFlutterTest) {
-          final testTx = PaymentTransaction(
-            transactionId: txId,
-            bookingId: bookingId,
-            method: method,
-            amount: amount,
-            status: PaymentStatus.successful,
-            createdAt: DateTime.now(),
-            gatewayOrderId: 'test_order_$bookingId',
-            gatewayPaymentId: 'test_pay_$txId',
-          );
-          _transactions.add(testTx);
-          AnalyticsService.instance.logPaymentSuccess(bookingId);
-          return PaymentResult(
-            isSuccess: true,
-            transaction: testTx,
-            message: tr('pay_msg_success', {'amount': amount.toStringAsFixed(2)}),
-          );
-        }
-
+        // No order from the server means no payment: never a made-up success (TG-24)
         final failedTx = PaymentTransaction(
           transactionId: txId,
           bookingId: bookingId,
@@ -388,7 +372,8 @@ class PaymentRepository {
         }
       }
 
-      if (!kIsWeb) {
+      final testCheckout = checkoutForTesting;
+      if (!kIsWeb && testCheckout == null) {
         _initRazorpay();
         if (_razorpay == null) {
           throw UnsupportedError('Razorpay is not available on this platform.');
@@ -418,8 +403,8 @@ class PaymentRepository {
       };
 
       final pending = _activeCompleter!.future;
-      if (kIsWeb) {
-        final payment = await openRazorpayWebCheckout(options);
+      if (kIsWeb || testCheckout != null) {
+        final payment = testCheckout != null ? await testCheckout(options) : await openRazorpayWebCheckout(options);
         if (payment == null) {
           _finishTransaction(
             isSuccess: false,

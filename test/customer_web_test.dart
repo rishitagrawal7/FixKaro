@@ -641,7 +641,7 @@ void main() {
   });
 
   testWidgets('Customer Web Bookings: Reschedule flow updates slot and emits notification',
-      (WidgetTester tester) async {
+      (WidgetTester tester) => withServer({'/reschedule': <String, Object>{'status': 'CONFIRMED'}}, () async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
 
@@ -696,7 +696,7 @@ void main() {
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
-  });
+  }));
 
   testWidgets('Customer Web Notifications: Tapping notification with bookingId deep-links to tracking',
       (WidgetTester tester) async {

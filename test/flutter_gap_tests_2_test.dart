@@ -1,0 +1,207 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:fixkaro_app/features/admin/data/admin_money_hub_repository.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_approval_engine_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_cash_refunds_dialog.dart';
+import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
+import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
+import 'package:fixkaro_app/features/worker/presentation/worker_otp_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// TEST_GAP_AUDIT.md top-30, Agent 1 items TG-26 to TG-30, against fakes with the backend's response shapes.
+
+http.Response json(int status, Object body) =>
+    http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+
+http.Response fail(int status, String code) =>
+    json(status, {'success': false, 'error': {'code': code, 'message': 'refused by test server'}});
+
+Future<void> withHandler(Future<http.Response> Function(http.Request req) handler, Future<void> Function() body) =>
+    http.runWithClient(body, () => MockClient(handler));
+
+/// A money-hub repository whose calls are counted and answered by the test.
+class _FakeMoneyHub extends AdminMoneyHubRepository {
+  _FakeMoneyHub({this.failRecord = false});
+  final bool failRecord;
+  int recordCalls = 0;
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchCashRefunds() async => const [];
+
+  @override
+  Future<void> recordCashRefund(Map<String, dynamic> data) async {
+    recordCalls++;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (failRecord) throw Exception('Server refused: booking not found');
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await FixKaroStorageService.instance.init();
+  });
+
+  group('TG-26: approval inbox with the real server shape', () {
+    testWidgets('PENDING_APPROVAL is listed with Approve; APPROVED_PENDING is never shown as done', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final requests = <Map<String, dynamic>>[
+        {'id': 'apr-1', 'status': 'PENDING_APPROVAL', 'actionType': 'REFUND', 'amountRupees': 1200, 'reason': 'Duplicate charge refund'},
+      ];
+      await withHandler((req) async {
+        if (req.method == 'POST' && req.url.path.endsWith('/approvals/requests/apr-1/process')) {
+          return json(200, {'success': true, 'data': {'id': 'apr-1', 'status': 'APPROVED_PENDING', 'executed': false}});
+        }
+        if (req.url.path.endsWith('/approvals/requests')) return json(200, {'success': true, 'data': requests});
+        return json(200, {'success': true, 'data': <Object>[]});
+      }, () async {
+        await tester.pumpWidget(const MaterialApp(home: Scaffold(body: AdminApprovalEngineView())));
+        await tester.pumpAndSettle();
+        final approve = find.widgetWithText(ElevatedButton, 'Approve');
+        expect(approve, findsOneWidget, reason: 'the server status PENDING_APPROVAL needs a decision');
+        await tester.tap(approve);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('approval_not_paid')), findsOneWidget);
+        expect(find.textContaining('marked APPROVED'), findsNothing);
+      });
+    });
+  });
+
+  group('TG-27: admin cash refund dialog', () {
+    Future<void> openOwedForm(WidgetTester tester, _FakeMoneyHub repo) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: AdminCashRefundsDialog(repository: repo))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Record refund owed'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Booking number'), 'FK-1');
+      await tester.enterText(find.widgetWithText(TextField, 'Amount (₹)'), '250');
+      await tester.enterText(find.widgetWithText(TextField, 'Reason'), 'Overcharged in cash');
+    }
+
+    testWidgets('a double tap sends one request', (tester) async {
+      final repo = _FakeMoneyHub();
+      await openOwedForm(tester, repo);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Save'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(repo.recordCalls, 1);
+    });
+
+    testWidgets('a server error is shown and the form stays open', (tester) async {
+      final repo = _FakeMoneyHub(failRecord: true);
+      await openOwedForm(tester, repo);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('booking not found'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, 'Save'), findsOneWidget);
+    });
+  });
+
+  test('TG-28: a failed web complaint is never "registered"', () {
+    final s = File('lib/features/customer_web/presentation/views/customer_web_booking_details_modal.dart').readAsStringSync();
+    final start = s.indexOf('createCustomerDispute(');
+    final handler = s.substring(start, s.indexOf('your_complaint_has_been_registered', start));
+    expect(handler, contains("Key('web_complaint_failed')"));
+    expect(handler, contains('return;'), reason: 'the success message is not reached after a failure');
+    expect(handler, isNot(contains('addNotification(')), reason: 'no local "complaint filed" notice for an unsent complaint');
+  });
+
+  group('TG-29: worker OTP screen errors', () {
+    Future<WorkerRepository> repo(http.Response Function(http.Request) answer) async {
+      final r = WorkerRepository.forTesting(WorkerApiClient(httpClient: MockClient((req) async => answer(req))));
+      return r;
+    }
+
+    for (final (label, answer, expected) in <(String, http.Response Function(http.Request), String)>[
+      ('wrong code', (_) => fail(400, 'OTP_EXPIRED_OR_INVALID'), 'worker.otp.invalid_otp_please_try'),
+      ('rate limited 429', (_) => fail(429, 'TOO_MANY_REQUESTS'), 'worker.otp.too_many_tries'),
+      ('offline', (_) => throw const SocketException('offline'), 'worker.otp.no_internet'),
+    ]) {
+      testWidgets('$label: the right message and no session stored', (tester) async {
+        final r = (await tester.runAsync(() => repo(answer)))!;
+        await tester.pumpWidget(MaterialApp(home: WorkerOtpScreen(phone: '9876543210', repository: r)));
+        await tester.enterText(find.byType(TextFormField).first, '123456');
+        await tester.tap(find.byType(ElevatedButton).last);
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+        expect(find.text(otpFailureMessage(r.lastLoginErrorCode, r.lastLoginError?.statusCode)), findsOneWidget);
+        expect(otpFailureMessage(r.lastLoginErrorCode, r.lastLoginError?.statusCode), isNot(expected), reason: 'translated text, not the key');
+        expect(r.isLoggedInNotifier.value, isFalse);
+        expect(FixKaroStorageService.instance.getAccessToken(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    test('message choice', () {
+      expect(otpFailureMessage('TOO_MANY_REQUESTS', 429), isNot(otpFailureMessage('OTP_EXPIRED_OR_INVALID', 400)));
+      expect(otpFailureMessage(null, 0), isNot(otpFailureMessage('OTP_EXPIRED_OR_INVALID', 400)));
+    });
+
+    testWidgets('a failed resend is said, never "OTP sent again"', (tester) async {
+      final r = (await tester.runAsync(() => repo((_) => fail(500, 'OTP_SEND_FAILED'))))!;
+      await tester.pumpWidget(MaterialApp(home: WorkerOtpScreen(phone: '9876543210', repository: r)));
+      await tester.pump(const Duration(seconds: 31)); // resend timer over
+      final resend = find.byType(TextButton).last;
+      await tester.tap(resend);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      expect(find.byKey(const Key('otp_resend_failed')), findsOneWidget);
+      expect(find.byKey(const Key('otp_resent')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('TG-30: account deletion', () {
+    test('customer: refused (open bookings) or offline keeps them signed in with the reason; success signs out', () async {
+      final calls = <String>[];
+      final profile = ProfileRepository.instance;
+      profile.login();
+      await withHandler((req) async {
+        calls.add(req.method);
+        return fail(409, 'ACTIVE_BOOKINGS_EXIST');
+      }, () async {
+        final res = await profile.deleteAccount();
+        expect(res['success'], isFalse);
+        expect(res['message'], contains('open bookings'));
+        expect(profile.isLoggedInNotifier.value, isTrue);
+      });
+      expect(calls, ['DELETE']);
+      await withHandler((req) async => throw const SocketException('offline'), () async {
+        final res = await profile.deleteAccount();
+        expect(res['success'], isFalse);
+        expect(profile.isLoggedInNotifier.value, isTrue);
+      });
+      await withHandler((req) async => json(200, {'success': true, 'data': {'deleted': true}}), () async {
+        final res = await profile.deleteAccount();
+        expect(res['success'], isTrue);
+        expect(profile.isLoggedInNotifier.value, isFalse);
+      });
+    });
+
+    test('worker: a refusal keeps them signed in with the reason; success signs out', () async {
+      await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'token-for-test');
+      final refused = WorkerRepository.forTesting(WorkerApiClient(httpClient: MockClient((_) async => fail(409, 'CASH_HELD'))));
+      refused.isLoggedInNotifier.value = true;
+      final problem = await refused.requestAccountDeletion(reason: 'leaving');
+      expect(problem, isNotNull);
+      expect(refused.isLoggedInNotifier.value, isTrue);
+
+      final ok = WorkerRepository.forTesting(WorkerApiClient(httpClient: MockClient((_) async => json(200, {'success': true, 'data': {}}))));
+      ok.isLoggedInNotifier.value = true;
+      expect(await ok.requestAccountDeletion(reason: 'leaving'), isNull);
+      expect(ok.isLoggedInNotifier.value, isFalse);
+    });
+  });
+}

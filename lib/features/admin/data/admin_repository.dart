@@ -2576,7 +2576,9 @@ class AdminRepository {
     }
   }
 
-  Future<bool> processApprovalRequest(
+  /// The approval's status after the decision (APPROVED, APPROVED_PENDING when the payout has not gone
+  /// through, REJECTED), or null when the server refused or could not be reached (TG-26).
+  Future<String?> processApprovalRequest(
     String id, {
     required String decision,
     String? rejectionReason,
@@ -2586,10 +2588,12 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/approvals/requests/$id/process',
         body: {'decision': decision, 'rejectionReason': rejectionReason},
       );
-      return apiOk(res);
+      if (!apiOk(res)) return null;
+      final data = res is Map ? apiData(res) : null;
+      return (data is Map ? data['status']?.toString() : null) ?? decision;
     } catch (e) {
       debugPrint('AdminRepository: processApprovalRequest failed: $e');
-      return false;
+      return null;
     }
   }
 

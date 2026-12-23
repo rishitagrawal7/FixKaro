@@ -16,6 +16,7 @@ class YoupiObserverBanner extends StatefulWidget {
 
 class _YoupiObserverBannerState extends State<YoupiObserverBanner> {
   bool _silent = false;
+  bool _unknown = false;
 
   @override
   void initState() {
@@ -27,11 +28,22 @@ class _YoupiObserverBannerState extends State<YoupiObserverBanner> {
     try {
       final data = await widget.repository.fetchYoupiOverview();
       if (mounted) setState(() => _silent = data['observerSilent'] == true && data['blockedReason'] == null);
-    } catch (_) {}
+    } catch (_) {
+      // Could not check: say so rather than hide a possible alert (TG-27)
+      if (mounted) setState(() => _unknown = true);
+    }
   }
 
   @override
-  Widget build(BuildContext context) => !_silent
+  Widget build(BuildContext context) => _unknown
+      ? Container(
+          key: const Key('youpi_observer_unknown'),
+          width: double.infinity,
+          color: Colors.amber.shade100,
+          padding: const EdgeInsets.all(8),
+          child: const Text('Could not check the UPI observer status. Open the YouPI desk to check it.'),
+        )
+      : !_silent
       ? const SizedBox.shrink()
       : Container(
           key: const Key('youpi_observer_banner'),

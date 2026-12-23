@@ -1080,12 +1080,7 @@ class BookingRepository {
       return {'success': true};
     } catch (e) {
       debugPrint('BookingRepository: cancelBookingOnBackend failed: $e');
-      final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-          WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-      // Never claim a cancellation the server did not make: the job would still go ahead
-      if (isFlutterTest) {
-        return {'success': true, 'offlineFallback': true};
-      }
+      // Never claim a cancellation the server did not make: the job would still go ahead (TG-23)
       rethrow;
     }
   }
@@ -1357,26 +1352,13 @@ class BookingRepository {
         }
       }
 
-      bool apiSucceeded = false;
-      try {
-        await ApiClient().post(
-          ApiConfig.rescheduleBooking(bookingId),
-          body: payload,
-        );
-        apiSucceeded = true;
-      } catch (e) {
-        debugPrint('BookingRepository: rescheduleBooking backend call failed: $e');
-        final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-            WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-        final isOffline = e is ApiException && (e.statusCode == 0 || e.statusCode == 404);
-        if (isFlutterTest || isOffline) {
-          apiSucceeded = true;
-        } else {
-          rethrow;
-        }
-      }
+      // Offline or 404 is not a reschedule: the server still has the old time, so a failure is a failure (TG-23)
+      await ApiClient().post(
+        ApiConfig.rescheduleBooking(bookingId),
+        body: payload,
+      );
 
-      if (apiSucceeded) {
+      {
         final old = currentList[idx];
         currentList[idx] = old.copyWith(
           date: parsedDate,
@@ -1392,7 +1374,6 @@ class BookingRepository {
         );
         return true;
       }
-      return false;
     } catch (e) {
       debugPrint('BookingRepository: rescheduleBooking failed: $e');
       return false;
