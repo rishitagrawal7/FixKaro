@@ -5108,8 +5108,7 @@ export async function requestWorkerAccountDeletionHandler(request: FastifyReques
 
   const result = await eraseAccount(prisma, workerUserId);
   if (!result.ok) {
-    // 409 when files were already removed: the step-up proof must then stay used (400 gives it back)
-    return reply.status(result.late ? 409 : 400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
+    return reply.status(400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
   }
 
   // The record that the deletion happened; it holds no personal data
