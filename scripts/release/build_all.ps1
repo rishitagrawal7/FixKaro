@@ -25,6 +25,7 @@ param(
   [string]$ApiBaseUrl,
   [string]$RazorpayKeyId,
   [string]$ExpectedSha1 = 'AA:D9:3E:2D:FF:83:CD:B5:A4:3B:E9:A4:A8:AA:55:63:47:78:11:AF',
+  # Optional, REDACTED: only NODE_ENV, TRUST_PROXY, DEV_SKIP_OTP, ADVANCED_MODULES. Anything else is refused (LA-14).
   [string]$ServerEnvFile,
   [switch]$SkipWeb,
   [switch]$SkipNetwork,
@@ -129,7 +130,35 @@ if ($rc -ne 0) { Stop-Run 'release secrets missing or wrong: run scripts\release
 # ---- 2. preflight -----------------------------------------------------------------------------------------
 Step '2/4 Preflight'
 $pf = @('-ApiBaseUrl', $ApiBaseUrl)
-if ($ServerEnvFile) { $pf += @('-ServerEnvFile', $ServerEnvFile) }
+if ($ServerEnvFile) {
+  # A copy of staging.env on the laptop spreads every server secret (DEPLOY_REVIEW_2 D-10, LA-14). Only a redacted file
+  # holding nothing but the non-secret keys preflight reads is accepted; the secret checks run on the server instead:
+  #   bash ~/fixkaro/deploy/staging/server_env_check.sh
+  $allowed = 'NODE_ENV', 'TRUST_PROXY', 'DEV_SKIP_OTP', 'ADVANCED_MODULES'
+  if (-not (Test-Path -LiteralPath $ServerEnvFile)) { Stop-Run "-ServerEnvFile not found: $ServerEnvFile" }
+  # Every non-blank, non-comment line must be one of the 4 keys (an "export X=", "X: y" or PEM line counts as extra)
+  $keyLine = '^\s*(' + ($allowed -join '|') + ')\s*='
+  $extra = @(Get-Content -LiteralPath $ServerEnvFile | Where-Object { $_.Trim() -and $_ -notmatch '^\s*#' -and $_ -notmatch $keyLine })
+  if ($extra.Count -gt 0) {
+    Stop-Run ("-ServerEnvFile holds more than the 4 non-secret keys ($($allowed -join ', ')): $($extra.Count) other line(s), not shown. " +
+      'Delete that copy from this laptop, run deploy/staging/server_env_check.sh on the server, and pass a redacted file (or none).')
+  }
+  # Checked here (preflight would also demand DATA_ENCRYPTION_KEY, which a redacted file must not hold)
+  $v = @{}
+  foreach ($line in Get-Content -LiteralPath $ServerEnvFile) {
+    if ($line -match '^\s*([A-Za-z_]+)\s*=(.*)$') {
+      $val = ($Matches[2] -replace '\s+#.*$', '').Trim().Trim('"', "'").Trim()
+      $v[$Matches[1]] = $val.ToLowerInvariant()
+    }
+  }
+  $envBad = @()
+  if ($v.ContainsKey('NODE_ENV') -and $v['NODE_ENV'] -ne 'production') { $envBad += 'NODE_ENV is not production' }
+  if ($v.ContainsKey('TRUST_PROXY') -and $v['TRUST_PROXY'] -notmatch '^[1-9]$') { $envBad += 'TRUST_PROXY is not a hop count (1)' }
+  if ($v['DEV_SKIP_OTP'] -eq 'true') { $envBad += 'DEV_SKIP_OTP is true' }
+  if ($v['ADVANCED_MODULES'] -eq 'true') { $envBad += 'ADVANCED_MODULES is true' }
+  if ($envBad.Count -gt 0) { Stop-Run ('redacted server env: ' + ($envBad -join '; ')) }
+  Write-Host 'PASS  redacted server env (NODE_ENV, TRUST_PROXY, DEV_SKIP_OTP, ADVANCED_MODULES); secret checks: server_env_check.sh on the server' -ForegroundColor Green
+}
 if ($SkipNetwork) { $pf += '-SkipNetwork' }
 $rc = Invoke-RepoScript 'scripts\release\preflight_release.ps1' $pf
 if ($rc -eq 1) { Stop-Run 'preflight failed (see FAIL lines above)' }
@@ -153,12 +182,26 @@ else {
     if ($rc -ne 0) { Stop-Run 'web build failed' }
     $webOut = @('deploy\staging\web\customer', 'deploy\staging\web\admin')
   } else {
-    $wa = @('-ApiBaseUrl', $ApiBaseUrl, '-RazorpayKeyId', $RazorpayKeyId)
-    if ($Production) { $wa += @('-Production', '-OutDir', 'deploy\production\web\customer') }
+    # Any other address (production or not): customer web through build_web.ps1 and the admin web next to it, both
+    # under build\web-release\ (git-ignored, so a built site can never be committed) (LAUNCH_AUTOMATION_REVIEW LA-13)
+    $outBase = 'build\web-release'
+    $wa = @('-ApiBaseUrl', $ApiBaseUrl, '-RazorpayKeyId', $RazorpayKeyId, '-OutDir', "$outBase\customer")
+    if ($Production) { $wa += '-Production' }
     $rc = Invoke-RepoScript 'scripts\release\build_web.ps1' $wa
     if ($rc -ne 0) { Stop-Run 'customer web build failed' }
-    $webOut = @($(if ($Production) { 'deploy\production\web\customer' } else { 'deploy\staging\web\customer' }))
-    Write-Host 'NOTE  admin web was not built (only staging-api.<domain> addresses build it here; see deploy\staging\build-web.ps1)' -ForegroundColor Yellow
+    # Same flags as deploy\staging\build-web.ps1 uses for the admin app (WebAssembly, renderer served from our host)
+    Write-Host "Admin web -> $ApiBaseUrl" -ForegroundColor Cyan
+    Push-Location $root
+    try {
+      & flutter build web -t lib/admin_main.dart -o "$outBase/admin" --release --wasm --no-web-resources-cdn `
+        "--dart-define=API_BASE_URL=$ApiBaseUrl" "--dart-define=RAZORPAY_KEY_ID=$RazorpayKeyId" | Out-Host
+      $adminRc = $LASTEXITCODE
+    } finally { Pop-Location }
+    if ($adminRc -ne 0) { Stop-Run 'admin web build failed' }
+    foreach ($f in 'main.dart.wasm', 'canvaskit\skwasm.wasm', 'index.html') {
+      if (-not (Test-Path (Join-Path $root "$outBase\admin\$f"))) { Stop-Run "admin web build is missing $f" }
+    }
+    $webOut = @("$outBase\customer", "$outBase\admin")
   }
 }
 
